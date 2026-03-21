@@ -183,16 +183,19 @@ function BCLabel({
   borderColor: string;
 }) {
   return (
-    <Html position={position} center distanceFactor={8} zIndexRange={[0, 0]}>
+    <Html position={position} center distanceFactor={1.8} zIndexRange={[0, 0]}>
       <div
         style={{
-          background: "rgba(10,10,14,0.75)",
-          border: `1px solid ${borderColor}`,
-          borderRadius: 6,
-          padding: "4px 8px",
+          background: "rgba(10,10,14,0.92)",
+          backdropFilter: "blur(10px)",
+          border: `2px solid ${borderColor}`,
+          borderLeft: `4px solid ${borderColor}`,
+          borderRadius: 10,
+          padding: "14px 20px",
           pointerEvents: "none",
           userSelect: "none",
           whiteSpace: "nowrap",
+          boxShadow: `0 8px 32px rgba(0,0,0,0.6), 0 0 20px ${borderColor}30`,
         }}
       >
         {lines.map((line, i) => (
@@ -200,9 +203,11 @@ function BCLabel({
             key={i}
             style={{
               fontFamily: "var(--font-mono, monospace)",
-              fontSize: 10,
-              color: "#ddd",
-              lineHeight: 1.5,
+              fontSize: i === 0 ? 18 : 15,
+              fontWeight: i === 0 ? 700 : 400,
+              color: i === 0 ? borderColor : "#ddd",
+              lineHeight: 1.7,
+              letterSpacing: "0.02em",
             }}
           >
             {line}
@@ -237,12 +242,12 @@ function CompressionArrow({
             itemSize={3}
           />
         </bufferGeometry>
-        <lineBasicMaterial color="#5b5bd6" linewidth={2} />
+        <lineBasicMaterial color="#f5a623" linewidth={3} />
       </line>
       {/* Arrowhead cone */}
       <mesh position={[x, y, tipEnd + length * 0.35]} rotation={[Math.PI, 0, 0]}>
-        <coneGeometry args={[length * 0.08, length * 0.3, 6]} />
-        <meshBasicMaterial color="#5b5bd6" />
+        <coneGeometry args={[length * 0.12, length * 0.35, 8]} />
+        <meshBasicMaterial color="#f5a623" />
       </mesh>
     </group>
   );

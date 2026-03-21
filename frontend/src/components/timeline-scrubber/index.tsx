@@ -15,6 +15,10 @@ interface TimelineScrubberProps {
   currentStepIndex: number;
   isPlaying: boolean;
   playbackSpeed: number;
+  /** Real solver step count (may differ from timeSteps.length which is capped for visualization) */
+  solverSteps?: number;
+  /** Real total simulation time */
+  totalTime?: number;
   onStepChange: (index: number) => void;
   onPlayPause: () => void;
   onStepForward: () => void;
@@ -29,6 +33,8 @@ export default function TimelineScrubber({
   currentStepIndex,
   isPlaying,
   playbackSpeed,
+  solverSteps,
+  totalTime,
   onStepChange,
   onPlayPause,
   onStepForward,
@@ -36,6 +42,9 @@ export default function TimelineScrubber({
   onSpeedChange,
 }: TimelineScrubberProps) {
   const lastIndex = timeSteps.length - 1;
+  const realSteps = solverSteps ?? timeSteps.length;
+  const realDt = totalTime && realSteps > 0 ? totalTime / realSteps : null;
+  const isSampled = realSteps > timeSteps.length;
   const isAtStart = currentStepIndex <= 0;
   const isAtEnd = currentStepIndex >= lastIndex;
   const noSteps = timeSteps.length === 0;
@@ -163,7 +172,7 @@ export default function TimelineScrubber({
             whiteSpace: 'nowrap',
           }}
         >
-          Step {currentStepIndex} / {lastIndex}
+          Frame {currentStepIndex}/{lastIndex}{isSampled ? ` (${realSteps.toLocaleString()} steps)` : ''}
         </span>
 
         {/* Slider */}
@@ -188,8 +197,8 @@ export default function TimelineScrubber({
           t = {currentTime < 0.01 ? currentTime.toExponential(2) : currentTime.toFixed(4)}s
         </span>
 
-        {/* dt display */}
-        {timeSteps.length > 1 && (
+        {/* dt display — shows the REAL solver dt, not the visualization frame dt */}
+        {realDt !== null && (
           <span
             style={{
               fontFamily: 'var(--font-mono, monospace)',
@@ -198,9 +207,7 @@ export default function TimelineScrubber({
               whiteSpace: 'nowrap',
             }}
           >
-            dt = {(timeSteps[1] - timeSteps[0]) < 0.01
-              ? (timeSteps[1] - timeSteps[0]).toExponential(2)
-              : (timeSteps[1] - timeSteps[0]).toFixed(4)}s
+            dt = {realDt < 0.01 ? realDt.toExponential(2) : realDt.toFixed(4)}s
           </span>
         )}
 

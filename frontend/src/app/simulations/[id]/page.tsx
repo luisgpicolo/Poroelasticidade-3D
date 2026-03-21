@@ -643,6 +643,8 @@ export default function SimulationViewerPage() {
                 currentStepIndex={currentStepIndex}
                 isPlaying={isPlaying}
                 playbackSpeed={playbackSpeed}
+                solverSteps={simulation.solver_settings?.time_steps}
+                totalTime={simulation.solver_settings?.total_time}
                 onStepChange={handleStepChange}
                 onPlayPause={handlePlayPause}
                 onStepForward={handleStepForward}
