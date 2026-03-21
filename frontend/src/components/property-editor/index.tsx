@@ -1,11 +1,15 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { RotateCcw, AlertTriangle } from 'lucide-react';
 import { getRockById } from '@/lib/rocks-database';
 import { getFluidById } from '@/lib/fluids-database';
 import type { PropertyRange } from '@/lib/rocks-database';
 import type { FluidPropertyRange } from '@/lib/fluids-database';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
 interface PropertyEditorProps {
   rockId: string;
@@ -16,15 +20,15 @@ interface PropertyEditorProps {
   onFluidOverridesChange: (overrides: Record<string, number>) => void;
 }
 
-// ---------------------------------------------------------------------------
-// Property metadata
-// ---------------------------------------------------------------------------
-
 interface PropertyMeta {
   key: string;
   label: string;
   unit: string;
 }
+
+// ---------------------------------------------------------------------------
+// Property metadata
+// ---------------------------------------------------------------------------
 
 const ROCK_PROPERTY_META: PropertyMeta[] = [
   { key: 'youngs_modulus', label: "Young's Modulus", unit: 'Pa' },
@@ -44,7 +48,7 @@ const FLUID_PROPERTY_META: PropertyMeta[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Value formatting
+// Value formatting — scientific notation where appropriate
 // ---------------------------------------------------------------------------
 
 function formatValue(value: number): string {
@@ -57,7 +61,7 @@ function formatValue(value: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Slider step calculation
+// Slider step
 // ---------------------------------------------------------------------------
 
 function computeStep(min: number, max: number): number {
@@ -75,17 +79,20 @@ interface PropertySliderRowProps {
   meta: PropertyMeta;
   range: PropertyRange | FluidPropertyRange;
   currentValue: number;
+  defaultValue: number;
   onChange: (key: string, value: number) => void;
 }
 
-function PropertySliderRow({ meta, range, currentValue, onChange }: PropertySliderRowProps) {
+function PropertySliderRow({ meta, range, currentValue, defaultValue, onChange }: PropertySliderRowProps) {
   const isOutOfRange = currentValue < range.min || currentValue > range.max;
+  const isEdited = currentValue !== defaultValue;
   const step = useMemo(() => computeStep(range.min, range.max), [range.min, range.max]);
+  const [inputFocused, setInputFocused] = useState(false);
 
-  // Percentage of the filled region for custom track styling
   const fillPercent = useMemo(() => {
     if (range.max === range.min) return 50;
-    return ((currentValue - range.min) / (range.max - range.min)) * 100;
+    const clamped = Math.min(Math.max(currentValue, range.min), range.max);
+    return ((clamped - range.min) / (range.max - range.min)) * 100;
   }, [currentValue, range.min, range.max]);
 
   const handleSliderChange = useCallback(
@@ -106,122 +113,260 @@ function PropertySliderRow({ meta, range, currentValue, onChange }: PropertySlid
   );
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-        padding: '8px 0',
-        borderBottom: '1px solid var(--border-default, #2a2a2e)',
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       {/* Label row */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
         <span
           style={{
-            fontSize: '13px',
+            fontSize: '12px',
             color: 'var(--text-secondary, #a1a1aa)',
-            userSelect: 'none',
+            lineHeight: 1,
           }}
         >
-          {meta.label}{' '}
-          <span style={{ fontSize: '11px', opacity: 0.7 }}>({meta.unit})</span>
+          {meta.label}
         </span>
-
-        {isOutOfRange && (
+        <span
+          style={{
+            fontSize: '12px',
+            color: 'var(--text-tertiary, #666)',
+            lineHeight: 1,
+          }}
+        >
+          ({meta.unit})
+        </span>
+        {isEdited && (
           <span
-            title="Value is outside the typical literature range for this material"
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '11px',
-              color: '#f59e0b',
-              cursor: 'help',
+              fontSize: '9px',
+              lineHeight: 1,
+              padding: '2px 5px',
+              borderRadius: '3px',
+              backgroundColor: 'var(--accent-subtle, rgba(59,130,246,0.15))',
+              color: 'var(--accent-primary, #3b82f6)',
+              fontWeight: 500,
+              letterSpacing: '0.02em',
             }}
           >
-            <AlertTriangle size={12} />
-            Outside range
+            edited
           </span>
         )}
       </div>
 
-      {/* Slider */}
-      <div style={{ position: 'relative', height: '20px' }}>
-        <input
-          type="range"
-          min={range.min}
-          max={range.max}
-          step={step}
-          value={Math.min(Math.max(currentValue, range.min), range.max)}
-          onChange={handleSliderChange}
-          style={{
-            width: '100%',
-            height: '4px',
-            appearance: 'none',
-            WebkitAppearance: 'none',
-            outline: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            background: `linear-gradient(to right, var(--accent-primary, #3b82f6) 0%, color-mix(in srgb, var(--accent-primary, #3b82f6) 50%, transparent) ${fillPercent}%, var(--border-default, #2a2a2e) ${fillPercent}%, var(--border-default, #2a2a2e) 100%)`,
-            marginTop: '8px',
-          }}
-        />
-      </div>
+      {/* Slider + Input row */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* Slider */}
+        <div style={{ flex: 1, position: 'relative', height: '12px', display: 'flex', alignItems: 'center' }}>
+          {/* Track background */}
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              height: '3px',
+              borderRadius: '1.5px',
+              backgroundColor: 'var(--bg-elevated, #1e1e22)',
+            }}
+          />
+          {/* Track filled */}
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              width: `${Math.min(Math.max(fillPercent, 0), 100)}%`,
+              height: '3px',
+              borderRadius: '1.5px',
+              backgroundColor: 'var(--accent-primary, #3b82f6)',
+              opacity: 0.5,
+            }}
+          />
+          <input
+            type="range"
+            className="pe-slider"
+            min={range.min}
+            max={range.max}
+            step={step}
+            value={Math.min(Math.max(currentValue, range.min), range.max)}
+            onChange={handleSliderChange}
+            style={{
+              position: 'relative',
+              width: '100%',
+              height: '12px',
+              appearance: 'none',
+              WebkitAppearance: 'none',
+              background: 'transparent',
+              outline: 'none',
+              cursor: 'pointer',
+              margin: 0,
+            }}
+          />
+        </div>
 
-      {/* Value input + range hints */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            fontSize: '10px',
-            color: 'var(--text-secondary, #a1a1aa)',
-            opacity: 0.6,
-            fontFamily: 'var(--font-mono, monospace)',
-            whiteSpace: 'nowrap',
-            minWidth: '60px',
-          }}
-        >
-          {formatValue(range.min)}
-        </span>
-
+        {/* Number input */}
         <input
           type="text"
           value={formatValue(currentValue)}
           onChange={handleInputChange}
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => setInputFocused(false)}
           style={{
-            flex: 1,
-            textAlign: 'center',
+            width: '100px',
+            textAlign: 'right',
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: '13px',
-            padding: '4px 6px',
-            borderRadius: '4px',
-            border: isOutOfRange
-              ? '1px solid #f59e0b'
-              : '1px solid var(--border-default, #2a2a2e)',
+            fontSize: '12px',
+            padding: '5px 8px',
+            borderRadius: '6px',
+            border: `1px solid ${
+              isOutOfRange
+                ? 'var(--status-warning, #f59e0b)'
+                : inputFocused
+                  ? 'var(--border-focus, #5b5bd6)'
+                  : 'var(--border-default, #2a2a2e)'
+            }`,
+            boxShadow: inputFocused ? '0 0 0 3px var(--accent-glow, rgba(91,91,214,0.25))' : 'none',
             backgroundColor: 'var(--bg-elevated, #1e1e22)',
             color: 'var(--text-primary, #e4e4e7)',
             outline: 'none',
-            minWidth: 0,
+            transition: 'border-color 150ms ease, box-shadow 150ms ease',
           }}
         />
+      </div>
 
+      {/* Range hints + warning */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span
           style={{
-            fontSize: '10px',
-            color: 'var(--text-secondary, #a1a1aa)',
-            opacity: 0.6,
             fontFamily: 'var(--font-mono, monospace)',
-            whiteSpace: 'nowrap',
-            minWidth: '60px',
-            textAlign: 'right',
+            fontSize: '10px',
+            color: 'var(--text-tertiary, #666)',
+            lineHeight: 1,
           }}
         >
-          {formatValue(range.max)}
+          {formatValue(range.min)} — {formatValue(range.max)}
         </span>
+
+        {isOutOfRange && (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+              fontSize: '10px',
+              color: 'var(--status-warning, #f59e0b)',
+              lineHeight: 1,
+            }}
+          >
+            <AlertTriangle size={10} />
+            Outside range
+          </span>
+        )}
       </div>
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// SectionHeader
+// ---------------------------------------------------------------------------
+
+interface SectionHeaderProps {
+  title: string;
+  name: string;
+  colorHex: string;
+  onReset: () => void;
+}
+
+function SectionHeader({ title, name, colorHex, onReset }: SectionHeaderProps) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: '12px',
+      }}
+    >
+      <h3
+        style={{
+          margin: 0,
+          fontSize: '14px',
+          fontWeight: 600,
+          color: 'var(--text-primary, #e4e4e7)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          lineHeight: 1,
+        }}
+      >
+        <span
+          style={{
+            width: '8px',
+            height: '8px',
+            borderRadius: '50%',
+            backgroundColor: colorHex,
+            flexShrink: 0,
+          }}
+        />
+        {title}: {name}
+      </h3>
+      <button
+        onClick={onReset}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        title={`Reset ${title.toLowerCase()} to defaults`}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          padding: '4px 8px',
+          borderRadius: '4px',
+          border: 'none',
+          backgroundColor: 'transparent',
+          color: hovered ? 'var(--text-primary, #e4e4e7)' : 'var(--text-tertiary, #666)',
+          fontSize: '11px',
+          cursor: 'pointer',
+          transition: 'color 150ms ease',
+        }}
+      >
+        <RotateCcw size={14} />
+        Reset
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Slider thumb styles (injected once)
+// ---------------------------------------------------------------------------
+
+const SLIDER_THUMB_CSS = `
+  .pe-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-primary, #3b82f6);
+    border: none;
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+  }
+  .pe-slider::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-primary, #3b82f6);
+    border: none;
+    cursor: pointer;
+  }
+  .pe-slider::-moz-range-track {
+    background: transparent;
+    border: none;
+    height: 3px;
+  }
+`;
 
 // ---------------------------------------------------------------------------
 // PropertyEditor
@@ -238,7 +383,6 @@ export function PropertyEditor({
   const rock = useMemo(() => getRockById(rockId), [rockId]);
   const fluid = useMemo(() => getFluidById(fluidId), [fluidId]);
 
-  // Resolve current value: override takes precedence, then default from database
   const getRockValue = useCallback(
     (key: string): number => {
       if (key in rockOverrides) return rockOverrides[key];
@@ -249,6 +393,15 @@ export function PropertyEditor({
     [rock, rockOverrides],
   );
 
+  const getRockDefault = useCallback(
+    (key: string): number => {
+      if (!rock) return 0;
+      const prop = rock.properties[key as keyof typeof rock.properties];
+      return prop?.value ?? 0;
+    },
+    [rock],
+  );
+
   const getFluidValue = useCallback(
     (key: string): number => {
       if (key in fluidOverrides) return fluidOverrides[key];
@@ -257,6 +410,15 @@ export function PropertyEditor({
       return prop?.value ?? 0;
     },
     [fluid, fluidOverrides],
+  );
+
+  const getFluidDefault = useCallback(
+    (key: string): number => {
+      if (!fluid) return 0;
+      const prop = fluid.properties[key as keyof typeof fluid.properties];
+      return prop?.value ?? 0;
+    },
+    [fluid],
   );
 
   const handleRockPropertyChange = useCallback(
@@ -297,51 +459,19 @@ export function PropertyEditor({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* ---- Rock Properties ---- */}
-      <section>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '8px',
-          }}
-        >
-          <h3
-            style={{
-              margin: 0,
-              fontSize: '14px',
-              fontWeight: 600,
-              color: 'var(--text-primary, #e4e4e7)',
-            }}
-          >
-            Rock Properties:{' '}
-            <span style={{ color: rock.color_hex, fontWeight: 500 }}>{rock.name}</span>
-          </h3>
-          <button
-            onClick={handleResetRock}
-            title="Reset rock properties to defaults"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 8px',
-              borderRadius: '4px',
-              border: '1px solid var(--border-default, #2a2a2e)',
-              backgroundColor: 'transparent',
-              color: 'var(--text-secondary, #a1a1aa)',
-              fontSize: '11px',
-              cursor: 'pointer',
-              transition: 'all 150ms ease',
-            }}
-          >
-            <RotateCcw size={12} />
-            Reset to defaults
-          </button>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      {/* Inject slider thumb styles */}
+      <style dangerouslySetInnerHTML={{ __html: SLIDER_THUMB_CSS }} />
 
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+      {/* Rock Properties */}
+      <section>
+        <SectionHeader
+          title="Rock Properties"
+          name={rock.name}
+          colorHex={rock.color_hex}
+          onReset={handleResetRock}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {ROCK_PROPERTY_META.map((meta) => {
             const range = rock.properties[meta.key as keyof typeof rock.properties];
             return (
@@ -350,6 +480,7 @@ export function PropertyEditor({
                 meta={{ ...meta, unit: range.unit }}
                 range={range}
                 currentValue={getRockValue(meta.key)}
+                defaultValue={getRockDefault(meta.key)}
                 onChange={handleRockPropertyChange}
               />
             );
@@ -357,50 +488,15 @@ export function PropertyEditor({
         </div>
       </section>
 
-      {/* ---- Fluid Properties ---- */}
+      {/* Fluid Properties */}
       <section>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '8px',
-          }}
-        >
-          <h3
-            style={{
-              margin: 0,
-              fontSize: '14px',
-              fontWeight: 600,
-              color: 'var(--text-primary, #e4e4e7)',
-            }}
-          >
-            Fluid Properties:{' '}
-            <span style={{ color: fluid.color_hex, fontWeight: 500 }}>{fluid.name}</span>
-          </h3>
-          <button
-            onClick={handleResetFluid}
-            title="Reset fluid properties to defaults"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 8px',
-              borderRadius: '4px',
-              border: '1px solid var(--border-default, #2a2a2e)',
-              backgroundColor: 'transparent',
-              color: 'var(--text-secondary, #a1a1aa)',
-              fontSize: '11px',
-              cursor: 'pointer',
-              transition: 'all 150ms ease',
-            }}
-          >
-            <RotateCcw size={12} />
-            Reset to defaults
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <SectionHeader
+          title="Fluid Properties"
+          name={fluid.name}
+          colorHex={fluid.color_hex}
+          onReset={handleResetFluid}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {FLUID_PROPERTY_META.map((meta) => {
             const range = fluid.properties[meta.key as keyof typeof fluid.properties];
             return (
@@ -409,6 +505,7 @@ export function PropertyEditor({
                 meta={{ ...meta, unit: range.unit }}
                 range={range}
                 currentValue={getFluidValue(meta.key)}
+                defaultValue={getFluidDefault(meta.key)}
                 onChange={handleFluidPropertyChange}
               />
             );
