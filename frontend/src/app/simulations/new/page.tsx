@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCreateSimulation } from "@/hooks/use-simulation";
@@ -568,7 +568,6 @@ function ReviewSection({
         className="divide-y rounded-md border"
         style={{
           borderColor: "var(--border-subtle)",
-          divideColor: "var(--border-subtle)",
         }}
       >
         {children}

@@ -215,7 +215,7 @@ function TransportButton({
   onClick: () => void;
   disabled?: boolean;
   children: React.ReactNode;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled' | 'children'>) {
   return (
     <button
       type="button"

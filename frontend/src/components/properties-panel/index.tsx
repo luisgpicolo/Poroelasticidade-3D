@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { Simulation } from '@/types/simulation';
 

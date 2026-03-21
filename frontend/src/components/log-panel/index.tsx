@@ -241,11 +241,11 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                       fontSize: 11,
                       color: 'var(--text-primary)',
                     }}
-                    formatter={(value: number, name: string) => [
-                      value.toExponential(2),
+                    formatter={(value: string | number | (string | number)[], name: string) => [
+                      typeof value === 'number' ? value.toExponential(2) : String(value),
                       name === 'displacement' ? 'Displacement' : 'Pressure',
                     ]}
-                    labelFormatter={(label: number) => `Step ${label}`}
+                    labelFormatter={(label: string | number) => `Step ${label}`}
                   />
                   <ReferenceLine
                     y={1e-6}

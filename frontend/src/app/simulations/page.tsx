@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import React, { useState } from "react";
 import { Plus, Box, Trash2, FlaskConical } from "lucide-react";
 import { useSimulations, useDeleteSimulation } from "@/hooks/use-simulation";
 import { StatusBadge } from "@/components/status-badge";
