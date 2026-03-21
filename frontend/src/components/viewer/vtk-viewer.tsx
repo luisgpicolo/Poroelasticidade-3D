@@ -2,12 +2,16 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { OrbitControls, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { apiClient } from "@/lib/api-client";
 
 interface VtkViewerProps {
   simulationId: string;
+  activeField?: string;
+  currentStepIndex?: number;
+  onFieldChange?: (field: string) => void;
+  onMeshDataLoaded?: (data: MeshData) => void;
 }
 
 interface MeshData {
@@ -125,12 +129,259 @@ function SimulationMesh({
   );
 }
 
-export function VtkViewer({ simulationId }: VtkViewerProps) {
+/** Axis label rendered as an HTML overlay in the 3D scene */
+function AxisLabel({
+  position,
+  label,
+  color,
+}: {
+  position: [number, number, number];
+  label: string;
+  color: string;
+}) {
+  return (
+    <Html position={position} center distanceFactor={6} zIndexRange={[0, 0]}>
+      <span
+        style={{
+          fontFamily: "var(--font-mono, monospace)",
+          fontSize: 13,
+          fontWeight: 700,
+          color,
+          textShadow: "0 0 4px rgba(0,0,0,0.8)",
+          pointerEvents: "none",
+          userSelect: "none",
+        }}
+      >
+        {label}
+      </span>
+    </Html>
+  );
+}
+
+/** BC label rendered as HTML overlay attached to a face */
+function BCLabel({
+  position,
+  lines,
+  borderColor,
+}: {
+  position: [number, number, number];
+  lines: string[];
+  borderColor: string;
+}) {
+  return (
+    <Html position={position} center distanceFactor={8} zIndexRange={[0, 0]}>
+      <div
+        style={{
+          background: "rgba(10,10,14,0.75)",
+          border: `1px solid ${borderColor}`,
+          borderRadius: 6,
+          padding: "4px 8px",
+          pointerEvents: "none",
+          userSelect: "none",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {lines.map((line, i) => (
+          <div
+            key={i}
+            style={{
+              fontFamily: "var(--font-mono, monospace)",
+              fontSize: 10,
+              color: "#ddd",
+              lineHeight: 1.5,
+            }}
+          >
+            {line}
+          </div>
+        ))}
+      </div>
+    </Html>
+  );
+}
+
+/** Simple arrow made from a line + small cone, pointing downward */
+function CompressionArrow({
+  position,
+  length,
+}: {
+  position: [number, number, number];
+  length: number;
+}) {
+  const [x, y, z] = position;
+  const shaftEnd = z + length * 0.7;
+  const tipEnd = z;
+
+  return (
+    <group>
+      {/* Shaft */}
+      <line>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[new Float32Array([x, y, z + length, x, y, shaftEnd]), 3]}
+            count={2}
+            itemSize={3}
+          />
+        </bufferGeometry>
+        <lineBasicMaterial color="#5b5bd6" linewidth={2} />
+      </line>
+      {/* Arrowhead cone */}
+      <mesh position={[x, y, tipEnd + length * 0.35]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[length * 0.08, length * 0.3, 6]} />
+        <meshBasicMaterial color="#5b5bd6" />
+      </mesh>
+    </group>
+  );
+}
+
+/** Visual overlay showing boundary conditions on the mesh faces */
+function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
+  const { xMin, xMax, yMin, yMax, zMin, zMax } = useMemo(() => {
+    let xMin = Infinity,
+      xMax = -Infinity;
+    let yMin = Infinity,
+      yMax = -Infinity;
+    let zMin = Infinity,
+      zMax = -Infinity;
+    const verts = meshData.vertices;
+    for (let i = 0; i < verts.length; i += 3) {
+      const x = verts[i],
+        y = verts[i + 1],
+        z = verts[i + 2];
+      if (x < xMin) xMin = x;
+      if (x > xMax) xMax = x;
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+      if (z < zMin) zMin = z;
+      if (z > zMax) zMax = z;
+    }
+    return { xMin, xMax, yMin, yMax, zMin, zMax };
+  }, [meshData.vertices]);
+
+  const sizeX = xMax - xMin;
+  const sizeY = yMax - yMin;
+  const centerX = (xMin + xMax) / 2;
+  const centerY = (yMin + yMax) / 2;
+  const arrowLen = (zMax - zMin) * 0.25;
+
+  // Positions for compression arrows (3x3 grid on bottom face)
+  const arrowPositions = useMemo(() => {
+    const positions: [number, number, number][] = [];
+    for (let ix = 0; ix < 3; ix++) {
+      for (let iy = 0; iy < 3; iy++) {
+        const ax = xMin + sizeX * (0.25 + ix * 0.25);
+        const ay = yMin + sizeY * (0.25 + iy * 0.25);
+        positions.push([ax, ay, zMin]);
+      }
+    }
+    return positions;
+  }, [xMin, yMin, sizeX, sizeY, zMin]);
+
+  // Bottom-face plane geometry (at z=zMin)
+  const bottomPlaneGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(sizeX * 1.05, sizeY * 1.05);
+    return g;
+  }, [sizeX, sizeY]);
+
+  // Top-face plane geometry (at z=zMax)
+  const topPlaneGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(sizeX * 1.05, sizeY * 1.05);
+    return g;
+  }, [sizeX, sizeY]);
+
+  // Edge geometries for visible outlines
+  const bottomEdgesGeo = useMemo(
+    () => new THREE.EdgesGeometry(bottomPlaneGeo),
+    [bottomPlaneGeo],
+  );
+  const topEdgesGeo = useMemo(
+    () => new THREE.EdgesGeometry(topPlaneGeo),
+    [topPlaneGeo],
+  );
+
+  const axisLen = Math.max(sizeX, sizeY, zMax - zMin) * 0.6 + 0.3;
+
+  return (
+    <group>
+      {/* ---- Bottom face: z=0 drained surface ---- */}
+      <mesh
+        position={[centerX, centerY, zMin]}
+        /* PlaneGeometry faces +Z by default, which is correct for z=zMin */
+      >
+        <primitive object={bottomPlaneGeo} attach="geometry" />
+        <meshBasicMaterial
+          color="#5b5bd6"
+          transparent
+          opacity={0.15}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <lineSegments position={[centerX, centerY, zMin]}>
+        <primitive object={bottomEdgesGeo} attach="geometry" />
+        <lineBasicMaterial color="#5b5bd6" opacity={0.5} transparent />
+      </lineSegments>
+
+      {/* Compression arrows on bottom face */}
+      {arrowPositions.map((pos, i) => (
+        <CompressionArrow key={i} position={pos} length={arrowLen} />
+      ))}
+
+      {/* Bottom face label */}
+      <BCLabel
+        position={[centerX, yMax + sizeY * 0.15, zMin]}
+        lines={["\u03C3_zz = \u2013P\u2080 (compression)", "p = 0 (drained)"]}
+        borderColor="#5b5bd6"
+      />
+
+      {/* ---- Top face: z=H fixed surface ---- */}
+      <mesh position={[centerX, centerY, zMax]}>
+        <primitive object={topPlaneGeo} attach="geometry" />
+        <meshBasicMaterial
+          color="#e5484d"
+          transparent
+          opacity={0.15}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <lineSegments position={[centerX, centerY, zMax]}>
+        <primitive object={topEdgesGeo} attach="geometry" />
+        <lineBasicMaterial color="#e5484d" opacity={0.5} transparent />
+      </lineSegments>
+
+      {/* Top face label */}
+      <BCLabel
+        position={[centerX, yMax + sizeY * 0.15, zMax]}
+        lines={["Fixed (u = 0)"]}
+        borderColor="#e5484d"
+      />
+
+      {/* ---- Axis labels ---- */}
+      <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color="#e5484d" />
+      <AxisLabel position={[0, axisLen + 0.15, 0]} label="Y" color="#4ade80" />
+      <AxisLabel position={[0, 0, axisLen + 0.15]} label="Z" color="#60a5fa" />
+    </group>
+  );
+}
+
+export function VtkViewer({
+  simulationId,
+  activeField: externalField,
+  currentStepIndex: externalStep,
+  onFieldChange,
+  onMeshDataLoaded,
+}: VtkViewerProps) {
   const [meshData, setMeshData] = useState<MeshData | null>(null);
-  const [activeField, setActiveField] = useState("displacement");
+  const [internalField, setInternalField] = useState("displacement");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [internalStep, setInternalStep] = useState(0);
+
+  // Use external props if provided, otherwise use internal state
+  const activeField = externalField ?? internalField;
+  const currentStepIndex = externalStep ?? internalStep;
+  const setActiveField = onFieldChange ?? setInternalField;
 
   useEffect(() => {
     let cancelled = false;
@@ -141,10 +392,12 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
       .getSimulationMesh(simulationId)
       .then((data) => {
         if (!cancelled) {
-          setMeshData(data as MeshData);
-          const fields = Object.keys((data as MeshData).fields ?? {});
-          if (fields.length > 0) setActiveField(fields[0]);
-          setCurrentStepIndex(0);
+          const md = data as MeshData;
+          setMeshData(md);
+          const fields = Object.keys(md.fields ?? {});
+          if (fields.length > 0 && !externalField) setInternalField(fields[0]);
+          if (externalStep === undefined) setInternalStep(0);
+          onMeshDataLoaded?.(md);
         }
       })
       .catch((err) => {
@@ -212,6 +465,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
             activeField={activeField}
             currentStepIndex={currentStepIndex}
           />
+          <BoundaryConditionOverlay meshData={meshData} />
           <OrbitControls enableDamping dampingFactor={0.1} />
           <gridHelper
             args={[4, 10, "#15151f", "#1a1a28"]}
