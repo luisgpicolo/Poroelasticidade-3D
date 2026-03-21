@@ -110,6 +110,11 @@ export const apiClient = {
     return data;
   },
 
+  getSimulationProbes: async (id: string) => {
+    const { data } = await http.get(`/simulations/${id}/probes`);
+    return data;
+  },
+
   getSimulationResults: async (
     id: string,
     timestep?: number

@@ -10,6 +10,8 @@ import PropertiesPanel from '@/components/properties-panel';
 import TimelineScrubber from '@/components/timeline-scrubber';
 import LogPanel from '@/components/log-panel';
 import { apiClient } from '@/lib/api-client';
+import { ProbeLineChart } from '@/components/probe-chart';
+import { BarChart3 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -114,6 +116,12 @@ export default function SimulationViewerPage() {
   const [meshData, setMeshData] = useState<MeshData | null>(null);
   const [isBottomPanelCollapsed, setIsBottomPanelCollapsed] = useState(false);
 
+  // --- Probe state ---
+  const [probeData, setProbeData] = useState<any[] | null>(null);
+  const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
+  const [probeField, setProbeField] = useState<string>('displacement');
+  const [isProbesPanelVisible, setIsProbesPanelVisible] = useState(true);
+
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // --- Load mesh data ---
@@ -134,6 +142,31 @@ export default function SimulationViewerPage() {
       })
       .catch(() => {
         // Mesh may not exist yet for pending simulations; that is fine.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // --- Load probe data ---
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+
+    apiClient
+      .getSimulationProbes(id)
+      .then((data) => {
+        if (!cancelled) {
+          const probes = data as any[];
+          setProbeData(probes);
+          if (probes.length > 0 && !activeProbeId) {
+            setActiveProbeId(probes[0].id ?? probes[0].name ?? null);
+          }
+        }
+      })
+      .catch(() => {
+        // Probes may not exist; that is fine.
       });
 
     return () => {
@@ -331,6 +364,39 @@ export default function SimulationViewerPage() {
             <ViewerErrorBoundary>
               <VtkViewer simulationId={simulation.id} />
             </ViewerErrorBoundary>
+
+            {/* Viewport toolbar — probe panel toggle */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 8,
+                right: 8,
+                zIndex: 10,
+                display: 'flex',
+                gap: 4,
+              }}
+            >
+              <button
+                title={isProbesPanelVisible ? 'Hide probe panel' : 'Show probe panel'}
+                onClick={() => setIsProbesPanelVisible((v) => !v)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-primary)',
+                  background: isProbesPanelVisible
+                    ? 'var(--accent-primary)'
+                    : 'var(--bg-elevated)',
+                  color: isProbesPanelVisible ? '#fff' : 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <BarChart3 size={16} />
+              </button>
+            </div>
           </div>
 
           {/* TimelineScrubber (48px) */}
@@ -347,10 +413,83 @@ export default function SimulationViewerPage() {
           />
         </div>
 
-        {/* Right panel: PropertiesPanel (320px) */}
+        {/* Probe Line Analysis panel (380px, toggleable) */}
+        {isProbesPanelVisible && (
+          <div
+            style={{
+              width: 380,
+              flexShrink: 0,
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              borderLeft: '1px solid var(--border-primary)',
+              borderRight: '1px solid var(--border-primary)',
+              background: 'var(--bg-surface)',
+            }}
+          >
+            {/* Header */}
+            <div
+              style={{
+                height: 40,
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0 12px',
+                borderBottom: '1px solid var(--border-primary)',
+              }}
+            >
+              <span
+                className="text-xs font-semibold"
+                style={{ color: 'var(--text-primary)', letterSpacing: '0.02em' }}
+              >
+                Probe Line Analysis
+              </span>
+
+              {/* Probe selector dropdown */}
+              {probeData && probeData.length > 0 && (
+                <select
+                  value={activeProbeId ?? ''}
+                  onChange={(e) => setActiveProbeId(e.target.value)}
+                  style={{
+                    fontSize: 11,
+                    padding: '2px 6px',
+                    borderRadius: 4,
+                    border: '1px solid var(--border-primary)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-secondary)',
+                    outline: 'none',
+                    maxWidth: 160,
+                  }}
+                >
+                  {probeData.map((probe: any) => {
+                    const probeId = probe.id ?? probe.name;
+                    return (
+                      <option key={probeId} value={probeId}>
+                        {probe.name ?? probeId}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+            </div>
+
+            {/* Chart body */}
+            <div style={{ flex: 1, overflow: 'auto', padding: 8 }}>
+              <ProbeLineChart
+                probeData={probeData}
+                activeProbeId={activeProbeId}
+                field={probeField}
+                currentStepIndex={currentStepIndex}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Right panel: PropertiesPanel (280px) */}
         <div
           style={{
-            width: 320,
+            width: 280,
             flexShrink: 0,
             overflow: 'hidden',
           }}
