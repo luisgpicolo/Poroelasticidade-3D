@@ -46,6 +46,19 @@ const FIELD_TABS: { key: FieldKey; label: string; unit: string }[] = [
   { key: 'von_mises', label: 'Von Mises', unit: 'Pa' },
 ];
 
+/** Map mesh field names to probe field names (handles name mismatches). */
+const FIELD_ALIAS: Record<string, FieldKey> = {
+  displacement: 'displacement_z',
+  displacement_z: 'displacement_z',
+  pressure: 'pressure',
+  von_mises: 'von_mises',
+};
+
+function resolveFieldKey(raw: string | undefined | null): FieldKey | undefined {
+  if (!raw) return undefined;
+  return FIELD_ALIAS[raw];
+}
+
 /* ─── Viridis colormap (dark purple → teal → yellow) ────────────────── */
 
 function viridisColor(t: number): string {
@@ -89,22 +102,23 @@ function selectTimestepIndices(
   currentStepIndex: number,
   maxCurves: number,
 ): number[] {
+  if (total <= 1) return [0];
   if (total <= maxCurves) {
     return Array.from({ length: total }, (_, i) => i);
   }
 
+  // Evenly spread indices across all timesteps, always include first, last, and current
   const indices = new Set<number>();
   indices.add(0);
   indices.add(total - 1);
   indices.add(Math.min(currentStepIndex, total - 1));
 
-  const remaining = maxCurves - indices.size;
-  if (remaining > 0) {
-    for (let i = 0; i < remaining; i++) {
-      const t = (i + 1) / (remaining + 1);
-      const logIdx = Math.round(Math.pow(t, 1.5) * (total - 1));
-      indices.add(Math.min(logIdx, total - 1));
-    }
+  // Fill remaining slots with evenly spaced indices
+  const remaining = maxCurves - 3; // subtract first, last, current
+  for (let i = 0; i < remaining; i++) {
+    const frac = (i + 1) / (remaining + 1);
+    const idx = Math.round(frac * (total - 1));
+    indices.add(idx);
   }
 
   return Array.from(indices).sort((a, b) => a - b);
@@ -226,7 +240,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
   /* Field state */
   const [internalField, setInternalField] = useState<FieldKey>('displacement_z');
   const activeField: FieldKey =
-    (activeFieldProp as FieldKey) ?? (field as FieldKey) ?? internalField;
+    resolveFieldKey(activeFieldProp) ?? resolveFieldKey(field) ?? internalField;
   const onFieldChange = onFieldChangeProp ?? setInternalField;
 
   const probeData = resolvedProbe;
@@ -442,8 +456,8 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
                   type="monotone"
                   dataKey={`step_${stepIdx}`}
                   stroke={colors[`step_${stepIdx}`]}
-                  strokeWidth={isCurrent ? 2.5 : 1}
-                  strokeOpacity={isCurrent ? 1 : 0.4}
+                  strokeWidth={isCurrent ? 3 : 1.5}
+                  strokeOpacity={isCurrent ? 1 : 0.75}
                   dot={false}
                   activeDot={false}
                   isAnimationActive={false}
