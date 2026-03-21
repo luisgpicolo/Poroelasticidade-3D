@@ -409,7 +409,12 @@ export default function SolverPage() {
                 `[INFO] Resultados carregados: ${resultsData.mesh.time_steps.length} time steps`,
                 `[INFO] Solver: ${formatSolverType(resultsData.solver_type).label}`,
                 `[INFO] Vertices: ${Math.floor(resultsData.mesh.vertices.length / 3)} | Celulas: ${resultsData.mesh.cells.length > 0 ? "OK" : "N/A"}`,
+                `[INFO] Redirecionando para o painel de visualizacao...`,
               ]);
+              // Wait 1.5s for the user to see the log, then redirect to the full viewer
+              setTimeout(() => {
+                window.location.href = `/simulations/${id}`;
+              }, 1500);
             } else {
               setLogLines((prev) => [
                 ...prev,
