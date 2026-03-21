@@ -277,14 +277,14 @@ export default function NewSimulationPage() {
 
   const numberInputClass = inputClass + " font-mono";
 
-  const labelClass = "block text-xs text-[var(--text-secondary)] mb-1";
+  const labelClass = "block text-xs text-[var(--text-primary)] mb-1 font-medium";
 
   return (
     <div
       className="min-h-screen w-full px-6 py-8"
       style={{ background: "var(--bg-base)" }}
     >
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="w-full space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
           <Link
@@ -341,7 +341,7 @@ export default function NewSimulationPage() {
               </h2>
               <span
                 className="text-xs"
-                style={{ color: "var(--text-tertiary)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 Click a preset to auto-fill everything
               </span>
@@ -394,7 +394,7 @@ export default function NewSimulationPage() {
                     <p
                       className="text-[11px] leading-snug mb-1.5"
                       style={{
-                        color: "var(--text-tertiary)",
+                        color: "var(--text-secondary)",
                         display: "-webkit-box",
                         WebkitLineClamp: 2,
                         WebkitBoxOrient: "vertical",
@@ -405,7 +405,7 @@ export default function NewSimulationPage() {
                     </p>
                     <div
                       className="text-[10px] space-y-0.5"
-                      style={{ color: "var(--text-tertiary)" }}
+                      style={{ color: "var(--text-secondary)" }}
                     >
                       {rock && <div>Rock: {rock.name}</div>}
                       {fluid && <div>Fluid: {fluid.name}</div>}
@@ -442,7 +442,7 @@ export default function NewSimulationPage() {
                         ? "#fff"
                         : isActive
                           ? "var(--accent-primary)"
-                          : "var(--text-tertiary)",
+                          : "var(--text-secondary)",
                       boxShadow: isActive
                         ? "0 0 0 4px var(--accent-subtle, rgba(99,102,241,0.15))"
                         : "none",
@@ -462,7 +462,7 @@ export default function NewSimulationPage() {
                     style={{
                       color: isActive || isCompleted
                         ? "var(--text-primary)"
-                        : "var(--text-tertiary)",
+                        : "var(--text-secondary)",
                     }}
                   >
                     {step.label}
@@ -503,7 +503,7 @@ export default function NewSimulationPage() {
                 >
                   Select Rock Type
                 </h2>
-                <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
+                <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
                   Choose a rock type to pre-fill material properties. You can customize values later.
                 </p>
                 <RockSelector
@@ -522,7 +522,7 @@ export default function NewSimulationPage() {
                 >
                   Select Fluid Type
                 </h2>
-                <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
+                <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
                   Choose a pore fluid to set viscosity and other fluid properties.
                 </p>
                 <FluidSelector
@@ -659,7 +659,7 @@ export default function NewSimulationPage() {
                     )}
                   </div>
                 )}
-                <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   Adjust any value below. Edited fields override the rock/fluid defaults.
                 </p>
 
@@ -793,7 +793,7 @@ export default function NewSimulationPage() {
                     />
                     <span
                       className="block mt-0.5 text-[10px] font-mono"
-                      style={{ color: "var(--text-tertiary)" }}
+                      style={{ color: "var(--text-secondary)" }}
                     >
                       range: 100 ... 100000
                     </span>
@@ -1072,7 +1072,7 @@ function PropertyInput({
       {range && (
         <span
           className="block mt-0.5 text-[10px] font-mono"
-          style={{ color: "var(--text-tertiary)" }}
+          style={{ color: "var(--text-secondary)" }}
         >
           range: {range.min.toExponential(1)} ... {range.max.toExponential(1)}
         </span>
@@ -1123,7 +1123,7 @@ function ReviewRow({
       className="flex items-center justify-between px-4 py-2.5"
       style={{ borderBottom: "1px solid var(--border-subtle)" }}
     >
-      <span className="text-sm" style={{ color: "var(--text-tertiary)" }}>
+      <span className="text-sm" style={{ color: "var(--text-secondary)" }}>
         {label}
       </span>
       <span

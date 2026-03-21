@@ -30,10 +30,10 @@
   --border-focus: #5b5bd6;
 
   /* ── Text — high contrast, AAA compliant ── */
-  --text-primary: #ededef;
-  --text-secondary: #9898a6;
-  --text-tertiary: #5c5c6e;
-  --text-disabled: #3c3c4a;
+  --text-primary: #f5f5f7;
+  --text-secondary: #c8c8d4;
+  --text-tertiary: #8888a0;
+  --text-disabled: #55556a;
   --text-link: #8b8bf5;
 
   /* ── Accent — indigo / violet ── */
