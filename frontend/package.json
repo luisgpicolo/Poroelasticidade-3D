@@ -14,7 +14,7 @@
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@kitware/vtk.js": "^30.4.0",
+    "@kitware/vtk.js": "^35.3.2",
     "three": "^0.170.0",
     "@react-three/fiber": "^8.17.0",
     "@react-three/drei": "^9.120.0",
