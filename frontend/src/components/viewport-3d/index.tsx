@@ -447,7 +447,7 @@ export function Viewport3D({
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           gl={{ preserveDrawingBuffer: true }}
           style={{
-            background: '#0d0d12',
+            background: 'var(--bg-base, #0d0d12)',
           }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement;
@@ -496,7 +496,10 @@ export function Viewport3D({
       {isLoading && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/60">
           <div className="flex flex-col items-center gap-2">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+            <div
+              className="h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
+              style={{ borderColor: 'var(--accent-primary)', borderTopColor: 'transparent' }}
+            />
             <span className="text-sm" style={{ color: 'var(--text-secondary, #a1a1aa)' }}>
               Loading mesh...
             </span>
@@ -508,7 +511,7 @@ export function Viewport3D({
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70">
           <div className="text-center">
-            <p className="text-sm font-medium text-red-400">
+            <p className="text-sm font-medium" style={{ color: 'var(--status-error)' }}>
               Failed to load visualization
             </p>
             <p className="mt-1 text-xs" style={{ color: 'var(--text-tertiary, #666)' }}>
