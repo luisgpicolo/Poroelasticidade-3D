@@ -247,7 +247,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
       {meshData && (
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
-          style={{ background: "#f1f5f9" }}
+          style={{ background: "#0d0d12" }}
         >
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1} />
@@ -259,7 +259,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
           />
           <OrbitControls enableDamping dampingFactor={0.1} />
           <gridHelper
-            args={[4, 10, "#cbd5e1", "#e2e8f0"]}
+            args={[4, 10, "#1a1a22", "#2a2a35"]}
             rotation={[Math.PI / 2, 0, 0]}
           />
           <axesHelper args={[2]} />
@@ -268,19 +268,19 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
 
       {/* Loading overlay */}
       {isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/80">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/60">
           <div className="flex flex-col items-center gap-2">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
-            <span className="text-sm text-gray-500">Loading mesh...</span>
+            <span className="text-sm text-gray-400">Loading mesh...</span>
           </div>
         </div>
       )}
 
       {/* Error overlay */}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/90">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/70">
           <div className="text-center">
-            <p className="text-sm font-medium text-red-600">
+            <p className="text-sm font-medium text-red-400">
               Failed to load visualization
             </p>
             <p className="mt-1 text-xs text-gray-500">{error}</p>
@@ -352,7 +352,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
 
       {/* Field selector toolbar */}
       {availableFields.length > 0 && (
-        <div className="absolute bottom-4 left-4 flex gap-1 rounded-lg bg-white/90 p-1 shadow-md backdrop-blur">
+        <div className="absolute bottom-4 left-4 flex gap-1 rounded-lg bg-[#1a1a22]/90 p-1 shadow-md backdrop-blur border border-[#2a2a35]">
           {availableFields.map((field) => (
             <button
               key={field}
@@ -360,7 +360,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 activeField === field
                   ? "bg-blue-600 text-white"
-                  : "text-gray-600 hover:bg-gray-100"
+                  : "text-gray-400 hover:bg-[#2a2a35]"
               }`}
             >
               {field.replace(/_/g, " ")}
@@ -371,8 +371,8 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
 
       {/* Color scale legend with min/max */}
       {meshData && (
-        <div className="absolute right-4 top-4 rounded bg-white/90 p-2 shadow-md backdrop-blur">
-          <p className="mb-1 text-center text-[9px] font-semibold text-gray-700">
+        <div className="absolute right-4 top-4 rounded bg-[#1a1a22]/90 p-2 shadow-md backdrop-blur border border-[#2a2a35]">
+          <p className="mb-1 text-center text-[9px] font-semibold text-gray-400">
             {activeField.replace(/_/g, " ")}
           </p>
           <div className="flex items-stretch gap-1.5">
@@ -384,10 +384,10 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
               }}
             />
             <div className="flex flex-col justify-between">
-              <span className="text-[9px] font-mono text-gray-600">
+              <span className="text-[9px] font-mono text-gray-400">
                 {fieldMax.toExponential(2)}
               </span>
-              <span className="text-[9px] font-mono text-gray-600">
+              <span className="text-[9px] font-mono text-gray-400">
                 {fieldMin.toExponential(2)}
               </span>
             </div>

@@ -447,7 +447,7 @@ export function Viewport3D({
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           gl={{ preserveDrawingBuffer: true }}
           style={{
-            background: 'radial-gradient(ellipse at center, var(--bg-viewport, #1a1a2e) 0%, var(--bg-viewport, #0d0d1a) 100%)',
+            background: '#0d0d12',
           }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement;
@@ -480,10 +480,10 @@ export function Viewport3D({
             args={[10, 10]}
             cellSize={0.5}
             cellThickness={0.5}
-            cellColor="#444"
+            cellColor="#1a1a22"
             sectionSize={2}
             sectionThickness={1}
-            sectionColor="#666"
+            sectionColor="#2a2a35"
             fadeDistance={20}
             fadeStrength={1}
             infiniteGrid
