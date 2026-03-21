@@ -4,10 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "@/lib/api-client";
 
 /**
+ * Dynamically import a VTK.js module at runtime only.
+ * The template literal prevents Next.js / webpack from attempting
+ * static resolution of the path during the build.
+ */
+async function loadVtkModule(subpath: string) {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+  const mod = await import(
+    /* webpackIgnore: true */
+    `@kitware/vtk.js/${subpath}`
+  );
+  return mod.default ?? mod;
+}
+
+/**
  * Custom hook for managing a VTK.js 3D scene.
  *
  * Encapsulates the full VTK rendering pipeline:
- *   RenderWindow → Renderer → Actor → Mapper → PolyData
+ *   RenderWindow -> Renderer -> Actor -> Mapper -> PolyData
  *
  * Responsibilities:
  * - Initialise the VTK render window and attach it to a DOM container
@@ -37,37 +51,26 @@ export function useVtkScene(
 
   /**
    * Initialise the VTK.js rendering pipeline.
-   * We dynamically import @kitware/vtk.js to keep the bundle server-safe.
+   * All VTK modules are loaded dynamically at runtime so the build
+   * never attempts to statically resolve them.
    */
   const initScene = useCallback(async () => {
+    if (typeof window === "undefined") return;
+
     const container = containerRef.current;
     if (!container) return;
 
     try {
       // Dynamic imports — VTK.js is browser-only
-      const vtkFullScreenRenderWindow = (
-        await import(
-          "@kitware/vtk.js/Rendering/Misc/vtkFullScreenRenderWindow"
-        )
-      ).default;
-
-      const vtkMapper = (
-        await import("@kitware/vtk.js/Rendering/Core/vtkMapper")
-      ).default;
-      const vtkActor = (
-        await import("@kitware/vtk.js/Rendering/Core/vtkActor")
-      ).default;
-      const vtkPolyData = (
-        await import("@kitware/vtk.js/Common/DataModel/vtkPolyData")
-      ).default;
-      const vtkDataArray = (
-        await import("@kitware/vtk.js/Common/Core/vtkDataArray")
-      ).default;
-      const vtkColorTransferFunction = (
-        await import(
-          "@kitware/vtk.js/Rendering/Core/vtkColorTransferFunction"
-        )
-      ).default;
+      const vtkFullScreenRenderWindow = await loadVtkModule(
+        "Rendering/Misc/vtkFullScreenRenderWindow"
+      );
+      const vtkMapper = await loadVtkModule("Rendering/Core/vtkMapper");
+      const vtkActor = await loadVtkModule("Rendering/Core/vtkActor");
+      const vtkPolyData = await loadVtkModule("Common/DataModel/vtkPolyData");
+      const vtkColorTransferFunction = await loadVtkModule(
+        "Rendering/Core/vtkColorTransferFunction"
+      );
 
       // 1. Create the render window bound to the container element
       const fullScreenRenderer = vtkFullScreenRenderWindow.newInstance({
@@ -79,7 +82,7 @@ export function useVtkScene(
       const renderer = fullScreenRenderer.getRenderer();
       const interactor = renderWindow.getInteractor();
 
-      // 2. Build the colour lookup table (blue → red rainbow)
+      // 2. Build the colour lookup table (blue -> red rainbow)
       const lookupTable = vtkColorTransferFunction.newInstance();
       lookupTable.addRGBPoint(0.0, 0.0, 0.0, 1.0); // blue
       lookupTable.addRGBPoint(0.5, 0.0, 1.0, 0.0); // green
@@ -124,6 +127,8 @@ export function useVtkScene(
    * then populate the VTK PolyData.
    */
   const loadMesh = useCallback(async () => {
+    if (typeof window === "undefined") return;
+
     setIsLoading(true);
     setError(null);
 
@@ -140,7 +145,15 @@ export function useVtkScene(
       }
 
       const { polyData, renderer, renderWindow } = vtkObjects.current as {
-        polyData: { getPoints: () => { setData: (d: Float32Array, n: number) => void }; getPolys: () => { setData: (d: Uint32Array) => void }; getPointData: () => { addArray: (a: unknown) => void; setActiveScalars: (n: string) => void }; modified: () => void };
+        polyData: {
+          getPoints: () => { setData: (d: Float32Array, n: number) => void };
+          getPolys: () => { setData: (d: Uint32Array) => void };
+          getPointData: () => {
+            addArray: (a: unknown) => void;
+            setActiveScalars: (n: string) => void;
+          };
+          modified: () => void;
+        };
         renderer: { resetCamera: () => void };
         renderWindow: { render: () => void };
       };
@@ -158,9 +171,7 @@ export function useVtkScene(
       setAvailableFields(fields);
 
       for (const fieldName of fields) {
-        const vtkDataArray = (
-          await import("@kitware/vtk.js/Common/Core/vtkDataArray")
-        ).default;
+        const vtkDataArray = await loadVtkModule("Common/Core/vtkDataArray");
 
         const arr = vtkDataArray.newInstance({
           name: fieldName,
@@ -178,7 +189,8 @@ export function useVtkScene(
       renderer.resetCamera();
       renderWindow.render();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load mesh";
+      const message =
+        err instanceof Error ? err.message : "Failed to load mesh";
       setError(message);
     } finally {
       setIsLoading(false);
@@ -192,7 +204,10 @@ export function useVtkScene(
     if (!vtkObjects.current) return;
 
     const { polyData, renderWindow } = vtkObjects.current as {
-      polyData: { getPointData: () => { setActiveScalars: (n: string) => void }; modified: () => void };
+      polyData: {
+        getPointData: () => { setActiveScalars: (n: string) => void };
+        modified: () => void;
+      };
       renderWindow: { render: () => void };
     };
 
@@ -205,7 +220,9 @@ export function useVtkScene(
   useEffect(() => {
     return () => {
       if (vtkObjects.current) {
-        const rw = vtkObjects.current.renderWindow as { delete?: () => void } | null;
+        const rw = vtkObjects.current.renderWindow as {
+          delete?: () => void;
+        } | null;
         rw?.delete?.();
         vtkObjects.current = null;
       }
