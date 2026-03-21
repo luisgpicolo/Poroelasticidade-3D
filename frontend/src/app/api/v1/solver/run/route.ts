@@ -21,10 +21,19 @@ export async function POST(request: NextRequest) {
     const configPath = path.join(configDir, `${simId}.json`);
     writeFileSync(configPath, JSON.stringify(config, null, 2));
 
-    // Spawn Python subprocess (detached so it survives if the API request ends)
+    // Spawn Python subprocess using FEniCSx conda environment on D:\fenicsx
     const pythonScript = path.join(backendSolverDir, "run_standalone.py");
+    const fenicsPython = "D:\\fenicsx\\python.exe";
+    const fenicsPath = [
+      "D:\\fenicsx",
+      "D:\\fenicsx\\Scripts",
+      "D:\\fenicsx\\Library\\bin",
+      "D:\\fenicsx\\Library\\mingw-w64\\bin",
+      process.env.PATH || "",
+    ].join(";");
+
     const proc = spawn(
-      "python",
+      fenicsPython,
       [
         pythonScript,
         "--config",
@@ -38,6 +47,7 @@ export async function POST(request: NextRequest) {
         cwd: backendSolverDir,
         detached: true,
         stdio: "ignore",
+        env: { ...process.env, PATH: fenicsPath },
       }
     );
     proc.unref();
