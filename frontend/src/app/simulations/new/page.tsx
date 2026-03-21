@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCreateSimulation } from "@/hooks/use-simulation";
@@ -39,9 +39,9 @@ const GEOMETRY_TYPES = [
 ] as const;
 
 const DIFFICULTY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  beginner: { bg: "rgba(34,197,94,0.12)", text: "#22c55e", border: "rgba(34,197,94,0.3)" },
-  intermediate: { bg: "rgba(234,179,8,0.12)", text: "#eab308", border: "rgba(234,179,8,0.3)" },
-  advanced: { bg: "rgba(239,68,68,0.12)", text: "#ef4444", border: "rgba(239,68,68,0.3)" },
+  beginner: { bg: "rgba(48,164,108,0.12)", text: "#30a46c", border: "rgba(48,164,108,0.3)" },
+  intermediate: { bg: "rgba(245,166,35,0.12)", text: "#f5a623", border: "rgba(245,166,35,0.3)" },
+  advanced: { bg: "rgba(229,72,77,0.12)", text: "#e5484d", border: "rgba(229,72,77,0.3)" },
 };
 
 /**
@@ -70,11 +70,51 @@ function buildMaterialFromSelections(
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Slide animation wrapper                                             */
+/* ------------------------------------------------------------------ */
+
+function SlideTransition({
+  stepKey,
+  direction,
+  children,
+}: {
+  stepKey: number;
+  direction: "left" | "right";
+  children: React.ReactNode;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const translateFrom = direction === "left" ? "-16px" : "16px";
+    el.style.opacity = "0";
+    el.style.transform = `translateX(${translateFrom})`;
+    requestAnimationFrame(() => {
+      el.style.transition = "opacity 200ms ease, transform 200ms ease";
+      el.style.opacity = "1";
+      el.style.transform = "translateX(0)";
+    });
+  }, [stepKey, direction]);
+
+  return (
+    <div ref={containerRef} key={stepKey}>
+      {children}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Main page                                                           */
+/* ------------------------------------------------------------------ */
+
 export default function NewSimulationPage() {
   const router = useRouter();
   const createMutation = useCreateSimulation();
   const [currentStep, setCurrentStep] = useState(1);
   const [showPresets, setShowPresets] = useState(true);
+  const [slideDirection, setSlideDirection] = useState<"left" | "right">("right");
 
   // Rock / Fluid selection state
   const [selectedRockId, setSelectedRockId] = useState<string | null>(null);
@@ -107,6 +147,7 @@ export default function NewSimulationPage() {
       time_steps: 100,
       total_time: 1.0,
       convergence_tolerance: 1e-6,
+      mesh_elements: 1000,
     },
   });
 
@@ -189,9 +230,11 @@ export default function NewSimulationPage() {
         time_steps: preset.solver.time_steps,
         total_time: preset.solver.total_time,
         convergence_tolerance: preset.solver.tolerance,
+        mesh_elements: 1000,
       },
     });
     setShowPresets(false);
+    setSlideDirection("right");
     setCurrentStep(TOTAL_STEPS); // Jump to Review
   };
 
@@ -213,37 +256,49 @@ export default function NewSimulationPage() {
     }
   };
 
-  const goNext = () => setCurrentStep((s) => Math.min(s + 1, TOTAL_STEPS));
-  const goBack = () => setCurrentStep((s) => Math.max(s - 1, 1));
+  const goNext = () => {
+    setSlideDirection("right");
+    setCurrentStep((s) => Math.min(s + 1, TOTAL_STEPS));
+  };
+  const goBack = () => {
+    setSlideDirection("left");
+    setCurrentStep((s) => Math.max(s - 1, 1));
+  };
 
   const selectedRock = selectedRockId ? getRockById(normalizeId(selectedRockId)) : null;
   const selectedFluid = selectedFluidId ? getFluidById(normalizeId(selectedFluidId)) : null;
 
   const inputClass =
-    "w-full rounded-md border px-3 py-2 text-sm outline-none transition-colors " +
+    "w-full rounded-md border px-3 py-2 text-sm outline-none " +
     "bg-[var(--bg-elevated)] border-[var(--border-default)] text-[var(--text-primary)] " +
     "placeholder:text-[var(--text-tertiary)] " +
-    "focus:border-[var(--accent-primary)] focus:shadow-[0_0_0_3px_rgba(99,102,241,0.15)]";
+    "focus:border-[var(--border-focus)] focus:shadow-[var(--shadow-glow)] " +
+    "transition-all duration-200";
 
   const numberInputClass = inputClass + " font-mono";
 
-  const labelClass = "block text-[13px] text-[var(--text-secondary)] mb-1";
+  const labelClass = "block text-xs text-[var(--text-secondary)] mb-1";
 
   return (
     <div
-      className="min-h-screen px-4 py-8"
+      className="min-h-screen w-full px-6 py-8"
       style={{ background: "var(--bg-base)" }}
     >
-      <div className="mx-auto max-w-3xl space-y-8">
+      <div className="mx-auto max-w-4xl space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <Link
             href="/simulations"
-            className="flex items-center gap-1 text-sm transition-colors hover:opacity-80"
+            className="flex items-center justify-center rounded-md p-1.5 transition-colors duration-200"
             style={{ color: "var(--text-secondary)" }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.color = "var(--text-primary)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.color = "var(--text-secondary)";
+            }}
           >
-            <ArrowLeft size={16} />
-            Back
+            <ArrowLeft size={18} />
           </Link>
           <h1
             className="text-[20px] font-semibold"
@@ -255,7 +310,7 @@ export default function NewSimulationPage() {
           <button
             type="button"
             onClick={() => setShowPresets((p) => !p)}
-            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-200"
             style={{
               background: "var(--accent-subtle, rgba(99,102,241,0.1))",
               color: "var(--accent-primary)",
@@ -304,18 +359,18 @@ export default function NewSimulationPage() {
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className="flex-shrink-0 text-left rounded-lg border p-3 transition-all hover:scale-[1.02]"
+                    className="flex-shrink-0 text-left rounded-lg border p-3 transition-all duration-200"
                     style={{
                       width: 220,
                       background: "var(--bg-elevated)",
-                      borderColor: "var(--border-default)",
+                      borderColor: "var(--border-subtle)",
                       cursor: "pointer",
                     }}
                     onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.borderColor = "var(--accent-primary)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "var(--border-default)";
                     }}
                     onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.borderColor = "var(--border-default)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "var(--border-subtle)";
                     }}
                   >
                     <div className="flex items-start justify-between gap-1 mb-1.5">
@@ -362,8 +417,8 @@ export default function NewSimulationPage() {
           </div>
         )}
 
-        {/* Stepper */}
-        <div className="flex items-start justify-between">
+        {/* Horizontal Stepper */}
+        <div className="flex items-start justify-between px-2">
           {STEPS.map((step, i) => {
             const isActive = step.id === currentStep;
             const isCompleted = step.id < currentStep;
@@ -373,38 +428,41 @@ export default function NewSimulationPage() {
                 <div className="flex flex-col items-center gap-1.5">
                   {/* Circle */}
                   <div
-                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer"
                     style={{
-                      borderColor: isCompleted
-                        ? "var(--status-success)"
+                      border: isCompleted
+                        ? "none"
                         : isActive
-                          ? "var(--accent-primary)"
-                          : "var(--border-default)",
+                          ? "2px solid var(--accent-primary)"
+                          : "2px solid var(--border-default)",
                       background: isCompleted
-                        ? "var(--status-success)"
+                        ? "var(--accent-primary)"
+                        : "transparent",
+                      color: isCompleted
+                        ? "#fff"
                         : isActive
                           ? "var(--accent-primary)"
-                          : "transparent",
-                      color:
-                        isCompleted || isActive
-                          ? "#fff"
                           : "var(--text-tertiary)",
+                      boxShadow: isActive
+                        ? "0 0 0 4px var(--accent-subtle, rgba(99,102,241,0.15))"
+                        : "none",
                     }}
                     onClick={() => {
-                      if (isCompleted) setCurrentStep(step.id);
+                      if (isCompleted) {
+                        setSlideDirection("left");
+                        setCurrentStep(step.id);
+                      }
                     }}
                   >
-                    {isCompleted ? <Check size={14} /> : step.id}
+                    {isCompleted ? <Check size={14} strokeWidth={3} /> : step.id}
                   </div>
                   {/* Label */}
                   <span
-                    className="text-[10px] whitespace-nowrap"
+                    className="text-[10px] whitespace-nowrap font-medium"
                     style={{
-                      color: isActive
+                      color: isActive || isCompleted
                         ? "var(--text-primary)"
-                        : isCompleted
-                          ? "var(--text-secondary)"
-                          : "var(--text-tertiary)",
+                        : "var(--text-tertiary)",
                     }}
                   >
                     {step.label}
@@ -413,11 +471,11 @@ export default function NewSimulationPage() {
                 {/* Connecting line */}
                 {i < STEPS.length - 1 && (
                   <div
-                    className="mt-4 h-[2px] flex-1 mx-1"
+                    className="mt-4 h-[2px] flex-1 mx-2 rounded-full transition-colors duration-200"
                     style={{
                       background: isCompleted
-                        ? "var(--status-success)"
-                        : "var(--border-default)",
+                        ? "var(--accent-primary)"
+                        : "var(--border-subtle)",
                     }}
                   />
                 )}
@@ -428,421 +486,453 @@ export default function NewSimulationPage() {
 
         {/* Step Content Card */}
         <div
-          className="rounded-lg border p-6"
+          className="rounded-lg border"
           style={{
             background: "var(--bg-surface)",
             borderColor: "var(--border-subtle)",
+            padding: 24,
           }}
         >
-          {/* Step 1 - Rock Type */}
-          {currentStep === 1 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Select Rock Type
-              </h2>
-              <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
-                Choose a rock type to pre-fill material properties. You can customize values later.
-              </p>
-              <RockSelector
-                selectedRockId={selectedRockId ? normalizeId(selectedRockId) : null}
-                onSelect={handleRockSelect}
-              />
-            </div>
-          )}
-
-          {/* Step 2 - Fluid Type */}
-          {currentStep === 2 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Select Fluid Type
-              </h2>
-              <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
-                Choose a pore fluid to set viscosity and other fluid properties.
-              </p>
-              <FluidSelector
-                selectedFluidId={selectedFluidId ? normalizeId(selectedFluidId) : null}
-                onSelect={handleFluidSelect}
-              />
-            </div>
-          )}
-
-          {/* Step 3 - Basic Info */}
-          {currentStep === 3 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Basic Information
-              </h2>
-              <div>
-                <label className={labelClass}>Name</label>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => updateField("name", e.target.value)}
-                  className={inputClass}
-                  placeholder="My Simulation"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Description</label>
-                <textarea
-                  value={form.description}
-                  onChange={(e) => updateField("description", e.target.value)}
-                  className={inputClass}
-                  rows={4}
-                  placeholder="Optional description..."
-                  style={{ resize: "vertical" }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Step 4 - Geometry */}
-          {currentStep === 4 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Geometry
-              </h2>
-              <div>
-                <label className={labelClass}>Type</label>
-                <select
-                  value={form.geometry_type}
-                  onChange={(e) =>
-                    updateField("geometry_type", e.target.value)
-                  }
-                  className={inputClass}
+          <SlideTransition stepKey={currentStep} direction={slideDirection}>
+            {/* Step 1 - Rock Type */}
+            {currentStep === 1 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
                 >
-                  {GEOMETRY_TYPES.map((gt) => (
-                    <option key={gt.value} value={gt.value}>
-                      {gt.label}
-                    </option>
-                  ))}
-                </select>
+                  Select Rock Type
+                </h2>
+                <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
+                  Choose a rock type to pre-fill material properties. You can customize values later.
+                </p>
+                <RockSelector
+                  selectedRockId={selectedRockId ? normalizeId(selectedRockId) : null}
+                  onSelect={handleRockSelect}
+                />
               </div>
-              <div className="grid grid-cols-3 gap-4">
-                {["length", "width", "height"].map((dim) => (
-                  <div key={dim}>
-                    <label className={labelClass}>
-                      {dim.charAt(0).toUpperCase() + dim.slice(1)} (m)
-                    </label>
+            )}
+
+            {/* Step 2 - Fluid Type */}
+            {currentStep === 2 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Select Fluid Type
+                </h2>
+                <p className="text-sm" style={{ color: "var(--text-tertiary)" }}>
+                  Choose a pore fluid to set viscosity and other fluid properties.
+                </p>
+                <FluidSelector
+                  selectedFluidId={selectedFluidId ? normalizeId(selectedFluidId) : null}
+                  onSelect={handleFluidSelect}
+                />
+              </div>
+            )}
+
+            {/* Step 3 - Basic Info */}
+            {currentStep === 3 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Basic Information
+                </h2>
+                <div>
+                  <label className={labelClass}>Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => updateField("name", e.target.value)}
+                    className={inputClass}
+                    placeholder="My Simulation"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Description</label>
+                  <textarea
+                    value={form.description}
+                    onChange={(e) => updateField("description", e.target.value)}
+                    className={inputClass}
+                    rows={4}
+                    placeholder="Optional description..."
+                    style={{ resize: "vertical" }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Step 4 - Geometry */}
+            {currentStep === 4 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Geometry
+                </h2>
+                <div>
+                  <label className={labelClass}>Type</label>
+                  <select
+                    value={form.geometry_type}
+                    onChange={(e) =>
+                      updateField("geometry_type", e.target.value)
+                    }
+                    className={inputClass}
+                  >
+                    {GEOMETRY_TYPES.map((gt) => (
+                      <option key={gt.value} value={gt.value}>
+                        {gt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  {["length", "width", "height"].map((dim) => (
+                    <div key={dim}>
+                      <label className={labelClass}>
+                        {dim.charAt(0).toUpperCase() + dim.slice(1)} (m)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={form.geometry_parameters?.[dim] ?? ""}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!Number.isNaN(v)) updateGeometry(dim, v);
+                        }}
+                        className={numberInputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Step 5 - Property Editor (Material) */}
+            {currentStep === 5 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Material Properties
+                </h2>
+                {(selectedRock || selectedFluid) && (
+                  <div
+                    className="flex items-center gap-3 rounded-md p-3 text-sm"
+                    style={{
+                      background: "var(--accent-subtle, rgba(99,102,241,0.06))",
+                      border: "1px solid var(--accent-primary)",
+                    }}
+                  >
+                    <span style={{ color: "var(--text-secondary)" }}>
+                      Pre-filled from:
+                    </span>
+                    {selectedRock && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-xs font-medium"
+                        style={{
+                          background: selectedRock.color_hex + "22",
+                          color: "var(--text-primary)",
+                          border: `1px solid ${selectedRock.color_hex}66`,
+                        }}
+                      >
+                        {selectedRock.name}
+                      </span>
+                    )}
+                    {selectedFluid && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-xs font-medium"
+                        style={{
+                          background: selectedFluid.color_hex + "22",
+                          color: "var(--text-primary)",
+                          border: `1px solid ${selectedFluid.color_hex}66`,
+                        }}
+                      >
+                        {selectedFluid.name}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
+                  Adjust any value below. Edited fields override the rock/fluid defaults.
+                </p>
+
+                {/* Rock properties */}
+                <div>
+                  <h3
+                    className="text-sm font-medium mb-3"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Rock Properties
+                  </h3>
+                  <div className="grid grid-cols-2 gap-4">
+                    <PropertyInput
+                      label="Young's Modulus (Pa)"
+                      value={form.material_properties.young_modulus}
+                      defaultValue={selectedRock?.properties.youngs_modulus.value}
+                      range={selectedRock ? { min: selectedRock.properties.youngs_modulus.min, max: selectedRock.properties.youngs_modulus.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("young_modulus", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                    <PropertyInput
+                      label="Poisson's Ratio"
+                      value={form.material_properties.poisson_ratio}
+                      defaultValue={selectedRock?.properties.poissons_ratio.value}
+                      range={selectedRock ? { min: selectedRock.properties.poissons_ratio.min, max: selectedRock.properties.poissons_ratio.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("poisson_ratio", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                    <PropertyInput
+                      label="Permeability (m2)"
+                      value={form.material_properties.permeability}
+                      defaultValue={selectedRock?.properties.permeability.value}
+                      range={selectedRock ? { min: selectedRock.properties.permeability.min, max: selectedRock.properties.permeability.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("permeability", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                    <PropertyInput
+                      label="Biot Coefficient"
+                      value={form.material_properties.biot_coefficient}
+                      defaultValue={selectedRock?.properties.biot_coefficient.value}
+                      range={selectedRock ? { min: selectedRock.properties.biot_coefficient.min, max: selectedRock.properties.biot_coefficient.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("biot_coefficient", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                    <PropertyInput
+                      label="Porosity"
+                      value={form.material_properties.porosity}
+                      defaultValue={selectedRock?.properties.porosity.value}
+                      range={selectedRock ? { min: selectedRock.properties.porosity.min, max: selectedRock.properties.porosity.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("porosity", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                  </div>
+                </div>
+
+                {/* Fluid properties */}
+                <div>
+                  <h3
+                    className="text-sm font-medium mb-3"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Fluid Properties
+                  </h3>
+                  <div className="grid grid-cols-2 gap-4">
+                    <PropertyInput
+                      label="Fluid Viscosity (Pa.s)"
+                      value={form.material_properties.fluid_viscosity}
+                      defaultValue={selectedFluid?.properties.viscosity.value}
+                      range={selectedFluid ? { min: selectedFluid.properties.viscosity.min, max: selectedFluid.properties.viscosity.max } : undefined}
+                      onChange={(v) => handlePropertyOverride("fluid_viscosity", v)}
+                      inputClass={numberInputClass}
+                      labelClass={labelClass}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Step 6 - Solver */}
+            {currentStep === 6 && (
+              <div className="space-y-5">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Solver Settings
+                </h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <NumberInput
+                    label="Time Steps"
+                    value={form.solver_settings.time_steps}
+                    onChange={(v) => updateSolver("time_steps", v)}
+                    inputClass={numberInputClass}
+                    labelClass={labelClass}
+                  />
+                  <NumberInput
+                    label="Total Time (s)"
+                    value={form.solver_settings.total_time}
+                    onChange={(v) => updateSolver("total_time", v)}
+                    inputClass={numberInputClass}
+                    labelClass={labelClass}
+                  />
+                  <NumberInput
+                    label="Convergence Tolerance"
+                    value={form.solver_settings.convergence_tolerance}
+                    onChange={(v) => updateSolver("convergence_tolerance", v)}
+                    inputClass={numberInputClass}
+                    labelClass={labelClass}
+                  />
+                  <div>
+                    <label className={labelClass}>Mesh Elements</label>
                     <input
                       type="number"
-                      step="any"
-                      value={form.geometry_parameters?.[dim] ?? ""}
+                      min={100}
+                      max={100000}
+                      step={100}
+                      value={form.solver_settings.mesh_elements ?? 1000}
                       onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        if (!Number.isNaN(v)) updateGeometry(dim, v);
+                        const v = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(v)) {
+                          const clamped = Math.max(100, Math.min(100000, v));
+                          updateSolver("mesh_elements", clamped);
+                        }
                       }}
                       className={numberInputClass}
                     />
+                    <span
+                      className="block mt-0.5 text-[10px] font-mono"
+                      style={{ color: "var(--text-tertiary)" }}
+                    >
+                      range: 100 ... 100000
+                    </span>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Step 5 - Property Editor (Material) */}
-          {currentStep === 5 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Material Properties
-              </h2>
-              {(selectedRock || selectedFluid) && (
-                <div
-                  className="flex items-center gap-3 rounded-md p-3 text-sm"
-                  style={{
-                    background: "var(--accent-subtle, rgba(99,102,241,0.06))",
-                    border: "1px solid var(--accent-primary)",
-                  }}
-                >
-                  <span style={{ color: "var(--text-secondary)" }}>
-                    Pre-filled from:
-                  </span>
-                  {selectedRock && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-xs font-medium"
-                      style={{
-                        background: selectedRock.color_hex + "22",
-                        color: "var(--text-primary)",
-                        border: `1px solid ${selectedRock.color_hex}66`,
-                      }}
-                    >
-                      {selectedRock.name}
-                    </span>
-                  )}
-                  {selectedFluid && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-xs font-medium"
-                      style={{
-                        background: selectedFluid.color_hex + "22",
-                        color: "var(--text-primary)",
-                        border: `1px solid ${selectedFluid.color_hex}66`,
-                      }}
-                    >
-                      {selectedFluid.name}
-                    </span>
-                  )}
                 </div>
-              )}
-              <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
-                Adjust any value below. Edited fields override the rock/fluid defaults.
-              </p>
+              </div>
+            )}
 
-              {/* Rock properties */}
-              <div>
-                <h3
-                  className="text-sm font-medium mb-3"
-                  style={{ color: "var(--text-secondary)" }}
+            {/* Step 7 - Review */}
+            {currentStep === 7 && (
+              <div className="space-y-6">
+                <h2
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--text-primary)" }}
                 >
-                  Rock Properties
-                </h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <PropertyInput
-                    label="Young's Modulus (Pa)"
-                    value={form.material_properties.young_modulus}
-                    defaultValue={selectedRock?.properties.youngs_modulus.value}
-                    range={selectedRock ? { min: selectedRock.properties.youngs_modulus.min, max: selectedRock.properties.youngs_modulus.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("young_modulus", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
+                  Review
+                </h2>
+
+                {createMutation.isError && (
+                  <p className="text-sm" style={{ color: "var(--status-error)" }}>
+                    Failed to create simulation. Please check the inputs and try
+                    again.
+                  </p>
+                )}
+
+                <ReviewSection title="Rock & Fluid Selection">
+                  <ReviewRow
+                    label="Rock Type"
+                    value={selectedRock?.name ?? "Not selected (using defaults)"}
                   />
-                  <PropertyInput
+                  <ReviewRow
+                    label="Fluid Type"
+                    value={selectedFluid?.name ?? "Not selected (using defaults)"}
+                  />
+                  {Object.keys(rockOverrides).length > 0 && (
+                    <ReviewRow
+                      label="Rock Overrides"
+                      value={`${Object.keys(rockOverrides).length} properties customized`}
+                    />
+                  )}
+                  {Object.keys(fluidOverrides).length > 0 && (
+                    <ReviewRow
+                      label="Fluid Overrides"
+                      value={`${Object.keys(fluidOverrides).length} properties customized`}
+                    />
+                  )}
+                </ReviewSection>
+
+                <ReviewSection title="Basic Info">
+                  <ReviewRow label="Name" value={form.name || "--"} />
+                  <ReviewRow
+                    label="Description"
+                    value={form.description || "--"}
+                  />
+                </ReviewSection>
+
+                <ReviewSection title="Geometry">
+                  <ReviewRow
+                    label="Type"
+                    value={
+                      GEOMETRY_TYPES.find((g) => g.value === form.geometry_type)
+                        ?.label ?? form.geometry_type
+                    }
+                  />
+                  <ReviewRow
+                    label="Length"
+                    value={`${form.geometry_parameters?.length ?? "--"} m`}
+                    mono
+                  />
+                  <ReviewRow
+                    label="Width"
+                    value={`${form.geometry_parameters?.width ?? "--"} m`}
+                    mono
+                  />
+                  <ReviewRow
+                    label="Height"
+                    value={`${form.geometry_parameters?.height ?? "--"} m`}
+                    mono
+                  />
+                </ReviewSection>
+
+                <ReviewSection title="Material Properties">
+                  <ReviewRow
+                    label="Young's Modulus"
+                    value={`${form.material_properties.young_modulus.toExponential(2)} Pa`}
+                    mono
+                  />
+                  <ReviewRow
                     label="Poisson's Ratio"
-                    value={form.material_properties.poisson_ratio}
-                    defaultValue={selectedRock?.properties.poissons_ratio.value}
-                    range={selectedRock ? { min: selectedRock.properties.poissons_ratio.min, max: selectedRock.properties.poissons_ratio.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("poisson_ratio", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
+                    value={`${form.material_properties.poisson_ratio}`}
+                    mono
                   />
-                  <PropertyInput
-                    label="Permeability (m2)"
-                    value={form.material_properties.permeability}
-                    defaultValue={selectedRock?.properties.permeability.value}
-                    range={selectedRock ? { min: selectedRock.properties.permeability.min, max: selectedRock.properties.permeability.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("permeability", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
+                  <ReviewRow
+                    label="Permeability"
+                    value={`${form.material_properties.permeability.toExponential(2)} m2`}
+                    mono
                   />
-                  <PropertyInput
+                  <ReviewRow
                     label="Biot Coefficient"
-                    value={form.material_properties.biot_coefficient}
-                    defaultValue={selectedRock?.properties.biot_coefficient.value}
-                    range={selectedRock ? { min: selectedRock.properties.biot_coefficient.min, max: selectedRock.properties.biot_coefficient.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("biot_coefficient", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
+                    value={`${form.material_properties.biot_coefficient}`}
+                    mono
                   />
-                  <PropertyInput
+                  <ReviewRow
                     label="Porosity"
-                    value={form.material_properties.porosity}
-                    defaultValue={selectedRock?.properties.porosity.value}
-                    range={selectedRock ? { min: selectedRock.properties.porosity.min, max: selectedRock.properties.porosity.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("porosity", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
+                    value={`${form.material_properties.porosity}`}
+                    mono
                   />
-                </div>
-              </div>
-
-              {/* Fluid properties */}
-              <div>
-                <h3
-                  className="text-sm font-medium mb-3"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  Fluid Properties
-                </h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <PropertyInput
-                    label="Fluid Viscosity (Pa.s)"
-                    value={form.material_properties.fluid_viscosity}
-                    defaultValue={selectedFluid?.properties.viscosity.value}
-                    range={selectedFluid ? { min: selectedFluid.properties.viscosity.min, max: selectedFluid.properties.viscosity.max } : undefined}
-                    onChange={(v) => handlePropertyOverride("fluid_viscosity", v)}
-                    inputClass={numberInputClass}
-                    labelClass={labelClass}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Step 6 - Solver */}
-          {currentStep === 6 && (
-            <div className="space-y-5">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Solver Settings
-              </h2>
-              <div className="grid grid-cols-3 gap-4">
-                <NumberInput
-                  label="Time Steps"
-                  value={form.solver_settings.time_steps}
-                  onChange={(v) => updateSolver("time_steps", v)}
-                  inputClass={numberInputClass}
-                  labelClass={labelClass}
-                />
-                <NumberInput
-                  label="Total Time (s)"
-                  value={form.solver_settings.total_time}
-                  onChange={(v) => updateSolver("total_time", v)}
-                  inputClass={numberInputClass}
-                  labelClass={labelClass}
-                />
-                <NumberInput
-                  label="Convergence Tolerance"
-                  value={form.solver_settings.convergence_tolerance}
-                  onChange={(v) => updateSolver("convergence_tolerance", v)}
-                  inputClass={numberInputClass}
-                  labelClass={labelClass}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Step 7 - Review */}
-          {currentStep === 7 && (
-            <div className="space-y-6">
-              <h2
-                className="text-lg font-semibold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                Review
-              </h2>
-
-              {createMutation.isError && (
-                <p className="text-sm" style={{ color: "var(--status-error)" }}>
-                  Failed to create simulation. Please check the inputs and try
-                  again.
-                </p>
-              )}
-
-              <ReviewSection title="Rock & Fluid Selection">
-                <ReviewRow
-                  label="Rock Type"
-                  value={selectedRock?.name ?? "Not selected (using defaults)"}
-                />
-                <ReviewRow
-                  label="Fluid Type"
-                  value={selectedFluid?.name ?? "Not selected (using defaults)"}
-                />
-                {Object.keys(rockOverrides).length > 0 && (
                   <ReviewRow
-                    label="Rock Overrides"
-                    value={`${Object.keys(rockOverrides).length} properties customized`}
+                    label="Fluid Viscosity"
+                    value={`${form.material_properties.fluid_viscosity.toExponential(2)} Pa.s`}
+                    mono
                   />
-                )}
-                {Object.keys(fluidOverrides).length > 0 && (
+                </ReviewSection>
+
+                <ReviewSection title="Solver Settings">
                   <ReviewRow
-                    label="Fluid Overrides"
-                    value={`${Object.keys(fluidOverrides).length} properties customized`}
+                    label="Time Steps"
+                    value={`${form.solver_settings.time_steps}`}
+                    mono
                   />
-                )}
-              </ReviewSection>
-
-              <ReviewSection title="Basic Info">
-                <ReviewRow label="Name" value={form.name || "--"} />
-                <ReviewRow
-                  label="Description"
-                  value={form.description || "--"}
-                />
-              </ReviewSection>
-
-              <ReviewSection title="Geometry">
-                <ReviewRow
-                  label="Type"
-                  value={
-                    GEOMETRY_TYPES.find((g) => g.value === form.geometry_type)
-                      ?.label ?? form.geometry_type
-                  }
-                />
-                <ReviewRow
-                  label="Length"
-                  value={`${form.geometry_parameters?.length ?? "--"} m`}
-                  mono
-                />
-                <ReviewRow
-                  label="Width"
-                  value={`${form.geometry_parameters?.width ?? "--"} m`}
-                  mono
-                />
-                <ReviewRow
-                  label="Height"
-                  value={`${form.geometry_parameters?.height ?? "--"} m`}
-                  mono
-                />
-              </ReviewSection>
-
-              <ReviewSection title="Material Properties">
-                <ReviewRow
-                  label="Young's Modulus"
-                  value={`${form.material_properties.young_modulus.toExponential(2)} Pa`}
-                  mono
-                />
-                <ReviewRow
-                  label="Poisson's Ratio"
-                  value={`${form.material_properties.poisson_ratio}`}
-                  mono
-                />
-                <ReviewRow
-                  label="Permeability"
-                  value={`${form.material_properties.permeability.toExponential(2)} m2`}
-                  mono
-                />
-                <ReviewRow
-                  label="Biot Coefficient"
-                  value={`${form.material_properties.biot_coefficient}`}
-                  mono
-                />
-                <ReviewRow
-                  label="Porosity"
-                  value={`${form.material_properties.porosity}`}
-                  mono
-                />
-                <ReviewRow
-                  label="Fluid Viscosity"
-                  value={`${form.material_properties.fluid_viscosity.toExponential(2)} Pa.s`}
-                  mono
-                />
-              </ReviewSection>
-
-              <ReviewSection title="Solver Settings">
-                <ReviewRow
-                  label="Time Steps"
-                  value={`${form.solver_settings.time_steps}`}
-                  mono
-                />
-                <ReviewRow
-                  label="Total Time"
-                  value={`${form.solver_settings.total_time} s`}
-                  mono
-                />
-                <ReviewRow
-                  label="Convergence Tolerance"
-                  value={`${form.solver_settings.convergence_tolerance}`}
-                  mono
-                />
-              </ReviewSection>
-            </div>
-          )}
+                  <ReviewRow
+                    label="Total Time"
+                    value={`${form.solver_settings.total_time} s`}
+                    mono
+                  />
+                  <ReviewRow
+                    label="Convergence Tolerance"
+                    value={`${form.solver_settings.convergence_tolerance}`}
+                    mono
+                  />
+                  <ReviewRow
+                    label="Mesh Elements"
+                    value={`${form.solver_settings.mesh_elements ?? 1000}`}
+                    mono
+                  />
+                </ReviewSection>
+              </div>
+            )}
+          </SlideTransition>
         </div>
 
         {/* Navigation Buttons */}
@@ -852,10 +942,16 @@ export default function NewSimulationPage() {
               <button
                 type="button"
                 onClick={goBack}
-                className="flex items-center gap-1 rounded-md px-4 py-2 text-sm font-medium transition-colors hover:opacity-80"
+                className="flex items-center gap-1 rounded-md px-4 py-2 text-sm font-medium transition-colors duration-200"
                 style={{
                   color: "var(--text-secondary)",
                   background: "transparent",
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = "var(--text-primary)";
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = "var(--text-secondary)";
                 }}
               >
                 <ChevronLeft size={16} />
@@ -868,7 +964,7 @@ export default function NewSimulationPage() {
               <button
                 type="button"
                 onClick={goNext}
-                className="flex items-center gap-1 rounded-md px-5 py-2 text-sm font-medium text-white transition-colors hover:opacity-90"
+                className="flex items-center gap-1 rounded-md px-5 py-2 text-sm font-medium text-white transition-colors duration-200 hover:opacity-90"
                 style={{ background: "var(--accent-primary)" }}
               >
                 Next
@@ -879,7 +975,7 @@ export default function NewSimulationPage() {
                 type="button"
                 onClick={handleSubmit}
                 disabled={createMutation.isPending}
-                className="flex items-center gap-1 rounded-md px-5 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md px-5 py-2 text-sm font-medium text-white transition-colors duration-200 hover:opacity-90 disabled:opacity-50"
                 style={{ background: "var(--accent-primary)" }}
               >
                 {createMutation.isPending
@@ -955,8 +1051,8 @@ function PropertyInput({
           <span
             className="ml-1.5 text-[10px] font-medium rounded px-1 py-0.5"
             style={{
-              background: "rgba(234,179,8,0.15)",
-              color: "#eab308",
+              background: "rgba(245,166,35,0.15)",
+              color: "#f5a623",
             }}
           >
             edited
@@ -1001,9 +1097,10 @@ function ReviewSection({
         {title}
       </h3>
       <div
-        className="divide-y rounded-md border"
+        className="rounded-md overflow-hidden"
         style={{
-          borderColor: "var(--border-subtle)",
+          background: "var(--bg-elevated)",
+          border: "1px solid var(--border-subtle)",
         }}
       >
         {children}
@@ -1023,8 +1120,8 @@ function ReviewRow({
 }) {
   return (
     <div
-      className="flex items-center justify-between px-4 py-2.5 border-b last:border-b-0"
-      style={{ borderColor: "var(--border-subtle)" }}
+      className="flex items-center justify-between px-4 py-2.5"
+      style={{ borderBottom: "1px solid var(--border-subtle)" }}
     >
       <span className="text-sm" style={{ color: "var(--text-tertiary)" }}>
         {label}
