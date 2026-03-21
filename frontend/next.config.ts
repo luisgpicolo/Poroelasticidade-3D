@@ -6,15 +6,6 @@ const require = createRequire(import.meta.url);
 const nextConfig: NextConfig = {
   output: "standalone",
 
-  async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"}/api/:path*`,
-      },
-    ];
-  },
-
   webpack(config, { isServer }) {
     // VTK.js requires shader files to be loaded as raw strings
     config.module.rules.push({
