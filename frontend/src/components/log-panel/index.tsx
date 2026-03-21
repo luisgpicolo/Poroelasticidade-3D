@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   LineChart,
@@ -75,9 +75,27 @@ const tabs: { id: TabId; label: string }[] = [
 
 export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: LogPanelProps) {
   const [activeTab, setActiveTab] = useState<TabId>('log');
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0 });
 
   const logEntries = useMemo(() => generateLogEntries(simulation), [simulation]);
   const convergenceData = useMemo(() => generateConvergenceData(), []);
+
+  /* Sliding underline measurement */
+  useEffect(() => {
+    if (!tabBarRef.current) return;
+    const activeButton = tabBarRef.current.querySelector(
+      `[data-tab="${activeTab}"]`
+    ) as HTMLElement | null;
+    if (activeButton) {
+      const barRect = tabBarRef.current.getBoundingClientRect();
+      const btnRect = activeButton.getBoundingClientRect();
+      setUnderlineStyle({
+        left: btnRect.left - barRect.left,
+        width: btnRect.width,
+      });
+    }
+  }, [activeTab]);
 
   const logLevelColor = (level: LogEntry['level']) => {
     switch (level) {
@@ -85,8 +103,6 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
         return 'var(--status-error)';
       case 'warning':
         return 'var(--status-warning)';
-      case 'converged':
-        return 'var(--text-secondary)';
       default:
         return 'var(--text-secondary)';
     }
@@ -101,11 +117,12 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        transition: 'height 0.2s ease',
+        transition: 'height 250ms ease',
       }}
     >
       {/* Tab bar */}
       <div
+        ref={tabBarRef}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -113,36 +130,60 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
           minHeight: 32,
           paddingLeft: 8,
           paddingRight: 4,
-          gap: 0,
+          position: 'relative',
         }}
       >
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom:
-                activeTab === tab.id
-                  ? '2px solid var(--accent-primary)'
-                  : '2px solid transparent',
-              color:
-                activeTab === tab.id
-                  ? 'var(--text-primary)'
-                  : 'var(--text-tertiary)',
-              fontSize: 12,
-              fontWeight: 500,
-              padding: '0 12px',
-              height: 32,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'color 0.15s, border-color 0.15s',
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              data-tab={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                background: 'none',
+                border: 'none',
+                borderBottom: 'none',
+                color: isActive ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                fontSize: 12,
+                fontWeight: 500,
+                padding: '0 12px',
+                height: 32,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'color 150ms ease',
+                position: 'relative',
+              }}
+              onMouseEnter={(e) => {
+                if (!isActive) {
+                  (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isActive) {
+                  (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-tertiary)';
+                }
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+
+        {/* Sliding underline */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: underlineStyle.left,
+            width: underlineStyle.width,
+            height: 2,
+            background: 'var(--accent-primary)',
+            borderRadius: 1,
+            transition: 'left 200ms ease, width 200ms ease',
+            pointerEvents: 'none',
+          }}
+        />
 
         <div style={{ flex: 1 }} />
 
@@ -158,7 +199,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
             alignItems: 'center',
             justifyContent: 'center',
             transform: isCollapsed ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 0.2s ease',
+            transition: 'transform 250ms ease',
           }}
           aria-label={isCollapsed ? 'Expand log panel' : 'Collapse log panel'}
         >
@@ -175,9 +216,10 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                 height: '100%',
                 overflowY: 'auto',
                 padding: '4px 12px',
-                fontFamily: 'monospace',
+                fontFamily: 'var(--font-mono, monospace)',
                 fontSize: 12,
                 lineHeight: '18px',
+                background: 'var(--bg-base)',
               }}
             >
               {logEntries.map((entry, i) => (
@@ -206,7 +248,11 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                   />
                   <XAxis
                     dataKey="step"
-                    tick={{ fill: 'var(--text-tertiary)', fontSize: 10 }}
+                    tick={{
+                      fill: 'var(--text-tertiary)',
+                      fontSize: 11,
+                      fontFamily: 'var(--font-mono, monospace)',
+                    }}
                     axisLine={{ stroke: 'var(--border-subtle)' }}
                     tickLine={{ stroke: 'var(--border-subtle)' }}
                     label={{
@@ -214,13 +260,18 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                       position: 'insideBottomRight',
                       offset: -2,
                       fill: 'var(--text-tertiary)',
-                      fontSize: 10,
+                      fontSize: 11,
+                      fontFamily: 'var(--font-mono, monospace)',
                     }}
                   />
                   <YAxis
                     scale="log"
                     domain={['auto', 'auto']}
-                    tick={{ fill: 'var(--text-tertiary)', fontSize: 10 }}
+                    tick={{
+                      fill: 'var(--text-tertiary)',
+                      fontSize: 11,
+                      fontFamily: 'var(--font-mono, monospace)',
+                    }}
                     axisLine={{ stroke: 'var(--border-subtle)' }}
                     tickLine={{ stroke: 'var(--border-subtle)' }}
                     tickFormatter={(v: number) => v.toExponential(0)}
@@ -230,15 +281,17 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                       position: 'insideLeft',
                       offset: 10,
                       fill: 'var(--text-tertiary)',
-                      fontSize: 10,
+                      fontSize: 11,
+                      fontFamily: 'var(--font-mono, monospace)',
                     }}
                   />
                   <Tooltip
                     contentStyle={{
                       background: 'var(--bg-elevated)',
                       border: '1px solid var(--border-subtle)',
-                      borderRadius: 4,
+                      borderRadius: 6,
                       fontSize: 11,
+                      fontFamily: 'var(--font-mono, monospace)',
                       color: 'var(--text-primary)',
                     }}
                     formatter={(value: string | number | (string | number)[], name: string) => [
@@ -269,7 +322,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                   <Line
                     type="monotone"
                     dataKey="pressure"
-                    stroke="#00e68a"
+                    stroke="#30a46c"
                     strokeWidth={1.5}
                     dot={false}
                     name="pressure"
@@ -285,26 +338,23 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                 height: '100%',
                 background: 'var(--bg-base)',
                 padding: '8px 12px',
-                fontFamily: 'monospace',
+                fontFamily: 'var(--font-mono, monospace)',
                 fontSize: 12,
                 lineHeight: '20px',
                 overflowY: 'auto',
+                color: 'var(--accent-primary)',
               }}
             >
-              <div style={{ color: '#00e68a' }}>
-                Poroelasticidade 3D Console v0.1.0
-              </div>
-              <div style={{ color: '#00e68a' }}>
-                Type &apos;help&apos; for available commands
-              </div>
+              <div>Poroelasticidade 3D Console v0.1.0</div>
+              <div>Type &apos;help&apos; for available commands</div>
               <div style={{ marginTop: 8, display: 'flex', alignItems: 'center' }}>
-                <span style={{ color: '#00bcd4' }}>&gt;&nbsp;</span>
+                <span>&gt;&nbsp;</span>
                 <span
                   style={{
                     display: 'inline-block',
                     width: 7,
                     height: 14,
-                    background: '#00bcd4',
+                    background: 'var(--accent-primary)',
                     animation: 'logPanelBlink 1s step-end infinite',
                   }}
                 />

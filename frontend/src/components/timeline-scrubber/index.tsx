@@ -38,6 +38,7 @@ export default function TimelineScrubber({
   const lastIndex = timeSteps.length - 1;
   const isAtStart = currentStepIndex <= 0;
   const isAtEnd = currentStepIndex >= lastIndex;
+  const noSteps = timeSteps.length === 0;
   const currentTime = timeSteps[currentStepIndex] ?? 0;
   const fillPercent = lastIndex > 0 ? (currentStepIndex / lastIndex) * 100 : 0;
 
@@ -49,41 +50,51 @@ export default function TimelineScrubber({
         #${sliderId} {
           -webkit-appearance: none;
           appearance: none;
-          height: 4px;
-          border-radius: 2px;
+          height: 3px;
+          border-radius: 1.5px;
           outline: none;
           cursor: pointer;
           flex: 1;
           min-width: 120px;
           background: linear-gradient(
             to right,
-            color-mix(in srgb, var(--accent-primary) 50%, transparent) 0%,
-            color-mix(in srgb, var(--accent-primary) 50%, transparent) ${fillPercent}%,
-            var(--border-default) ${fillPercent}%,
-            var(--border-default) 100%
+            color-mix(in srgb, var(--accent-primary) 60%, transparent) 0%,
+            color-mix(in srgb, var(--accent-primary) 60%, transparent) ${fillPercent}%,
+            var(--bg-elevated) ${fillPercent}%,
+            var(--bg-elevated) 100%
           );
         }
         #${sliderId}::-webkit-slider-thumb {
           -webkit-appearance: none;
           appearance: none;
-          width: 14px;
-          height: 14px;
+          width: 12px;
+          height: 12px;
           border-radius: 50%;
           background: var(--accent-primary);
           border: none;
           cursor: pointer;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+          transition: transform 150ms ease;
+        }
+        #${sliderId}:hover::-webkit-slider-thumb {
+          transform: scale(1.15);
         }
         #${sliderId}::-moz-range-thumb {
-          width: 14px;
-          height: 14px;
+          width: 12px;
+          height: 12px;
           border-radius: 50%;
           background: var(--accent-primary);
           border: none;
           cursor: pointer;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+          transition: transform 150ms ease;
+        }
+        #${sliderId}:hover::-moz-range-thumb {
+          transform: scale(1.15);
         }
         #${sliderId}::-moz-range-track {
-          height: 4px;
-          border-radius: 2px;
+          height: 3px;
+          border-radius: 1.5px;
           background: transparent;
         }
       `}</style>
@@ -104,7 +115,7 @@ export default function TimelineScrubber({
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <TransportButton
             onClick={() => onStepChange(0)}
-            disabled={isAtStart}
+            disabled={isAtStart || noSteps}
             aria-label="Go to first step"
           >
             <SkipBack size={16} />
@@ -112,7 +123,7 @@ export default function TimelineScrubber({
 
           <TransportButton
             onClick={onStepBackward}
-            disabled={isAtStart}
+            disabled={isAtStart || noSteps}
             aria-label="Step backward"
           >
             <ChevronLeft size={16} />
@@ -120,7 +131,7 @@ export default function TimelineScrubber({
 
           <TransportButton
             onClick={onPlayPause}
-            disabled={timeSteps.length === 0}
+            disabled={noSteps}
             aria-label={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? <Pause size={16} /> : <Play size={16} />}
@@ -128,7 +139,7 @@ export default function TimelineScrubber({
 
           <TransportButton
             onClick={onStepForward}
-            disabled={isAtEnd}
+            disabled={isAtEnd || noSteps}
             aria-label="Step forward"
           >
             <ChevronRight size={16} />
@@ -136,7 +147,7 @@ export default function TimelineScrubber({
 
           <TransportButton
             onClick={() => onStepChange(lastIndex)}
-            disabled={isAtEnd}
+            disabled={isAtEnd || noSteps}
             aria-label="Go to last step"
           >
             <SkipForward size={16} />
@@ -147,12 +158,12 @@ export default function TimelineScrubber({
         <span
           style={{
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 13,
+            fontSize: 12,
             color: 'var(--text-secondary)',
             whiteSpace: 'nowrap',
           }}
         >
-          Step: {currentStepIndex} / {lastIndex}
+          Step {currentStepIndex} / {lastIndex}
         </span>
 
         {/* Slider */}
@@ -169,7 +180,7 @@ export default function TimelineScrubber({
         <span
           style={{
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 13,
+            fontSize: 12,
             color: 'var(--text-primary)',
             whiteSpace: 'nowrap',
           }}
@@ -183,12 +194,13 @@ export default function TimelineScrubber({
           onChange={(e) => onSpeedChange(Number(e.target.value))}
           style={{
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 13,
+            fontSize: 11,
             color: 'var(--text-secondary)',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-default)',
-            borderRadius: 4,
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 6,
             padding: '2px 6px',
+            height: 24,
             cursor: 'pointer',
             outline: 'none',
           }}
@@ -230,22 +242,23 @@ function TransportButton({
         justifyContent: 'center',
         background: 'transparent',
         border: 'none',
-        borderRadius: 4,
-        color: disabled ? 'var(--text-disabled)' : 'var(--text-secondary)',
+        borderRadius: 6,
+        color: disabled ? 'var(--text-disabled)' : 'var(--text-tertiary)',
         cursor: disabled ? 'not-allowed' : 'pointer',
         padding: 0,
-        transition: 'color 150ms',
+        transition: 'background 150ms ease, color 150ms ease',
       }}
       onMouseEnter={(e) => {
         if (!disabled) {
-          (e.currentTarget as HTMLButtonElement).style.color =
-            'var(--text-primary)';
+          const el = e.currentTarget as HTMLButtonElement;
+          el.style.background = 'var(--bg-hover)';
+          el.style.color = 'var(--text-primary)';
         }
       }}
       onMouseLeave={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.color = disabled
-          ? 'var(--text-disabled)'
-          : 'var(--text-secondary)';
+        const el = e.currentTarget as HTMLButtonElement;
+        el.style.background = 'transparent';
+        el.style.color = disabled ? 'var(--text-disabled)' : 'var(--text-tertiary)';
       }}
     >
       {children}
