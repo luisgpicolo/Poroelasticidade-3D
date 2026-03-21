@@ -4,14 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, Component, type Reac
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useSimulation } from '@/hooks/use-simulation';
-import { TopBar } from '@/components/top-bar';
-import SimulationTree from '@/components/simulation-tree';
-import PropertiesPanel from '@/components/properties-panel';
-import TimelineScrubber from '@/components/timeline-scrubber';
-import LogPanel from '@/components/log-panel';
 import { apiClient } from '@/lib/api-client';
-import { ProbeLineChart } from '@/components/probe-chart';
-import { BarChart3 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -21,62 +14,59 @@ interface MeshData {
   vertices: number[];
   cells: number[];
   time_steps: number[];
-  fields: {
-    [fieldName: string]: number[][];
-  };
+  fields: { [fieldName: string]: number[][] };
+}
+
+interface ProbeLineData {
+  id: string;
+  label: string;
+  positions: number[];
+  timesteps: {
+    time: number;
+    step: number;
+    displacement_z: number[];
+    pressure: number[];
+    von_mises: number[];
+  }[];
 }
 
 /* ------------------------------------------------------------------ */
-/*  Dynamic import for the 3D viewer (no SSR)                          */
+/*  Dynamic imports (all heavy components loaded client-only)          */
 /* ------------------------------------------------------------------ */
 
-const VtkViewer = dynamic(
-  () => import('@/components/viewer/vtk-viewer').then((m) => m.VtkViewer),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="flex h-full w-full items-center justify-center"
-        style={{ background: 'var(--bg-base)' }}
-      >
-        <div
-          className="h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
-          style={{ borderColor: 'var(--accent-primary)', borderTopColor: 'transparent' }}
-        />
-      </div>
-    ),
-  },
+const Fallback = () => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', background: 'var(--bg-base, #0a0a0f)' }}>
+    <div style={{ width: 24, height: 24, border: '3px solid #00d4ff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+  </div>
 );
 
+const TopBar = dynamic(() => import('@/components/top-bar').then(m => m.TopBar ?? m.default), { ssr: false, loading: Fallback });
+const SimulationTree = dynamic(() => import('@/components/simulation-tree'), { ssr: false, loading: Fallback });
+const PropertiesPanel = dynamic(() => import('@/components/properties-panel'), { ssr: false, loading: Fallback });
+const TimelineScrubber = dynamic(() => import('@/components/timeline-scrubber'), { ssr: false, loading: Fallback });
+const LogPanel = dynamic(() => import('@/components/log-panel'), { ssr: false, loading: Fallback });
+const VtkViewer = dynamic(() => import('@/components/viewer/vtk-viewer').then(m => m.VtkViewer), { ssr: false, loading: Fallback });
+const ProbeLineChart = dynamic(() => import('@/components/probe-chart').then(m => m.ProbeLineChart ?? m.default), { ssr: false, loading: Fallback });
+
 /* ------------------------------------------------------------------ */
-/*  Error boundary for Three.js / WebGL crashes                        */
+/*  Error boundary                                                     */
 /* ------------------------------------------------------------------ */
 
-class ViewerErrorBoundary extends Component<
-  { children: ReactNode },
-  { hasError: boolean; message: string }
-> {
-  constructor(props: { children: ReactNode }) {
+class SafeBoundary extends Component<{ name: string; children: ReactNode }, { hasError: boolean; msg: string }> {
+  constructor(props: { name: string; children: ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, msg: '' };
   }
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error.message };
+    return { hasError: true, msg: error.message };
   }
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          className="flex h-full items-center justify-center text-center"
-          style={{ background: 'var(--bg-base)' }}
-        >
-          <div>
-            <p className="text-sm font-medium" style={{ color: 'var(--status-warning)' }}>
-              3D viewer unavailable
-            </p>
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-tertiary)' }}>
-              {this.state.message}
-            </p>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 16, background: 'var(--bg-surface, #111118)' }}>
+          <div style={{ textAlign: 'center' }}>
+            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--status-warning, #ffb020)' }}>{this.props.name} unavailable</p>
+            <p style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)', marginTop: 4 }}>{this.state.msg}</p>
           </div>
         </div>
       );
@@ -86,21 +76,17 @@ class ViewerErrorBoundary extends Component<
 }
 
 /* ------------------------------------------------------------------ */
-/*  Helper: compute field min/max                                      */
+/*  Helper                                                             */
 /* ------------------------------------------------------------------ */
 
 function fieldMinMax(data: number[]): { min: number; max: number } {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const v of data) {
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
+  let min = Infinity, max = -Infinity;
+  for (const v of data) { if (v < min) min = v; if (v > max) max = v; }
   return { min, max };
 }
 
 /* ------------------------------------------------------------------ */
-/*  Main page component                                                */
+/*  Main page                                                          */
 /* ------------------------------------------------------------------ */
 
 export default function SimulationViewerPage() {
@@ -108,408 +94,218 @@ export default function SimulationViewerPage() {
   const id = typeof params.id === 'string' ? params.id : params.id?.[0];
   const { data: simulation, isPending, error } = useSimulation(id);
 
-  // --- Visualization state ---
   const [activeField, setActiveField] = useState('displacement');
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
-  const [isBottomPanelCollapsed, setIsBottomPanelCollapsed] = useState(false);
-
-  // --- Probe state ---
-  const [probeData, setProbeData] = useState<any[] | null>(null);
+  const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
-  const [probeField, setProbeField] = useState<string>('displacement');
+  const [probeField, setProbeField] = useState<'displacement_z' | 'pressure' | 'von_mises'>('displacement_z');
+  const [isBottomPanelCollapsed, setIsBottomPanelCollapsed] = useState(false);
   const [isProbesPanelVisible, setIsProbesPanelVisible] = useState(true);
-
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // --- Load mesh data ---
+  // Load mesh data
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-
-    apiClient
-      .getSimulationMesh(id)
-      .then((data) => {
-        if (!cancelled) {
-          const md = data as MeshData;
-          setMeshData(md);
-          const fields = Object.keys(md.fields ?? {});
-          if (fields.length > 0) setActiveField(fields[0]);
-          setCurrentStepIndex(0);
-        }
-      })
-      .catch(() => {
-        // Mesh may not exist yet for pending simulations; that is fine.
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    apiClient.getSimulationMesh(id)
+      .then((data) => { if (!cancelled) { const md = data as MeshData; setMeshData(md); const f = Object.keys(md.fields ?? {}); if (f.length > 0) setActiveField(f[0]); setCurrentStepIndex(0); } })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [id]);
 
-  // --- Load probe data ---
+  // Load probe data
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-
-    apiClient
-      .getSimulationProbes(id)
-      .then((data: any) => {
-        if (!cancelled) {
-          // API returns { probe_lines: [...] }
-          const probes = Array.isArray(data) ? data : (data?.probe_lines ?? []);
-          setProbeData(probes);
-          if (probes.length > 0 && !activeProbeId) {
-            setActiveProbeId(probes[0].id ?? probes[0].name ?? null);
-          }
-        }
+    apiClient.getSimulationProbes(id)
+      .then((data: unknown) => {
+        if (cancelled) return;
+        const raw = data as { probe_lines?: ProbeLineData[] };
+        const lines = raw.probe_lines ?? (Array.isArray(data) ? data as ProbeLineData[] : []);
+        setProbeData(lines);
+        if (lines.length > 0) setActiveProbeId(lines[0].id);
       })
-      .catch(() => {
-        // Probes may not exist; that is fine.
-      });
-
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [id]);
 
-  // --- Derived values ---
+  // Derived
   const timeSteps = meshData?.time_steps ?? [];
   const totalSteps = timeSteps.length;
   const maxStepIndex = Math.max(0, totalSteps - 1);
 
   const { currentFieldMin, currentFieldMax } = useMemo(() => {
     if (!meshData) return { currentFieldMin: undefined, currentFieldMax: undefined };
-    const fieldSteps = meshData.fields[activeField];
-    if (!fieldSteps) return { currentFieldMin: undefined, currentFieldMax: undefined };
-    const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
-    const fieldData = fieldSteps[stepIdx];
-    if (!fieldData) return { currentFieldMin: undefined, currentFieldMax: undefined };
-    const { min, max } = fieldMinMax(fieldData);
+    const fs = meshData.fields[activeField];
+    if (!fs) return { currentFieldMin: undefined, currentFieldMax: undefined };
+    const si = Math.min(currentStepIndex, fs.length - 1);
+    const fd = fs[si];
+    if (!fd) return { currentFieldMin: undefined, currentFieldMax: undefined };
+    const { min, max } = fieldMinMax(fd);
     return { currentFieldMin: min, currentFieldMax: max };
   }, [meshData, activeField, currentStepIndex]);
 
-  // --- Playback logic ---
+  // Playback
   useEffect(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-
+    if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
     if (!isPlaying || totalSteps <= 1) return;
-
-    const baseIntervalMs = 500;
-    const intervalMs = baseIntervalMs / playbackSpeed;
-
+    const ms = 500 / playbackSpeed;
     intervalRef.current = setInterval(() => {
-      setCurrentStepIndex((prev) => {
-        if (prev >= maxStepIndex) {
-          setIsPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, intervalMs);
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
+      setCurrentStepIndex(prev => { if (prev >= maxStepIndex) { setIsPlaying(false); return prev; } return prev + 1; });
+    }, ms);
+    return () => { if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; } };
   }, [isPlaying, playbackSpeed, maxStepIndex, totalSteps]);
 
-  // --- Timeline callbacks ---
   const handlePlayPause = useCallback(() => {
-    setIsPlaying((prev) => {
-      if (!prev) {
-        setCurrentStepIndex((idx) => (idx >= maxStepIndex ? 0 : idx));
-      }
-      return !prev;
-    });
+    setIsPlaying(prev => { if (!prev) setCurrentStepIndex(idx => idx >= maxStepIndex ? 0 : idx); return !prev; });
   }, [maxStepIndex]);
+  const handleStepForward = useCallback(() => { setIsPlaying(false); setCurrentStepIndex(p => Math.min(maxStepIndex, p + 1)); }, [maxStepIndex]);
+  const handleStepBackward = useCallback(() => { setIsPlaying(false); setCurrentStepIndex(p => Math.max(0, p - 1)); }, []);
+  const handleStepChange = useCallback((i: number) => { setIsPlaying(false); setCurrentStepIndex(i); }, []);
+  const handleSpeedChange = useCallback((s: number) => setPlaybackSpeed(s), []);
 
-  const handleStepForward = useCallback(() => {
-    setIsPlaying(false);
-    setCurrentStepIndex((prev) => Math.min(maxStepIndex, prev + 1));
-  }, [maxStepIndex]);
-
-  const handleStepBackward = useCallback(() => {
-    setIsPlaying(false);
-    setCurrentStepIndex((prev) => Math.max(0, prev - 1));
-  }, []);
-
-  const handleStepChange = useCallback((index: number) => {
-    setIsPlaying(false);
-    setCurrentStepIndex(index);
-  }, []);
-
-  const handleSpeedChange = useCallback((speed: number) => {
-    setPlaybackSpeed(speed);
-  }, []);
-
-  // --- Loading state ---
+  // Loading
   if (isPending) {
     return (
-      <div
-        className="flex items-center justify-center"
-        style={{
-          height: '100vh',
-          background: 'var(--bg-base)',
-        }}
-      >
-        <div className="flex flex-col items-center gap-3">
-          <div
-            className="h-10 w-10 animate-spin rounded-full border-4 border-t-transparent"
-            style={{
-              borderColor: 'var(--accent-primary)',
-              borderTopColor: 'transparent',
-            }}
-          />
-          <span className="text-sm" style={{ color: 'var(--text-tertiary)' }}>
-            Loading simulation...
-          </span>
+      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-base, #0a0a0f)' }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ width: 40, height: 40, border: '4px solid #00d4ff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} />
+          <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #606070)' }}>Loading simulation...</p>
         </div>
+        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
       </div>
     );
   }
 
-  // --- Error state ---
+  // Error
   if (error || !simulation) {
     return (
-      <div
-        className="flex items-center justify-center"
-        style={{
-          height: '100vh',
-          background: 'var(--bg-base)',
-        }}
-      >
-        <div className="text-center">
-          <p className="text-sm font-medium" style={{ color: 'var(--status-error, #ef4444)' }}>
-            Simulation not found or failed to load.
-          </p>
-          {error && (
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-tertiary)' }}>
-              {error.message}
-            </p>
-          )}
+      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-base, #0a0a0f)' }}>
+        <div style={{ textAlign: 'center' }}>
+          <p style={{ fontSize: 14, fontWeight: 500, color: '#ff4060' }}>Simulation not found or failed to load.</p>
+          {error && <p style={{ marginTop: 8, fontSize: 12, color: '#606070' }}>{error.message}</p>}
         </div>
       </div>
     );
   }
 
-  // --- Status detail for TopBar ---
-  const statusDetail =
-    simulation.status === 'running' && simulation.progress != null
-      ? `${simulation.progress}%`
-      : simulation.status === 'completed' && simulation.completed_at
-        ? `Finished ${new Date(simulation.completed_at).toLocaleDateString()}`
-        : undefined;
+  const statusDetail = simulation.status === 'running' && simulation.progress != null
+    ? `${simulation.progress}%`
+    : simulation.status === 'completed' && simulation.completed_at
+      ? `Finished ${new Date(simulation.completed_at).toLocaleDateString()}`
+      : undefined;
 
-  // --- Render ---
+  const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? null;
+
   return (
-    <div
-      style={{
-        height: '100vh',
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-        background: 'var(--bg-base)',
-      }}
-    >
-      {/* ── Top Bar (48px) ── */}
-      <TopBar
-        simulationName={simulation.name}
-        status={simulation.status}
-        detail={statusDetail}
-      />
+    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
+      <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
 
-      {/* ── Middle section (flex-1): 3 columns ── */}
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          overflow: 'hidden',
-          minHeight: 0,
-        }}
-      >
-        {/* Left panel: SimulationTree (240px) */}
-        <div
-          style={{
-            width: 240,
-            flexShrink: 0,
-            overflow: 'hidden',
-          }}
-        >
-          <SimulationTree
-            simulation={simulation}
-            activeField={activeField}
-            onFieldSelect={setActiveField}
-          />
+      {/* Top Bar */}
+      <SafeBoundary name="TopBar">
+        <TopBar simulationName={simulation.name} status={simulation.status} detail={statusDetail} />
+      </SafeBoundary>
+
+      {/* Middle */}
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
+        {/* Left: Tree */}
+        <div style={{ width: 240, flexShrink: 0, overflow: 'hidden' }}>
+          <SafeBoundary name="SimulationTree">
+            <SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField} />
+          </SafeBoundary>
         </div>
 
-        {/* Center: Viewport3D + TimelineScrubber */}
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            minWidth: 0,
-          }}
-        >
-          {/* Viewport3D area */}
+        {/* Center: Viewport + Timeline */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
           <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
-            <ViewerErrorBoundary>
+            <SafeBoundary name="3D Viewer">
               <VtkViewer simulationId={simulation.id} />
-            </ViewerErrorBoundary>
+            </SafeBoundary>
 
-            {/* Viewport toolbar — probe panel toggle */}
-            <div
+            {/* Probe toggle button */}
+            <button
+              title={isProbesPanelVisible ? 'Hide probes' : 'Show probes'}
+              onClick={() => setIsProbesPanelVisible(v => !v)}
               style={{
-                position: 'absolute',
-                top: 8,
-                right: 8,
-                zIndex: 10,
-                display: 'flex',
-                gap: 4,
+                position: 'absolute', top: 8, right: 8, zIndex: 10,
+                width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                borderRadius: 6, border: '1px solid var(--border-subtle, #1e1e2a)',
+                background: isProbesPanelVisible ? 'var(--accent-primary, #00d4ff)' : 'var(--bg-elevated, #1a1a24)',
+                color: isProbesPanelVisible ? '#fff' : 'var(--text-secondary, #a0a0b0)',
+                cursor: 'pointer', fontSize: 14,
               }}
             >
-              <button
-                title={isProbesPanelVisible ? 'Hide probe panel' : 'Show probe panel'}
-                onClick={() => setIsProbesPanelVisible((v) => !v)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-subtle)',
-                  background: isProbesPanelVisible
-                    ? 'var(--accent-primary)'
-                    : 'var(--bg-elevated)',
-                  color: isProbesPanelVisible ? '#fff' : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                }}
-              >
-                <BarChart3 size={16} />
-              </button>
-            </div>
+              &#x1F4CA;
+            </button>
           </div>
 
-          {/* TimelineScrubber (48px) */}
-          <TimelineScrubber
-            timeSteps={timeSteps}
-            currentStepIndex={currentStepIndex}
-            isPlaying={isPlaying}
-            playbackSpeed={playbackSpeed}
-            onStepChange={handleStepChange}
-            onPlayPause={handlePlayPause}
-            onStepForward={handleStepForward}
-            onStepBackward={handleStepBackward}
-            onSpeedChange={handleSpeedChange}
-          />
+          <SafeBoundary name="Timeline">
+            <TimelineScrubber
+              timeSteps={timeSteps}
+              currentStepIndex={currentStepIndex}
+              isPlaying={isPlaying}
+              playbackSpeed={playbackSpeed}
+              onStepChange={handleStepChange}
+              onPlayPause={handlePlayPause}
+              onStepForward={handleStepForward}
+              onStepBackward={handleStepBackward}
+              onSpeedChange={handleSpeedChange}
+            />
+          </SafeBoundary>
         </div>
 
-        {/* Probe Line Analysis panel (380px, toggleable) */}
+        {/* Probe panel */}
         {isProbesPanelVisible && (
-          <div
-            style={{
-              width: 380,
-              flexShrink: 0,
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-              borderLeft: '1px solid var(--border-subtle)',
-              borderRight: '1px solid var(--border-subtle)',
-              background: 'var(--bg-surface)',
-            }}
-          >
-            {/* Header */}
-            <div
-              style={{
-                height: 40,
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0 12px',
-                borderBottom: '1px solid var(--border-subtle)',
-              }}
-            >
-              <span
-                className="text-xs font-semibold"
-                style={{ color: 'var(--text-primary)', letterSpacing: '0.02em' }}
-              >
-                Probe Line Analysis
-              </span>
-
-              {/* Probe selector dropdown */}
+          <div style={{ width: 380, flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', borderLeft: '1px solid var(--border-subtle, #1e1e2a)', background: 'var(--bg-surface, #111118)' }}>
+            <div style={{ height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', borderBottom: '1px solid var(--border-subtle, #1e1e2a)' }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary, #f0f0f5)', letterSpacing: '0.02em' }}>Probe Line Analysis</span>
               {probeData && probeData.length > 0 && (
                 <select
                   value={activeProbeId ?? ''}
-                  onChange={(e) => setActiveProbeId(e.target.value)}
-                  style={{
-                    fontSize: 11,
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    border: '1px solid var(--border-subtle)',
-                    background: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                    outline: 'none',
-                    maxWidth: 160,
-                  }}
+                  onChange={e => setActiveProbeId(e.target.value)}
+                  style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--border-subtle, #1e1e2a)', background: 'var(--bg-elevated, #1a1a24)', color: 'var(--text-secondary, #a0a0b0)' }}
                 >
-                  {probeData.map((probe: any) => {
-                    const probeId = probe.id ?? probe.name;
-                    return (
-                      <option key={probeId} value={probeId}>
-                        {probe.name ?? probeId}
-                      </option>
-                    );
-                  })}
+                  {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
               )}
             </div>
-
-            {/* Chart body */}
-            <div style={{ flex: 1, overflow: 'auto', padding: 8 }}>
-              <ProbeLineChart
-                probeData={probeData}
-                activeProbeId={activeProbeId}
-                field={probeField}
-                currentStepIndex={currentStepIndex}
-              />
+            <div style={{ flex: 1, minHeight: 0 }}>
+              <SafeBoundary name="Probe Chart">
+                <ProbeLineChart
+                  probeData={activeProbe}
+                  activeField={probeField}
+                  currentStepIndex={currentStepIndex}
+                  onFieldChange={setProbeField}
+                />
+              </SafeBoundary>
             </div>
           </div>
         )}
 
-        {/* Right panel: PropertiesPanel (280px) */}
-        <div
-          style={{
-            width: 280,
-            flexShrink: 0,
-            overflow: 'hidden',
-          }}
-        >
-          <PropertiesPanel
-            simulation={simulation}
-            fieldMin={currentFieldMin}
-            fieldMax={currentFieldMax}
-            activeField={activeField}
-          />
+        {/* Right: Properties */}
+        <div style={{ width: 280, flexShrink: 0, overflow: 'hidden' }}>
+          <SafeBoundary name="Properties">
+            <PropertiesPanel
+              simulation={simulation}
+              fieldMin={currentFieldMin}
+              fieldMax={currentFieldMax}
+              activeField={activeField}
+            />
+          </SafeBoundary>
         </div>
       </div>
 
-      {/* ── Bottom: LogPanel (180px or 32px when collapsed) ── */}
-      <LogPanel
-        simulation={simulation}
-        isCollapsed={isBottomPanelCollapsed}
-        onToggleCollapse={() => setIsBottomPanelCollapsed((prev) => !prev)}
-      />
+      {/* Bottom: Logs */}
+      <SafeBoundary name="Log Panel">
+        <LogPanel
+          simulation={simulation}
+          isCollapsed={isBottomPanelCollapsed}
+          onToggleCollapse={() => setIsBottomPanelCollapsed(v => !v)}
+        />
+      </SafeBoundary>
     </div>
   );
 }
