@@ -337,8 +337,189 @@ export default function SimulationViewerPage() {
           {/* Viewport (flex-1, fills ALL remaining space) */}
           <div style={{ flex: 1, position: 'relative', minHeight: 0, overflow: 'hidden' }}>
             <SafeBoundary name="3D Viewer">
-              <VtkViewer simulationId={simulation.id} />
+              <VtkViewer
+                simulationId={simulation.id}
+                activeField={activeField}
+                currentStepIndex={currentStepIndex}
+                onFieldChange={setActiveField}
+                onMeshDataLoaded={(md) => {
+                  setMeshData(md);
+                  const fields = Object.keys(md.fields ?? {});
+                  if (fields.length > 0) setActiveField(fields[0]);
+                  setCurrentStepIndex(0);
+                }}
+              />
             </SafeBoundary>
+
+            {/* Simulation info overlay (top-left of viewport) — collapsible */}
+            <details
+              open
+              style={{
+                position: 'absolute',
+                top: 8,
+                left: 8,
+                zIndex: 10,
+                maxWidth: 420,
+                maxHeight: 'calc(100% - 60px)',
+                overflowY: 'auto',
+                background: 'rgba(9,9,11,0.90)',
+                backdropFilter: 'blur(12px)',
+                borderRadius: 'var(--radius-lg, 8px)',
+                border: '1px solid var(--border-subtle, #1a1a28)',
+                padding: '10px 14px',
+                animation: 'fade-in 0.5s ease',
+              }}
+            >
+              <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary, #f5f5f7)', cursor: 'pointer', marginBottom: 6, listStyle: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>▼</span>
+                {simulation.name}
+              </summary>
+              <div style={{ fontSize: 11, lineHeight: 1.7, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'pre-line' }}>
+                {simulation.description || 'No description provided.'}
+              </div>
+              {/* Boundary conditions summary — structured display */}
+              {(() => {
+                const bcs = simulation.boundary_conditions;
+                if (!bcs) return null;
+
+                const badgeStyle = (bg: string, fg: string): React.CSSProperties => ({
+                  fontSize: 10,
+                  fontFamily: 'var(--font-mono)',
+                  padding: '2px 8px',
+                  borderRadius: 4,
+                  background: bg,
+                  color: fg,
+                  border: `1px solid ${fg}`,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                });
+                const sectionLabel: React.CSSProperties = {
+                  fontSize: 9,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.08em',
+                  color: 'var(--text-tertiary, #606070)',
+                  marginBottom: 3,
+                  marginTop: 8,
+                };
+                const rowStyle: React.CSSProperties = {
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 4,
+                  marginBottom: 2,
+                };
+
+                // Colors
+                const fixed  = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
+                const sealed = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
+                const drained = { bg: 'rgba(48,164,108,0.12)', fg: '#30a46c' };
+                const roller = { bg: 'rgba(91,91,214,0.12)',   fg: '#5b5bd6' };
+                const compression = { bg: 'rgba(245,166,35,0.12)', fg: '#f5a623' };
+
+                // Extract traction BCs (loading)
+                const tractionBcs = bcs.displacement?.filter(bc => bc.type === 'traction') ?? [];
+                // Extract displacement BCs (fixed / roller)
+                const dispBcs = bcs.displacement?.filter(bc => bc.type !== 'traction') ?? [];
+                // Group displacement faces
+                const fixedFaces = dispBcs.filter(bc => bc.type === 'displacement');
+                const rollerFaces = dispBcs.filter(bc => (bc.type as string) === 'roller');
+                const freeFaces: string[] = [];
+                // Determine free faces: faces with traction that are not also in fixed/roller
+                const constrainedFaceSet = new Set([
+                  ...fixedFaces.map(bc => bc.face),
+                  ...rollerFaces.map(bc => bc.face),
+                ]);
+                for (const t of tractionBcs) {
+                  if (!constrainedFaceSet.has(t.face)) freeFaces.push(t.face);
+                }
+
+                // Group pressure BCs
+                const drainedFaces = bcs.pressure?.filter(bc => bc.type === 'pressure' && bc.value === 0) ?? [];
+                const sealedFaces = bcs.pressure?.filter(bc => bc.type === 'flux' && bc.value === 0) ?? [];
+
+                // Collapse lateral faces into a single label
+                const lateralSet = new Set(['left', 'right', 'front', 'back']);
+                const collapseLaterals = (faces: string[]): string[] => {
+                  const laterals = faces.filter(f => lateralSet.has(f));
+                  const others = faces.filter(f => !lateralSet.has(f));
+                  if (laterals.length === 4) return [...others, 'laterals'];
+                  return [...others, ...laterals];
+                };
+
+                return (
+                  <>
+                    {/* LOADING */}
+                    {tractionBcs.length > 0 && (
+                      <>
+                        <div style={sectionLabel}>Loading</div>
+                        <div style={rowStyle}>
+                          {tractionBcs.map((bc, i) => {
+                            const val = typeof bc.value === 'number' ? bc.value : 0;
+                            const label = val < 0 ? 'compression' : 'traction';
+                            return (
+                              <span key={`t${i}`} style={badgeStyle(compression.bg, compression.fg)}>
+                                {`\u03C3_zz = ${val.toExponential(2)} Pa (${label} at ${bc.face})`}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {/* DISPLACEMENT BCs */}
+                    {dispBcs.length > 0 && (
+                      <>
+                        <div style={sectionLabel}>Displacement BCs</div>
+                        <div style={rowStyle}>
+                          {fixedFaces.length > 0 && collapseLaterals(fixedFaces.map(b => b.face)).map((face, i) => (
+                            <span key={`fix${i}`} style={badgeStyle(fixed.bg, fixed.fg)}>
+                              {'\uD83D\uDD12'} {face}: fixed (engastada)
+                            </span>
+                          ))}
+                          {rollerFaces.length > 0 && collapseLaterals(rollerFaces.map(b => b.face)).map((face, i) => (
+                            <span key={`rol${i}`} style={badgeStyle(roller.bg, roller.fg)}>
+                              {'\u2194\uFE0F'} {face}: roller (confinement)
+                            </span>
+                          ))}
+                          {freeFaces.length > 0 && collapseLaterals(freeFaces).map((face, i) => (
+                            <span key={`free${i}`} style={badgeStyle(compression.bg, compression.fg)}>
+                              {'\u2195\uFE0F'} {face}: free (settlement)
+                            </span>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {/* FLUID BCs */}
+                    {(drainedFaces.length > 0 || sealedFaces.length > 0) && (
+                      <>
+                        <div style={sectionLabel}>Fluid BCs</div>
+                        <div style={rowStyle}>
+                          {drainedFaces.length > 0 && collapseLaterals(drainedFaces.map(b => b.face)).map((face, i) => (
+                            <span key={`dr${i}`} style={badgeStyle(drained.bg, drained.fg)}>
+                              {'\uD83D\uDCA7'} {face}: drained (p=0, fluid exits)
+                            </span>
+                          ))}
+                          {sealedFaces.length > 0 && collapseLaterals(sealedFaces.map(b => b.face)).map((face, i) => (
+                            <span key={`sl${i}`} style={badgeStyle(sealed.bg, sealed.fg)}>
+                              {'\uD83D\uDEAB'} {face}: sealed (impermeable)
+                            </span>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                );
+              })()}
+              {/* Time + mesh info */}
+              <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f5f5f7)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <span>⏱ {simulation.solver_settings?.total_time}s</span>
+                <span>📐 {simulation.solver_settings?.time_steps} steps</span>
+                <span>🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elementos</span>
+                <span>📏 tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
+              </div>
+            </details>
 
             {/* Floating toggle buttons */}
             <div style={{
