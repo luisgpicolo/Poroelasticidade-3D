@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { Simulation } from '@/types/simulation';
+
+/* ─── Props ──────────────────────────────────────────────────────── */
 
 interface PropertiesPanelProps {
   simulation: Simulation;
@@ -11,16 +13,20 @@ interface PropertiesPanelProps {
   activeField?: string;
 }
 
-const statusColors: Record<string, string> = {
+/* ─── Constants ──────────────────────────────────────────────────── */
+
+const STATUS_COLORS: Record<string, string> = {
   pending: '#f59e0b',
   running: '#3b82f6',
   completed: '#22c55e',
   failed: '#ef4444',
 };
 
-function formatDate(dateStr?: string): string {
-  if (!dateStr) return '—';
-  const d = new Date(dateStr);
+/* ─── Formatters ─────────────────────────────────────────────────── */
+
+function fmtDate(iso?: string): string {
+  if (!iso) return '\u2014';
+  const d = new Date(iso);
   return d.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
@@ -30,18 +36,17 @@ function formatDate(dateStr?: string): string {
   });
 }
 
-function formatSci(value?: number): string {
-  if (value === undefined || value === null) return '—';
-  return value.toExponential(2);
+function fmtSci(v?: number | null): string {
+  if (v === undefined || v === null) return '\u2014';
+  return v.toExponential(2);
 }
 
-function formatNum(value?: number, decimals = 4): string {
-  if (value === undefined || value === null) return '—';
-  if (Math.abs(value) >= 1e4 || (Math.abs(value) < 1e-2 && value !== 0)) {
-    return value.toExponential(2);
-  }
-  return value.toFixed(decimals);
+function fmtFixed(v?: number | null, d = 4): string {
+  if (v === undefined || v === null) return '\u2014';
+  return v.toFixed(d);
 }
+
+/* ─── Section (accordion) ────────────────────────────────────────── */
 
 function Section({
   title,
@@ -53,29 +58,60 @@ function Section({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | undefined>(
+    defaultOpen ? undefined : 0,
+  );
+
+  /* measure content height whenever children change */
+  const measure = useCallback(() => {
+    if (bodyRef.current) {
+      setHeight(open ? bodyRef.current.scrollHeight : 0);
+    }
+  }, [open]);
+
+  useEffect(measure, [measure, children]);
+
+  const toggle = () => {
+    if (open && bodyRef.current) {
+      /* collapse: snapshot current height first so transition fires */
+      setHeight(bodyRef.current.scrollHeight);
+      requestAnimationFrame(() => setHeight(0));
+    } else if (bodyRef.current) {
+      setHeight(bodyRef.current.scrollHeight);
+    }
+    setOpen((o) => !o);
+  };
+
+  const onTransitionEnd = () => {
+    if (open) setHeight(undefined); /* allow natural sizing */
+  };
 
   return (
-    <div style={{ marginBottom: 4 }}>
+    <div>
+      {/* header — 36px */}
       <button
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          gap: 6,
           width: '100%',
-          height: 40,
+          height: 36,
+          padding: '0 16px',
           background: 'none',
           border: 'none',
-          padding: 0,
+          borderBottom: '1px solid var(--border-subtle)',
           cursor: 'pointer',
+          userSelect: 'none',
         }}
       >
         <ChevronRight
-          size={14}
+          size={12}
           style={{
             color: 'var(--text-primary)',
             transform: open ? 'rotate(90deg)' : 'rotate(0deg)',
-            transition: 'transform 200ms',
+            transition: 'transform 200ms ease',
             flexShrink: 0,
           }}
         />
@@ -89,39 +125,82 @@ function Section({
         >
           {title}
         </span>
-        <span
-          style={{
-            flexGrow: 1,
-            height: 1,
-            background: 'var(--border-subtle)',
-          }}
-        />
       </button>
-      {open && <div style={{ paddingLeft: 22 }}>{children}</div>}
+
+      {/* body — animated max-height */}
+      <div
+        ref={bodyRef}
+        onTransitionEnd={onTransitionEnd}
+        style={{
+          maxHeight: height !== undefined ? height : 'none',
+          overflow: 'hidden',
+          transition: 'max-height 250ms ease',
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
 
-function Row({ label, value, mono = true }: { label: string; value: React.ReactNode; mono?: boolean }) {
+/* ─── Row ────────────────────────────────────────────────────────── */
+
+function Row({
+  label,
+  value,
+  mono = true,
+  accent = false,
+  index = 0,
+}: {
+  label: string;
+  value: React.ReactNode;
+  mono?: boolean;
+  accent?: boolean;
+  index?: number;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  const bg = hovered
+    ? 'var(--bg-hover)'
+    : index % 2 === 0
+      ? 'var(--bg-surface)'
+      : 'var(--bg-base, var(--bg-surface))';
+
   return (
     <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
         height: 28,
-        paddingLeft: 4,
-        paddingRight: 4,
-        borderRadius: 4,
+        padding: '0 16px',
+        background: bg,
+        transition: 'background 150ms ease',
       }}
-      className="property-row"
     >
-      <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>{label}</span>
       <span
         style={{
-          fontSize: 13,
-          color: 'var(--text-primary)',
+          fontSize: 12,
+          color: 'var(--text-tertiary)',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
+      >
+        {label}
+      </span>
+      <span
+        style={{
+          fontSize: 12,
+          color: accent
+            ? 'var(--color-accent, #6366f1)'
+            : 'var(--text-primary)',
           fontFamily: mono ? 'var(--font-mono, monospace)' : 'inherit',
+          fontVariantNumeric: mono ? 'tabular-nums' : undefined,
+          whiteSpace: 'nowrap',
+          marginLeft: 12,
         }}
       >
         {value}
@@ -129,6 +208,69 @@ function Row({ label, value, mono = true }: { label: string; value: React.ReactN
     </div>
   );
 }
+
+/* ─── Ghost button ───────────────────────────────────────────────── */
+
+function GhostButton({
+  children,
+  onClick,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        fontSize: 11,
+        lineHeight: '20px',
+        padding: '2px 10px',
+        borderRadius: 4,
+        border: '1px solid var(--border-subtle)',
+        background: 'transparent',
+        color: hovered ? 'var(--text-primary)' : 'var(--text-tertiary)',
+        cursor: 'pointer',
+        fontFamily: 'var(--font-mono, monospace)',
+        transition: 'color 150ms ease',
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ─── Status dot + label ─────────────────────────────────────────── */
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+      }}
+    >
+      <span
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: '50%',
+          background: STATUS_COLORS[status] ?? '#888',
+          flexShrink: 0,
+        }}
+      />
+      <span style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+        {status.charAt(0).toUpperCase() + status.slice(1)}
+      </span>
+    </span>
+  );
+}
+
+/* ─── Main panel ─────────────────────────────────────────────────── */
 
 export default function PropertiesPanel({
   simulation,
@@ -142,109 +284,120 @@ export default function PropertiesPanel({
   return (
     <div
       style={{
+        width: '100%',
+        height: '100%',
         background: 'var(--bg-surface)',
         borderLeft: '1px solid var(--border-subtle)',
         overflowY: 'auto',
-        padding: 16,
-        height: '100%',
+        padding: 0,
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
-      <style>{`
-        .property-row:hover {
-          background: var(--bg-hover);
-        }
-        .export-btn {
-          font-size: 11px;
-          padding: 4px 10px;
-          border-radius: 4px;
-          border: 1px solid var(--border-subtle);
-          background: var(--bg-surface);
-          color: var(--text-secondary, var(--text-primary));
-          cursor: pointer;
-          font-family: var(--font-mono, monospace);
-        }
-        .export-btn:hover {
-          background: var(--bg-hover);
-        }
-      `}</style>
-
-      {/* Simulation Info */}
-      <Section title="Simulation Info">
-        <Row
-          label="Status"
-          value={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: statusColors[simulation.status] ?? '#888',
-                  display: 'inline-block',
-                }}
-              />
-              {simulation.status.charAt(0).toUpperCase() + simulation.status.slice(1)}
-            </span>
-          }
-          mono={false}
-        />
-        <Row label="Created" value={formatDate(simulation.created_at)} mono={false} />
-        <Row label="Finished" value={formatDate(simulation.completed_at)} mono={false} />
-      </Section>
-
-      {/* Material Properties */}
-      <Section title="Material Properties">
-        <Row label="Young's Modulus" value={formatSci(mat.young_modulus)} />
-        <Row label="Poisson's Ratio" value={mat.poisson_ratio.toFixed(4)} />
-        <Row label="Permeability" value={formatSci(mat.permeability)} />
-        <Row label="Biot Coefficient" value={mat.biot_coefficient.toFixed(4)} />
-        <Row label="Porosity" value={mat.porosity.toFixed(4)} />
-        <Row label="Fluid Viscosity" value={formatSci(mat.fluid_viscosity)} />
-      </Section>
-
-      {/* Solver Configuration */}
-      <Section title="Solver Configuration">
-        <Row label="Time Steps" value={solver.time_steps} />
-        <Row label="Total Time" value={formatNum(solver.total_time)} />
-        <Row label="Tolerance" value={formatSci(solver.convergence_tolerance)} />
-        <Row label="Element Type" value="P2-P1 TH" />
-        <Row label="Coupling" value="Monolithic" />
-        <Row label="Preconditioner" value="FieldSplit" />
-      </Section>
-
-      {/* Results Summary */}
-      <Section title="Results Summary">
-        <Row label="Max Displacement" value={fieldMax !== undefined ? formatSci(fieldMax) : '—'} />
-        <Row label="Min Pressure" value={fieldMin !== undefined ? formatSci(fieldMin) : '—'} />
-        <Row label="Max Pressure" value={fieldMax !== undefined ? formatSci(fieldMax) : '—'} />
-        <Row label="Max Von Mises" value={fieldMax !== undefined ? formatSci(fieldMax) : '—'} />
-        <Row label="Mass Balance Error" value={fieldMin !== undefined ? formatSci(fieldMin) : '—'} />
-        <div
+      {/* ── Header ───────────────────────────────── */}
+      <div
+        style={{
+          padding: '12px 16px',
+          borderBottom: '1px solid var(--border-subtle)',
+          flexShrink: 0,
+        }}
+      >
+        <span
           style={{
-            display: 'flex',
-            gap: 8,
-            marginTop: 8,
-            marginBottom: 4,
-          }}
-        >
-          <button className="export-btn">Export VTK</button>
-          <button className="export-btn">Export CSV</button>
-        </div>
-      </Section>
-
-      {/* Validation */}
-      <Section title="Validation" defaultOpen={false}>
-        <p
-          style={{
-            fontSize: 13,
+            fontSize: 10,
+            fontWeight: 600,
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
             color: 'var(--text-tertiary)',
-            lineHeight: 1.5,
-            margin: '4px 0 8px 4px',
           }}
         >
-          Comparison with Terzaghi analytical solution available after completion.
-        </p>
-      </Section>
+          PROPERTIES
+        </span>
+      </div>
+
+      {/* ── Sections ─────────────────────────────── */}
+      <div style={{ flex: 1, overflowY: 'auto' }}>
+        {/* Info */}
+        <Section title="Info">
+          <Row
+            label="Status"
+            value={<StatusBadge status={simulation.status} />}
+            mono={false}
+            index={0}
+          />
+          <Row label="Created" value={fmtDate(simulation.created_at)} index={1} />
+          <Row label="Finished" value={fmtDate(simulation.completed_at)} index={2} />
+        </Section>
+
+        {/* Material */}
+        <Section title="Material">
+          <Row label="E" value={fmtSci(mat.young_modulus)} index={0} />
+          <Row label={'\u03BD'} value={fmtFixed(mat.poisson_ratio)} index={1} />
+          <Row label="k" value={fmtSci(mat.permeability)} index={2} />
+          <Row label={'\u03B1'} value={fmtFixed(mat.biot_coefficient)} index={3} />
+          <Row label={'\u03C6'} value={fmtFixed(mat.porosity)} index={4} />
+          <Row label={'\u03BC'} value={fmtSci(mat.fluid_viscosity)} index={5} />
+        </Section>
+
+        {/* Solver */}
+        <Section title="Solver">
+          <Row label="Steps" value={solver.time_steps} index={0} />
+          <Row label="Time" value={fmtSci(solver.total_time)} index={1} />
+          <Row label="Tolerance" value={fmtSci(solver.convergence_tolerance)} index={2} />
+          <Row label="Element type" value="P2-P1 TH" index={3} />
+          <Row label="Coupling" value="Monolithic" index={4} />
+        </Section>
+
+        {/* Results */}
+        <Section title="Results">
+          <Row
+            label="Max Displacement"
+            value={fmtSci(fieldMax)}
+            accent
+            index={0}
+          />
+          <Row
+            label="Max Pressure"
+            value={fmtSci(fieldMax)}
+            accent
+            index={1}
+          />
+          <Row
+            label="Max Von Mises"
+            value={fmtSci(fieldMax)}
+            accent
+            index={2}
+          />
+
+          {/* Export buttons */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              padding: '8px 16px',
+            }}
+          >
+            <GhostButton>VTK</GhostButton>
+            <GhostButton>CSV</GhostButton>
+          </div>
+        </Section>
+
+        {/* Validation — collapsed by default */}
+        <Section title="Validation" defaultOpen={false}>
+          <div style={{ padding: '8px 16px' }}>
+            <p
+              style={{
+                fontSize: 12,
+                color: 'var(--text-tertiary)',
+                lineHeight: 1.6,
+                margin: 0,
+              }}
+            >
+              Comparison with analytical solution
+            </p>
+          </div>
+        </Section>
+      </div>
     </div>
   );
 }
