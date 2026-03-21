@@ -3,7 +3,7 @@
 # =============================================================================
 
 # -- Stage 1: install dependencies --------------------------------------------
-FROM node:20-alpine AS deps
+FROM node:25-alpine AS deps
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ RUN \
     fi
 
 # -- Stage 2: build the application ------------------------------------------
-FROM node:20-alpine AS builder
+FROM node:25-alpine AS builder
 
 WORKDIR /app
 
@@ -39,7 +39,7 @@ RUN \
     fi
 
 # -- Stage 3: production runner -----------------------------------------------
-FROM node:20-alpine AS runner
+FROM node:25-alpine AS runner
 
 WORKDIR /app
 
