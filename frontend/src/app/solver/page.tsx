@@ -1,23 +1,44 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import {
   FlaskConical,
   Play,
-  Clock,
   Activity,
-  Terminal,
   BarChart3,
-  Container,
   ChevronDown,
   Info,
   ArrowDown,
   Lock,
   Minus,
   Box,
+  CheckCircle,
+  Layers,
+  Loader2,
 } from "lucide-react";
-import { ROCK_TYPES, type RockType } from "@/lib/rocks-database";
-import { FLUID_TYPES, type FluidType } from "@/lib/fluids-database";
+import { ROCK_TYPES } from "@/lib/rocks-database";
+import { FLUID_TYPES } from "@/lib/fluids-database";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Dynamic imports (SSR disabled)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const VtkViewer = dynamic(
+  () =>
+    import("@/components/viewer/vtk-viewer").then((mod) => ({
+      default: mod.VtkViewer,
+    })),
+  { ssr: false, loading: () => <div style={{ height: 400, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando visualizador 3D...</div> }
+);
+
+const ProbeLineChart = dynamic(
+  () =>
+    import("@/components/probe-chart").then((mod) => ({
+      default: mod.default,
+    })),
+  { ssr: false, loading: () => <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando grafico...</div> }
+);
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Types
@@ -43,6 +64,74 @@ interface SimConfig {
 }
 
 type SimStatus = "idle" | "running" | "completed" | "error";
+
+interface StatusResponse {
+  simulation_id: string;
+  status: string;
+  solver_type?: string;
+  element_type?: string;
+  progress?: number;
+  step?: number;
+  total_steps?: number;
+  time?: number;
+  elapsed?: number;
+  message?: string;
+  error?: string;
+}
+
+interface SolverResults {
+  simulation_id: string;
+  solver_type: string;
+  element_type: string;
+  status: string;
+  elapsed_seconds: number;
+  mesh: {
+    vertices: number[];
+    cells: number[];
+    time_steps: number[];
+    fields: {
+      displacement: number[][];
+      pressure: number[][];
+      von_mises: number[][];
+    };
+  };
+  probes: {
+    probe_lines: Array<{
+      id: string;
+      label: string;
+      positions: number[];
+      timesteps: Array<{
+        time: number;
+        step: number;
+        displacement_z: number[];
+        pressure: number[];
+        von_mises: number[];
+      }>;
+    }>;
+  };
+  parameters: {
+    E: number;
+    nu: number;
+    k: number;
+    alpha: number;
+    phi: number;
+    mu_f: number;
+    P0: number;
+    cv: number;
+    H: number;
+    total_time: number;
+    num_steps: number;
+  };
+}
+
+interface BatchRun {
+  elementType: string;
+  label: string;
+  status: SimStatus;
+  simId?: string;
+  progress: number;
+  results?: SolverResults;
+}
 
 const ELEMENT_TYPES = [
   {
@@ -159,27 +248,42 @@ function estimateTime(cfg: SimConfig): string {
   return `${hours} hora${hours > 1 ? "s" : ""}`;
 }
 
-function buildDockerCommand(cfg: SimConfig): string {
+function buildApiConfig(cfg: SimConfig) {
   const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
   const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
-  return [
-    "docker run --rm \\",
-    "  -v ./results:/app/results \\",
-    "  poroelastic-solver \\",
-    `  --length ${cfg.length} --width ${cfg.width} --height ${cfg.height} \\`,
-    `  --element-type ${cfg.elementType} \\`,
-    `  --E ${rock?.properties.youngs_modulus.value ?? 14.4e9} \\`,
-    `  --nu ${rock?.properties.poissons_ratio.value ?? 0.2} \\`,
-    `  --k ${rock?.properties.permeability.value ?? 1e-13} \\`,
-    `  --alpha ${rock?.properties.biot_coefficient.value ?? 0.79} \\`,
-    `  --phi ${rock?.properties.porosity.value ?? 0.2} \\`,
-    `  --mu_f ${fluid?.properties.viscosity.value ?? 1e-3} \\`,
-    `  --rho_f ${fluid?.properties.density.value ?? 1000} \\`,
-    `  --K_f ${fluid?.properties.bulk_modulus.value ?? 2.2e9} \\`,
-    `  --load ${cfg.loadMagnitude} \\`,
-    `  --time-steps ${cfg.timeSteps} --total-time ${cfg.totalTime} \\`,
-    `  --tolerance ${cfg.tolerance} --element-size ${cfg.elementSize}`,
-  ].join("\n");
+  return {
+    geometry: {
+      length: cfg.length,
+      width: cfg.width,
+      height: cfg.height,
+    },
+    material: {
+      young_modulus: rock?.properties.youngs_modulus.value ?? 14.4e9,
+      poisson_ratio: rock?.properties.poissons_ratio.value ?? 0.2,
+      permeability: rock?.properties.permeability.value ?? 1e-13,
+      biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
+      porosity: rock?.properties.porosity.value ?? 0.2,
+      fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+    },
+    element_type: cfg.elementType,
+    solver: {
+      time_steps: cfg.timeSteps,
+      total_time: cfg.totalTime,
+      tolerance: cfg.tolerance,
+      element_size: cfg.elementSize,
+    },
+    load_magnitude: cfg.loadMagnitude,
+  };
+}
+
+function formatSolverType(type: string): { label: string; color: string } {
+  if (type === "analytical_terzaghi" || type?.includes("terzaghi") || type?.includes("analytical")) {
+    return { label: "Solucao Analitica (Terzaghi)", color: "var(--status-warning)" };
+  }
+  if (type?.includes("fenicsx") || type?.includes("fem") || type?.includes("FEM")) {
+    return { label: "FEM Real (FEniCSx)", color: "var(--status-success)" };
+  }
+  return { label: type || "Desconhecido", color: "var(--text-tertiary)" };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -204,11 +308,25 @@ export default function SolverPage() {
   const [status, setStatus] = useState<SimStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(0);
+  const [solverType, setSolverType] = useState("");
+  const [simId, setSimId] = useState<string | null>(null);
+  const [results, setResults] = useState<SolverResults | null>(null);
+  const [viewerStepIndex, setViewerStepIndex] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Batch run state
+  const [batchRuns, setBatchRuns] = useState<BatchRun[]>([]);
+  const [isBatchRunning, setIsBatchRunning] = useState(false);
+
   const [logLines, setLogLines] = useState<string[]>([
-    "# FEniCSx Poroelastic Solver v0.9",
+    "# Poroelastic Solver v1.0",
     "# Aguardando configuracao...",
   ]);
   const logRef = useRef<HTMLDivElement>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef<number>(0);
 
   useEffect(() => {
     if (logRef.current) {
@@ -216,52 +334,317 @@ export default function SolverPage() {
     }
   }, [logLines]);
 
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, []);
+
   const update = <K extends keyof SimConfig>(key: K, value: SimConfig[K]) =>
     setConfig((prev) => ({ ...prev, [key]: value }));
 
   const selectedRock = ROCK_TYPES.find((r) => r.id === config.rockId);
   const selectedFluid = FLUID_TYPES.find((f) => f.id === config.fluidId);
 
-  /* ── Simulated run (demo only) ── */
-  const handleRun = () => {
-    setStatus("running");
-    setProgress(0);
-    setElapsed(0);
-    setLogLines([
-      "# FEniCSx Poroelastic Solver v0.9",
-      `[INFO] Mesh: ${config.elementType} | element_size=${config.elementSize}`,
-      `[INFO] Rock: ${selectedRock?.name ?? config.rockId}`,
-      `[INFO] Fluid: ${selectedFluid?.name ?? config.fluidId}`,
-      `[INFO] Time steps: ${config.timeSteps} | dt=${(config.totalTime / config.timeSteps).toFixed(4)}`,
-      "[INFO] Assembling system matrices...",
-    ]);
+  /* ── Poll status ── */
+  const startPolling = useCallback((id: string) => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
 
-    let step = 0;
-    const total = Math.min(config.timeSteps, 20); // cap demo steps
-    const interval = setInterval(() => {
-      step++;
-      const pct = Math.round((step / total) * 100);
-      setProgress(pct);
-      setElapsed(step * 0.8);
-      setLogLines((prev) => [
-        ...prev,
-        `[STEP ${step}/${total}] t=${((step / total) * config.totalTime).toFixed(2)}s | residual=${(1e-4 / step).toExponential(3)} | converged`,
+    pollingRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/v1/solver/status/${id}`);
+        if (!res.ok) return;
+        const data: StatusResponse = await res.json();
+
+        setProgress(data.progress ?? 0);
+        setCurrentStep(data.step ?? 0);
+        setTotalSteps(data.total_steps ?? 0);
+        if (data.elapsed) setElapsed(data.elapsed);
+        if (data.solver_type && data.solver_type !== "unknown") {
+          setSolverType(data.solver_type);
+        }
+
+        // Update log with step info
+        if (data.step && data.step > 0) {
+          const solverLabel = formatSolverType(data.solver_type || "").label;
+          setLogLines((prev) => {
+            const lastLine = prev[prev.length - 1] || "";
+            const stepPrefix = `[STEP ${data.step}/${data.total_steps}]`;
+            // Avoid duplicate step logs
+            if (lastLine.startsWith(stepPrefix)) return prev;
+            const newLines = [...prev];
+            // First step: add solver type info
+            if (data.step === 1 && !prev.some((l) => l.includes("Solver:"))) {
+              newLines.push(`[INFO] Solver: ${solverLabel}`);
+            }
+            newLines.push(
+              `${stepPrefix} t=${(data.time ?? 0).toFixed(4)}s | progresso=${(data.progress ?? 0).toFixed(1)}%`
+            );
+            return newLines;
+          });
+        }
+
+        // Check if completed
+        if (data.status === "completed") {
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          pollingRef.current = null;
+          setStatus("completed");
+          setProgress(100);
+          setLogLines((prev) => [
+            ...prev,
+            `[INFO] Simulacao completa. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
+            "[INFO] Buscando resultados...",
+          ]);
+
+          // Fetch results
+          try {
+            const resResults = await fetch(`/api/v1/solver/results/${id}`);
+            if (resResults.ok) {
+              const resultsData: SolverResults = await resResults.json();
+              setResults(resultsData);
+              setSolverType(resultsData.solver_type);
+              setLogLines((prev) => [
+                ...prev,
+                `[INFO] Resultados carregados: ${resultsData.mesh.time_steps.length} time steps`,
+                `[INFO] Solver: ${formatSolverType(resultsData.solver_type).label}`,
+                `[INFO] Vertices: ${Math.floor(resultsData.mesh.vertices.length / 3)} | Celulas: ${resultsData.mesh.cells.length > 0 ? "OK" : "N/A"}`,
+              ]);
+            } else {
+              setLogLines((prev) => [
+                ...prev,
+                `[ERROR] Falha ao buscar resultados: ${resResults.status}`,
+              ]);
+            }
+          } catch (err) {
+            setLogLines((prev) => [
+              ...prev,
+              `[ERROR] Erro ao buscar resultados: ${err}`,
+            ]);
+          }
+        } else if (data.status === "error") {
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          pollingRef.current = null;
+          setStatus("error");
+          setErrorMsg(data.error || "Erro desconhecido");
+          setLogLines((prev) => [
+            ...prev,
+            `[ERROR] ${data.error || "Erro na simulacao"}`,
+          ]);
+        }
+      } catch {
+        // Network error, keep polling
+      }
+    }, 1000);
+  }, []);
+
+  /* ── Run single simulation ── */
+  const handleRun = useCallback(
+    async (overrideElementType?: string) => {
+      const cfgToUse = overrideElementType
+        ? { ...config, elementType: overrideElementType }
+        : config;
+
+      setStatus("running");
+      setProgress(0);
+      setElapsed(0);
+      setCurrentStep(0);
+      setTotalSteps(cfgToUse.timeSteps);
+      setResults(null);
+      setErrorMsg(null);
+      setSolverType("");
+      setViewerStepIndex(0);
+      startTimeRef.current = Date.now();
+
+      const apiConfig = buildApiConfig(cfgToUse);
+
+      setLogLines([
+        "# Poroelastic Solver v1.0",
+        `[INFO] Mesh: ${cfgToUse.elementType} | element_size=${cfgToUse.elementSize}`,
+        `[INFO] Rock: ${selectedRock?.name ?? cfgToUse.rockId}`,
+        `[INFO] Fluid: ${selectedFluid?.name ?? cfgToUse.fluidId}`,
+        `[INFO] Time steps: ${cfgToUse.timeSteps} | dt=${(cfgToUse.totalTime / cfgToUse.timeSteps).toFixed(4)}`,
+        "[INFO] Enviando para o solver...",
       ]);
-      if (step >= total) {
-        clearInterval(interval);
-        setStatus("completed");
+
+      try {
+        const res = await fetch("/api/v1/solver/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(apiConfig),
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({ error: "Erro de rede" }));
+          setStatus("error");
+          setErrorMsg(errData.error || `HTTP ${res.status}`);
+          setLogLines((prev) => [
+            ...prev,
+            `[ERROR] Falha ao iniciar: ${errData.error || res.status}`,
+          ]);
+          return null;
+        }
+
+        const data = await res.json();
+        const id = data.simulation_id;
+        setSimId(id);
         setLogLines((prev) => [
           ...prev,
-          "[INFO] Simulation complete. Results written to /app/results/",
-          "[INFO] Total wall time: " + (total * 0.8).toFixed(1) + "s",
+          `[INFO] Simulacao iniciada: ${id}`,
+          "[INFO] Polling status a cada 1s...",
         ]);
+
+        startPolling(id);
+        return id;
+      } catch (err) {
+        setStatus("error");
+        setErrorMsg(String(err));
+        setLogLines((prev) => [
+          ...prev,
+          `[ERROR] ${err}`,
+        ]);
+        return null;
       }
-    }, 800);
-  };
+    },
+    [config, selectedRock, selectedFluid, startPolling]
+  );
+
+  /* ── Run all 4 element types sequentially ── */
+  const handleRunAll = useCallback(async () => {
+    setIsBatchRunning(true);
+    const elements = ["tet4", "tet10", "hex8", "hex27"];
+    const initialBatch: BatchRun[] = elements.map((et) => ({
+      elementType: et,
+      label: ELEMENT_TYPES.find((e) => e.id === et)?.label || et,
+      status: "idle" as SimStatus,
+      progress: 0,
+    }));
+    setBatchRuns(initialBatch);
+
+    for (let i = 0; i < elements.length; i++) {
+      const et = elements[i];
+      setBatchRuns((prev) =>
+        prev.map((r, idx) =>
+          idx === i ? { ...r, status: "running" } : r
+        )
+      );
+
+      // Build config for this element type
+      const cfgToUse = { ...config, elementType: et };
+      const apiConfig = buildApiConfig(cfgToUse);
+
+      setLogLines((prev) => [
+        ...prev,
+        "",
+        `━━━ Batch ${i + 1}/4: ${et} ━━━`,
+      ]);
+
+      try {
+        const res = await fetch("/api/v1/solver/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(apiConfig),
+        });
+
+        if (!res.ok) {
+          setBatchRuns((prev) =>
+            prev.map((r, idx) =>
+              idx === i ? { ...r, status: "error" } : r
+            )
+          );
+          continue;
+        }
+
+        const data = await res.json();
+        const batchSimId = data.simulation_id;
+        setBatchRuns((prev) =>
+          prev.map((r, idx) =>
+            idx === i ? { ...r, simId: batchSimId } : r
+          )
+        );
+
+        // Poll until completed
+        await new Promise<void>((resolve) => {
+          const poll = setInterval(async () => {
+            try {
+              const statusRes = await fetch(`/api/v1/solver/status/${batchSimId}`);
+              if (!statusRes.ok) return;
+              const statusData: StatusResponse = await statusRes.json();
+
+              setBatchRuns((prev) =>
+                prev.map((r, idx) =>
+                  idx === i
+                    ? { ...r, progress: statusData.progress ?? 0 }
+                    : r
+                )
+              );
+
+              if (statusData.status === "completed") {
+                clearInterval(poll);
+                // Fetch results
+                try {
+                  const resResults = await fetch(`/api/v1/solver/results/${batchSimId}`);
+                  if (resResults.ok) {
+                    const resultsData: SolverResults = await resResults.json();
+                    setBatchRuns((prev) =>
+                      prev.map((r, idx) =>
+                        idx === i
+                          ? {
+                              ...r,
+                              status: "completed",
+                              progress: 100,
+                              results: resultsData,
+                            }
+                          : r
+                      )
+                    );
+                  } else {
+                    setBatchRuns((prev) =>
+                      prev.map((r, idx) =>
+                        idx === i ? { ...r, status: "completed", progress: 100 } : r
+                      )
+                    );
+                  }
+                } catch {
+                  setBatchRuns((prev) =>
+                    prev.map((r, idx) =>
+                      idx === i ? { ...r, status: "completed", progress: 100 } : r
+                    )
+                  );
+                }
+                resolve();
+              } else if (statusData.status === "error") {
+                clearInterval(poll);
+                setBatchRuns((prev) =>
+                  prev.map((r, idx) =>
+                    idx === i ? { ...r, status: "error" } : r
+                  )
+                );
+                resolve();
+              }
+            } catch {
+              // keep polling
+            }
+          }, 1000);
+        });
+      } catch {
+        setBatchRuns((prev) =>
+          prev.map((r, idx) =>
+            idx === i ? { ...r, status: "error" } : r
+          )
+        );
+      }
+    }
+
+    setIsBatchRunning(false);
+    setLogLines((prev) => [...prev, "", "[INFO] Batch completo — todos os 4 elementos processados."]);
+  }, [config]);
 
   /* ═════════════════════════════════════════════════════════════════════════
      Render
      ═════════════════════════════════════════════════════════════════════════ */
+
+  const solverBadge = formatSolverType(solverType);
 
   return (
     <div style={s.page}>
@@ -296,8 +679,8 @@ export default function SolverPage() {
               lineHeight: 1.6,
             }}
           >
-            Solver de elementos finitos real usando DOLFINx/FEniCSx. Os resultados sao
-            obtidos via metodo de Galerkin, nao por solucoes analiticas. Requer Docker.
+            Solver de elementos finitos real usando DOLFINx/FEniCSx. Fallback analitico
+            (Terzaghi) quando FEniCSx nao esta disponivel. Resultados em tempo real.
           </p>
         </div>
 
@@ -688,8 +1071,8 @@ export default function SolverPage() {
 
             {/* ── Run Button ── */}
             <button
-              onClick={handleRun}
-              disabled={status === "running"}
+              onClick={() => handleRun()}
+              disabled={status === "running" || isBatchRunning}
               style={{
                 width: "100%",
                 display: "flex",
@@ -699,23 +1082,155 @@ export default function SolverPage() {
                 padding: "14px 24px",
                 fontSize: "15px",
                 fontWeight: 600,
-                color: status === "running" ? "var(--text-tertiary)" : "var(--bg-base)",
-                background: status === "running" ? "var(--bg-elevated)" : "var(--accent-primary)",
-                border: status === "running" ? "1px solid var(--border-default)" : "none",
+                color: status === "running" || isBatchRunning ? "var(--text-tertiary)" : "var(--bg-base)",
+                background: status === "running" || isBatchRunning ? "var(--bg-elevated)" : "var(--accent-primary)",
+                border: status === "running" || isBatchRunning ? "1px solid var(--border-default)" : "none",
                 borderRadius: "var(--radius-lg)",
-                cursor: status === "running" ? "not-allowed" : "pointer",
+                cursor: status === "running" || isBatchRunning ? "not-allowed" : "pointer",
                 transition: "background 150ms ease",
               }}
               onMouseEnter={(e) => {
-                if (status !== "running") e.currentTarget.style.background = "var(--accent-hover)";
+                if (status !== "running" && !isBatchRunning) e.currentTarget.style.background = "var(--accent-hover)";
               }}
               onMouseLeave={(e) => {
-                if (status !== "running") e.currentTarget.style.background = "var(--accent-primary)";
+                if (status !== "running" && !isBatchRunning) e.currentTarget.style.background = "var(--accent-primary)";
               }}
             >
-              <Play size={18} />
+              {status === "running" ? (
+                <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />
+              ) : (
+                <Play size={18} />
+              )}
               {status === "running" ? "Simulacao em andamento..." : "Executar Simulacao"}
             </button>
+
+            {/* ── Run All 4 Elements Button ── */}
+            <button
+              onClick={handleRunAll}
+              disabled={status === "running" || isBatchRunning}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "10px",
+                padding: "12px 24px",
+                fontSize: "13px",
+                fontWeight: 600,
+                marginTop: "10px",
+                color: isBatchRunning ? "var(--text-tertiary)" : "var(--accent-primary)",
+                background: isBatchRunning ? "var(--bg-elevated)" : "transparent",
+                border: `1px solid ${isBatchRunning ? "var(--border-default)" : "var(--accent-primary)"}`,
+                borderRadius: "var(--radius-lg)",
+                cursor: isBatchRunning || status === "running" ? "not-allowed" : "pointer",
+                transition: "background 150ms ease, color 150ms ease",
+              }}
+              onMouseEnter={(e) => {
+                if (!isBatchRunning && status !== "running") {
+                  e.currentTarget.style.background = "var(--accent-subtle)";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isBatchRunning && status !== "running") {
+                  e.currentTarget.style.background = "transparent";
+                }
+              }}
+            >
+              <Layers size={16} />
+              {isBatchRunning
+                ? "Executando batch..."
+                : "Executar Todos os 4 Elementos"}
+            </button>
+
+            {/* ── Batch Progress ── */}
+            {batchRuns.length > 0 && (
+              <div
+                style={{
+                  marginTop: "12px",
+                  padding: "14px",
+                  background: "var(--bg-surface)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-lg)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: "var(--text-secondary)",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    marginBottom: "10px",
+                  }}
+                >
+                  Batch — 4 Elementos
+                </div>
+                {batchRuns.map((run) => (
+                  <div
+                    key={run.elementType}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      padding: "6px 0",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "60px",
+                        fontSize: "12px",
+                        fontFamily: "var(--font-mono)",
+                        fontWeight: 600,
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      {run.elementType}
+                    </div>
+                    <div
+                      style={{
+                        flex: 1,
+                        height: "4px",
+                        background: "var(--bg-elevated)",
+                        borderRadius: "2px",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${run.progress}%`,
+                          height: "100%",
+                          background:
+                            run.status === "completed"
+                              ? "var(--status-success)"
+                              : run.status === "error"
+                                ? "var(--status-error)"
+                                : "var(--accent-primary)",
+                          transition: "width 300ms ease",
+                        }}
+                      />
+                    </div>
+                    <div style={{ width: "24px", textAlign: "center" }}>
+                      {run.status === "completed" && (
+                        <CheckCircle size={14} style={{ color: "var(--status-success)" }} />
+                      )}
+                      {run.status === "running" && (
+                        <Loader2
+                          size={14}
+                          style={{
+                            color: "var(--accent-primary)",
+                            animation: "spin 1s linear infinite",
+                          }}
+                        />
+                      )}
+                      {run.status === "error" && (
+                        <span style={{ color: "var(--status-error)", fontSize: "14px" }}>!</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div
               style={{
                 display: "flex",
@@ -730,7 +1245,7 @@ export default function SolverPage() {
             >
               <Info size={14} style={{ color: "var(--status-warning)", flexShrink: 0 }} />
               <span style={{ fontSize: "12px", color: "var(--status-warning)", lineHeight: 1.5 }}>
-                Requer Docker com FEniCSx. Tempo estimado: {estimateTime(config)}
+                Usa FEniCSx (se disponivel) ou fallback analitico Terzaghi. Tempo estimado: {estimateTime(config)}
               </span>
             </div>
           </div>
@@ -744,6 +1259,22 @@ export default function SolverPage() {
               <h2 style={s.cardTitle}>
                 <Activity size={16} style={{ color: "var(--text-tertiary)" }} />
                 Status da Simulacao
+                {solverType && (
+                  <span
+                    style={{
+                      marginLeft: "auto",
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      padding: "3px 10px",
+                      borderRadius: "var(--radius-md)",
+                      background: `${solverBadge.color}18`,
+                      color: solverBadge.color,
+                      border: `1px solid ${solverBadge.color}40`,
+                    }}
+                  >
+                    {solverBadge.label}
+                  </span>
+                )}
               </h2>
 
               {status === "idle" && (
@@ -773,7 +1304,7 @@ export default function SolverPage() {
                       }}
                     >
                       <span>Progresso</span>
-                      <span style={{ fontFamily: "var(--font-mono)" }}>{progress}%</span>
+                      <span style={{ fontFamily: "var(--font-mono)" }}>{progress.toFixed(1)}%</span>
                     </div>
                     <div
                       style={{
@@ -827,8 +1358,7 @@ export default function SolverPage() {
                           color: "var(--text-primary)",
                         }}
                       >
-                        {Math.round((progress / 100) * Math.min(config.timeSteps, 20))}/
-                        {Math.min(config.timeSteps, 20)}
+                        {currentStep}/{totalSteps}
                       </div>
                     </div>
                     <div
@@ -862,11 +1392,11 @@ export default function SolverPage() {
                       }}
                     >
                       <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
-                        Residual
+                        Solver
                       </div>
                       <div
                         style={{
-                          fontSize: "16px",
+                          fontSize: "12px",
                           fontWeight: 600,
                           fontFamily: "var(--font-mono)",
                           color:
@@ -875,8 +1405,10 @@ export default function SolverPage() {
                               : "var(--text-primary)",
                         }}
                       >
-                        {progress > 0
-                          ? (1e-4 / Math.max(1, Math.round((progress / 100) * 20))).toExponential(1)
+                        {solverType
+                          ? solverType.includes("terzaghi")
+                            ? "Analitico"
+                            : "FEniCSx"
                           : "--"}
                       </div>
                     </div>
@@ -904,11 +1436,15 @@ export default function SolverPage() {
                         style={{
                           color: line.startsWith("#")
                             ? "var(--text-tertiary)"
-                            : line.includes("converged")
+                            : line.includes("completa") || line.includes("Completed")
                               ? "var(--status-success)"
-                              : line.includes("ERROR")
+                              : line.includes("ERROR") || line.includes("[ERROR]")
                                 ? "var(--status-error)"
-                                : "var(--text-secondary)",
+                                : line.startsWith("[STEP")
+                                  ? "var(--accent-primary)"
+                                  : line.startsWith("━")
+                                    ? "var(--status-warning)"
+                                    : "var(--text-secondary)",
                         }}
                       >
                         {line}
@@ -927,44 +1463,161 @@ export default function SolverPage() {
                     fontSize: "13px",
                   }}
                 >
-                  Erro na simulacao. Verifique os logs acima.
+                  {errorMsg || "Erro na simulacao. Verifique os logs acima."}
                 </div>
               )}
             </div>
 
-            {/* ── Results vs Analytical Card ── */}
-            <div style={s.card}>
-              <h2 style={s.cardTitle}>
-                <BarChart3 size={16} style={{ color: "var(--text-tertiary)" }} />
-                Resultado vs Analitico
-              </h2>
-
-              {status === "completed" ? (
-                <div>
-                  <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.6, margin: "0 0 16px 0" }}>
-                    Os resultados do solver FEM serao comparados com a solucao analitica de Terzaghi
-                    para consolidacao unidimensional.
-                  </p>
-                  <div
+            {/* ── Results Card — 3D Viewer ── */}
+            {status === "completed" && results && (
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>
+                  <Box size={16} style={{ color: "var(--text-tertiary)" }} />
+                  Visualizacao 3D
+                  <span
                     style={{
-                      height: "200px",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: "var(--bg-elevated)",
+                      marginLeft: "auto",
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      padding: "3px 10px",
                       borderRadius: "var(--radius-md)",
-                      border: "1px dashed var(--border-default)",
-                      color: "var(--text-tertiary)",
-                      fontSize: "13px",
+                      background: `${solverBadge.color}18`,
+                      color: solverBadge.color,
+                      border: `1px solid ${solverBadge.color}40`,
                     }}
                   >
-                    Grafico de comparacao sera exibido aqui
+                    {solverBadge.label}
+                  </span>
+                </h2>
+
+                {/* Time step slider */}
+                {results.mesh.time_steps.length > 1 && (
+                  <div style={{ marginBottom: "12px" }}>
+                    <label style={s.label}>
+                      Time step: {viewerStepIndex} / {results.mesh.time_steps.length - 1} (t ={" "}
+                      {results.mesh.time_steps[viewerStepIndex]?.toFixed(4)}s)
+                    </label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={results.mesh.time_steps.length - 1}
+                      value={viewerStepIndex}
+                      onChange={(e) => setViewerStepIndex(parseInt(e.target.value))}
+                      style={{ width: "100%", accentColor: "var(--accent-primary)" }}
+                    />
                   </div>
-                  <p style={s.hint}>
-                    Carregue os resultados JSON de backend/solver/results/ para visualizar a comparacao.
-                  </p>
+                )}
+
+                <div
+                  style={{
+                    height: "400px",
+                    borderRadius: "var(--radius-md)",
+                    overflow: "hidden",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  {simId && (
+                    <VtkViewer
+                      simulationId={simId}
+                      currentStepIndex={viewerStepIndex}
+                    />
+                  )}
                 </div>
-              ) : (
+
+                {/* Parameters summary */}
+                {results.parameters && (
+                  <div style={{ marginTop: "16px" }}>
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: "var(--text-secondary)",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      Parametros Computados
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr 1fr",
+                        gap: "8px",
+                      }}
+                    >
+                      {[
+                        { label: "cv", value: results.parameters.cv.toExponential(3), unit: "m2/s" },
+                        { label: "H", value: results.parameters.H.toFixed(2), unit: "m" },
+                        { label: "dt", value: (results.parameters.total_time / results.parameters.num_steps).toFixed(4), unit: "s" },
+                        { label: "E", value: (results.parameters.E / 1e9).toFixed(2), unit: "GPa" },
+                        { label: "nu", value: results.parameters.nu.toFixed(3), unit: "" },
+                        { label: "P0", value: (results.parameters.P0 / 1e6).toFixed(2), unit: "MPa" },
+                      ].map((p) => (
+                        <div
+                          key={p.label}
+                          style={{
+                            padding: "8px 10px",
+                            background: "var(--bg-elevated)",
+                            borderRadius: "var(--radius-md)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div style={{ fontSize: "10px", color: "var(--text-tertiary)", textTransform: "uppercase" }}>
+                            {p.label}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "13px",
+                              fontWeight: 600,
+                              fontFamily: "var(--font-mono)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            {p.value}
+                            {p.unit && (
+                              <span style={{ fontSize: "10px", color: "var(--text-tertiary)", marginLeft: "4px" }}>
+                                {p.unit}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── Results Card — Probe Chart ── */}
+            {status === "completed" && results && results.probes?.probe_lines?.length > 0 && (
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>
+                  <BarChart3 size={16} style={{ color: "var(--text-tertiary)" }} />
+                  Probe Line — Resultado vs Analitico
+                </h2>
+
+                <div style={{ height: "360px" }}>
+                  <ProbeLineChart
+                    probeData={results.probes.probe_lines}
+                    currentStepIndex={viewerStepIndex}
+                    activeField="displacement_z"
+                  />
+                </div>
+
+                <p style={s.hint}>
+                  Perfil ao longo da coluna central. Use o slider de time step acima para navegar no tempo.
+                </p>
+              </div>
+            )}
+
+            {/* ── Placeholder when no results ── */}
+            {status !== "completed" && status !== "running" && status !== "error" && (
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>
+                  <BarChart3 size={16} style={{ color: "var(--text-tertiary)" }} />
+                  Resultado vs Analitico
+                </h2>
                 <div
                   style={{
                     padding: "32px 20px",
@@ -973,50 +1626,21 @@ export default function SolverPage() {
                     fontSize: "13px",
                   }}
                 >
-                  Execute uma simulacao para comparar com a solucao analitica de Terzaghi.
+                  Execute uma simulacao para visualizar os resultados 3D e probe charts.
                 </div>
-              )}
-            </div>
-
-            {/* ── Docker Instructions Card ── */}
-            <div style={s.card}>
-              <h2 style={s.cardTitle}>
-                <Container size={16} style={{ color: "var(--text-tertiary)" }} />
-                Como Executar
-              </h2>
-              <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.6, margin: "0 0 16px 0" }}>
-                Para executar o solver real, voce precisa do Docker com a imagem do DOLFINx:
-              </p>
-              <div
-                style={{
-                  background: "#0a0a0e",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "16px",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "12px",
-                  lineHeight: 1.8,
-                  color: "var(--text-secondary)",
-                  overflowX: "auto",
-                  whiteSpace: "pre",
-                }}
-              >
-                <span style={{ color: "var(--text-tertiary)" }}># 1. Pull the DOLFINx image</span>
-                {"\n"}docker pull dolfinx/dolfinx:v0.9.0{"\n"}
-                {"\n"}
-                <span style={{ color: "var(--text-tertiary)" }}># 2. Build the solver image</span>
-                {"\n"}cd backend/solver{"\n"}docker build -t poroelastic-solver .{"\n"}
-                {"\n"}
-                <span style={{ color: "var(--text-tertiary)" }}># 3. Run with your configuration</span>
-                {"\n"}{buildDockerCommand(config)}
               </div>
-              <p style={{ ...s.hint, marginTop: "12px" }}>
-                Os resultados serao salvos em backend/solver/results/ como arquivos JSON e VTK.
-              </p>
-            </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Spinner keyframe animation */}
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
     </div>
   );
 }

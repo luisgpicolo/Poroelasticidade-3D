@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
+import { existsSync, readFileSync } from "fs";
+import path from "path";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -10,6 +12,8 @@ interface RouteContext {
  * Returns a demo mesh with time-varying scalar field data for 3D timeline visualization.
  * Generates a cube mesh (5x5x5 grid = 216 points) with displacement, pressure,
  * and von Mises stress fields that evolve over ~20 time steps.
+ *
+ * Also serves solver results when the id starts with "fem-" (solver-generated).
  *
  * Response shape:
  *   vertices: number[]          — flat [x,y,z, x,y,z, ...]
@@ -26,6 +30,33 @@ export async function GET(_request: Request, context: RouteContext) {
   const simulation = store.get(id);
 
   if (!simulation) {
+    // Check for solver results (solver IDs start with "fem-")
+    const solverResultsPath = path.join(
+      process.cwd(),
+      "..",
+      "backend",
+      "solver",
+      "results",
+      `${id}.json`
+    );
+    if (existsSync(solverResultsPath)) {
+      try {
+        const results = JSON.parse(readFileSync(solverResultsPath, "utf-8"));
+        const mesh = results.mesh || {};
+        return NextResponse.json({
+          vertices: mesh.vertices || [],
+          cells: mesh.cells || [],
+          time_steps: mesh.time_steps || [],
+          fields: mesh.fields || {},
+        });
+      } catch {
+        return NextResponse.json(
+          { detail: "Failed to parse solver results" },
+          { status: 500 }
+        );
+      }
+    }
+
     return NextResponse.json(
       { detail: "Simulation not found" },
       { status: 404 },
