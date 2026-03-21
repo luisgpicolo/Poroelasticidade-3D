@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   LineChart,
   Line,
@@ -11,22 +11,40 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
+/** Shape of a single probe line returned by the API */
+interface ProbeLine {
+  id: string;
+  label: string;
+  positions: number[];
+  timesteps: {
+    time: number;
+    step: number;
+    displacement_z: number[];
+    pressure: number[];
+    von_mises: number[];
+  }[];
+  [key: string]: unknown;
+}
+
+/**
+ * Props accepted by ProbeLineChart.
+ *
+ * Two calling conventions are supported:
+ *   1. Legacy single-probe: pass `probeData` as a single ProbeLine, plus
+ *      `activeField` and `onFieldChange`.
+ *   2. Multi-probe (used by the simulation viewer page): pass `probeData`
+ *      as an array of ProbeLine, `activeProbeId`, and `field`.
+ */
 interface ProbeLineChartProps {
-  probeData: {
-    id: string;
-    label: string;
-    positions: number[];
-    timesteps: {
-      time: number;
-      step: number;
-      displacement_z: number[];
-      pressure: number[];
-      von_mises: number[];
-    }[];
-  } | null;
-  activeField: 'displacement_z' | 'pressure' | 'von_mises';
+  probeData: ProbeLine | ProbeLine[] | null;
+  /** For multi-probe mode: which probe is active */
+  activeProbeId?: string | null;
+  /** For multi-probe mode: field name */
+  field?: string;
+  /** Legacy single-probe mode */
+  activeField?: 'displacement_z' | 'pressure' | 'von_mises';
   currentStepIndex: number;
-  onFieldChange: (field: 'displacement_z' | 'pressure' | 'von_mises') => void;
+  onFieldChange?: (field: 'displacement_z' | 'pressure' | 'von_mises') => void;
 }
 
 type FieldKey = 'displacement_z' | 'pressure' | 'von_mises';
@@ -85,14 +103,42 @@ function getFieldLabel(field: FieldKey): string {
   return `${tab.label} (${tab.unit})`;
 }
 
-export default function ProbeLineChart({
-  probeData,
-  activeField,
-  currentStepIndex,
-  onFieldChange,
-}: ProbeLineChartProps) {
+export function ProbeLineChart(props: ProbeLineChartProps) {
+  const {
+    probeData: rawProbeData,
+    activeProbeId,
+    field,
+    activeField: activeFieldProp,
+    currentStepIndex,
+    onFieldChange: onFieldChangeProp,
+  } = props;
+
+  // Resolve the active probe from array or single-probe mode
+  const resolvedProbe: ProbeLine | null = useMemo(() => {
+    if (!rawProbeData) return null;
+    if (Array.isArray(rawProbeData)) {
+      if (rawProbeData.length === 0) return null;
+      if (activeProbeId) {
+        const found = rawProbeData.find(
+          (p) => (p.id ?? p.label) === activeProbeId || p.id === activeProbeId,
+        );
+        return found ?? rawProbeData[0];
+      }
+      return rawProbeData[0];
+    }
+    return rawProbeData;
+  }, [rawProbeData, activeProbeId]);
+
+  // Internal field state for when the parent doesn't control it
+  const [internalField, setInternalField] = useState<FieldKey>('displacement_z');
+  const activeField: FieldKey =
+    (activeFieldProp as FieldKey) ?? (field as FieldKey) ?? internalField;
+  const onFieldChange = onFieldChangeProp ?? setInternalField;
+
+  const probeData = resolvedProbe;
+
   const { chartData, selectedIndices, colors } = useMemo(() => {
-    if (!probeData || probeData.timesteps.length === 0) {
+    if (!probeData || !probeData.timesteps || probeData.timesteps.length === 0) {
       return { chartData: [], selectedIndices: [] as number[], colors: {} as Record<string, string> };
     }
 
@@ -342,3 +388,5 @@ export default function ProbeLineChart({
     </div>
   );
 }
+
+export default ProbeLineChart;

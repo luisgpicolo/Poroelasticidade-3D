@@ -156,9 +156,10 @@ export default function SimulationViewerPage() {
 
     apiClient
       .getSimulationProbes(id)
-      .then((data) => {
+      .then((data: any) => {
         if (!cancelled) {
-          const probes = data as any[];
+          // API returns { probe_lines: [...] }
+          const probes = Array.isArray(data) ? data : (data?.probe_lines ?? []);
           setProbeData(probes);
           if (probes.length > 0 && !activeProbeId) {
             setActiveProbeId(probes[0].id ?? probes[0].name ?? null);
