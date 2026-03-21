@@ -1,17 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import {
-  Droplets,
-  Droplet,
-  Flame,
-  Fuel,
-  Circle,
-  Wind,
-  Cloud,
-  FlaskConical,
-  Check,
-} from 'lucide-react';
+import { useState, useMemo, useCallback } from 'react';
+import { Check, Search, Droplets } from 'lucide-react';
 import { FLUID_TYPES, viscosityToCentipoise } from '@/lib/fluids-database';
 import type { FluidType } from '@/lib/fluids-database';
 
@@ -20,55 +10,24 @@ interface FluidSelectorProps {
   onSelect: (fluidId: string) => void;
 }
 
-const CATEGORIES = ['all', 'water', 'oil', 'gas', 'special'] as const;
-type Category = (typeof CATEGORIES)[number];
+type CategoryFilter = 'all' | 'water' | 'oil' | 'gas' | 'special';
 
-const CATEGORY_LABELS: Record<Category, string> = {
-  all: 'All',
-  water: 'Water',
-  oil: 'Oil',
-  gas: 'Gas',
-  special: 'Special',
-};
+const CATEGORY_PILLS: { key: CategoryFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'water', label: 'Water' },
+  { key: 'oil', label: 'Oil' },
+  { key: 'gas', label: 'Gas' },
+  { key: 'special', label: 'Special' },
+];
 
-const CATEGORY_TINTS: Record<string, { bg: string; border: string }> = {
-  water: {
-    bg: 'rgba(33, 150, 243, 0.06)',
-    border: 'rgba(33, 150, 243, 0.18)',
-  },
-  oil: {
-    bg: 'rgba(141, 110, 60, 0.06)',
-    border: 'rgba(141, 110, 60, 0.18)',
-  },
-  gas: {
-    bg: 'rgba(120, 120, 140, 0.06)',
-    border: 'rgba(120, 120, 140, 0.18)',
-  },
-  special: {
-    bg: 'rgba(120, 144, 156, 0.06)',
-    border: 'rgba(120, 144, 156, 0.18)',
-  },
-};
-
-const ICON_MAP: Record<string, React.ComponentType<{ size?: number; style?: React.CSSProperties }>> = {
-  droplets: Droplets,
-  droplet: Droplet,
-  flame: Flame,
-  fuel: Fuel,
-  circle: Circle,
-  wind: Wind,
-  cloud: Cloud,
-  'flask-conical': FlaskConical,
-};
-
-function formatBulkModulusGPa(pa: number): string {
+function fmtBulkGPa(pa: number): string {
   const gpa = pa / 1e9;
   if (gpa < 0.1) return gpa.toFixed(3);
   if (gpa < 1) return gpa.toFixed(2);
   return gpa.toFixed(1);
 }
 
-function formatViscosityCp(pas: number): string {
+function fmtViscCp(pas: number): string {
   const cp = viscosityToCentipoise(pas);
   if (cp < 0.1) return cp.toFixed(3);
   if (cp < 10) return cp.toFixed(1);
@@ -76,225 +35,249 @@ function formatViscosityCp(pas: number): string {
   return cp.toExponential(1);
 }
 
-function formatDensity(kgm3: number): string {
-  return kgm3.toFixed(0);
-}
-
-function FluidCard({
-  fluid,
-  selected,
-  onSelect,
-}: {
-  fluid: FluidType;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const tint = CATEGORY_TINTS[fluid.category] ?? CATEGORY_TINTS.special;
-  const IconComp = ICON_MAP[fluid.icon] ?? Circle;
-
-  return (
-    <button
-      onClick={onSelect}
-      style={{
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: 12,
-        borderRadius: 8,
-        border: selected
-          ? '1.5px solid var(--accent-primary, #7c5cff)'
-          : `1px solid ${tint.border}`,
-        background: tint.bg,
-        cursor: 'pointer',
-        textAlign: 'left',
-        transition: 'border-color 150ms, box-shadow 150ms',
-        boxShadow: selected
-          ? '0 0 0 1px var(--accent-primary, #7c5cff)'
-          : 'none',
-        width: '100%',
-      }}
-      className="fluid-card"
-    >
-      {/* Selected checkmark */}
-      {selected && (
-        <span
-          style={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
-            width: 20,
-            height: 20,
-            borderRadius: '50%',
-            background: 'var(--accent-primary, #7c5cff)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Check size={12} style={{ color: '#fff' }} />
-        </span>
-      )}
-
-      {/* Icon + name */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: selected ? 24 : 0 }}>
-        <IconComp size={16} style={{ color: fluid.color_hex, flexShrink: 0 }} />
-        <span
-          style={{
-            fontSize: 14,
-            fontWeight: 500,
-            color: 'var(--text-primary)',
-            lineHeight: 1.3,
-          }}
-        >
-          {fluid.name}
-        </span>
-      </div>
-
-      {/* Description */}
-      <p
-        style={{
-          fontSize: 13,
-          color: 'var(--text-tertiary)',
-          lineHeight: 1.4,
-          margin: 0,
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}
-      >
-        {fluid.description}
-      </p>
-
-      {/* Properties row */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '2px 10px',
-          fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 11,
-          color: 'var(--text-secondary, var(--text-primary))',
-          lineHeight: 1.5,
-        }}
-      >
-        <span>
-          <span style={{ color: 'var(--text-tertiary)' }}>&mu;</span>{' '}
-          {formatViscosityCp(fluid.properties.viscosity.value)} cP
-        </span>
-        <span>
-          <span style={{ color: 'var(--text-tertiary)' }}>&rho;</span>{' '}
-          {formatDensity(fluid.properties.density.value)} kg/m&sup3;
-        </span>
-        <span>
-          <span style={{ color: 'var(--text-tertiary)' }}>K</span>{' '}
-          {formatBulkModulusGPa(fluid.properties.bulk_modulus.value)} GPa
-        </span>
-        <span style={{ color: 'var(--text-tertiary)' }}>
-          @ {fluid.reference_conditions.temperature_C}&thinsp;&deg;C,{' '}
-          {fluid.reference_conditions.pressure_MPa}&thinsp;MPa
-        </span>
-      </div>
-
-      {/* Reservoir context */}
-      <p
-        style={{
-          fontSize: 11,
-          color: 'var(--text-tertiary)',
-          lineHeight: 1.4,
-          margin: 0,
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}
-      >
-        {fluid.reservoir_context}
-      </p>
-    </button>
-  );
-}
-
-export default function FluidSelector({
-  selectedFluidId,
-  onSelect,
-}: FluidSelectorProps) {
-  const [activeCategory, setActiveCategory] = useState<Category>('all');
+export function FluidSelector({ selectedFluidId, onSelect }: FluidSelectorProps) {
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const filteredFluids = useMemo(() => {
-    if (activeCategory === 'all') return FLUID_TYPES;
-    return FLUID_TYPES.filter((f) => f.category === activeCategory);
-  }, [activeCategory]);
+    const q = searchQuery.toLowerCase().trim();
+    return FLUID_TYPES.filter((fluid) => {
+      if (activeCategory !== 'all' && fluid.category !== activeCategory) return false;
+      if (q) {
+        return (
+          fluid.name.toLowerCase().includes(q) ||
+          fluid.description.toLowerCase().includes(q) ||
+          fluid.reservoir_context.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [activeCategory, searchQuery]);
+
+  const handleCardMouseEnter = useCallback((id: string) => setHoveredId(id), []);
+  const handleCardMouseLeave = useCallback(() => setHoveredId(null), []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <style>{`
-        .fluid-card:hover {
-          border-color: var(--accent-primary, #7c5cff) !important;
-        }
-        .fluid-tab {
-          font-size: 13px;
-          font-weight: 500;
-          padding: 6px 14px;
-          border-radius: 6px;
-          border: 1px solid transparent;
-          background: none;
-          color: var(--text-tertiary);
-          cursor: pointer;
-          transition: all 150ms;
-          white-space: nowrap;
-        }
-        .fluid-tab:hover {
-          color: var(--text-primary);
-          background: var(--bg-hover);
-        }
-        .fluid-tab[data-active="true"] {
-          color: var(--text-primary);
-          background: var(--bg-hover, rgba(255,255,255,0.06));
-          border-color: var(--border-subtle);
-        }
-      `}</style>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* Category filter pills */}
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        {CATEGORY_PILLS.map((pill) => {
+          const active = activeCategory === pill.key;
+          return (
+            <button
+              key={pill.key}
+              onClick={() => setActiveCategory(pill.key)}
+              style={{
+                padding: '5px 14px',
+                borderRadius: '9999px',
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                transition: 'all 150ms ease',
+                backgroundColor: active ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+                color: active ? '#ffffff' : 'var(--text-tertiary)',
+              }}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Category filter tabs */}
+      {/* Search input */}
       <div
         style={{
           display: 'flex',
-          gap: 4,
-          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '7px 10px',
+          backgroundColor: 'var(--bg-elevated)',
+          border: `1px solid ${searchFocused ? 'var(--border-focus)' : 'var(--border-default)'}`,
+          borderRadius: '6px',
+          transition: 'border-color 150ms ease, box-shadow 150ms ease',
+          boxShadow: searchFocused ? '0 0 0 2px color-mix(in srgb, var(--accent-primary) 20%, transparent)' : 'none',
         }}
       >
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            className="fluid-tab"
-            data-active={activeCategory === cat}
-            onClick={() => setActiveCategory(cat)}
-          >
-            {CATEGORY_LABELS[cat]}
-          </button>
-        ))}
+        <Search size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+        <input
+          type="text"
+          placeholder="Search fluids..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          style={{
+            flex: 1,
+            border: 'none',
+            outline: 'none',
+            backgroundColor: 'transparent',
+            color: 'var(--text-primary)',
+            fontSize: '13px',
+          }}
+        />
       </div>
 
-      {/* Cards grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
-          gap: 10,
-        }}
-      >
-        {filteredFluids.map((fluid) => (
-          <FluidCard
-            key={fluid.id}
-            fluid={fluid}
-            selected={selectedFluidId === fluid.id}
-            onSelect={() => onSelect(fluid.id)}
-          />
-        ))}
-      </div>
+      {/* 2-column card grid */}
+      {filteredFluids.length > 0 ? (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          {filteredFluids.map((fluid) => {
+            const isSelected = fluid.id === selectedFluidId;
+            const isHovered = fluid.id === hoveredId;
+
+            let borderColor = 'var(--border-subtle)';
+            if (isSelected) borderColor = 'var(--accent-primary)';
+            else if (isHovered) borderColor = 'var(--border-default)';
+
+            return (
+              <button
+                key={fluid.id}
+                onClick={() => onSelect(fluid.id)}
+                onMouseEnter={() => handleCardMouseEnter(fluid.id)}
+                onMouseLeave={handleCardMouseLeave}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  padding: '16px',
+                  backgroundColor: isSelected ? 'var(--accent-subtle)' : 'var(--bg-elevated)',
+                  border: `1px solid ${borderColor}`,
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'all 200ms ease',
+                  transform: isHovered && !isSelected ? 'translateY(-1px)' : 'none',
+                  boxShadow: isHovered && !isSelected
+                    ? '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)'
+                    : 'none',
+                }}
+              >
+                {/* Selected checkmark badge */}
+                {isSelected && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '8px',
+                      right: '8px',
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--accent-primary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Check size={12} style={{ color: '#ffffff' }} />
+                  </div>
+                )}
+
+                {/* Color dot + name */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingRight: isSelected ? '24px' : 0 }}>
+                  <div
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '50%',
+                      backgroundColor: fluid.color_hex,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                    {fluid.name}
+                  </span>
+                </div>
+
+                {/* Category badge */}
+                <span
+                  style={{
+                    fontSize: '10px',
+                    textTransform: 'uppercase',
+                    color: 'var(--text-tertiary)',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {fluid.category}
+                </span>
+
+                {/* Description */}
+                <p
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--text-tertiary)',
+                    margin: 0,
+                    lineHeight: 1.4,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {fluid.description}
+                </p>
+
+                {/* Properties */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    fontFamily: 'var(--font-mono, monospace)',
+                    fontSize: '11px',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <span>&mu; {fmtViscCp(fluid.properties.viscosity.value)} cP</span>
+                  <span>&rho; {fluid.properties.density.value.toFixed(0)} kg/m&sup3;</span>
+                  <span>K {fmtBulkGPa(fluid.properties.bulk_modulus.value)} GPa</span>
+                  <span style={{ color: 'var(--text-tertiary)' }}>
+                    @ {fluid.reference_conditions.temperature_C}&deg;C {fluid.reference_conditions.pressure_MPa} MPa
+                  </span>
+                </div>
+
+                {/* Reservoir context */}
+                <p
+                  style={{
+                    fontSize: '11px',
+                    color: 'var(--text-tertiary)',
+                    fontStyle: 'italic',
+                    margin: 0,
+                    lineHeight: 1.3,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 1,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {fluid.reservoir_context}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        /* Empty state */
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '32px 16px',
+            color: 'var(--text-tertiary)',
+          }}
+        >
+          <Droplets size={28} />
+          <span style={{ fontSize: '13px' }}>No fluids match your search</span>
+        </div>
+      )}
     </div>
   );
 }
 
+export default FluidSelector;
 export type { FluidSelectorProps };
