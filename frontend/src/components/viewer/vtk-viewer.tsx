@@ -183,19 +183,20 @@ function BCLabel({
   borderColor: string;
 }) {
   return (
-    <Html position={position} center distanceFactor={1.8} zIndexRange={[0, 0]}>
+    <Html position={position} center zIndexRange={[0, 0]} style={{ transform: 'none' }}>
       <div
         style={{
-          background: "rgba(10,10,14,0.92)",
-          backdropFilter: "blur(10px)",
+          background: "rgba(10,10,14,0.95)",
+          backdropFilter: "blur(12px)",
           border: `2px solid ${borderColor}`,
           borderLeft: `4px solid ${borderColor}`,
           borderRadius: 10,
-          padding: "14px 20px",
+          padding: "12px 16px",
           pointerEvents: "none",
           userSelect: "none",
           whiteSpace: "nowrap",
           boxShadow: `0 8px 32px rgba(0,0,0,0.6), 0 0 20px ${borderColor}30`,
+          minWidth: 140,
         }}
       >
         {lines.map((line, i) => (
@@ -203,9 +204,9 @@ function BCLabel({
             key={i}
             style={{
               fontFamily: "var(--font-mono, monospace)",
-              fontSize: i === 0 ? 18 : 15,
-              fontWeight: i === 0 ? 700 : 400,
-              color: i === 0 ? borderColor : "#ddd",
+              fontSize: i === 0 ? 14 : 11,
+              fontWeight: i === 0 ? 700 : 500,
+              color: i === 0 ? borderColor : "#e8e8ec",
               lineHeight: 1.7,
               letterSpacing: "0.02em",
             }}
