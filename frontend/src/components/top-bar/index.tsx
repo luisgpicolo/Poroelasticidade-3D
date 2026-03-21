@@ -64,10 +64,10 @@ export function TopBar({ simulationName, status, detail }: TopBarProps) {
           href="/simulations"
           className="text-sm whitespace-nowrap hover:underline"
           style={{ color: 'var(--text-tertiary)' }}
-          onMouseEnter={(e) => {
+          onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
             e.currentTarget.style.color = 'var(--text-secondary)';
           }}
-          onMouseLeave={(e) => {
+          onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
             e.currentTarget.style.color = 'var(--text-tertiary)';
           }}
         >
