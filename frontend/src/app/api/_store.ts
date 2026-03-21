@@ -1,10 +1,14 @@
 import type { Simulation } from "@/types/simulation";
 
 /**
- * In-memory store for demo simulations.
- * This persists across requests within the same serverless instance
- * but resets on cold starts — which is fine for demo/preview purposes.
+ * In-memory store using globalThis to persist across warm serverless invocations.
+ * On Vercel, serverless functions may share the same Node.js process across requests
+ * (warm starts). Using globalThis ensures the store survives between API calls.
+ *
+ * All demo simulations are pre-seeded as "completed" so they always have viewable results.
  */
+
+const STORE_KEY = "__poroelastic_sim_store__" as const;
 
 const now = new Date().toISOString();
 
@@ -50,9 +54,9 @@ const seed: Simulation[] = [
     name: "Mandel Problem 2D",
     description:
       "2-D Mandel problem — a benchmark that exhibits the non-monotonic pore-pressure response (Mandel–Cryer effect).",
-    status: "pending",
-    progress: 0,
-    current_step: 0,
+    status: "completed",
+    progress: 100,
+    current_step: 200,
     total_steps: 200,
     geometry_type: "cube",
     geometry_parameters: { length: 10.0, width: 1.0, height: 5.0 },
@@ -78,15 +82,17 @@ const seed: Simulation[] = [
     },
     created_at: now,
     updated_at: now,
+    started_at: now,
+    completed_at: now,
   },
   {
     id: "demo-cylinder-003",
     name: "Hollow Cylinder Under Pressure",
     description:
       "Radial consolidation of a hollow cylinder subjected to internal fluid pressure — tests axisymmetric solver path.",
-    status: "pending",
-    progress: 0,
-    current_step: 0,
+    status: "completed",
+    progress: 100,
+    current_step: 150,
     total_steps: 150,
     geometry_type: "cylinder",
     geometry_parameters: { inner_radius: 0.5, outer_radius: 2.0, height: 5.0 },
@@ -115,9 +121,17 @@ const seed: Simulation[] = [
     },
     created_at: now,
     updated_at: now,
+    started_at: now,
+    completed_at: now,
   },
 ];
 
-export const store = new Map<string, Simulation>(
-  seed.map((s) => [s.id, s])
-);
+function getOrCreateStore(): Map<string, Simulation> {
+  const g = globalThis as unknown as Record<string, Map<string, Simulation>>;
+  if (!g[STORE_KEY]) {
+    g[STORE_KEY] = new Map(seed.map((s) => [s.id, s]));
+  }
+  return g[STORE_KEY];
+}
+
+export const store = getOrCreateStore();

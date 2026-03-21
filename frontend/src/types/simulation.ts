@@ -30,6 +30,7 @@ export interface SolverSettings {
   total_time: number;
   convergence_tolerance: number;
   solver_type?: string;
+  mesh_elements?: number; // number of FEM mesh elements (default: 1000)
 }
 
 /** Geometry parameters (dimensions vary by geometry type) */

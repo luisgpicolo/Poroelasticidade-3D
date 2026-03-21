@@ -63,6 +63,14 @@ const seed: SurrogateModel[] = [
   },
 ];
 
-export const modelsStore = new Map<string, SurrogateModel>(
-  seed.map((m) => [m.id, m]),
-);
+const MODELS_STORE_KEY = "__poroelastic_models_store__" as const;
+
+function getOrCreateModelsStore(): Map<string, SurrogateModel> {
+  const g = globalThis as unknown as Record<string, Map<string, SurrogateModel>>;
+  if (!g[MODELS_STORE_KEY]) {
+    g[MODELS_STORE_KEY] = new Map(seed.map((m) => [m.id, m]));
+  }
+  return g[MODELS_STORE_KEY];
+}
+
+export const modelsStore = getOrCreateModelsStore();
