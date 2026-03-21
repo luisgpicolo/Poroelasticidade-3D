@@ -19,7 +19,8 @@ interface RouteContext {
  *   - Lateral faces:      ROLLER + IMPERMEABLE
  *
  * Physics:
- *   Pressure:     p(z,t) = p₀ × Σ[(2/M) × sin(M×(H-z)/H) × exp(-M²T)]
+ *   Pressure:     p(z,t) = p₀ × Σ[(2/M) × sin(M×z/H) × exp(-M²T)]
+ *                 p(0,t)=0 (drained), dp/dz(H,t)=0 (impermeable)
  *   Displacement: u_z(z,t) = maxSettlement × ((H-z)/H) × consolidationRatio
  *   Von Mises:    |dp/dz| proxy + deviatoric stress
  *
@@ -140,18 +141,18 @@ export async function GET(_request: Request, context: RouteContext) {
         const z = zPositions[zi];
         const zNorm = H > 0 ? z / H : 0; // 0 at bottom, 1 at top
 
-        // --- Pore pressure (Terzaghi series + lateral decay) ---
-        // p(z,t) = p₀ × Σ[(2/M) × sin(M×(H-z)/H) × exp(-M²T)]
-        // p = 0 at z = 0 (drained base), evolves from top downward
+        // --- Pore pressure (Terzaghi series, drainage at z=0) ---
+        // p(z,t) = p0 * sum [ (2/M) * sin(M*z/H) * exp(-M^2*T) ]
+        // p(0,t) = 0 (drained base, sin(0)=0)
+        // dp/dz(H,t) = 0 (impermeable top, cos(M_n)=0)
+        // Pressure is highest near the top and dissipates over time.
         let pSeries = 0;
         let dpdzSeries = 0; // derivative for stress calculation
         for (let n = 0; n < fourierTerms; n++) {
           const M = Ms[n];
           const expTerm = Math.exp(-M * M * T);
-          const sinTerm = Math.sin(M * (1 - zNorm)); // sin(M*(H-z)/H)
-          const cosTerm = Math.cos(M * (1 - zNorm)); // cos(M*(H-z)/H)
-          pSeries += (2 / M) * sinTerm * expTerm;
-          dpdzSeries += (2 / H) * cosTerm * expTerm; // dp/dz contribution
+          pSeries += (2 / M) * Math.sin(M * zNorm) * expTerm;
+          dpdzSeries += (2 / H) * Math.cos(M * zNorm) * expTerm;
         }
 
         const pVal = Math.max(0, p0 * pSeries * lateralFactor);
@@ -172,9 +173,9 @@ export async function GET(_request: Request, context: RouteContext) {
           2e5 * consolidationRatio * (1 - zNorm) * (1 - 0.5 * (1 - zNorm));
         const vmVal = dpdzMag * 0.5 + deviatoricBase;
 
-        displacement_z[zi] = parseFloat(disp.toFixed(8));
-        pressure[zi] = parseFloat(pVal.toFixed(2));
-        von_mises[zi] = parseFloat(vmVal.toFixed(2));
+        displacement_z[zi] = isFinite(disp) ? parseFloat(disp.toFixed(8)) : 0;
+        pressure[zi] = isFinite(pVal) ? parseFloat(pVal.toFixed(2)) : 0;
+        von_mises[zi] = isFinite(vmVal) ? parseFloat(vmVal.toFixed(2)) : 0;
       }
 
       return {

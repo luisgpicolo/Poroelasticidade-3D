@@ -178,20 +178,24 @@ export async function GET(_request: Request, context: RouteContext) {
   // Physical model: Drained consolidation of a porous rock cube saturated
   // with fluid (Terzaghi 1D consolidation).
   //
-  // Boundary conditions:
-  //   BOTTOM (z=0): compressive stress sigma_zz = -1 MPa, DRAINED (p=0)
-  //   TOP    (z=H): FIXED / engastada (u_x=u_y=u_z=0), IMPERMEABLE (dp/dn=0)
-  //   LATERAL:      ROLLER / confinement (no normal disp), IMPERMEABLE
+  // Boundary conditions (from _store.ts):
+  //   BOTTOM (z=0): compressive traction sigma_zz = -1 MPa, DRAINED (p=0)
+  //   TOP    (z=H): FIXED displacement (u=0), IMPERMEABLE (dp/dn=0)
+  //   LATERAL:      SEALED (no flux), constrained normal displacement
   //
   // Pressure dissipates from the bottom upward (base is the drainage face).
   // The top is fixed, so settlement occurs downward — maximum at z=0.
   //
-  // Terzaghi series (drainage at z=0):
-  //   p(z,t) = p0 * sum [ (2/M_n) * sin(M_n*(H-z)/H) * exp(-M_n^2*T) ]
+  // Terzaghi series (drainage at z=0, impermeable at z=H):
+  //   p(z,t) = p0 * sum [ (2/M_n) * sin(M_n * z/H) * exp(-M_n^2 * T) ]
   //   M_n = (2n+1)*pi/2,  T = cv*t/H^2
   //
-  // Displacement (fixed at top, settles at bottom):
-  //   u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * (1 + 0.15*sin(pi*x/L))
+  //   Verification:
+  //     p(0,t) = 0                          (drained: sin(0)=0)
+  //     dp/dz(H,t) = 0                      (impermeable: cos(M_n)=0)
+  //
+  // Displacement (fixed at top z=H, settles at bottom z=0):
+  //   u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * lateralModulation
   //   U(t) = 1 - sum [ (2/M^2) * exp(-M^2*T) ]   (consolidation ratio)
   //
   // Von Mises: proxy from |dp/dz| + deviatoric stress
@@ -200,6 +204,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const p0 = 1e6; // initial uniform excess pore pressure (Pa) = 1 MPa
   const safeLz = Math.max(lz, 1e-12);
   const safeLx = Math.max(lx, 1e-12);
+  const safeLy = Math.max(ly, 1e-12);
   const H = safeLz; // drainage path length = cube height
 
   // Calibrate cv so that T_final = cv * totalTime / H^2 ~ 2.0
@@ -215,6 +220,11 @@ export async function GET(_request: Request, context: RouteContext) {
   for (let n = 0; n < fourierTerms; n++) {
     Ms.push(((2 * n + 1) * Math.PI) / 2);
   }
+
+  // Lateral variation parameters (pressure slightly higher at centre)
+  const cx = safeLx / 2;
+  const cy = safeLy / 2;
+  const diag = Math.sqrt(cx ** 2 + cy ** 2);
 
   const displacementSteps: number[][] = [];
   const pressureSteps: number[][] = [];
@@ -242,44 +252,51 @@ export async function GET(_request: Request, context: RouteContext) {
       const y = vertices[pi * 3 + 1];
       const z = vertices[pi * 3 + 2];
 
+      const zNorm = z / H; // 0 at bottom (drained), 1 at top (impermeable)
+
       // --- Pore pressure (Terzaghi, drainage at z=0) ---
-      // p(z,t) = p0 * sum [ (2/M_n) * sin(M_n*(H-z)/H) * exp(-M_n^2*T) ]
-      // At z=0 (base, drained): arg = M_n*H/H = M_n -> series sums to ~1 at t=0
-      //   then decays to 0 as drainage occurs (p=0 BC satisfied over time)
-      // At z=H (top, impermeable): arg = 0 -> sin(0)=0 initially,
-      //   pressure remains high longest at the top (farthest from drain)
+      // p(z,t) = p0 * sum [ (2/M_n) * sin(M_n * z/H) * exp(-M_n^2*T) ]
+      // At z=0 (base, drained): sin(0) = 0  ->  p = 0  (correct BC)
+      // At z=H (top, impermeable): cos(M_n) = 0  ->  dp/dz = 0  (correct BC)
+      // Pressure is highest near the top (farthest from drain) and dissipates
+      // over time as the drainage front moves upward from z=0.
       let pSeries = 0;
       let dpdzSeries = 0; // dp/dz for von Mises calculation
       for (let n = 0; n < fourierTerms; n++) {
         const M = Ms[n];
         const expTerm = Math.exp(-M * M * T);
-        const arg = (M * (H - z)) / H; // M_n * (H-z)/H
-        pSeries += (2 / M) * Math.sin(arg) * expTerm;
-        // dp/dz = p0 * sum [ (2/M) * cos(M(H-z)/H) * (-M/H) * exp(-M^2*T) ]
-        //       = -p0 * sum [ (2/H) * cos(M(H-z)/H) * exp(-M^2*T) ]
-        dpdzSeries += (2 / H) * Math.cos(arg) * expTerm;
+        pSeries += (2 / M) * Math.sin(M * zNorm) * expTerm;
+        // dp/dz = p0 * sum [ (2/H) * M * cos(M*z/H) * exp(-M^2*T) ]
+        //       = p0 * sum [ (2/H) * cos(M*z/H) * exp(-M^2*T) ]
+        dpdzSeries += (2 / H) * Math.cos(M * zNorm) * expTerm;
       }
 
-      const pressure = Math.max(0, p0 * pSeries);
+      // Lateral variation: pressure slightly higher at centre of cross-section
+      const rNorm = diag > 0
+        ? Math.sqrt((x - cx) ** 2 + (y - cy) ** 2) / diag
+        : 0;
+      const lateralFactor = 1.0 - 0.3 * rNorm; // 1.0 at centre, 0.7 at corners
+
+      const pressure = Math.max(0, p0 * pSeries * lateralFactor);
 
       // --- Displacement (top fixed at z=H, settlement at z=0) ---
-      // u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * (1 + 0.15*sin(pi*x/L))
+      // u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * lateralModulation
       // u_z = 0 at z=H (fixed), maximum at z=0 (settling downward)
-      const zFromTop = (H - z) / H; // 1 at bottom (z=0), 0 at top (z=H)
+      const zFromTop = 1 - zNorm; // 1 at bottom (z=0), 0 at top (z=H)
       const lateralModulation = 1 + 0.15 * Math.sin((Math.PI * x) / safeLx);
       const disp = maxSettlement * zFromTop * consolidationRatio * lateralModulation;
 
       // --- Von Mises stress (proxy from |dp/dz| + deviatoric) ---
-      // Pressure gradient magnitude (steepest near drainage front)
-      const dpdzMag = Math.abs(p0 * dpdzSeries);
+      const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);
       // Base deviatoric stress from confinement and settlement
       const deviatoricBase =
         2e5 * consolidationRatio * zFromTop * (1 - 0.5 * zFromTop);
       const vonMises = dpdzMag * 0.5 + deviatoricBase;
 
-      dispArr[pi] = parseFloat(disp.toFixed(8));
-      presArr[pi] = parseFloat(pressure.toFixed(2));
-      vmsArr[pi] = parseFloat(vonMises.toFixed(2));
+      // Sanitize against NaN/Infinity (defensive)
+      dispArr[pi] = isFinite(disp) ? parseFloat(disp.toFixed(8)) : 0;
+      presArr[pi] = isFinite(pressure) ? parseFloat(pressure.toFixed(2)) : 0;
+      vmsArr[pi] = isFinite(vonMises) ? parseFloat(vonMises.toFixed(2)) : 0;
     }
 
     displacementSteps.push(dispArr);
