@@ -174,6 +174,13 @@ function SimulationMesh({
     return geo;
   }, [meshData.vertices, meshData.cells]);
 
+  // Dispose geometry on unmount or when it changes
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
   // Apply viridis vertex colors
   useEffect(() => {
     const fieldSteps = meshData.fields[activeField];
@@ -437,13 +444,6 @@ export function Viewport3D({
       {/* Three.js Canvas */}
       {meshData && (
         <Canvas
-          ref={(el) => {
-            // Canvas returns the root element; get the underlying <canvas>
-            if (el) {
-              const c = (el as any as HTMLElement)?.querySelector?.('canvas');
-              canvasRef.current = c ?? (el as unknown as HTMLCanvasElement);
-            }
-          }}
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           gl={{ preserveDrawingBuffer: true }}
           style={{
@@ -477,7 +477,6 @@ export function Viewport3D({
 
           {/* Grid on XY plane (Z-up convention) */}
           <Grid
-            args={[10, 10]}
             cellSize={0.5}
             cellThickness={0.5}
             cellColor="#1a1a22"

@@ -86,6 +86,13 @@ function SimulationMesh({
     return geo;
   }, [meshData.vertices, meshData.cells]);
 
+  // Dispose geometry on unmount or when it changes
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
   // Apply scalar field colors for the active field at the current time step
   useEffect(() => {
     const fieldSteps = meshData.fields[activeField];
