@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -125,24 +125,12 @@ function SimulationMesh({
   );
 }
 
-/** Playback speed options */
-const SPEED_OPTIONS = [
-  { label: "0.5x", value: 0.5 },
-  { label: "1x", value: 1 },
-  { label: "2x", value: 2 },
-];
-
 export function VtkViewer({ simulationId }: VtkViewerProps) {
   const [meshData, setMeshData] = useState<MeshData | null>(null);
   const [activeField, setActiveField] = useState("displacement");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Timeline state
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,9 +162,20 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
   }, [simulationId]);
 
   const availableFields = meshData ? Object.keys(meshData.fields) : [];
-  const totalSteps = meshData?.time_steps?.length ?? 0;
-  const maxStepIndex = Math.max(0, totalSteps - 1);
-  const currentTime = meshData?.time_steps?.[currentStepIndex] ?? 0;
+  const vertexCount = meshData ? Math.floor(meshData.vertices.length / 3) : 0;
+
+  // Count cells
+  const cellCount = useMemo(() => {
+    if (!meshData) return 0;
+    let count = 0;
+    let ptr = 0;
+    while (ptr < meshData.cells.length) {
+      const nVerts = meshData.cells[ptr];
+      count++;
+      ptr += nVerts + 1;
+    }
+    return count;
+  }, [meshData]);
 
   // Compute min/max for the current field at the current timestep
   const { fieldMin, fieldMax } = useMemo(() => {
@@ -190,71 +189,20 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
     return { fieldMin: min, fieldMax: max };
   }, [meshData, activeField, currentStepIndex]);
 
-  // Playback animation
-  useEffect(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-
-    if (!isPlaying || totalSteps <= 1) return;
-
-    const baseIntervalMs = 500; // ms per step at 1x
-    const intervalMs = baseIntervalMs / playbackSpeed;
-
-    intervalRef.current = setInterval(() => {
-      setCurrentStepIndex((prev) => {
-        if (prev >= maxStepIndex) {
-          setIsPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, intervalMs);
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
-  }, [isPlaying, playbackSpeed, maxStepIndex, totalSteps]);
-
-  const handleStepBackward = useCallback(() => {
-    setIsPlaying(false);
-    setCurrentStepIndex((prev) => Math.max(0, prev - 1));
-  }, []);
-
-  const handleStepForward = useCallback(() => {
-    setIsPlaying(false);
-    setCurrentStepIndex((prev) => Math.min(maxStepIndex, prev + 1));
-  }, [maxStepIndex]);
-
-  const handlePlayPause = useCallback(() => {
-    setIsPlaying((prev) => {
-      // If at the end, restart from beginning
-      if (!prev) {
-        setCurrentStepIndex((idx) => (idx >= maxStepIndex ? 0 : idx));
-      }
-      return !prev;
-    });
-  }, [maxStepIndex]);
-
-  const handleSliderChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setIsPlaying(false);
-      setCurrentStepIndex(Number(e.target.value));
-    },
-    [],
-  );
-
   return (
-    <div className="relative h-full w-full" style={{ minHeight: 400 }}>
+    <div
+      style={{
+        position: "relative",
+        height: "100%",
+        width: "100%",
+        minHeight: 400,
+      }}
+    >
       {/* Three.js Canvas */}
       {meshData && (
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
-          style={{ background: "#0d0d12" }}
+          style={{ background: "var(--bg-viewport, #0a0a0e)" }}
         >
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1} />
@@ -266,7 +214,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
           />
           <OrbitControls enableDamping dampingFactor={0.1} />
           <gridHelper
-            args={[4, 10, "#1a1a22", "#2a2a35"]}
+            args={[4, 10, "#15151f", "#1a1a28"]}
             rotation={[Math.PI / 2, 0, 0]}
           />
           <axesHelper args={[2]} />
@@ -275,132 +223,256 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
 
       {/* Loading overlay */}
       {isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60">
-          <div className="flex flex-col items-center gap-2">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
-            <span className="text-sm text-gray-400">Loading mesh...</span>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "var(--bg-base, #0c0c10)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                border: "3px solid var(--border-subtle, #1e1e2e)",
+                borderTopColor: "var(--accent-primary, #5b5bd6)",
+                borderRadius: "50%",
+                animation: "spin 0.8s linear infinite",
+              }}
+            />
+            <span
+              style={{
+                fontSize: 12,
+                color: "var(--text-tertiary, #555)",
+                letterSpacing: "0.02em",
+              }}
+            >
+              Loading mesh...
+            </span>
           </div>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
       )}
 
       {/* Error overlay */}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-          <div className="text-center">
-            <p className="text-sm font-medium text-red-400">
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "var(--bg-base, #0c0c10)",
+          }}
+        >
+          <div style={{ textAlign: "center", maxWidth: 320 }}>
+            <svg
+              width="32"
+              height="32"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="var(--text-error, #e5484d)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ margin: "0 auto 12px" }}
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <p
+              style={{
+                fontSize: 13,
+                fontWeight: 500,
+                color: "var(--text-error, #e5484d)",
+                margin: "0 0 6px",
+              }}
+            >
               Failed to load visualization
             </p>
-            <p className="mt-1 text-xs text-gray-500">{error}</p>
+            <p
+              style={{
+                fontSize: 11,
+                color: "var(--text-tertiary, #555)",
+                margin: 0,
+              }}
+            >
+              {error}
+            </p>
           </div>
         </div>
       )}
 
-      {/* Timeline control bar */}
-      {meshData && totalSteps > 1 && (
-        <div className="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-gray-900/80 px-4 py-2 shadow-lg backdrop-blur">
-          {/* Step backward */}
-          <button
-            onClick={handleStepBackward}
-            disabled={currentStepIndex <= 0}
-            className="text-sm text-white transition-opacity hover:opacity-80 disabled:opacity-30"
-            title="Step backward"
+      {/* Mesh info (top-right) */}
+      {meshData && (
+        <div
+          style={{
+            position: "absolute",
+            top: 12,
+            right: 12,
+            fontFamily: "var(--font-mono, monospace)",
+            fontSize: 10,
+            color: "var(--text-tertiary, #555)",
+            opacity: 0.5,
+            lineHeight: 1.6,
+            textAlign: "right",
+            pointerEvents: "none",
+            userSelect: "none",
+          }}
+        >
+          <div>{vertexCount.toLocaleString()} vertices</div>
+          <div>{cellCount.toLocaleString()} cells</div>
+          <div>{(meshData.time_steps?.length ?? 0)} steps</div>
+        </div>
+      )}
+
+      {/* Color legend (right side) */}
+      {meshData && (
+        <div
+          style={{
+            position: "absolute",
+            right: 12,
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: "color-mix(in srgb, var(--bg-elevated, #1a1a24) 80%, transparent)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
+            border: "1px solid var(--border-subtle, #1e1e2e)",
+            borderRadius: 8,
+            padding: "10px 10px 10px 10px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 10,
+              textTransform: "uppercase",
+              color: "var(--text-tertiary, #555)",
+              letterSpacing: "0.08em",
+              fontWeight: 500,
+            }}
           >
-            &#x23EE;
-          </button>
-
-          {/* Play / Pause */}
-          <button
-            onClick={handlePlayPause}
-            className="text-sm text-white transition-opacity hover:opacity-80"
-            title={isPlaying ? "Pause" : "Play"}
-          >
-            {isPlaying ? "\u23F8" : "\u25B6"}
-          </button>
-
-          {/* Step forward */}
-          <button
-            onClick={handleStepForward}
-            disabled={currentStepIndex >= maxStepIndex}
-            className="text-sm text-white transition-opacity hover:opacity-80 disabled:opacity-30"
-            title="Step forward"
-          >
-            &#x23ED;
-          </button>
-
-          {/* Slider */}
-          <input
-            type="range"
-            min={0}
-            max={maxStepIndex}
-            value={currentStepIndex}
-            onChange={handleSliderChange}
-            className="h-1.5 w-40 cursor-pointer appearance-none rounded-full bg-gray-600 accent-blue-500 sm:w-56"
-          />
-
-          {/* Time display */}
-          <span className="min-w-[5rem] text-center text-xs font-mono text-white">
-            t = {currentTime.toFixed(2)}s
+            {activeField.replace(/_/g, " ")}
           </span>
 
-          {/* Playback speed selector */}
-          <select
-            value={playbackSpeed}
-            onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-            className="rounded bg-gray-700 px-1.5 py-0.5 text-xs text-white outline-none"
-          >
-            {SPEED_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* Field selector toolbar */}
-      {availableFields.length > 0 && (
-        <div className="absolute bottom-4 left-4 flex gap-1 rounded-lg bg-[#1a1a22]/90 p-1 shadow-md backdrop-blur border border-[#2a2a35]">
-          {availableFields.map((field) => (
-            <button
-              key={field}
-              onClick={() => setActiveField(field)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                activeField === field
-                  ? "bg-blue-600 text-white"
-                  : "text-gray-400 hover:bg-[#2a2a35]"
-              }`}
-            >
-              {field.replace(/_/g, " ")}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Color scale legend with min/max */}
-      {meshData && (
-        <div className="absolute right-4 top-4 rounded bg-[#1a1a22]/90 p-2 shadow-md backdrop-blur border border-[#2a2a35]">
-          <p className="mb-1 text-center text-[9px] font-semibold text-gray-400">
-            {activeField.replace(/_/g, " ")}
-          </p>
-          <div className="flex items-stretch gap-1.5">
+          <div style={{ display: "flex", alignItems: "stretch", gap: 6 }}>
             <div
-              className="h-32 w-4 rounded"
               style={{
+                height: 120,
+                width: 14,
+                borderRadius: 4,
                 background:
                   "linear-gradient(to bottom, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff)",
               }}
             />
-            <div className="flex flex-col justify-between">
-              <span className="text-[9px] font-mono text-gray-400">
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: "var(--font-mono, monospace)",
+                  fontSize: 10,
+                  color: "var(--text-secondary, #a1a1aa)",
+                }}
+              >
                 {fieldMax.toExponential(2)}
               </span>
-              <span className="text-[9px] font-mono text-gray-400">
+              <span
+                style={{
+                  fontFamily: "var(--font-mono, monospace)",
+                  fontSize: 10,
+                  color: "var(--text-secondary, #a1a1aa)",
+                }}
+              >
                 {fieldMin.toExponential(2)}
               </span>
             </div>
           </div>
         </div>
       )}
+
+      {/* Field selector (bottom-center) */}
+      {availableFields.length > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 16,
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "var(--bg-elevated, #1a1a24)",
+            border: "1px solid var(--border-subtle, #1e1e2e)",
+            borderRadius: 8,
+            padding: 3,
+            display: "flex",
+            gap: 2,
+          }}
+        >
+          {availableFields.map((field) => {
+            const isActive = activeField === field;
+            return (
+              <button
+                key={field}
+                onClick={() => setActiveField(field)}
+                style={{
+                  position: "relative",
+                  padding: "6px 14px",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  border: "none",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  transition: "all 150ms ease",
+                  background: isActive
+                    ? "var(--bg-active, #24243a)"
+                    : "transparent",
+                  color: isActive
+                    ? "var(--text-primary, #ededef)"
+                    : "var(--text-tertiary, #555)",
+                  borderLeft: isActive
+                    ? "2px solid var(--accent-primary, #5b5bd6)"
+                    : "2px solid transparent",
+                }}
+                onMouseEnter={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.color =
+                      "var(--text-secondary, #a1a1aa)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.color =
+                      "var(--text-tertiary, #555)";
+                  }
+                }}
+              >
+                {field.replace(/_/g, " ")}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
+
+export default VtkViewer;
