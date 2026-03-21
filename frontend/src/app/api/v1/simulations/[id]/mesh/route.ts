@@ -47,7 +47,7 @@ export async function GET(_request: Request, context: RouteContext) {
     total_time: 1.0,
     time_steps: 100,
   };
-  const totalTime = solver.total_time ?? 1.0;
+  const totalTime = Math.max(solver.total_time ?? 1.0, 1e-12);
   const numDemoSteps = 20; // keep payload small
   const dt = totalTime / numDemoSteps;
   const timeSteps: number[] = [];
@@ -55,10 +55,12 @@ export async function GET(_request: Request, context: RouteContext) {
     timeSteps.push(parseFloat((s * dt).toFixed(6)));
   }
 
-  // --- 5x5x5 structured grid (216 points) -----------------------------------
-  const nx = 5,
-    ny = 5,
-    nz = 5;
+  // --- Structured grid — resolution based on mesh_elements setting -----------
+  const meshElements = solver.mesh_elements ?? 1000;
+  const nodesPerSide = Math.max(3, Math.min(12, Math.round(Math.cbrt(meshElements))));
+  const nx = nodesPerSide,
+    ny = nodesPerSide,
+    nz = nodesPerSide;
   const vertices: number[] = [];
   for (let iz = 0; iz <= nz; iz++) {
     for (let iy = 0; iy <= ny; iy++) {
@@ -189,9 +191,18 @@ export async function GET(_request: Request, context: RouteContext) {
   // -------------------------------------------------------------------------
 
   const p0 = 1e6; // initial uniform excess pore pressure (Pa)
-  const cv = 1.0; // normalised consolidation coefficient
-  const H = lz; // drainage path length
-  const maxSettlement = 0.01 * lz; // max surface settlement
+  const safeLz = Math.max(lz, 1e-12);
+  const safeLx = Math.max(lx, 1e-12);
+  const H = safeLz; // drainage path length
+
+  // Calibrate cv so that the dimensionless time T reaches ~2.0 at the final
+  // timestep.  T_final = cv * totalTime / H^2  =>  cv = T_final * H^2 / totalTime.
+  // T_final ≈ 2.0 gives ~95 % consolidation, spreading the evolution across
+  // the full set of demo timesteps instead of collapsing it into the first few.
+  const T_final = 2.0;
+  const cv = (T_final * H * H) / totalTime;
+
+  const maxSettlement = 0.01 * safeLz; // max surface settlement
 
   // Fourier coefficients for Terzaghi series (first 4 terms)
   const fourierTerms = 4;
@@ -206,7 +217,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
   for (let si = 0; si < timeSteps.length; si++) {
     const t = timeSteps[si];
-    const T = totalTime > 0 ? (cv * t) / (H * H) : 0; // time factor
+    const T = (cv * t) / (H * H); // time factor
 
     const dispArr: number[] = new Array(numPoints);
     const presArr: number[] = new Array(numPoints);
@@ -217,7 +228,7 @@ export async function GET(_request: Request, context: RouteContext) {
       const y = vertices[pi * 3 + 1];
       const z = vertices[pi * 3 + 2];
 
-      const zNorm = z / H; // 0 at bottom (impermeable), 1 at top (drained)
+      const zNorm = H > 0 ? z / H : 0; // 0 at bottom (impermeable), 1 at top (drained)
 
       // --- Pore pressure (Terzaghi series + radial decay) ---
       let pSeries = 0;
@@ -232,11 +243,12 @@ export async function GET(_request: Request, context: RouteContext) {
       }
 
       // Lateral variation: pressure slightly higher at centre
-      const cx = lx / 2,
-        cy = ly / 2;
-      const rNorm =
-        Math.sqrt((x - cx) ** 2 + (y - cy) ** 2) /
-        Math.sqrt(cx ** 2 + cy ** 2);
+      const cx = safeLx / 2,
+        cy = Math.max(ly, 1e-12) / 2;
+      const diag = Math.sqrt(cx ** 2 + cy ** 2);
+      const rNorm = diag > 0
+        ? Math.sqrt((x - cx) ** 2 + (y - cy) ** 2) / diag
+        : 0;
       const lateralFactor = 1.0 - 0.3 * rNorm; // 1.0 at centre, 0.7 at corners
 
       const pressure = Math.max(0, p0 * pSeries * lateralFactor);
@@ -254,7 +266,7 @@ export async function GET(_request: Request, context: RouteContext) {
         maxSettlement *
         zNorm *
         consolidationRatio *
-        (1 + 0.15 * Math.sin((Math.PI * x) / lx));
+        (1 + 0.15 * Math.sin((Math.PI * x) / safeLx));
 
       // --- Von Mises stress (proxy from pressure gradient magnitude) ---
       const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);

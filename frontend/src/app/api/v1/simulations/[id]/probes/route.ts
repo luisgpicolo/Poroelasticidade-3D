@@ -51,12 +51,16 @@ export async function GET(_request: Request, context: RouteContext) {
   const ly = geo.width ?? 1;
   const lz = geo.height ?? 1;
 
+  // --- Guard against degenerate geometry / time ------------------------------
+  const safeLz = Math.max(lz, 1e-12);
+  const safeLx = Math.max(lx, 1e-12);
+
   // --- Time discretisation ---------------------------------------------------
   const solver = simulation.solver_settings ?? {
     total_time: 1.0,
     time_steps: 100,
   };
-  const totalTime = solver.total_time ?? 1.0;
+  const totalTime = Math.max(solver.total_time ?? 1.0, 1e-12);
   const numDemoSteps = 20;
   const dt = totalTime / numDemoSteps;
   const timeSteps: number[] = [];
@@ -66,9 +70,16 @@ export async function GET(_request: Request, context: RouteContext) {
 
   // --- Terzaghi parameters ---------------------------------------------------
   const p0 = 1e6; // initial uniform excess pore pressure (Pa)
-  const cv = 1.0; // normalised consolidation coefficient
-  const H = lz; // drainage path length
-  const maxSettlement = 0.01 * lz; // max surface settlement
+  const H = safeLz; // drainage path length
+
+  // Calibrate cv so that the dimensionless time T reaches ~2.0 at the final
+  // timestep.  T_final = cv * totalTime / H^2  =>  cv = T_final * H^2 / totalTime.
+  // T_final ≈ 2.0 gives ~95 % consolidation, spreading the evolution across
+  // the full set of demo timesteps instead of collapsing it into the first few.
+  const T_final = 2.0;
+  const cv = (T_final * H * H) / totalTime;
+
+  const maxSettlement = 0.01 * safeLz; // max surface settlement
 
   // Fourier coefficients (first 4 terms)
   const fourierTerms = 4;
@@ -81,26 +92,28 @@ export async function GET(_request: Request, context: RouteContext) {
   const numZPoints = 50;
   const zPositions: number[] = [];
   for (let i = 0; i < numZPoints; i++) {
-    zPositions.push(parseFloat(((i / (numZPoints - 1)) * lz).toFixed(6)));
+    zPositions.push(parseFloat(((i / (numZPoints - 1)) * safeLz).toFixed(6)));
   }
 
-  const xFractions = [0.2, 0.5, 0.8];
-  const yFixed = 0.5 * ly;
+  // Single probe line at the exact center of the domain
+  const xFractions = [0.5];
+  const yFixed = 0.5 * Math.max(ly, 1e-12);
 
   const probeLines = xFractions.map((xFrac, probeIdx) => {
-    const xFixed = xFrac * lx;
+    const xFixed = xFrac * safeLx;
 
     // Lateral variation factor (same formula as mesh route)
-    const cx = lx / 2;
-    const cy = ly / 2;
-    const rNorm =
-      Math.sqrt((xFixed - cx) ** 2 + (yFixed - cy) ** 2) /
-      Math.sqrt(cx ** 2 + cy ** 2);
+    const cx = safeLx / 2;
+    const cy = Math.max(ly, 1e-12) / 2;
+    const diag = Math.sqrt(cx ** 2 + cy ** 2);
+    const rNorm = diag > 0
+      ? Math.sqrt((xFixed - cx) ** 2 + (yFixed - cy) ** 2) / diag
+      : 0;
     const lateralFactor = 1.0 - 0.3 * rNorm;
 
     // Compute fields for every timestep
     const timestepData = timeSteps.map((t, stepIdx) => {
-      const T = totalTime > 0 ? (cv * t) / (H * H) : 0;
+      const T = (cv * t) / (H * H);
 
       // Precompute degree of consolidation for displacement
       let uDegree = 0;
@@ -135,7 +148,7 @@ export async function GET(_request: Request, context: RouteContext) {
           maxSettlement *
           zNorm *
           consolidationRatio *
-          (1 + 0.15 * Math.sin((Math.PI * xFixed) / lx));
+          (1 + 0.15 * Math.sin((Math.PI * xFixed) / safeLx));
 
         // --- Von Mises (pressure gradient proxy + deviatoric base) ---
         const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);
@@ -159,7 +172,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
     return {
       id: `probe_z_${probeIdx}`,
-      label: `x = ${xFixed.toFixed(2)} m`,
+      label: `Eixo central (x=${xFixed.toFixed(2)}, y=${yFixed.toFixed(2)})`,
       direction: "z" as const,
       fixed_coords: {
         x: parseFloat(xFixed.toFixed(4)),
