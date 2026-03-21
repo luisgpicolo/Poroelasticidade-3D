@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -17,12 +20,6 @@ const nextConfig: NextConfig = {
     config.module.rules.push({
       test: /\.glsl$/i,
       type: "asset/source",
-    });
-
-    // Handle VTK.js worker files
-    config.module.rules.push({
-      test: /\.worker\.(js|ts)$/,
-      use: { loader: "worker-loader" },
     });
 
     // Three.js / @react-three optimization — avoid duplicate instances
