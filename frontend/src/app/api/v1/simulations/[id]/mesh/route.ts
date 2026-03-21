@@ -48,11 +48,13 @@ export async function GET(_request: Request, context: RouteContext) {
     time_steps: 100,
   };
   const totalTime = Math.max(solver.total_time ?? 1.0, 1e-12);
-  const numDemoSteps = 20; // keep payload small
-  const dt = totalTime / numDemoSteps;
+  const solverSteps = solver.time_steps ?? 100;
+  // Use the actual number of solver steps, but cap at 200 for payload size
+  const numOutputSteps = Math.min(solverSteps, 200);
+  const dt = totalTime / numOutputSteps;
   const timeSteps: number[] = [];
-  for (let s = 0; s <= numDemoSteps; s++) {
-    timeSteps.push(parseFloat((s * dt).toFixed(6)));
+  for (let s = 0; s <= numOutputSteps; s++) {
+    timeSteps.push(parseFloat((s * dt).toFixed(8)));
   }
 
   // --- Structured grid — resolution based on mesh_elements setting -----------

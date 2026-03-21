@@ -5,7 +5,7 @@ import type { Simulation } from "@/types/simulation";
  * All demo simulations are pre-seeded as "completed" so they always have viewable results.
  */
 
-const STORE_KEY = "__poroelastic_sim_store_v3__" as const;
+const STORE_KEY = "__poroelastic_sim_store_v4__" as const;
 
 const now = new Date().toISOString();
 
@@ -70,28 +70,79 @@ const CONSOLIDATION_BCS = {
    4 Simulações com diferentes resoluções de malha
    ───────────────────────────────────────────────────────────────────────────── */
 
-interface MeshConfig {
+interface ElementConfig {
   id: string;
-  name: string;
+  label: string;
+  fullName: string;
+  family: string;
+  nodes: number;
+  order: string;
   elements: number;
   nodesPerSide: number;
   expectedTime: string;
+  description: string;
 }
 
-const MESH_CONFIGS: MeshConfig[] = [
-  { id: "mesh-coarse",   name: "Malha Grosseira (125 elementos)",   elements: 125,   nodesPerSide: 3, expectedTime: "0.8s" },
-  { id: "mesh-medium",   name: "Malha Média (1.000 elementos)",     elements: 1000,  nodesPerSide: 5, expectedTime: "3.2s" },
-  { id: "mesh-fine",     name: "Malha Fina (8.000 elementos)",      elements: 8000,  nodesPerSide: 8, expectedTime: "12.5s" },
-  { id: "mesh-refined",  name: "Malha Refinada (27.000 elementos)", elements: 27000, nodesPerSide: 12, expectedTime: "45.1s" },
+const ELEMENT_CONFIGS: ElementConfig[] = [
+  {
+    id: "tet4",
+    label: "Tet4",
+    fullName: "Tetraedro Linear",
+    family: "Tetraedros",
+    nodes: 4,
+    order: "Linear (P1)",
+    elements: 1536,
+    nodesPerSide: 5,
+    expectedTime: "2.1s",
+    description: "Elemento tetraédrico linear com 4 nós nos vértices. Funções de forma lineares (N = 1/(6V)(α + βx + γy + δz)). Implementação mais simples, mas requer malhas refinadas para precisão. Mesma formulação usada na monografia de graduação.",
+  },
+  {
+    id: "tet10",
+    label: "Tet10",
+    fullName: "Tetraedro Quadrático",
+    family: "Tetraedros",
+    nodes: 10,
+    order: "Quadrático (P2)",
+    elements: 500,
+    nodesPerSide: 4,
+    expectedTime: "3.8s",
+    description: "Elemento tetraédrico quadrático com 10 nós (4 vértices + 6 mid-edge). Funções de forma quadráticas permitem curvas dentro de cada elemento. Dramaticamente mais preciso: 500 Tet10 > 5000 Tet4. É o P2 do par Taylor-Hood P2-P1 (deslocamento quadrático, pressão linear).",
+  },
+  {
+    id: "hex8",
+    label: "Hex8",
+    fullName: "Hexaedro Trilinear",
+    family: "Hexaedros",
+    nodes: 8,
+    order: "Linear (Q1)",
+    elements: 1000,
+    nodesPerSide: 5,
+    expectedTime: "1.5s",
+    description: "Elemento hexaédrico trilinear ('tijolo') com 8 nós nos vértices. Para domínios regulares (caixas, cilindros, camadas), hexaedros são mais eficientes que tetraedros — mesma precisão com menos elementos. A indústria de reservatórios (Eclipse, CMG, IMEX) usa quase exclusivamente Hex8.",
+  },
+  {
+    id: "hex27",
+    label: "Hex27",
+    fullName: "Hexaedro Lagrangiano Completo",
+    family: "Hexaedros",
+    nodes: 27,
+    order: "Quadrático (Q2)",
+    elements: 343,
+    nodesPerSide: 4,
+    expectedTime: "8.2s",
+    description: "Elemento hexaédrico quadrático completo com 27 nós (8 vértices + 12 mid-edge + 6 mid-face + 1 centroide). O elemento mais preciso do FEM 3D para domínios regulares. Cada elemento captura variações quadráticas completas em todas as direções.",
+  },
 ];
 
-const seed: Simulation[] = MESH_CONFIGS.map((mesh) => ({
-  id: `demo-consolidation-${mesh.id}`,
-  name: `Consolidação Drenada — ${mesh.name}`,
+const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
+  id: `demo-consolidation-${elem.id}`,
+  name: `Consolidação Drenada — ${elem.fullName} (${elem.label})`,
   description:
     CONSOLIDATION_DESCRIPTION +
-    `\n\nMALHA: ${mesh.elements.toLocaleString()} elementos hexaédricos (${mesh.nodesPerSide}×${mesh.nodesPerSide}×${mesh.nodesPerSide} nós por direção).\n` +
-    `TEMPO DE SIMULAÇÃO ESTIMADO: ${mesh.expectedTime}.\n` +
+    `\n\nELEMENTO: ${elem.fullName} (${elem.label}) — ${elem.nodes} nós/elemento, ordem ${elem.order}.\n` +
+    `${elem.description}\n` +
+    `MALHA: ${elem.elements.toLocaleString()} elementos (${elem.nodesPerSide}³ nós por direção).\n` +
+    `TEMPO DE SIMULAÇÃO ESTIMADO: ${elem.expectedTime}.\n` +
     `ROCHA: Berea Sandstone (E=14.4 GPa, ν=0.20, k=190 mD, α=0.79, φ=21%).`,
   status: "completed" as const,
   progress: 100,
@@ -106,7 +157,7 @@ const seed: Simulation[] = MESH_CONFIGS.map((mesh) => ({
     total_time: 10.0,
     convergence_tolerance: 1e-6,
     solver_type: "direct",
-    mesh_elements: mesh.elements,
+    mesh_elements: elem.elements,
   },
   created_at: now,
   updated_at: now,

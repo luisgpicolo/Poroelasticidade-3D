@@ -97,7 +97,22 @@ function SimulationMesh({
     };
   }, [geometry]);
 
-  // Apply scalar field colors for the active field at the current time step
+  // Compute GLOBAL min/max across ALL timesteps for the active field (fixed color scale)
+  const globalRange = useMemo(() => {
+    const fieldSteps = meshData.fields[activeField];
+    if (!fieldSteps || fieldSteps.length === 0) return { min: 0, max: 1 };
+    let gMin = Infinity;
+    let gMax = -Infinity;
+    for (const stepData of fieldSteps) {
+      for (const v of stepData) {
+        if (v < gMin) gMin = v;
+        if (v > gMax) gMax = v;
+      }
+    }
+    return { min: gMin, max: gMax };
+  }, [meshData.fields, activeField]);
+
+  // Apply scalar field colors using the GLOBAL range (scale stays fixed, colors change)
   useEffect(() => {
     const fieldSteps = meshData.fields[activeField];
     if (!fieldSteps || !geometry) return;
@@ -106,12 +121,11 @@ function SimulationMesh({
     const fieldData = fieldSteps[stepIdx];
     if (!fieldData) return;
 
-    const { min, max } = fieldMinMax(fieldData);
-    const range = max - min || 1;
+    const range = globalRange.max - globalRange.min || 1;
 
     const colors = new Float32Array(fieldData.length * 3);
     for (let i = 0; i < fieldData.length; i++) {
-      const t = (fieldData[i] - min) / range;
+      const t = (fieldData[i] - globalRange.min) / range;
       const [r, g, b] = scalarToColor(t);
       colors[i * 3] = r;
       colors[i * 3 + 1] = g;
@@ -120,7 +134,7 @@ function SimulationMesh({
 
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geometry.attributes.color.needsUpdate = true;
-  }, [geometry, meshData.fields, activeField, currentStepIndex]);
+  }, [geometry, meshData.fields, activeField, currentStepIndex, globalRange]);
 
   return (
     <mesh ref={meshRef} geometry={geometry}>
@@ -430,17 +444,21 @@ export function VtkViewer({
     return count;
   }, [meshData]);
 
-  // Compute min/max for the current field at the current timestep
+  // Compute GLOBAL min/max across ALL timesteps for the active field (fixed color scale)
   const { fieldMin, fieldMax } = useMemo(() => {
     if (!meshData) return { fieldMin: 0, fieldMax: 0 };
     const fieldSteps = meshData.fields[activeField];
-    if (!fieldSteps) return { fieldMin: 0, fieldMax: 0 };
-    const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
-    const fieldData = fieldSteps[stepIdx];
-    if (!fieldData) return { fieldMin: 0, fieldMax: 0 };
-    const { min, max } = fieldMinMax(fieldData);
-    return { fieldMin: min, fieldMax: max };
-  }, [meshData, activeField, currentStepIndex]);
+    if (!fieldSteps || fieldSteps.length === 0) return { fieldMin: 0, fieldMax: 0 };
+    let gMin = Infinity;
+    let gMax = -Infinity;
+    for (const stepData of fieldSteps) {
+      for (const v of stepData) {
+        if (v < gMin) gMin = v;
+        if (v > gMax) gMax = v;
+      }
+    }
+    return { fieldMin: gMin, fieldMax: gMax };
+  }, [meshData, activeField]);
 
   return (
     <div

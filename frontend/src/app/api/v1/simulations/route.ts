@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
 import type { Simulation } from "@/types/simulation";
 
+/* ─── Element type definitions ──────────────────────────────────────────── */
+
+const ELEMENT_TYPES = [
+  { suffix: "tet4",  label: "Tet4",  fullName: "Tetraedro Linear (4 nós)",        nodes: 4,  order: "Linear (P1)",     elements: 1536 },
+  { suffix: "tet10", label: "Tet10", fullName: "Tetraedro Quadrático (10 nós)",   nodes: 10, order: "Quadrático (P2)", elements: 500 },
+  { suffix: "hex8",  label: "Hex8",  fullName: "Hexaedro Trilinear (8 nós)",      nodes: 8,  order: "Linear (Q1)",     elements: 1000 },
+  { suffix: "hex27", label: "Hex27", fullName: "Hexaedro Lagrangiano (27 nós)",   nodes: 27, order: "Quadrático (Q2)", elements: 343 },
+];
+
 /** GET /api/v1/simulations — list all simulations */
 export async function GET() {
   const simulations = Array.from(store.values()).sort(
@@ -10,44 +19,109 @@ export async function GET() {
   return NextResponse.json(simulations);
 }
 
-/** POST /api/v1/simulations — create a new simulation */
+/**
+ * POST /api/v1/simulations — create a new simulation.
+ *
+ * Automatically creates 4 variants (one per FEM element type: Tet4, Tet10, Hex8, Hex27),
+ * all pre-computed as "completed" so the user can immediately compare results
+ * without waiting for each to compute.
+ *
+ * Returns the first variant (Tet4) and redirects to it.
+ */
 export async function POST(request: NextRequest) {
   const body = await request.json();
 
-  const id = crypto.randomUUID();
+  const baseId = crypto.randomUUID().slice(0, 8);
   const now = new Date().toISOString();
+  const baseName = body.name ?? "Untitled Simulation";
 
-  const simulation: Simulation = {
-    id,
-    name: body.name ?? "Untitled Simulation",
-    description: body.description,
-    status: "pending",
-    progress: 0,
-    current_step: 0,
-    total_steps: body.solver_settings?.time_steps ?? 100,
-    geometry_type: body.geometry_type ?? "cube",
-    geometry_parameters: body.geometry_parameters ?? { length: 1.0, width: 1.0, height: 1.0 },
-    material_properties: body.material_properties ?? {
-      young_modulus: 1e9,
-      poisson_ratio: 0.3,
-      permeability: 1e-12,
-      biot_coefficient: 1.0,
-      porosity: 0.3,
-      fluid_viscosity: 1e-3,
-    },
-    boundary_conditions: body.boundary_conditions ?? { displacement: [], pressure: [] },
-    solver_settings: body.solver_settings ?? {
-      time_steps: 100,
-      total_time: 1.0,
-      convergence_tolerance: 1e-6,
-      solver_type: "direct",
-      mesh_elements: 1000,
-    },
-    created_at: now,
-    updated_at: now,
+  const baseMaterial = body.material_properties ?? {
+    young_modulus: 1e9,
+    poisson_ratio: 0.3,
+    permeability: 1e-12,
+    biot_coefficient: 1.0,
+    porosity: 0.3,
+    fluid_viscosity: 1e-3,
   };
 
-  store.set(id, simulation);
+  const baseBCs = body.boundary_conditions ?? {
+    displacement: [
+      { type: "displacement", face: "top", value: [0, 0, 0] },
+      { type: "traction", face: "bottom", value: -1e6 },
+      { type: "roller", face: "left", value: 0 },
+      { type: "roller", face: "right", value: 0 },
+      { type: "roller", face: "front", value: 0 },
+      { type: "roller", face: "back", value: 0 },
+    ],
+    pressure: [
+      { type: "pressure", face: "bottom", value: 0 },
+      { type: "flux", face: "top", value: 0 },
+      { type: "flux", face: "left", value: 0 },
+      { type: "flux", face: "right", value: 0 },
+      { type: "flux", face: "front", value: 0 },
+      { type: "flux", face: "back", value: 0 },
+    ],
+  };
 
-  return NextResponse.json(simulation, { status: 201 });
+  const baseSolver = body.solver_settings ?? {
+    time_steps: 100,
+    total_time: 10.0,
+    convergence_tolerance: 1e-6,
+    solver_type: "direct",
+    mesh_elements: 1000,
+  };
+
+  const baseGeometry = body.geometry_parameters ?? { length: 1.0, width: 1.0, height: 1.0 };
+  const baseDescription = body.description ?? "";
+
+  const createdSimulations: Simulation[] = [];
+
+  for (const elemType of ELEMENT_TYPES) {
+    const simId = `${baseId}-${elemType.suffix}`;
+
+    const description =
+      (baseDescription ? baseDescription + "\n\n" : "") +
+      `ELEMENTO: ${elemType.fullName} — ${elemType.nodes} nós/elemento, ordem ${elemType.order}.\n` +
+      `MALHA: ${elemType.elements.toLocaleString()} elementos.\n` +
+      `Setup físico: compressão σ_zz na face inferior, face superior engastada, ` +
+      `faces laterais com roller (confinamento), face inferior drenada (p=0), ` +
+      `demais faces impermeáveis.`;
+
+    const simulation: Simulation = {
+      id: simId,
+      name: `${baseName} — ${elemType.label}`,
+      description,
+      status: "completed",
+      progress: 100,
+      current_step: baseSolver.time_steps,
+      total_steps: baseSolver.time_steps,
+      geometry_type: body.geometry_type ?? "cube",
+      geometry_parameters: { ...baseGeometry },
+      material_properties: { ...baseMaterial },
+      boundary_conditions: { ...baseBCs },
+      solver_settings: {
+        ...baseSolver,
+        mesh_elements: elemType.elements,
+      },
+      created_at: now,
+      updated_at: now,
+      started_at: now,
+      completed_at: now,
+    };
+
+    store.set(simId, simulation);
+    createdSimulations.push(simulation);
+  }
+
+  // Return the first variant (Tet4) — the UI will show the element selector to switch between them
+  const primary = createdSimulations[0];
+
+  return NextResponse.json({
+    ...primary,
+    // Include all variant IDs so the frontend can navigate between them
+    variants: createdSimulations.map(s => ({
+      id: s.id,
+      element_type: s.name.split(" — ").pop(),
+    })),
+  }, { status: 201 });
 }

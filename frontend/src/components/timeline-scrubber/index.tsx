@@ -185,8 +185,24 @@ export default function TimelineScrubber({
             whiteSpace: 'nowrap',
           }}
         >
-          t = {currentTime.toFixed(2)}s
+          t = {currentTime < 0.01 ? currentTime.toExponential(2) : currentTime.toFixed(4)}s
         </span>
+
+        {/* dt display */}
+        {timeSteps.length > 1 && (
+          <span
+            style={{
+              fontFamily: 'var(--font-mono, monospace)',
+              fontSize: 10,
+              color: 'var(--text-tertiary)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            dt = {(timeSteps[1] - timeSteps[0]) < 0.01
+              ? (timeSteps[1] - timeSteps[0]).toExponential(2)
+              : (timeSteps[1] - timeSteps[0]).toFixed(4)}s
+          </span>
+        )}
 
         {/* Speed selector */}
         <select

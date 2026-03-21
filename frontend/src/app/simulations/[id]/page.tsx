@@ -3,9 +3,42 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Component, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3 } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
+
+/* ------------------------------------------------------------------ */
+/*  FEM Element type presets (must match _store.ts IDs)                */
+/* ------------------------------------------------------------------ */
+
+const ELEMENT_SUFFIXES = [
+  { suffix: 'tet4',  label: 'Tet4',   fullName: 'Tetraedro Linear (4 nós)',        nodes: 4,  order: 'Linear' },
+  { suffix: 'tet10', label: 'Tet10',  fullName: 'Tetraedro Quadrático (10 nós)',   nodes: 10, order: 'Quadrático' },
+  { suffix: 'hex8',  label: 'Hex8',   fullName: 'Hexaedro Trilinear (8 nós)',      nodes: 8,  order: 'Linear' },
+  { suffix: 'hex27', label: 'Hex27',  fullName: 'Hexaedro Lagrangiano (27 nós)',   nodes: 27, order: 'Quadrático' },
+];
+
+/** Derive element variant IDs from the current simulation ID */
+function getVariantIds(currentId: string | undefined) {
+  if (!currentId) return null;
+  // Check if the ID ends with an element suffix
+  for (const elem of ELEMENT_SUFFIXES) {
+    if (currentId.endsWith(`-${elem.suffix}`)) {
+      const baseId = currentId.slice(0, -(elem.suffix.length + 1));
+      return {
+        baseId,
+        currentSuffix: elem.suffix,
+        variants: ELEMENT_SUFFIXES.map(e => ({
+          ...e,
+          id: `${baseId}-${e.suffix}`,
+          isActive: e.suffix === elem.suffix,
+        })),
+      };
+    }
+  }
+  return null;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -128,6 +161,7 @@ function PanelToggle({ onClick, title, children, style }: {
 export default function SimulationViewerPage() {
   const params = useParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : params.id?.[0];
+  const router = useRouter();
   const { data: simulation, isPending, error } = useSimulation(id);
 
   /* ---- Field / playback state ---- */
@@ -264,6 +298,59 @@ export default function SimulationViewerPage() {
           <TopBar simulationName={simulation.name} status={simulation.status} detail={statusDetail} />
         </SafeBoundary>
       </div>
+
+      {/* ======== ELEMENT TYPE SELECTOR BAR (36px) ======== */}
+      {(() => {
+        const variants = getVariantIds(id);
+        if (!variants) return null;
+        const activeElem = ELEMENT_SUFFIXES.find(e => e.suffix === variants.currentSuffix);
+        return (
+          <div style={{
+            height: 36,
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '0 12px',
+            background: 'var(--bg-surface, #0f0f14)',
+            borderBottom: '1px solid var(--border-subtle, #1a1a28)',
+          }}>
+            <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #8888a0)', flexShrink: 0 }} />
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'nowrap' }}>
+              Elemento FEM:
+            </span>
+            <div style={{ display: 'flex', gap: 3 }}>
+              {variants.variants.map((v) => (
+                <button
+                  key={v.id}
+                  onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
+                  title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: 11,
+                    fontFamily: 'var(--font-mono)',
+                    fontWeight: v.isActive ? 600 : 400,
+                    color: v.isActive ? '#fff' : 'var(--text-secondary, #c8c8d4)',
+                    background: v.isActive ? 'var(--accent-primary, #5b5bd6)' : 'var(--bg-elevated, #16161e)',
+                    border: v.isActive ? '1px solid var(--accent-primary, #5b5bd6)' : '1px solid var(--border-subtle, #1a1a28)',
+                    borderRadius: 4,
+                    cursor: v.isActive ? 'default' : 'pointer',
+                    transition: 'all 150ms ease',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            {activeElem && (
+              <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #8888a0)' }}>
+                {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ======== MIDDLE ROW (flex-1) ======== */}
       <div style={{

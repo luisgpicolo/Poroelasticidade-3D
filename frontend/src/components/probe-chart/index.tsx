@@ -559,6 +559,215 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
           );
         })}
       </div>
+      {/* ══════════════════════════════════════════════════════════════════
+          SECOND CHART: Rate of Change (dField/dt) — Convergence Monitor
+          Shows when variables stop changing (derivative → 0)
+          ══════════════════════════════════════════════════════════════════ */}
+      {probeData && probeData.timesteps && probeData.timesteps.length > 2 && (
+        <>
+          <div style={{
+            borderTop: '1px solid var(--border-subtle, #1e1e2e)',
+            margin: '4px 12px 0',
+          }} />
+          <div style={{
+            padding: '8px 12px 2px',
+            fontSize: 11,
+            fontWeight: 600,
+            color: 'var(--text-primary, #f5f5f7)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+          }}>
+            <span style={{ fontSize: 14 }}>📉</span>
+            Taxa de Variação (convergência)
+          </div>
+          <div style={{
+            padding: '0 12px 4px',
+            fontSize: 10,
+            color: 'var(--text-secondary, #c8c8d4)',
+            lineHeight: 1.4,
+          }}>
+            Norma L2 da derivada temporal de cada campo no eixo central.
+            Quando as curvas se aproximam de zero, a simulação atingiu o estado estacionário.
+          </div>
+          <ConvergenceChart probeData={probeData} currentStepIndex={currentStepIndex} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Convergence Chart — dField/dt over time
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+function ConvergenceChart({
+  probeData,
+  currentStepIndex,
+}: {
+  probeData: ProbeLine;
+  currentStepIndex: number;
+}) {
+  const convergenceData = useMemo(() => {
+    const ts = probeData.timesteps;
+    if (!ts || ts.length < 2) return [];
+
+    const data: { time: number; step: number; displacement: number; pressure: number; vonMises: number }[] = [];
+
+    for (let i = 1; i < ts.length; i++) {
+      const dt = ts[i].time - ts[i - 1].time;
+      if (dt <= 0) continue;
+
+      // Compute L2 norm of the change rate for each field
+      let sumDu2 = 0, sumDp2 = 0, sumDv2 = 0;
+      const n = probeData.positions.length;
+
+      for (let j = 0; j < n; j++) {
+        const du = ((ts[i].displacement_z?.[j] ?? 0) - (ts[i - 1].displacement_z?.[j] ?? 0)) / dt;
+        const dp = ((ts[i].pressure?.[j] ?? 0) - (ts[i - 1].pressure?.[j] ?? 0)) / dt;
+        const dv = ((ts[i].von_mises?.[j] ?? 0) - (ts[i - 1].von_mises?.[j] ?? 0)) / dt;
+        sumDu2 += du * du;
+        sumDp2 += dp * dp;
+        sumDv2 += dv * dv;
+      }
+
+      data.push({
+        time: ts[i].time,
+        step: i,
+        displacement: Math.sqrt(sumDu2 / n),
+        pressure: Math.sqrt(sumDp2 / n),
+        vonMises: Math.sqrt(sumDv2 / n),
+      });
+    }
+
+    // Normalize each field to 0-100% (relative to its max rate)
+    const maxD = Math.max(...data.map(d => d.displacement), 1e-30);
+    const maxP = Math.max(...data.map(d => d.pressure), 1e-30);
+    const maxV = Math.max(...data.map(d => d.vonMises), 1e-30);
+
+    return data.map(d => ({
+      ...d,
+      displacement: (d.displacement / maxD) * 100,
+      pressure: (d.pressure / maxP) * 100,
+      vonMises: (d.vonMises / maxV) * 100,
+    }));
+  }, [probeData]);
+
+  // Find the stabilization point (~5% threshold)
+  const stabilizationTime = useMemo(() => {
+    const threshold = 5; // 5% of max rate
+    let stabTime: number | null = null;
+    for (let i = convergenceData.length - 1; i >= 0; i--) {
+      if (convergenceData[i].displacement > threshold ||
+          convergenceData[i].pressure > threshold ||
+          convergenceData[i].vonMises > threshold) {
+        stabTime = convergenceData[i + 1]?.time ?? convergenceData[i].time;
+        break;
+      }
+    }
+    return stabTime;
+  }, [convergenceData]);
+
+  if (convergenceData.length === 0) return null;
+
+  return (
+    <div style={{ height: 180, padding: '4px 4px 0 0' }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={convergenceData} margin={{ top: 8, right: 16, bottom: 28, left: 16 }}>
+          <CartesianGrid
+            strokeDasharray="4 4"
+            stroke="var(--border-subtle, #1e1e2e)"
+          />
+          <XAxis
+            dataKey="time"
+            type="number"
+            domain={['dataMin', 'dataMax']}
+            tickFormatter={(v: number) => `${v.toFixed(1)}s`}
+            label={{
+              value: 'Tempo (s)',
+              position: 'insideBottom',
+              offset: -14,
+              style: { fontFamily: 'var(--font-mono)', fontSize: 10, fill: 'var(--text-tertiary)' },
+            }}
+            tick={{ fontFamily: 'var(--font-mono)', fontSize: 10, fill: 'var(--text-tertiary)' }}
+            stroke="var(--border-subtle)"
+          />
+          <YAxis
+            domain={[0, 105]}
+            tickFormatter={(v: number) => `${v.toFixed(0)}%`}
+            label={{
+              value: 'Taxa de variação (%)',
+              angle: -90,
+              position: 'insideLeft',
+              offset: 4,
+              style: { fontFamily: 'var(--font-mono)', fontSize: 10, fill: 'var(--text-tertiary)', textAnchor: 'middle' },
+            }}
+            tick={{ fontFamily: 'var(--font-mono)', fontSize: 10, fill: 'var(--text-tertiary)' }}
+            stroke="var(--border-subtle)"
+            width={52}
+          />
+          <Tooltip
+            content={({ active, payload }) => {
+              if (!active || !payload || payload.length === 0) return null;
+              const d = payload[0]?.payload;
+              return (
+                <div style={{
+                  background: 'var(--bg-elevated, #16161e)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 10,
+                  boxShadow: 'var(--shadow-md)',
+                }}>
+                  <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 4 }}>
+                    t = {d?.time?.toFixed(3)}s (step {d?.step})
+                  </div>
+                  <div style={{ color: '#5b5bd6' }}>Displacement: {d?.displacement?.toFixed(1)}%</div>
+                  <div style={{ color: '#30a46c' }}>Pressure: {d?.pressure?.toFixed(1)}%</div>
+                  <div style={{ color: '#f5a623' }}>Von Mises: {d?.vonMises?.toFixed(1)}%</div>
+                </div>
+              );
+            }}
+            cursor={{ stroke: 'var(--text-tertiary)', strokeDasharray: '4 4' }}
+          />
+
+          {/* 5% threshold line — stabilization point */}
+          <Line
+            type="monotone"
+            dataKey={() => 5}
+            stroke="var(--status-error, #e5484d)"
+            strokeWidth={1}
+            strokeDasharray="6 3"
+            dot={false}
+            isAnimationActive={false}
+            name="5% threshold"
+          />
+
+          <Line type="monotone" dataKey="displacement" stroke="#5b5bd6" strokeWidth={2} dot={false} isAnimationActive={false} name="Displacement" />
+          <Line type="monotone" dataKey="pressure" stroke="#30a46c" strokeWidth={2} dot={false} isAnimationActive={false} name="Pressure" />
+          <Line type="monotone" dataKey="vonMises" stroke="#f5a623" strokeWidth={2} dot={false} isAnimationActive={false} name="Von Mises" />
+        </LineChart>
+      </ResponsiveContainer>
+
+      {/* Stabilization annotation */}
+      {stabilizationTime !== null && (
+        <div style={{
+          padding: '4px 12px 8px',
+          fontSize: 10,
+          fontFamily: 'var(--font-mono)',
+          color: 'var(--status-success, #30a46c)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+        }}>
+          <span style={{ fontSize: 14 }}>✅</span>
+          Estado estacionário atingido em t ≈ {stabilizationTime.toFixed(2)}s
+          <span style={{ color: 'var(--text-tertiary)', marginLeft: 4 }}>
+            (taxa &lt; 5% do máximo — simulação pode ser encurtada)
+          </span>
+        </div>
+      )}
     </div>
   );
 }
