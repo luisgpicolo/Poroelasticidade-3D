@@ -1,0 +1,22 @@
+# =============================================================================
+# Celery Worker — based on DOLFINx for FEniCSx simulation support
+# =============================================================================
+
+FROM dolfinx/dolfinx:v0.9.0
+
+WORKDIR /app
+
+# Install project Python dependencies (dolfinx image already has pip and numpy)
+COPY pyproject.toml ./
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir . && \
+    rm -rf /root/.cache/pip
+
+COPY src/ ./src/
+
+# Non-root user (dolfinx image ships with 'fenics' user)
+RUN chown -R fenics:fenics /app
+USER fenics
+
+CMD ["celery", "-A", "src.simulation.celery_app", "worker", \
+     "--loglevel=info", "--concurrency=2", "--pool=prefork"]

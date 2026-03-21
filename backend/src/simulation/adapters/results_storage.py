@@ -1,0 +1,227 @@
+"""MinIO adapter implementing the ResultsStoragePort.
+
+Stores per-step simulation results (displacement and pressure fields)
+as serialized numpy arrays in MinIO object storage.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import pickle
+import uuid
+from typing import Any
+
+from minio import Minio
+from minio.error import S3Error
+
+from backend.src.simulation.domain.value_objects import TimeStep
+
+logger = logging.getLogger(__name__)
+
+_BUCKET_NAME = "simulation-results"
+
+
+class MinIOResultsStorage:
+    """MinIO-backed storage for per-step simulation results.
+
+    Implements ResultsStoragePort. Each time step's displacement and
+    pressure fields are serialized with pickle and stored as separate
+    objects. Step metadata is stored as JSON.
+
+    Args:
+        client: Pre-configured Minio client instance.
+        bucket_name: Name of the S3 bucket for results storage.
+    """
+
+    def __init__(
+        self,
+        client: Minio,
+        bucket_name: str = _BUCKET_NAME,
+    ) -> None:
+        self._client = client
+        self._bucket = bucket_name
+        self._ensure_bucket()
+
+    def _ensure_bucket(self) -> None:
+        """Create the bucket if it does not already exist."""
+        if not self._client.bucket_exists(self._bucket):
+            self._client.make_bucket(self._bucket)
+            logger.info("Created MinIO bucket: %s", self._bucket)
+
+    def _step_prefix(self, simulation_id: uuid.UUID, step_index: int) -> str:
+        """Derive the object key prefix for a specific time step."""
+        return f"results/{simulation_id}/step_{step_index:06d}"
+
+    def _meta_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+        """Object key for step metadata JSON."""
+        return f"{self._step_prefix(simulation_id, step_index)}/metadata.json"
+
+    def _displacement_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+        """Object key for displacement field data."""
+        return f"{self._step_prefix(simulation_id, step_index)}/displacement.pkl"
+
+    def _pressure_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+        """Object key for pressure field data."""
+        return f"{self._step_prefix(simulation_id, step_index)}/pressure.pkl"
+
+    def _put_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        """Upload raw bytes to MinIO."""
+        stream = io.BytesIO(data)
+        self._client.put_object(
+            bucket_name=self._bucket,
+            object_name=key,
+            data=stream,
+            length=len(data),
+            content_type=content_type,
+        )
+
+    def _get_bytes(self, key: str) -> bytes:
+        """Download raw bytes from MinIO."""
+        response = self._client.get_object(
+            bucket_name=self._bucket,
+            object_name=key,
+        )
+        data = response.read()
+        response.close()
+        response.release_conn()
+        return data
+
+    async def save_step(
+        self,
+        simulation_id: uuid.UUID,
+        step: TimeStep,
+        displacement: Any,
+        pressure: Any,
+    ) -> None:
+        """Persist the displacement and pressure fields for a single time step.
+
+        Args:
+            simulation_id: UUID of the simulation.
+            step: TimeStep metadata for this result.
+            displacement: Displacement field data (numpy array or similar).
+            pressure: Pressure field data (numpy array or similar).
+        """
+        # Store metadata as JSON
+        metadata = step.model_dump()
+        meta_bytes = json.dumps(metadata, default=str).encode("utf-8")
+        self._put_bytes(
+            self._meta_key(simulation_id, step.index),
+            meta_bytes,
+            content_type="application/json",
+        )
+
+        # Store displacement field as pickle
+        if displacement is not None:
+            disp_bytes = pickle.dumps(displacement)
+            self._put_bytes(
+                self._displacement_key(simulation_id, step.index),
+                disp_bytes,
+            )
+
+        # Store pressure field as pickle
+        if pressure is not None:
+            pres_bytes = pickle.dumps(pressure)
+            self._put_bytes(
+                self._pressure_key(simulation_id, step.index),
+                pres_bytes,
+            )
+
+        logger.debug(
+            "Saved results for simulation %s, step %d", simulation_id, step.index
+        )
+
+    async def get_results(self, simulation_id: uuid.UUID) -> list[dict[str, Any]]:
+        """Retrieve all stored results for a simulation.
+
+        Scans the results prefix for all step metadata files and returns
+        them sorted by step index.
+
+        Args:
+            simulation_id: UUID of the simulation.
+
+        Returns:
+            List of result dictionaries, one per time step.
+        """
+        prefix = f"results/{simulation_id}/"
+        results: list[dict[str, Any]] = []
+
+        objects = self._client.list_objects(
+            bucket_name=self._bucket,
+            prefix=prefix,
+            recursive=True,
+        )
+
+        meta_keys: list[str] = []
+        for obj in objects:
+            if obj.object_name and obj.object_name.endswith("/metadata.json"):
+                meta_keys.append(obj.object_name)
+
+        meta_keys.sort()
+
+        for key in meta_keys:
+            meta_bytes = self._get_bytes(key)
+            metadata = json.loads(meta_bytes.decode("utf-8"))
+            results.append(metadata)
+
+        logger.info(
+            "Retrieved %d step results for simulation %s",
+            len(results),
+            simulation_id,
+        )
+        return results
+
+    async def get_step(
+        self, simulation_id: uuid.UUID, step_index: int
+    ) -> dict[str, Any]:
+        """Retrieve results for a specific time step.
+
+        Args:
+            simulation_id: UUID of the simulation.
+            step_index: Zero-based time step index.
+
+        Returns:
+            Dictionary with metadata, displacement, and pressure data.
+
+        Raises:
+            KeyError: If the step does not exist.
+        """
+        meta_key = self._meta_key(simulation_id, step_index)
+
+        try:
+            meta_bytes = self._get_bytes(meta_key)
+        except S3Error as exc:
+            if exc.code == "NoSuchKey":
+                raise KeyError(
+                    f"Step {step_index} not found for simulation {simulation_id}"
+                ) from exc
+            raise
+
+        metadata = json.loads(meta_bytes.decode("utf-8"))
+        result: dict[str, Any] = {"metadata": metadata}
+
+        # Load displacement if available
+        try:
+            disp_bytes = self._get_bytes(
+                self._displacement_key(simulation_id, step_index)
+            )
+            result["displacement"] = pickle.loads(disp_bytes)  # noqa: S301
+        except S3Error:
+            result["displacement"] = None
+
+        # Load pressure if available
+        try:
+            pres_bytes = self._get_bytes(
+                self._pressure_key(simulation_id, step_index)
+            )
+            result["pressure"] = pickle.loads(pres_bytes)  # noqa: S301
+        except S3Error:
+            result["pressure"] = None
+
+        logger.debug(
+            "Retrieved step %d results for simulation %s",
+            step_index,
+            simulation_id,
+        )
+        return result
