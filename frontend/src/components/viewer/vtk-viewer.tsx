@@ -100,13 +100,6 @@ function SimulationMesh({
     geometry.attributes.color.needsUpdate = true;
   }, [geometry, meshData.fields, activeField]);
 
-  // Gentle rotation for visual appeal
-  useFrame((_, delta) => {
-    if (meshRef.current) {
-      meshRef.current.rotation.y += delta * 0.1;
-    }
-  });
-
   return (
     <mesh ref={meshRef} geometry={geometry}>
       <meshStandardMaterial vertexColors side={THREE.DoubleSide} />
@@ -155,7 +148,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
       {/* Three.js Canvas */}
       {meshData && (
         <Canvas
-          camera={{ position: [2, 2, 2], fov: 50 }}
+          camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           style={{ background: "#f1f5f9" }}
         >
           <ambientLight intensity={0.5} />
@@ -163,7 +156,8 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
           <directionalLight position={[-3, -3, 2]} intensity={0.3} />
           <SimulationMesh meshData={meshData} activeField={activeField} />
           <OrbitControls enableDamping dampingFactor={0.1} />
-          <gridHelper args={[4, 10, "#cbd5e1", "#e2e8f0"]} />
+          <gridHelper args={[4, 10, "#cbd5e1", "#e2e8f0"]} rotation={[Math.PI / 2, 0, 0]} />
+          <axesHelper args={[2]} />
         </Canvas>
       )}
 
