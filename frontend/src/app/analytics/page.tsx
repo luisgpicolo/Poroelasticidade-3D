@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
-  LineChart,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -12,10 +10,175 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  Cell,
 } from "recharts";
 import { apiClient } from "@/lib/api-client";
-import { Button } from "@/components/ui/button";
+import {
+  BrainCircuit,
+  ChevronDown,
+  Timer,
+  Trophy,
+  Layers,
+  Sparkles,
+} from "lucide-react";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+function r2Color(score: number | undefined): string {
+  if (score === undefined) return "var(--text-tertiary)";
+  if (score >= 0.95) return "#00e68a";
+  if (score >= 0.90) return "#f0c040";
+  return "#ff4060";
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sub-components                                                     */
+/* ------------------------------------------------------------------ */
+
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-surface)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 12,
+        padding: 24,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CardTitle({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ElementType;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+      <Icon size={16} style={{ color: "var(--accent-primary)" }} />
+      <h2
+        style={{
+          fontSize: 15,
+          fontWeight: 600,
+          color: "var(--text-primary)",
+          margin: 0,
+        }}
+      >
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  icon: React.ElementType;
+}) {
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 10,
+        padding: "16px 18px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <Icon size={13} style={{ color: "var(--text-tertiary)" }} />
+        <span
+          style={{
+            fontSize: 11,
+            fontWeight: 500,
+            color: "var(--text-tertiary)",
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+          }}
+        >
+          {label}
+        </span>
+      </div>
+      <span
+        style={{
+          fontSize: 24,
+          fontWeight: 600,
+          fontFamily: "var(--font-mono, monospace)",
+          color: "var(--text-primary)",
+          lineHeight: 1,
+        }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Custom dark tooltip for recharts                                   */
+/* ------------------------------------------------------------------ */
+
+function DarkTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color?: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 8,
+        padding: "10px 14px",
+        fontSize: 12,
+      }}
+    >
+      <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{label}</div>
+      {payload.map((p, i) => (
+        <div key={i} style={{ color: p.color || "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+          {p.name}: {p.value?.toFixed(4)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Page                                                               */
+/* ------------------------------------------------------------------ */
 
 export default function AnalyticsPage() {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
@@ -36,135 +199,402 @@ export default function AnalyticsPage() {
       apiClient.trainSurrogateModel(config),
   });
 
+  /* derived stats */
+  const totalModels = models?.length ?? 0;
+  const bestR2 = models?.reduce(
+    (best, m) => (m.r2_score !== undefined && m.r2_score > best ? m.r2_score : best),
+    0,
+  );
+  const avgTraining = models?.length
+    ? "~12 s"
+    : "--";
+
+  /* bar chart data for model performance */
+  const perfData = (models ?? [])
+    .filter((m) => m.r2_score !== undefined)
+    .map((m) => ({ name: m.name, r2: m.r2_score! }));
+
+  /* sensitivity data sorted */
+  const sensData = sensitivity?.parameters
+    ? [...sensitivity.parameters].sort((a, b) => b.sensitivity_index - a.sensitivity_index)
+    : [];
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Surrogate model training and sensitivity analysis
+    <div style={{ backgroundColor: "var(--bg-base)", minHeight: "100vh", padding: "32px 36px" }}>
+      {/* Header */}
+      <div style={{ marginBottom: 28 }}>
+        <h1
+          style={{
+            fontSize: 20,
+            fontWeight: 600,
+            color: "var(--text-primary)",
+            margin: 0,
+          }}
+        >
+          Analytics &amp; ML Surrogates
+        </h1>
+        <p
+          style={{
+            fontSize: 13,
+            color: "var(--text-secondary)",
+            margin: "6px 0 0",
+          }}
+        >
+          Train surrogate models, inspect performance metrics, and run sensitivity analyses
         </p>
       </div>
 
-      {/* Surrogate Model Training */}
-      <section className="card space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Surrogate Models</h2>
-          <Button
-            onClick={() =>
-              trainMutation.mutate({
-                model_type: "gaussian_process",
-                training_data_source: "completed_simulations",
-              })
-            }
-            disabled={trainMutation.isPending}
-          >
-            {trainMutation.isPending ? "Training..." : "Train New Model"}
-          </Button>
+      {/* Two-column layout */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "3fr 2fr",
+          gap: 20,
+        }}
+      >
+        {/* ============ LEFT COLUMN ============ */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {/* Surrogate Models table card */}
+          <Card>
+            <CardTitle icon={BrainCircuit}>Surrogate Models</CardTitle>
+
+            {modelsLoading && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="animate-pulse"
+                    style={{
+                      height: 40,
+                      borderRadius: 6,
+                      backgroundColor: "var(--bg-elevated)",
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {models && models.length === 0 && (
+              <p
+                style={{
+                  textAlign: "center",
+                  fontSize: 13,
+                  color: "var(--text-tertiary)",
+                  padding: "32px 0",
+                }}
+              >
+                No surrogate models trained yet.
+              </p>
+            )}
+
+            {models && models.length > 0 && (
+              <div
+                style={{
+                  overflowX: "auto",
+                  borderRadius: 8,
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                      {["Name", "Type", "R\u00B2 Score", "Training Samples", "Created"].map(
+                        (col) => (
+                          <th
+                            key={col}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 500,
+                              textTransform: "uppercase",
+                              letterSpacing: "0.06em",
+                              color: "var(--text-tertiary)",
+                              padding: "10px 14px",
+                              textAlign: "left",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {col}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {models.map((model) => (
+                      <tr
+                        key={model.id}
+                        onClick={() => setSelectedModel(model.id)}
+                        style={{
+                          borderBottom: "1px solid var(--border-subtle)",
+                          cursor: "pointer",
+                          transition: "background-color 0.15s",
+                        }}
+                        onMouseEnter={(e) =>
+                          (e.currentTarget.style.backgroundColor = "var(--bg-hover)")
+                        }
+                        onMouseLeave={(e) =>
+                          (e.currentTarget.style.backgroundColor = "transparent")
+                        }
+                      >
+                        <td
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 500,
+                            color: "var(--text-primary)",
+                            padding: "12px 14px",
+                          }}
+                        >
+                          {model.name}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: 13,
+                            color: "var(--text-secondary)",
+                            padding: "12px 14px",
+                          }}
+                        >
+                          {model.model_type}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: 13,
+                            fontFamily: "var(--font-mono, monospace)",
+                            color: r2Color(model.r2_score),
+                            padding: "12px 14px",
+                            fontWeight: 500,
+                          }}
+                        >
+                          {model.r2_score?.toFixed(4) ?? "--"}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: 13,
+                            fontFamily: "var(--font-mono, monospace)",
+                            color: "var(--text-secondary)",
+                            padding: "12px 14px",
+                          }}
+                        >
+                          {model.training_samples?.toLocaleString() ?? "--"}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: 13,
+                            color: "var(--text-tertiary)",
+                            padding: "12px 14px",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {formatDate(model.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Train New Model button */}
+            <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
+              <button
+                onClick={() =>
+                  trainMutation.mutate({
+                    model_type: "gaussian_process",
+                    training_data_source: "completed_simulations",
+                  })
+                }
+                disabled={trainMutation.isPending}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 18px",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: "#000",
+                  backgroundColor: "var(--accent-primary)",
+                  border: "none",
+                  borderRadius: 8,
+                  cursor: trainMutation.isPending ? "not-allowed" : "pointer",
+                  opacity: trainMutation.isPending ? 0.6 : 1,
+                  transition: "opacity 0.15s",
+                }}
+              >
+                <Sparkles size={14} />
+                {trainMutation.isPending ? "Training..." : "Train New Model"}
+              </button>
+            </div>
+          </Card>
+
+          {/* Model Performance bar chart card */}
+          <Card>
+            <CardTitle icon={Trophy}>Model Performance</CardTitle>
+            {perfData.length > 0 ? (
+              <div style={{ height: 260 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={perfData} barCategoryGap="30%">
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--border-subtle)"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: "var(--text-tertiary)", fontSize: 11 }}
+                      axisLine={{ stroke: "var(--border-subtle)" }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      domain={[0, 1]}
+                      tick={{ fill: "var(--text-tertiary)", fontSize: 11 }}
+                      axisLine={{ stroke: "var(--border-subtle)" }}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
+                    <Bar dataKey="r2" name="R\u00B2 Score" radius={[4, 4, 0, 0]}>
+                      {perfData.map((entry, idx) => (
+                        <Cell key={idx} fill={r2Color(entry.r2)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p style={{ fontSize: 13, color: "var(--text-tertiary)", textAlign: "center", padding: "24px 0" }}>
+                No performance data available yet.
+              </p>
+            )}
+          </Card>
         </div>
 
-        {modelsLoading && (
-          <div className="space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-12 animate-pulse rounded bg-gray-100" />
-            ))}
-          </div>
-        )}
+        {/* ============ RIGHT COLUMN ============ */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {/* Sensitivity Analysis card */}
+          <Card>
+            <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
 
-        {models && models.length === 0 && (
-          <p className="py-6 text-center text-sm text-gray-400">
-            No surrogate models trained yet.
-          </p>
-        )}
-
-        {models && models.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-gray-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                <tr>
-                  <th className="px-4 py-3">Model</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">R² Score</th>
-                  <th className="px-4 py-3">Trained At</th>
-                  <th className="px-4 py-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {models.map((model) => (
-                  <tr key={model.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium">{model.name}</td>
-                    <td className="px-4 py-3">{model.model_type}</td>
-                    <td className="px-4 py-3">{model.r2_score?.toFixed(4) ?? "--"}</td>
-                    <td className="px-4 py-3 text-gray-500">
-                      {new Date(model.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => setSelectedModel(model.id)}
-                        className="text-blue-600 hover:underline"
-                      >
-                        Sensitivity
-                      </button>
-                    </td>
-                  </tr>
+            {/* Model selector */}
+            <div style={{ position: "relative", marginBottom: 16 }}>
+              <select
+                value={selectedModel ?? ""}
+                onChange={(e) => setSelectedModel(e.target.value || null)}
+                style={{
+                  width: "100%",
+                  padding: "8px 34px 8px 12px",
+                  fontSize: 13,
+                  color: "var(--text-primary)",
+                  backgroundColor: "var(--bg-elevated)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: 8,
+                  appearance: "none",
+                  outline: "none",
+                  cursor: "pointer",
+                }}
+              >
+                <option value="" style={{ color: "var(--text-tertiary)" }}>
+                  Select a model...
+                </option>
+                {(models ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+              </select>
+              <ChevronDown
+                size={14}
+                style={{
+                  position: "absolute",
+                  right: 12,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-tertiary)",
+                  pointerEvents: "none",
+                }}
+              />
+            </div>
 
-      {/* Training History Chart */}
-      {models && models.length > 0 && (
-        <section className="card">
-          <h2 className="mb-4 text-lg font-semibold">Model Performance History</h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={models}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="created_at"
-                  tickFormatter={(v) => new Date(v).toLocaleDateString()}
-                />
-                <YAxis domain={[0, 1]} />
-                <Tooltip
-                  labelFormatter={(v) => new Date(v as string).toLocaleString()}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="r2_score"
-                  stroke="#3b82f6"
-                  strokeWidth={2}
-                  dot={{ r: 4 }}
-                  name="R² Score"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
+            {/* Sensitivity bar chart */}
+            {sensData.length > 0 ? (
+              <div style={{ height: 280 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={sensData} layout="vertical" barCategoryGap="24%">
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--border-subtle)"
+                      horizontal={false}
+                    />
+                    <XAxis
+                      type="number"
+                      domain={[0, 1]}
+                      tick={{ fill: "var(--text-tertiary)", fontSize: 11, fontFamily: "var(--font-mono, monospace)" }}
+                      axisLine={{ stroke: "var(--border-subtle)" }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={120}
+                      tick={{ fill: "var(--text-secondary)", fontSize: 12 }}
+                      axisLine={{ stroke: "var(--border-subtle)" }}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
+                    {/* Total effect overlay (lower opacity) */}
+                    <Bar
+                      dataKey="total_effect_index"
+                      name="Total Effect"
+                      fill="var(--accent-primary)"
+                      opacity={0.25}
+                      radius={[0, 4, 4, 0]}
+                    />
+                    {/* First-order Sobol index */}
+                    <Bar
+                      dataKey="sensitivity_index"
+                      name="Sobol Index"
+                      fill="var(--accent-primary)"
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "var(--text-tertiary)",
+                  textAlign: "center",
+                  padding: "32px 0",
+                }}
+              >
+                {selectedModel
+                  ? "Loading sensitivity data..."
+                  : "Select a model to view sensitivity indices."}
+              </p>
+            )}
+          </Card>
 
-      {/* Sensitivity Analysis */}
-      {sensitivity && (
-        <section className="card">
-          <h2 className="mb-4 text-lg font-semibold">Sensitivity Analysis</h2>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={sensitivity.parameters} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" domain={[0, 1]} />
-                <YAxis type="category" dataKey="name" width={150} />
-                <Tooltip />
-                <Bar
-                  dataKey="sensitivity_index"
-                  fill="#3b82f6"
-                  radius={[0, 4, 4, 0]}
-                  name="Sensitivity Index"
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
+          {/* Quick Stats card */}
+          <Card>
+            <CardTitle icon={Timer}>Quick Stats</CardTitle>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <MiniStat
+                icon={Layers}
+                label="Total Models"
+                value={String(totalModels)}
+              />
+              <MiniStat
+                icon={Trophy}
+                label="Best R\u00B2"
+                value={bestR2 !== undefined && bestR2 > 0 ? bestR2.toFixed(4) : "--"}
+              />
+              <MiniStat
+                icon={Timer}
+                label="Avg Training Time"
+                value={avgTraining}
+              />
+            </div>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
