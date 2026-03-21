@@ -2,7 +2,38 @@
 
 import Link from "next/link";
 import { useSimulations } from "@/hooks/use-simulation";
-import { StatusBadge } from "@/components/status-badge";
+
+const STATUS_COLORS: Record<string, string> = {
+  completed: "var(--status-success)",
+  running: "var(--status-running)",
+  failed: "var(--status-error)",
+  queued: "var(--status-queued)",
+  pending: "var(--status-queued)",
+  created: "var(--text-tertiary)",
+};
+
+function relativeTime(dateStr: string): string {
+  const now = Date.now();
+  const then = new Date(dateStr).getTime();
+  const diffMs = now - then;
+  const diffSec = Math.floor(diffMs / 1000);
+  const diffMin = Math.floor(diffSec / 60);
+  const diffHr = Math.floor(diffMin / 60);
+  const diffDay = Math.floor(diffHr / 24);
+
+  if (diffSec < 60) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffDay < 30) return `${diffDay}d ago`;
+  return new Date(dateStr).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 export function RecentSimulations() {
   const { data: simulations, isLoading, error } = useSimulations();
@@ -13,118 +44,196 @@ export function RecentSimulations() {
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     )
-    .slice(0, 5);
+    .slice(0, 6);
 
   return (
     <div
-      className="rounded-lg p-5"
       style={{
         backgroundColor: "var(--bg-surface)",
         border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-lg)",
+        overflow: "hidden",
       }}
     >
-      <div className="mb-4 flex items-center justify-between">
+      {/* Header */}
+      <div
+        className="flex items-center justify-between"
+        style={{
+          padding: "16px 20px 12px",
+        }}
+      >
         <h2
-          className="text-sm font-semibold"
-          style={{ color: "var(--text-primary)" }}
+          style={{
+            fontSize: "13px",
+            fontWeight: 600,
+            color: "var(--text-primary)",
+          }}
         >
           Recent Simulations
         </h2>
         <Link
           href="/simulations"
-          className="text-xs transition-colors hover:underline"
-          style={{ color: "var(--accent-primary)" }}
+          style={{
+            fontSize: "12px",
+            color: "var(--text-link)",
+            textDecoration: "none",
+            transition: "color var(--transition-base)",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.textDecoration = "underline";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.textDecoration = "none";
+          }}
         >
-          View all
+          View all &rarr;
         </Link>
       </div>
 
+      {/* Loading */}
       {isLoading && (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
+        <div style={{ padding: "0 20px 16px" }}>
+          {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-16 animate-pulse rounded-lg"
-              style={{ backgroundColor: "var(--bg-hover)" }}
+              className="animate-pulse"
+              style={{
+                height: "40px",
+                backgroundColor: "var(--bg-hover)",
+                borderRadius: "var(--radius-sm)",
+                marginBottom: "2px",
+              }}
             />
           ))}
         </div>
       )}
 
+      {/* Error */}
       {error && (
-        <p className="text-sm" style={{ color: "var(--status-error)" }}>
+        <p
+          style={{
+            fontSize: "13px",
+            color: "var(--status-error)",
+            padding: "16px 20px",
+          }}
+        >
           Failed to load simulations. Is the backend running?
         </p>
       )}
 
+      {/* Empty state */}
       {recent && recent.length === 0 && (
-        <p
-          className="py-8 text-center text-sm"
-          style={{ color: "var(--text-tertiary)" }}
+        <div
+          style={{
+            padding: "40px 20px",
+            textAlign: "center",
+          }}
         >
-          No simulations yet.{" "}
-          <Link
-            href="/simulations/new"
-            className="hover:underline"
-            style={{ color: "var(--accent-primary)" }}
+          <p
+            style={{
+              fontSize: "13px",
+              color: "var(--text-tertiary)",
+            }}
           >
-            Create your first one
-          </Link>
-        </p>
+            No simulations yet.{" "}
+            <Link
+              href="/simulations/new"
+              style={{
+                color: "var(--text-link)",
+                textDecoration: "none",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.textDecoration = "underline";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.textDecoration = "none";
+              }}
+            >
+              Create your first one
+            </Link>
+          </p>
+        </div>
       )}
 
-      <div className="space-y-2">
-        {recent?.map((sim) => (
-          <Link
-            key={sim.id}
-            href={`/simulations/${sim.id}`}
-            className="flex items-center justify-between rounded-lg px-4 py-3 transition-colors cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "var(--bg-surface)";
-            }}
-          >
-            <div className="flex-1 min-w-0 mr-3">
-              <p
-                className="text-sm font-medium truncate"
-                style={{ color: "var(--text-primary)" }}
-              >
-                {sim.name}
-              </p>
-              {sim.description && (
-                <p
-                  className="text-[13px] truncate mt-0.5"
-                  style={{ color: "var(--text-tertiary)" }}
-                >
-                  {sim.description}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              <StatusBadge status={sim.status} />
+      {/* Dense list rows */}
+      {recent && recent.length > 0 && (
+        <div>
+          {recent.map((sim, i) => (
+            <Link
+              key={sim.id}
+              href={`/simulations/${sim.id}`}
+              className="flex items-center"
+              style={{
+                padding: "10px 20px",
+                textDecoration: "none",
+                cursor: "pointer",
+                transition: "background-color 150ms ease",
+                borderTop: "1px solid var(--border-subtle)",
+                animation: `slide-up 350ms ease ${i * 40}ms both`,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = "var(--bg-hover)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = "transparent";
+              }}
+            >
+              {/* Status dot */}
               <span
-                className="text-[11px]"
                 style={{
-                  fontFamily: "var(--font-mono)",
-                  color: "var(--text-tertiary)",
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "50%",
+                  backgroundColor:
+                    STATUS_COLORS[sim.status] || "var(--text-tertiary)",
+                  flexShrink: 0,
+                }}
+              />
+
+              {/* Name */}
+              <span
+                className="truncate"
+                style={{
+                  fontSize: "14px",
+                  color: "var(--text-primary)",
+                  marginLeft: "12px",
+                  flex: 1,
+                  minWidth: 0,
                 }}
               >
-                {new Date(sim.created_at).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
+                {sim.name}
               </span>
-            </div>
-          </Link>
-        ))}
-      </div>
+
+              {/* Geometry type */}
+              <span
+                style={{
+                  fontSize: "13px",
+                  color: "var(--text-tertiary)",
+                  marginLeft: "16px",
+                  flexShrink: 0,
+                }}
+              >
+                {capitalize(sim.geometry_type)}
+              </span>
+
+              {/* Relative time */}
+              <span
+                style={{
+                  fontSize: "11px",
+                  fontFamily: "var(--font-mono)",
+                  color: "var(--text-tertiary)",
+                  marginLeft: "20px",
+                  flexShrink: 0,
+                  minWidth: "56px",
+                  textAlign: "right",
+                }}
+              >
+                {relativeTime(sim.created_at)}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

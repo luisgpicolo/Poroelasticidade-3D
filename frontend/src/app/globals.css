@@ -260,6 +260,17 @@ body {
   }
 }
 
+@keyframes breathing-dot {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 4px currentColor;
+  }
+  50% {
+    opacity: 0.5;
+    box-shadow: 0 0 8px currentColor;
+  }
+}
+
 @keyframes spin {
   from {
     transform: rotate(0deg);
