@@ -72,7 +72,7 @@ function CardTitle({
   icon: Icon,
   children,
 }: {
-  icon: React.ElementType;
+  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
   children: React.ReactNode;
 }) {
   return (
@@ -99,7 +99,7 @@ function MiniStat({
 }: {
   label: string;
   value: string;
-  icon: React.ElementType;
+  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
 }) {
   return (
     <div

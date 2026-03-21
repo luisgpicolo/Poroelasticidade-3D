@@ -1,8 +1,6 @@
-@import "tailwindcss";
-
-/* ── Fonts ── */
 @import url("https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
+@import "tailwindcss";
 
 /* ── Design System Tokens ── */
 :root {
