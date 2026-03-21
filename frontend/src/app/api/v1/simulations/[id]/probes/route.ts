@@ -9,10 +9,19 @@ interface RouteContext {
  * GET /api/v1/simulations/[id]/probes
  * Returns probe line data for 3D visualization.
  *
- * Generates 3 vertical probe lines at x = 0.2·lx, 0.5·lx, 0.8·lx (y = 0.5·ly),
- * each sampled at 50 positions along Z. For each of ~20 timesteps the response
- * includes displacement_z, pressure, and von_mises arrays computed using the
- * same Terzaghi 1-D consolidation model as the mesh route.
+ * Generates a single vertical probe line at the centre of the domain
+ * (x = 0.5·lx, y = 0.5·ly), sampled at 50 Z positions from 0 to H,
+ * across 21 timesteps.
+ *
+ * Boundary conditions (same as mesh route):
+ *   - Bottom face (z=0): compression σ_zz = -1 MPa, DRAINED (p=0)
+ *   - Top face (z=H):    FIXED (no displacement), IMPERMEABLE
+ *   - Lateral faces:      ROLLER + IMPERMEABLE
+ *
+ * Physics:
+ *   Pressure:     p(z,t) = p₀ × Σ[(2/M) × sin(M×(H-z)/H) × exp(-M²T)]
+ *   Displacement: u_z(z,t) = maxSettlement × ((H-z)/H) × consolidationRatio
+ *   Von Mises:    |dp/dz| proxy + deviatoric stress
  *
  * Response shape:
  *   probe_lines: Array<{
@@ -51,7 +60,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const ly = geo.width ?? 1;
   const lz = geo.height ?? 1;
 
-  // --- Guard against degenerate geometry / time ------------------------------
+  // --- Guard against degenerate geometry -------------------------------------
   const safeLz = Math.max(lz, 1e-12);
   const safeLx = Math.max(lx, 1e-12);
 
@@ -61,7 +70,7 @@ export async function GET(_request: Request, context: RouteContext) {
     time_steps: 100,
   };
   const totalTime = Math.max(solver.total_time ?? 1.0, 1e-12);
-  const numDemoSteps = 20;
+  const numDemoSteps = 20; // keep payload small
   const dt = totalTime / numDemoSteps;
   const timeSteps: number[] = [];
   for (let s = 0; s <= numDemoSteps; s++) {
@@ -88,14 +97,14 @@ export async function GET(_request: Request, context: RouteContext) {
     Ms.push(((2 * n + 1) * Math.PI) / 2);
   }
 
-  // --- Probe line definitions ------------------------------------------------
+  // --- Probe line definition -------------------------------------------------
   const numZPoints = 50;
   const zPositions: number[] = [];
   for (let i = 0; i < numZPoints; i++) {
     zPositions.push(parseFloat(((i / (numZPoints - 1)) * safeLz).toFixed(6)));
   }
 
-  // Single probe line at the exact center of the domain
+  // Single probe line at the exact centre of the domain
   const xFractions = [0.5];
   const yFixed = 0.5 * Math.max(ly, 1e-12);
 
@@ -113,7 +122,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
     // Compute fields for every timestep
     const timestepData = timeSteps.map((t, stepIdx) => {
-      const T = (cv * t) / (H * H);
+      const T = (cv * t) / (H * H); // dimensionless time factor
 
       // Precompute degree of consolidation for displacement
       let uDegree = 0;
@@ -121,7 +130,7 @@ export async function GET(_request: Request, context: RouteContext) {
         const M = Ms[n];
         uDegree += (2 / (M * M)) * Math.exp(-M * M * T);
       }
-      const consolidationRatio = 1 - uDegree;
+      const consolidationRatio = 1 - uDegree; // 0 at t=0, ~1 at t→∞
 
       const displacement_z: number[] = new Array(numZPoints);
       const pressure: number[] = new Array(numZPoints);
@@ -129,31 +138,38 @@ export async function GET(_request: Request, context: RouteContext) {
 
       for (let zi = 0; zi < numZPoints; zi++) {
         const z = zPositions[zi];
-        const zNorm = z / H;
+        const zNorm = H > 0 ? z / H : 0; // 0 at bottom, 1 at top
 
         // --- Pore pressure (Terzaghi series + lateral decay) ---
+        // p(z,t) = p₀ × Σ[(2/M) × sin(M×(H-z)/H) × exp(-M²T)]
+        // p = 0 at z = 0 (drained base), evolves from top downward
         let pSeries = 0;
-        let dpdzSeries = 0;
+        let dpdzSeries = 0; // derivative for stress calculation
         for (let n = 0; n < fourierTerms; n++) {
           const M = Ms[n];
           const expTerm = Math.exp(-M * M * T);
-          pSeries += (2 / M) * Math.sin(M * zNorm) * expTerm;
-          dpdzSeries += (2 / H) * Math.cos(M * zNorm) * expTerm;
+          const sinTerm = Math.sin(M * (1 - zNorm)); // sin(M*(H-z)/H)
+          const cosTerm = Math.cos(M * (1 - zNorm)); // cos(M*(H-z)/H)
+          pSeries += (2 / M) * sinTerm * expTerm;
+          dpdzSeries += (2 / H) * cosTerm * expTerm; // dp/dz contribution
         }
 
         const pVal = Math.max(0, p0 * pSeries * lateralFactor);
 
-        // --- Displacement Z (settlement grows as pressure dissipates) ---
+        // --- Displacement Z ---
+        // u_z = 0 at z = H (fixed top), maximum at z = 0 (settling bottom)
+        // u_z(z,t) = maxSettlement × ((H-z)/H) × consolidationRatio
         const disp =
           maxSettlement *
-          zNorm *
+          (1 - zNorm) *
           consolidationRatio *
           (1 + 0.15 * Math.sin((Math.PI * xFixed) / safeLx));
 
-        // --- Von Mises (pressure gradient proxy + deviatoric base) ---
+        // --- Von Mises stress (proxy from pressure gradient magnitude) ---
         const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);
+        // Add a base deviatoric stress from settlement that grows over time
         const deviatoricBase =
-          2e5 * consolidationRatio * zNorm * (1 - 0.5 * zNorm);
+          2e5 * consolidationRatio * (1 - zNorm) * (1 - 0.5 * (1 - zNorm));
         const vmVal = dpdzMag * 0.5 + deviatoricBase;
 
         displacement_z[zi] = parseFloat(disp.toFixed(8));
