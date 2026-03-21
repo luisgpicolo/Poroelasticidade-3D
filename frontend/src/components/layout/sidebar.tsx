@@ -8,6 +8,7 @@ import {
   FlaskConical,
   Plus,
   BrainCircuit,
+  Cpu,
   Settings,
   ChevronsLeft,
   ChevronsRight,
@@ -23,6 +24,7 @@ interface NavItem {
   href: string;
   icon: LucideIcon;
   accent?: boolean;
+  badge?: string;
 }
 
 const navItems: NavItem[] = [
@@ -30,6 +32,7 @@ const navItems: NavItem[] = [
   { label: "Simulations", href: "/simulations", icon: FlaskConical },
   { label: "New Simulation", href: "/simulations/new", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
+  { label: "FEniCSx Solver", href: "/solver", icon: Cpu, badge: "NEW" },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -282,7 +285,28 @@ function NavLink({
         }}
       />
 
-      {!isCollapsed && <span>{item.label}</span>}
+      {!isCollapsed && (
+        <>
+          <span>{item.label}</span>
+          {item.badge && (
+            <span
+              style={{
+                fontSize: 8,
+                fontWeight: 700,
+                lineHeight: 1,
+                padding: "2px 4px",
+                borderRadius: 2,
+                background: "var(--accent-subtle)",
+                color: "var(--accent-primary)",
+                letterSpacing: "0.04em",
+                flexShrink: 0,
+              }}
+            >
+              {item.badge}
+            </span>
+          )}
+        </>
+      )}
     </Link>
   );
 
