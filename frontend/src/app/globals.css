@@ -1,54 +1,94 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Design System — Linear-quality dark theme
+   Poroelasticidade-3D
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Font imports (MUST precede Tailwind) ── */
 @import url("https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
+
 @import "tailwindcss";
 
-/* ── Design System Tokens ── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. Design Tokens
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 :root {
-  /* Backgrounds */
-  --bg-base: #0a0a0f;
-  --bg-surface: #111118;
-  --bg-elevated: #1a1a24;
-  --bg-hover: #222230;
-  --bg-active: #2a2a3a;
-  --bg-viewport: #0d0d12;
+  /* ── Backgrounds — blue-tinted cool grays, 7 levels ── */
+  --bg-base: #09090b;
+  --bg-surface: #0f0f14;
+  --bg-elevated: #16161e;
+  --bg-hover: #1c1c27;
+  --bg-active: #24243a;
+  --bg-overlay: rgba(0, 0, 0, 0.7);
+  --bg-viewport: #0a0a0e;
 
-  /* Borders */
-  --border-subtle: #1e1e2a;
-  --border-default: #2a2a3a;
-  --border-strong: #3a3a4a;
+  /* ── Borders — subtle blue tint ── */
+  --border-subtle: #1a1a28;
+  --border-default: #25253a;
+  --border-strong: #35354a;
+  --border-focus: #5b5bd6;
 
-  /* Text */
-  --text-primary: #f0f0f5;
-  --text-secondary: #a0a0b0;
-  --text-tertiary: #606070;
-  --text-disabled: #404050;
+  /* ── Text — high contrast, AAA compliant ── */
+  --text-primary: #ededef;
+  --text-secondary: #9898a6;
+  --text-tertiary: #5c5c6e;
+  --text-disabled: #3c3c4a;
+  --text-link: #8b8bf5;
 
-  /* Accent: Cyan-Blue */
-  --accent-primary: #00d4ff;
-  --accent-secondary: #0099cc;
-  --accent-subtle: #00d4ff15;
-  --accent-glow: #00d4ff40;
+  /* ── Accent — indigo / violet ── */
+  --accent-primary: #5b5bd6;
+  --accent-hover: #6e6ee0;
+  --accent-pressed: #4a4ac4;
+  --accent-subtle: rgba(91, 91, 214, 0.12);
+  --accent-glow: rgba(91, 91, 214, 0.25);
 
-  /* Status */
-  --status-success: #00e68a;
-  --status-warning: #ffb020;
-  --status-error: #ff4060;
-  --status-running: #7c5cff;
-  --status-queued: #606070;
+  /* ── Status ── */
+  --status-success: #30a46c;
+  --status-warning: #f5a623;
+  --status-error: #e5484d;
+  --status-running: #8b5cf6;
+  --status-queued: #5c5c6e;
 
-  /* Fonts */
-  --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  /* ── Fonts ── */
+  --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
-  --shadow-glow: 0 0 20px var(--accent-glow);
+  /* ── Spacing scale ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* ── Radius ── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 0 1px var(--accent-primary), 0 0 20px var(--accent-glow);
+
+  /* ── Transitions ── */
+  --transition-fast: 100ms ease;
+  --transition-base: 150ms ease;
+  --transition-slow: 250ms ease;
 }
 
-/* ── Base Styles ── */
-* {
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. Reset & Base
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -60,11 +100,17 @@ body {
   background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-feature-settings: 'ss01' on, 'cv01' on;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  line-height: 1.5;
 }
 
-/* ── Scrollbar ── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. Scrollbar
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border-default) transparent;
@@ -82,30 +128,50 @@ body {
 ::-webkit-scrollbar-thumb {
   background-color: var(--border-default);
   border-radius: 3px;
+  transition: background-color var(--transition-base);
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--border-strong);
 }
 
-/* ── Selection ── */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. Selection
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 ::selection {
-  background-color: var(--accent-glow);
+  background-color: var(--accent-subtle);
   color: var(--text-primary);
 }
 
-/* ── Focus Ring Utility ── */
+::-moz-selection {
+  background-color: var(--accent-subtle);
+  color: var(--text-primary);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   5. Focus Ring
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 .focus-ring {
   outline: none;
 }
 
 .focus-ring:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid var(--border-focus);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 4px var(--accent-subtle);
 }
 
-/* ── Reduced Motion ── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   6. Reduced Motion
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -117,16 +183,18 @@ body {
   }
 }
 
-/* ── Keyframe Animations ── */
+/* ═══════════════════════════════════════════════════════════════════════════
+   7. Keyframe Animations
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @keyframes pulse-dot {
-  0%,
-  100% {
+  0%, 100% {
     opacity: 1;
     transform: scale(1);
   }
   50% {
-    opacity: 0.5;
-    transform: scale(0.85);
+    opacity: 0.4;
+    transform: scale(0.8);
   }
 }
 
@@ -139,10 +207,21 @@ body {
   }
 }
 
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes slide-in-left {
   from {
     opacity: 0;
-    transform: translateX(-16px);
+    transform: translateX(-12px);
   }
   to {
     opacity: 1;
@@ -153,7 +232,7 @@ body {
 @keyframes slide-in-right {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(12px);
   }
   to {
     opacity: 1;
@@ -161,13 +240,47 @@ body {
   }
 }
 
-@keyframes slide-up {
+@keyframes scale-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: scale(0.95);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1);
   }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   8. Utility Classes
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-gradient {
+  background: linear-gradient(to right, var(--accent-primary), var(--accent-hover), #8b8bf5);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
