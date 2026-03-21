@@ -275,7 +275,7 @@ export default function SimulationViewerPage() {
             <div style={{ flex: 1, minHeight: 0 }}>
               <SafeBoundary name="Probe Chart">
                 <ProbeLineChart
-                  probeData={activeProbe}
+                  probeData={activeProbe as never}
                   activeField={probeField}
                   currentStepIndex={currentStepIndex}
                   onFieldChange={setProbeField}
