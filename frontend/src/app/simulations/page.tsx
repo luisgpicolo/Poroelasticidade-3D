@@ -1,21 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
-import { Plus, Box, Trash2, FlaskConical } from "lucide-react";
+import { useRouter } from "next/navigation";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { Plus, FlaskConical, Trash2 } from "lucide-react";
 import { useSimulations, useDeleteSimulation } from "@/hooks/use-simulation";
-import { StatusBadge } from "@/components/status-badge";
 import type { SimulationStatus } from "@/types/simulation";
+
+/* ------------------------------------------------------------------ */
+/*  Constants                                                          */
+/* ------------------------------------------------------------------ */
 
 const STATUS_FILTERS = [
   { value: "all", label: "All" },
-  { value: "pending", label: "Pending" },
-  { value: "running", label: "Running" },
   { value: "completed", label: "Completed" },
+  { value: "running", label: "Running" },
+  { value: "pending", label: "Pending" },
   { value: "failed", label: "Failed" },
 ] as const;
 
-function formatGeometry(type: string, params?: Record<string, number>): string {
+const STATUS_DOT_COLORS: Record<SimulationStatus, string> = {
+  completed: "var(--status-success, #34d399)",
+  running: "var(--status-running, #60a5fa)",
+  pending: "var(--status-pending, #a78bfa)",
+  failed: "var(--status-error, #f87171)",
+};
+
+const COLUMNS = [
+  { label: "Name", flex: "2.5" },
+  { label: "Status", flex: "0.8" },
+  { label: "Geometry", flex: "1.5" },
+  { label: "Created", flex: "1.2" },
+  { label: "", flex: "0.4" },
+] as const;
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+function formatGeometry(
+  type: string,
+  params?: Record<string, number>,
+): string {
   if (!params) return type;
   const dims = Object.values(params);
   if (dims.length === 3) {
@@ -24,15 +50,59 @@ function formatGeometry(type: string, params?: Record<string, number>): string {
   return type;
 }
 
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.floor(months / 12)}y ago`;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Page                                                               */
+/* ------------------------------------------------------------------ */
+
 export default function SimulationsPage() {
-  const [statusFilter, setStatusFilter] = useState<SimulationStatus | "all">("all");
+  const router = useRouter();
+  const [activeFilter, setActiveFilter] = useState<SimulationStatus | "all">(
+    "all",
+  );
   const { data: simulations, isLoading, error } = useSimulations();
   const deleteSimulation = useDeleteSimulation();
 
+  /* ---------- filter pill indicator refs ---------- */
+  const pillContainerRef = useRef<HTMLDivElement>(null);
+  const pillRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+
+  const updateIndicator = useCallback(() => {
+    const btn = pillRefs.current.get(activeFilter);
+    const container = pillContainerRef.current;
+    if (btn && container) {
+      const cr = container.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      setIndicator({ left: br.left - cr.left, width: br.width });
+    }
+  }, [activeFilter]);
+
+  useEffect(() => {
+    updateIndicator();
+    window.addEventListener("resize", updateIndicator);
+    return () => window.removeEventListener("resize", updateIndicator);
+  }, [updateIndicator]);
+
+  /* ---------- data ---------- */
   const filtered =
-    statusFilter === "all"
+    activeFilter === "all"
       ? simulations
-      : simulations?.filter((s) => s.status === statusFilter);
+      : simulations?.filter((s) => s.status === activeFilter);
 
   function handleDelete(e: React.MouseEvent, id: string) {
     e.preventDefault();
@@ -40,23 +110,35 @@ export default function SimulationsPage() {
     deleteSimulation.mutate(id);
   }
 
+  /* ---------- render ---------- */
   return (
-    <div
-      style={{ backgroundColor: "var(--bg-base)" }}
-      className="min-h-screen px-6 py-8"
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between">
+    <div style={{ padding: "32px 32px 48px" }}>
+      {/* ---- Header ---- */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+        }}
+      >
         <div>
           <h1
-            className="font-semibold"
-            style={{ fontSize: 20, color: "var(--text-primary)" }}
+            style={{
+              fontSize: 20,
+              fontWeight: 600,
+              color: "var(--text-primary)",
+              margin: 0,
+              lineHeight: 1.3,
+            }}
           >
             Simulations
           </h1>
           <p
-            className="mt-1"
-            style={{ fontSize: 13, color: "var(--text-secondary)" }}
+            style={{
+              fontSize: 13,
+              color: "var(--text-tertiary)",
+              margin: "4px 0 0",
+            }}
           >
             Manage and monitor your poroelastic simulations
           </p>
@@ -64,41 +146,92 @@ export default function SimulationsPage() {
 
         <Link
           href="/simulations/new"
-          className="inline-flex items-center gap-2 rounded-md px-4 py-2 font-medium transition-colors"
           style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "7px 14px",
+            borderRadius: 6,
             backgroundColor: "var(--accent-primary)",
-            color: "var(--bg-base)",
+            color: "var(--bg-base, #fff)",
             fontSize: 13,
+            fontWeight: 500,
+            textDecoration: "none",
+            whiteSpace: "nowrap",
+            transition: "opacity 150ms",
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.opacity = "0.85";
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.opacity = "1";
           }}
         >
-          <Plus size={16} />
+          <Plus size={15} strokeWidth={2.2} />
           New Simulation
         </Link>
       </div>
 
-      {/* Filter bar */}
-      <div className="mt-6 flex flex-wrap items-center gap-1">
+      {/* ---- Filter pills ---- */}
+      <div
+        ref={pillContainerRef}
+        style={{
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          gap: 2,
+          marginTop: 24,
+        }}
+      >
+        {/* sliding indicator */}
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            top: 0,
+            left: indicator.left,
+            width: indicator.width,
+            height: "100%",
+            borderRadius: 6,
+            backgroundColor: "var(--bg-active)",
+            borderLeft: "2px solid var(--accent-primary)",
+            transition: "left 200ms ease, width 200ms ease",
+            pointerEvents: "none",
+          }}
+        />
         {STATUS_FILTERS.map((f) => {
-          const isActive = statusFilter === f.value;
+          const isActive = activeFilter === f.value;
           return (
             <button
               key={f.value}
-              onClick={() => setStatusFilter(f.value as SimulationStatus | "all")}
-              className="rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors duration-150"
+              ref={(el) => {
+                if (el) pillRefs.current.set(f.value, el);
+              }}
+              onClick={() =>
+                setActiveFilter(f.value as SimulationStatus | "all")
+              }
               style={{
-                backgroundColor: isActive ? "var(--bg-active)" : "transparent",
-                color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
-                border: isActive ? "1px solid var(--accent-primary)" : "1px solid transparent",
+                position: "relative",
+                zIndex: 1,
+                padding: "6px 14px",
+                borderRadius: 6,
+                border: "none",
+                background: "transparent",
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: "pointer",
+                color: isActive
+                  ? "var(--text-primary)"
+                  : "var(--text-secondary)",
+                transition: "color 150ms",
               }}
               onMouseEnter={(e) => {
-                if (!isActive) {
+                if (!isActive)
                   e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-                }
               }}
               onMouseLeave={(e) => {
-                if (!isActive) {
+                if (!isActive)
                   e.currentTarget.style.backgroundColor = "transparent";
-                }
               }}
             >
               {f.label}
@@ -107,42 +240,102 @@ export default function SimulationsPage() {
         })}
       </div>
 
-      {/* Loading State */}
+      {/* ---- Loading skeleton ---- */}
       {isLoading && (
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
+        <div style={{ marginTop: 20 }}>
+          <div
+            style={{
+              display: "flex",
+              padding: "0 16px",
+              height: 32,
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            {COLUMNS.map((c, i) => (
+              <div key={i} style={{ flex: c.flex }}>
+                <div
+                  style={{
+                    width: 48,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: "var(--bg-hover)",
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="animate-pulse rounded-lg p-4"
+              className="animate-pulse"
               style={{
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
+                display: "flex",
+                alignItems: "center",
+                padding: "0 16px",
+                height: 44,
+                gap: 8,
+                borderBottom: "1px solid var(--border-subtle)",
               }}
             >
-              <div
-                className="h-4 w-32 rounded"
-                style={{ backgroundColor: "var(--bg-hover)" }}
-              />
-              <div
-                className="mt-3 h-3 w-48 rounded"
-                style={{ backgroundColor: "var(--bg-hover)" }}
-              />
-              <div
-                className="mt-4 h-3 w-20 rounded"
-                style={{ backgroundColor: "var(--bg-hover)" }}
-              />
+              <div style={{ flex: "2.5" }}>
+                <div
+                  style={{
+                    width: `${60 + i * 12}px`,
+                    height: 10,
+                    borderRadius: 4,
+                    backgroundColor: "var(--bg-hover)",
+                  }}
+                />
+              </div>
+              <div style={{ flex: "0.8" }}>
+                <div
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    backgroundColor: "var(--bg-hover)",
+                  }}
+                />
+              </div>
+              <div style={{ flex: "1.5" }}>
+                <div
+                  style={{
+                    width: 80,
+                    height: 10,
+                    borderRadius: 4,
+                    backgroundColor: "var(--bg-hover)",
+                  }}
+                />
+              </div>
+              <div style={{ flex: "1.2" }}>
+                <div
+                  style={{
+                    width: 44,
+                    height: 10,
+                    borderRadius: 4,
+                    backgroundColor: "var(--bg-hover)",
+                  }}
+                />
+              </div>
+              <div style={{ flex: "0.4" }} />
             </div>
           ))}
         </div>
       )}
 
-      {/* Error State */}
+      {/* ---- Error state ---- */}
       {error && (
         <div
-          className="mt-6 rounded-lg p-4 text-[13px]"
           style={{
-            backgroundColor: "color-mix(in srgb, var(--status-error) 10%, transparent)",
-            border: "1px solid color-mix(in srgb, var(--status-error) 30%, transparent)",
+            marginTop: 24,
+            padding: "10px 14px",
+            borderRadius: 6,
+            fontSize: 13,
+            backgroundColor:
+              "color-mix(in srgb, var(--status-error) 8%, transparent)",
+            border:
+              "1px solid color-mix(in srgb, var(--status-error) 25%, transparent)",
             color: "var(--status-error)",
           }}
         >
@@ -150,115 +343,206 @@ export default function SimulationsPage() {
         </div>
       )}
 
-      {/* Simulation Cards Grid */}
+      {/* ---- Table ---- */}
       {filtered && filtered.length > 0 && (
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((sim) => (
-            <Link
+        <div style={{ marginTop: 20 }}>
+          {/* column headers */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              padding: "0 16px",
+              height: 32,
+              gap: 8,
+            }}
+          >
+            {COLUMNS.map((c, i) => (
+              <span
+                key={i}
+                style={{
+                  flex: c.flex,
+                  fontSize: 11,
+                  fontWeight: 500,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  color: "var(--text-tertiary)",
+                  userSelect: "none",
+                }}
+              >
+                {c.label}
+              </span>
+            ))}
+          </div>
+
+          {/* rows */}
+          {filtered.map((sim, idx) => (
+            <div
               key={sim.id}
-              href={`/simulations/${sim.id}`}
-              className="group block rounded-lg p-4"
+              role="button"
+              tabIndex={0}
+              onClick={() => router.push(`/simulations/${sim.id}`)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter")
+                  router.push(`/simulations/${sim.id}`);
+              }}
+              className="group"
               style={{
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                transition: "border-color 200ms",
+                display: "flex",
+                alignItems: "center",
+                padding: "0 16px",
+                height: 44,
+                gap: 8,
+                borderBottom: "1px solid var(--border-subtle)",
+                cursor: "pointer",
+                transition: "background-color 150ms",
+                animation: `sim-slide-up 300ms ${idx * 40}ms both`,
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "var(--border-default)";
+                e.currentTarget.style.backgroundColor = "var(--bg-hover)";
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "var(--border-subtle)";
+                e.currentTarget.style.backgroundColor = "transparent";
               }}
             >
-              {/* Top row: title + delete */}
-              <div className="flex items-start justify-between gap-2">
-                <h3
-                  className="font-medium leading-snug"
-                  style={{ fontSize: 14, color: "var(--text-primary)" }}
-                >
-                  {sim.name}
-                </h3>
+              {/* Name */}
+              <span
+                style={{
+                  flex: "2.5",
+                  fontSize: 14,
+                  fontWeight: 500,
+                  color: "var(--text-primary)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {sim.name}
+              </span>
+
+              {/* Status dot */}
+              <span
+                style={{
+                  flex: "0.8",
+                  display: "flex",
+                  alignItems: "center",
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    backgroundColor: STATUS_DOT_COLORS[sim.status],
+                    flexShrink: 0,
+                  }}
+                />
+              </span>
+
+              {/* Geometry */}
+              <span
+                style={{
+                  flex: "1.5",
+                  fontSize: 13,
+                  color: "var(--text-tertiary)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {formatGeometry(sim.geometry_type, sim.geometry_parameters)}
+              </span>
+
+              {/* Created */}
+              <span
+                style={{
+                  flex: "1.2",
+                  fontSize: 13,
+                  fontFamily: "var(--font-mono, monospace)",
+                  color: "var(--text-tertiary)",
+                }}
+              >
+                {relativeTime(sim.created_at)}
+              </span>
+
+              {/* Delete */}
+              <span style={{ flex: "0.4", display: "flex", justifyContent: "flex-end" }}>
                 <button
                   onClick={(e) => handleDelete(e, sim.id)}
-                  className="flex-shrink-0 rounded p-1 transition-colors duration-150"
-                  style={{ color: "var(--text-tertiary)" }}
+                  title="Delete simulation"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 4,
+                    border: "none",
+                    borderRadius: 4,
+                    background: "transparent",
+                    color: "var(--text-tertiary)",
+                    cursor: "pointer",
+                    opacity: 0,
+                    transition: "opacity 150ms, color 150ms",
+                  }}
+                  className="group-hover:!opacity-100"
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.color = "var(--status-error, #ff4060)";
+                    e.currentTarget.style.color = "var(--status-error, #f87171)";
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.color = "var(--text-tertiary)";
                   }}
-                  title="Delete simulation"
                 >
                   <Trash2 size={14} />
                 </button>
-              </div>
-
-              {/* Description */}
-              {sim.description && (
-                <p
-                  className="mt-1.5 line-clamp-2 leading-relaxed"
-                  style={{ fontSize: 13, color: "var(--text-tertiary)" }}
-                >
-                  {sim.description}
-                </p>
-              )}
-
-              {/* Status badge */}
-              <div className="mt-3">
-                <StatusBadge
-                  status={sim.status}
-                  detail={
-                    sim.status === "running" && sim.progress != null
-                      ? `${sim.progress}%`
-                      : undefined
-                  }
-                  size="sm"
-                />
-              </div>
-
-              {/* Properties mini-row */}
-              <div
-                className="mt-3 flex items-center gap-1.5 font-mono"
-                style={{ fontSize: 11, color: "var(--text-tertiary)" }}
-              >
-                <Box size={12} style={{ opacity: 0.7 }} />
-                <span>{formatGeometry(sim.geometry_type, sim.geometry_parameters)}</span>
-              </div>
-
-              {/* Date */}
-              <p
-                className="mt-2 font-mono"
-                style={{ fontSize: 11, color: "var(--text-tertiary)" }}
-              >
-                {new Date(sim.created_at).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })}
-              </p>
-            </Link>
+              </span>
+            </div>
           ))}
         </div>
       )}
 
-      {/* Empty State */}
+      {/* ---- Empty state ---- */}
       {filtered && filtered.length === 0 && !isLoading && (
         <div
-          className="mt-16 flex flex-col items-center justify-center gap-3 py-12"
-          style={{ color: "var(--text-tertiary)" }}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "80px 0",
+            gap: 10,
+            color: "var(--text-tertiary)",
+          }}
         >
-          <FlaskConical size={40} style={{ opacity: 0.4 }} />
-          <p className="text-[14px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            No simulations found
+          <FlaskConical size={36} style={{ opacity: 0.35 }} />
+          <p
+            style={{
+              fontSize: 14,
+              fontWeight: 500,
+              color: "var(--text-secondary)",
+              margin: 0,
+            }}
+          >
+            No simulations yet
           </p>
-          <p className="text-[13px]">
-            {statusFilter === "all"
+          <p style={{ fontSize: 13, margin: 0 }}>
+            {activeFilter === "all"
               ? "Create your first simulation to get started."
-              : `No simulations with status "${statusFilter}".`}
+              : `No simulations with status \u201c${activeFilter}\u201d.`}
           </p>
         </div>
       )}
+
+      {/* keyframe for staggered row animation */}
+      <style>{`
+        @keyframes sim-slide-up {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+      `}</style>
     </div>
   );
 }
