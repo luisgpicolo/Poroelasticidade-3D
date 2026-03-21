@@ -16,61 +16,98 @@ export function SystemStatus() {
     refetchInterval: 30_000,
   });
 
-  return (
-    <div className="card">
-      <h2 className="mb-4 text-lg font-semibold">System Status</h2>
+  const isOnline = !isLoading && !error && data;
+  const isChecking = isLoading;
 
-      <div className="space-y-4">
-        <StatusRow
-          label="Backend API"
-          status={isLoading ? "checking" : error ? "offline" : "online"}
-        />
-        <StatusRow
-          label="Version"
-          value={data?.version ?? "--"}
-        />
-        <StatusRow
-          label="Status"
-          value={data?.status ?? "--"}
-        />
+  const dotColor = isChecking
+    ? "var(--status-warning)"
+    : isOnline
+      ? "var(--status-success)"
+      : "var(--status-error)";
+
+  const statusLabel = isChecking
+    ? "Checking..."
+    : isOnline
+      ? "Online"
+      : "Offline";
+
+  return (
+    <div
+      className="rounded-lg p-5"
+      style={{
+        backgroundColor: "var(--bg-surface)",
+        border: "1px solid var(--border-subtle)",
+      }}
+    >
+      <h2
+        className="text-sm font-semibold mb-4"
+        style={{ color: "var(--text-primary)" }}
+      >
+        System Status
+      </h2>
+
+      <div className="space-y-3">
+        {/* Backend API */}
+        <div className="flex items-center justify-between text-sm">
+          <span style={{ color: "var(--text-secondary)" }}>Backend API</span>
+          <span className="flex items-center gap-2">
+            <span
+              className="inline-block h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: dotColor,
+                animation: isChecking ? "pulse-dot 1.5s ease-in-out infinite" : undefined,
+              }}
+            />
+            <span
+              className="text-xs"
+              style={{ color: "var(--text-primary)" }}
+            >
+              {statusLabel}
+            </span>
+          </span>
+        </div>
+
+        {/* Version */}
+        <div className="flex items-center justify-between text-sm">
+          <span style={{ color: "var(--text-secondary)" }}>Version</span>
+          <span
+            className="text-xs font-medium"
+            style={{
+              fontFamily: "var(--font-mono)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {data?.version ?? "--"}
+          </span>
+        </div>
+
+        {/* Status */}
+        <div className="flex items-center justify-between text-sm">
+          <span style={{ color: "var(--text-secondary)" }}>Status</span>
+          <span
+            className="text-xs font-medium"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {data?.status ?? "--"}
+          </span>
+        </div>
+
+        {/* Uptime */}
         {data?.uptime !== undefined && (
-          <StatusRow
-            label="Uptime"
-            value={`${Math.floor(data.uptime / 3600)}h ${Math.floor((data.uptime % 3600) / 60)}m`}
-          />
+          <div className="flex items-center justify-between text-sm">
+            <span style={{ color: "var(--text-secondary)" }}>Uptime</span>
+            <span
+              className="text-xs font-medium"
+              style={{
+                fontFamily: "var(--font-mono)",
+                color: "var(--text-primary)",
+              }}
+            >
+              {`${Math.floor(data.uptime / 3600)}h ${Math.floor((data.uptime % 3600) / 60)}m`}
+            </span>
+          </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function StatusRow({
-  label,
-  status,
-  value,
-}: {
-  label: string;
-  status?: "online" | "offline" | "checking";
-  value?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-gray-500">{label}</span>
-      {status && (
-        <span className="flex items-center gap-1.5">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              status === "online"
-                ? "bg-green-500"
-                : status === "offline"
-                  ? "bg-red-500"
-                  : "animate-pulse bg-yellow-500"
-            }`}
-          />
-          <span className="capitalize">{status}</span>
-        </span>
-      )}
-      {value && <span className="font-medium">{value}</span>}
     </div>
   );
 }
