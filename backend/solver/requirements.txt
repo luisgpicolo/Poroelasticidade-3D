@@ -1,0 +1,7 @@
+fenics-dolfinx>=0.9
+mpi4py
+petsc4py
+numpy
+gmsh
+meshio
+pyvista
