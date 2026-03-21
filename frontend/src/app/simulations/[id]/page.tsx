@@ -387,7 +387,7 @@ export default function SimulationViewerPage() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderRadius: 6,
-                  border: '1px solid var(--border-primary)',
+                  border: '1px solid var(--border-subtle)',
                   background: isProbesPanelVisible
                     ? 'var(--accent-primary)'
                     : 'var(--bg-elevated)',
@@ -423,8 +423,8 @@ export default function SimulationViewerPage() {
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
-              borderLeft: '1px solid var(--border-primary)',
-              borderRight: '1px solid var(--border-primary)',
+              borderLeft: '1px solid var(--border-subtle)',
+              borderRight: '1px solid var(--border-subtle)',
               background: 'var(--bg-surface)',
             }}
           >
@@ -437,7 +437,7 @@ export default function SimulationViewerPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '0 12px',
-                borderBottom: '1px solid var(--border-primary)',
+                borderBottom: '1px solid var(--border-subtle)',
               }}
             >
               <span
@@ -456,7 +456,7 @@ export default function SimulationViewerPage() {
                     fontSize: 11,
                     padding: '2px 6px',
                     borderRadius: 4,
-                    border: '1px solid var(--border-primary)',
+                    border: '1px solid var(--border-subtle)',
                     background: 'var(--bg-elevated)',
                     color: 'var(--text-secondary)',
                     outline: 'none',
