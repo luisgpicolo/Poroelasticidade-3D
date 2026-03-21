@@ -10,26 +10,40 @@ interface TopBarProps {
   detail?: string;
 }
 
+/** 16px stroke-only hexagon logo */
 function LogoIcon() {
   return (
     <svg
-      width="24"
-      height="24"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="var(--accent-primary, #00e5ff)"
+      stroke="var(--accent-primary)"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ flexShrink: 0 }}
+    >
+      <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" />
+    </svg>
+  );
+}
+
+/** Chevron separator for breadcrumb */
+function ChevronRight() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="var(--text-tertiary)"
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
+      style={{ flexShrink: 0, opacity: 0.7 }}
     >
-      {/* Outer hexagon */}
-      <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" />
-      {/* Inner connections forming mesh/atom */}
-      <line x1="12" y1="2" x2="12" y2="22" />
-      <line x1="3" y1="7" x2="21" y2="17" />
-      <line x1="21" y1="7" x2="3" y2="17" />
-      {/* Center node */}
-      <circle cx="12" cy="12" r="2" fill="var(--accent-primary, #00e5ff)" stroke="none" />
+      <path d="M6 4l4 4-4 4" />
     </svg>
   );
 }
@@ -37,77 +51,111 @@ function LogoIcon() {
 export function TopBar({ simulationName, status, detail }: TopBarProps) {
   return (
     <header
-      className="flex items-center px-4 gap-3 shrink-0"
       style={{
-        height: 48,
+        display: 'flex',
+        alignItems: 'center',
+        height: 44,
+        padding: '0 var(--space-4)',
         backgroundColor: 'var(--bg-surface)',
-        borderBottom: '1px solid var(--border-subtle)',
+        boxShadow: 'var(--shadow-sm)',
+        position: 'relative',
+        zIndex: 10,
+        flexShrink: 0,
       }}
     >
-      {/* Logo */}
-      <div className="flex items-center gap-2">
+      {/* Left: logo + breadcrumb */}
+      <nav
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--space-2)',
+          minWidth: 0,
+        }}
+      >
         <LogoIcon />
-        <span
-          className="font-semibold whitespace-nowrap"
-          style={{ fontSize: 16, color: 'var(--text-primary)' }}
-        >
-          Poroelasticidade 3D
-        </span>
-      </div>
 
-      {/* Breadcrumb separator */}
-      <span style={{ color: 'var(--text-tertiary)' }}>/</span>
-
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 min-w-0">
         <Link
           href="/simulations"
-          className="text-sm whitespace-nowrap hover:underline"
-          style={{ color: 'var(--text-tertiary)' }}
+          style={{
+            fontSize: 13,
+            color: 'var(--text-link)',
+            textDecoration: 'none',
+            whiteSpace: 'nowrap',
+            transition: 'color var(--transition-base)',
+          }}
           onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
-            e.currentTarget.style.color = 'var(--text-secondary)';
+            e.currentTarget.style.color = 'var(--text-primary)';
           }}
           onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
-            e.currentTarget.style.color = 'var(--text-tertiary)';
+            e.currentTarget.style.color = 'var(--text-link)';
           }}
         >
           Simulations
         </Link>
-        <span style={{ color: 'var(--text-tertiary)' }}>/</span>
+
+        <ChevronRight />
+
         <span
-          className="text-sm font-medium truncate"
-          style={{ color: 'var(--text-secondary)' }}
+          style={{
+            fontSize: 13,
+            fontWeight: 500,
+            color: 'var(--text-secondary)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            maxWidth: 280,
+          }}
         >
           {simulationName}
         </span>
       </nav>
 
-      {/* Flex spacer */}
-      <div className="flex-1" />
+      {/* Center: breathing room */}
+      <div style={{ flex: 1 }} />
 
-      {/* Status badge */}
-      <StatusBadge status={status} detail={detail} />
-
-      {/* Vertical separator */}
+      {/* Right: status + separator + avatar */}
       <div
         style={{
-          width: 1,
-          height: 24,
-          backgroundColor: 'var(--border-subtle)',
-        }}
-      />
-
-      {/* Avatar */}
-      <div
-        className="flex items-center justify-center rounded-full shrink-0 text-xs font-semibold"
-        style={{
-          width: 32,
-          height: 32,
-          backgroundColor: 'var(--accent-subtle)',
-          color: 'var(--accent-primary)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--space-3)',
+          flexShrink: 0,
         }}
       >
-        LP
+        <StatusBadge status={status} detail={detail} size="sm" />
+
+        {/* Vertical separator */}
+        <div
+          style={{
+            width: 1,
+            height: 20,
+            backgroundColor: 'var(--border-subtle)',
+            flexShrink: 0,
+          }}
+        />
+
+        {/* Avatar */}
+        <div
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 9999,
+            backgroundColor: 'var(--bg-elevated)',
+            color: 'var(--text-tertiary)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: 11,
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            transition: 'background-color var(--transition-base)',
+            cursor: 'default',
+            userSelect: 'none',
+          }}
+        >
+          LP
+        </div>
       </div>
     </header>
   );
