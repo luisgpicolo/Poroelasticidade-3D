@@ -7,8 +7,19 @@ interface RouteContext {
 
 /**
  * GET /api/v1/simulations/[id]/mesh
- * Returns a simple demo mesh with scalar field data for 3D visualization.
- * Generates a cube mesh with displacement and pressure fields.
+ * Returns a demo mesh with time-varying scalar field data for 3D timeline visualization.
+ * Generates a cube mesh (5x5x5 grid = 216 points) with displacement, pressure,
+ * and von Mises stress fields that evolve over ~20 time steps.
+ *
+ * Response shape:
+ *   vertices: number[]          — flat [x,y,z, x,y,z, ...]
+ *   cells:    number[]          — flat triangle connectivity with size prefix
+ *   time_steps: number[]        — e.g. [0.0, 0.5, 1.0, ...]
+ *   fields: {
+ *     displacement: number[][]  — fields[field][stepIdx][pointIdx]
+ *     pressure:     number[][]
+ *     von_mises:    number[][]
+ *   }
  */
 export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
@@ -21,6 +32,7 @@ export async function GET(_request: Request, context: RouteContext) {
     );
   }
 
+  // --- Geometry dimensions ---------------------------------------------------
   const geo = simulation.geometry_parameters ?? {
     length: 1,
     width: 1,
@@ -30,23 +42,34 @@ export async function GET(_request: Request, context: RouteContext) {
   const ly = geo.width ?? 1;
   const lz = geo.height ?? 1;
 
-  // Generate an 4x4x4 grid of vertices (125 points)
-  const nx = 4, ny = 4, nz = 4;
+  // --- Time discretisation ---------------------------------------------------
+  const solver = simulation.solver_settings ?? {
+    total_time: 1.0,
+    time_steps: 100,
+  };
+  const totalTime = solver.total_time ?? 1.0;
+  const numDemoSteps = 20; // keep payload small
+  const dt = totalTime / numDemoSteps;
+  const timeSteps: number[] = [];
+  for (let s = 0; s <= numDemoSteps; s++) {
+    timeSteps.push(parseFloat((s * dt).toFixed(6)));
+  }
+
+  // --- 5x5x5 structured grid (216 points) -----------------------------------
+  const nx = 5,
+    ny = 5,
+    nz = 5;
   const vertices: number[] = [];
   for (let iz = 0; iz <= nz; iz++) {
     for (let iy = 0; iy <= ny; iy++) {
       for (let ix = 0; ix <= nx; ix++) {
-        vertices.push(
-          (ix / nx) * lx,
-          (iy / ny) * ly,
-          (iz / nz) * lz,
-        );
+        vertices.push((ix / nx) * lx, (iy / ny) * ly, (iz / nz) * lz);
       }
     }
   }
-  const numPoints = (nx + 1) * (ny + 1) * (nz + 1);
+  const numPoints = (nx + 1) * (ny + 1) * (nz + 1); // 216
 
-  // Generate hexahedral cells as triangulated faces (surface only for visualization)
+  // --- Surface triangulation (only outer faces) ------------------------------
   const cells: number[] = [];
   const idx = (ix: number, iy: number, iz: number) =>
     iz * (ny + 1) * (nx + 1) + iy * (nx + 1) + ix;
@@ -54,74 +77,210 @@ export async function GET(_request: Request, context: RouteContext) {
   for (let iz = 0; iz < nz; iz++) {
     for (let iy = 0; iy < ny; iy++) {
       for (let ix = 0; ix < nx; ix++) {
-        // Only add faces on the surface of the cube
         // Bottom face (iz === 0)
         if (iz === 0) {
-          cells.push(3, idx(ix, iy, 0), idx(ix + 1, iy, 0), idx(ix + 1, iy + 1, 0));
-          cells.push(3, idx(ix, iy, 0), idx(ix + 1, iy + 1, 0), idx(ix, iy + 1, 0));
+          cells.push(
+            3,
+            idx(ix, iy, 0),
+            idx(ix + 1, iy, 0),
+            idx(ix + 1, iy + 1, 0),
+          );
+          cells.push(
+            3,
+            idx(ix, iy, 0),
+            idx(ix + 1, iy + 1, 0),
+            idx(ix, iy + 1, 0),
+          );
         }
         // Top face (iz === nz - 1)
         if (iz === nz - 1) {
-          cells.push(3, idx(ix, iy, nz), idx(ix + 1, iy + 1, nz), idx(ix + 1, iy, nz));
-          cells.push(3, idx(ix, iy, nz), idx(ix, iy + 1, nz), idx(ix + 1, iy + 1, nz));
+          cells.push(
+            3,
+            idx(ix, iy, nz),
+            idx(ix + 1, iy + 1, nz),
+            idx(ix + 1, iy, nz),
+          );
+          cells.push(
+            3,
+            idx(ix, iy, nz),
+            idx(ix, iy + 1, nz),
+            idx(ix + 1, iy + 1, nz),
+          );
         }
         // Front face (iy === 0)
         if (iy === 0) {
-          cells.push(3, idx(ix, 0, iz), idx(ix + 1, 0, iz), idx(ix + 1, 0, iz + 1));
-          cells.push(3, idx(ix, 0, iz), idx(ix + 1, 0, iz + 1), idx(ix, 0, iz + 1));
+          cells.push(
+            3,
+            idx(ix, 0, iz),
+            idx(ix + 1, 0, iz),
+            idx(ix + 1, 0, iz + 1),
+          );
+          cells.push(
+            3,
+            idx(ix, 0, iz),
+            idx(ix + 1, 0, iz + 1),
+            idx(ix, 0, iz + 1),
+          );
         }
         // Back face (iy === ny - 1)
         if (iy === ny - 1) {
-          cells.push(3, idx(ix, ny, iz), idx(ix + 1, ny, iz + 1), idx(ix + 1, ny, iz));
-          cells.push(3, idx(ix, ny, iz), idx(ix, ny, iz + 1), idx(ix + 1, ny, iz + 1));
+          cells.push(
+            3,
+            idx(ix, ny, iz),
+            idx(ix + 1, ny, iz + 1),
+            idx(ix + 1, ny, iz),
+          );
+          cells.push(
+            3,
+            idx(ix, ny, iz),
+            idx(ix, ny, iz + 1),
+            idx(ix + 1, ny, iz + 1),
+          );
         }
         // Left face (ix === 0)
         if (ix === 0) {
-          cells.push(3, idx(0, iy, iz), idx(0, iy + 1, iz + 1), idx(0, iy + 1, iz));
-          cells.push(3, idx(0, iy, iz), idx(0, iy, iz + 1), idx(0, iy + 1, iz + 1));
+          cells.push(
+            3,
+            idx(0, iy, iz),
+            idx(0, iy + 1, iz + 1),
+            idx(0, iy + 1, iz),
+          );
+          cells.push(
+            3,
+            idx(0, iy, iz),
+            idx(0, iy, iz + 1),
+            idx(0, iy + 1, iz + 1),
+          );
         }
         // Right face (ix === nx - 1)
         if (ix === nx - 1) {
-          cells.push(3, idx(nx, iy, iz), idx(nx, iy + 1, iz), idx(nx, iy + 1, iz + 1));
-          cells.push(3, idx(nx, iy, iz), idx(nx, iy + 1, iz + 1), idx(nx, iy, iz + 1));
+          cells.push(
+            3,
+            idx(nx, iy, iz),
+            idx(nx, iy + 1, iz),
+            idx(nx, iy + 1, iz + 1),
+          );
+          cells.push(
+            3,
+            idx(nx, iy, iz),
+            idx(nx, iy + 1, iz + 1),
+            idx(nx, iy, iz + 1),
+          );
         }
       }
     }
   }
 
-  // Generate scalar fields
-  const displacement: number[] = [];
-  const pressure: number[] = [];
-  const vonMises: number[] = [];
+  // --- Time-varying scalar fields --------------------------------------------
+  //
+  // Physical model (Terzaghi 1D consolidation analogy extended to 3D):
+  //   cv = coefficient of consolidation (normalised to 1 for the demo)
+  //   T  = cv * t / H^2   (dimensionless time factor)
+  //
+  // Pressure:  p(z, t) = p0 * sum_n [ (2/M) sin(M z/H) exp(-M^2 T) ]
+  //            Approximated with first 4 Fourier terms.
+  //            Radial decay from centre adds lateral variation.
+  //
+  // Displacement: u(z, t) = integral of strain ~ mv * (p0 - p) * z
+  //               Grows from 0 toward steady-state settlement.
+  //
+  // Von Mises:  sigma_vm ~ |dp/dz| proxy, peaks where pressure gradient is
+  //             steepest and evolves as the front moves.
+  // -------------------------------------------------------------------------
 
-  for (let i = 0; i < numPoints; i++) {
-    const x = vertices[i * 3];
-    const y = vertices[i * 3 + 1];
-    const z = vertices[i * 3 + 2];
+  const p0 = 1e6; // initial uniform excess pore pressure (Pa)
+  const cv = 1.0; // normalised consolidation coefficient
+  const H = lz; // drainage path length
+  const maxSettlement = 0.01 * lz; // max surface settlement
 
-    // Displacement magnitude — larger at top, zero at bottom (consolidation-like)
-    const u = (z / lz) * 0.01 * (1 + 0.3 * Math.sin(Math.PI * x / lx));
-    displacement.push(u);
+  // Fourier coefficients for Terzaghi series (first 4 terms)
+  const fourierTerms = 4;
+  const Ms: number[] = [];
+  for (let n = 0; n < fourierTerms; n++) {
+    Ms.push(((2 * n + 1) * Math.PI) / 2);
+  }
 
-    // Pore pressure — higher at center, dissipating toward boundaries
-    const cx = lx / 2, cy = ly / 2;
-    const r = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
-    const pMax = 1e6;
-    const p = pMax * Math.exp(-2 * r / lx) * (1 - z / lz);
-    pressure.push(p);
+  const displacementSteps: number[][] = [];
+  const pressureSteps: number[][] = [];
+  const vonMisesSteps: number[][] = [];
 
-    // Von Mises stress — derived from displacement gradient (simplified)
-    const sigma = 5e5 * (z / lz) * (1 + 0.2 * Math.cos(2 * Math.PI * x / lx));
-    vonMises.push(sigma);
+  for (let si = 0; si < timeSteps.length; si++) {
+    const t = timeSteps[si];
+    const T = totalTime > 0 ? (cv * t) / (H * H) : 0; // time factor
+
+    const dispArr: number[] = new Array(numPoints);
+    const presArr: number[] = new Array(numPoints);
+    const vmsArr: number[] = new Array(numPoints);
+
+    for (let pi = 0; pi < numPoints; pi++) {
+      const x = vertices[pi * 3];
+      const y = vertices[pi * 3 + 1];
+      const z = vertices[pi * 3 + 2];
+
+      const zNorm = z / H; // 0 at bottom (impermeable), 1 at top (drained)
+
+      // --- Pore pressure (Terzaghi series + radial decay) ---
+      let pSeries = 0;
+      let dpdzSeries = 0; // derivative for stress calculation
+      for (let n = 0; n < fourierTerms; n++) {
+        const M = Ms[n];
+        const expTerm = Math.exp(-M * M * T);
+        const sinTerm = Math.sin(M * zNorm);
+        const cosTerm = Math.cos(M * zNorm);
+        pSeries += (2 / M) * sinTerm * expTerm;
+        dpdzSeries += (2 / H) * cosTerm * expTerm; // dp/dz contribution
+      }
+
+      // Lateral variation: pressure slightly higher at centre
+      const cx = lx / 2,
+        cy = ly / 2;
+      const rNorm =
+        Math.sqrt((x - cx) ** 2 + (y - cy) ** 2) /
+        Math.sqrt(cx ** 2 + cy ** 2);
+      const lateralFactor = 1.0 - 0.3 * rNorm; // 1.0 at centre, 0.7 at corners
+
+      const pressure = Math.max(0, p0 * pSeries * lateralFactor);
+
+      // --- Displacement (settlement grows as pressure dissipates) ---
+      // Average degree of consolidation at this depth
+      let uDegree = 0;
+      for (let n = 0; n < fourierTerms; n++) {
+        const M = Ms[n];
+        uDegree += (2 / (M * M)) * Math.exp(-M * M * T);
+      }
+      const consolidationRatio = 1 - uDegree; // 0 at t=0, ~1 at t->inf
+      // Displacement increases linearly with z (top settles more)
+      const disp =
+        maxSettlement *
+        zNorm *
+        consolidationRatio *
+        (1 + 0.15 * Math.sin((Math.PI * x) / lx));
+
+      // --- Von Mises stress (proxy from pressure gradient magnitude) ---
+      const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);
+      // Add a base deviatoric stress from settlement that grows over time
+      const deviatoricBase =
+        2e5 * consolidationRatio * zNorm * (1 - 0.5 * zNorm);
+      const vonMises = dpdzMag * 0.5 + deviatoricBase;
+
+      dispArr[pi] = parseFloat(disp.toFixed(8));
+      presArr[pi] = parseFloat(pressure.toFixed(2));
+      vmsArr[pi] = parseFloat(vonMises.toFixed(2));
+    }
+
+    displacementSteps.push(dispArr);
+    pressureSteps.push(presArr);
+    vonMisesSteps.push(vmsArr);
   }
 
   return NextResponse.json({
     vertices,
     cells,
+    time_steps: timeSteps,
     fields: {
-      displacement,
-      pressure,
-      von_mises: vonMises,
+      displacement: displacementSteps,
+      pressure: pressureSteps,
+      von_mises: vonMisesSteps,
     },
   });
 }
