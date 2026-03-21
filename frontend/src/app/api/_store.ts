@@ -5,7 +5,7 @@ import type { Simulation } from "@/types/simulation";
  * All demo simulations are pre-seeded as "completed" so they always have viewable results.
  */
 
-const STORE_KEY = "__poroelastic_sim_store_v2__" as const;
+const STORE_KEY = "__poroelastic_sim_store_v3__" as const;
 
 const now = new Date().toISOString();
 
@@ -14,21 +14,21 @@ const now = new Date().toISOString();
    ───────────────────────────────────────────────────────────────────────────── */
 
 const CONSOLIDATION_DESCRIPTION =
-  `Ensaio de consolidação drenada de um cubo de rocha porosa saturada com fluido. ` +
-  `Um esforço de compressão σ_zz é aplicado na face inferior (base), simulando forças tectônicas ` +
-  `ou o peso de camadas sobrejacentes.\n\n` +
-  `CONDIÇÕES DE CONTORNO:\n` +
-  `• Face inferior (z=0): DRENADA (pressão = 0) — o fluido pode escoar para fora pela base.\n` +
-  `• Demais faces: SELADAS (dP/dn = 0) — impermeáveis, sem fluxo de fluido.\n` +
-  `• Nós interiores: livres para se mover em x, y, z; pressão pode variar.\n` +
-  `• Nós de face: podem se deslocar apenas no plano da face.\n` +
-  `• Nós de aresta: podem se deslocar apenas ao longo da aresta.\n` +
-  `• Cantos inferiores: podem se deslocar apenas em z; pressão fixa.\n` +
-  `• Cantos superiores: deslocamento fixo em todas as direções; pressão pode variar.\n\n` +
-  `O fluido, inicialmente em equilíbrio, começa a drenar pela face inferior (região de baixa pressão). ` +
-  `A poropressão em excesso dissipa progressivamente conforme o fluido escoa, e o esqueleto sólido ` +
-  `consolida (se deforma). O objetivo é observar como a pressão, o deslocamento e a tensão de ` +
-  `von Mises evoluem no tempo em função da resolução da malha de elementos finitos.`;
+  `Ensaio de consolidação drenada de um cubo de rocha porosa saturada com fluido (Berea Sandstone), ` +
+  `utilizado para caracterização de rochas-reservatório.\n\n` +
+  `CONFIGURAÇÃO FÍSICA:\n` +
+  `• Tensão compressiva σ_zz = −1 MPa (P₀) aplicada na face INFERIOR (z=0).\n` +
+  `• Face SUPERIOR (z=H): ENGASTADA — deslocamento nulo em todas as direções (u_x=u_y=u_z=0).\n` +
+  `• Faces LATERAIS: ROLLER (confinamento) — sem deslocamento normal, livre tangencialmente.\n` +
+  `• Face INFERIOR (z=0): DRENADA (p=0, Dirichlet) — o fluido pode escoar para fora pela base.\n` +
+  `• Demais faces: IMPERMEÁVEIS (dP/dn=0, Neumann) — seladas, sem fluxo de fluido.\n\n` +
+  `CONDIÇÃO INICIAL:\n` +
+  `• Poropressão em excesso uniforme p₀ = 1 MPa em todo o domínio.\n\n` +
+  `EVOLUÇÃO TEMPORAL:\n` +
+  `A água só pode sair pela base. A poropressão em excesso dissipa progressivamente de baixo ` +
+  `para cima conforme o fluido drena pela face inferior. O esqueleto sólido consolida (assenta) ` +
+  `à medida que a poropressão diminui. O objetivo é observar como a pressão, o deslocamento e a ` +
+  `tensão de von Mises evoluem no tempo em função da resolução da malha de elementos finitos.`;
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Shared material: Berea Sandstone (rocha de referência)
@@ -44,21 +44,25 @@ const BEREA_MATERIAL = {
 };
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Shared BCs: compression at base, drained at base, sealed elsewhere
+   Shared BCs: fixed top, roller laterals, compression + drained at base
    ───────────────────────────────────────────────────────────────────────────── */
 
 const CONSOLIDATION_BCS = {
   displacement: [
-    { type: "displacement" as const, face: "top", value: [0, 0, 0] },    // cantos superiores fixos
-    { type: "traction" as const, face: "bottom", value: -1e6 },          // σ_zz compressão na base
+    { type: "displacement" as const, face: "top", value: [0, 0, 0] },    // engastada (u_x=u_y=u_z=0)
+    { type: "roller" as const, face: "left", value: 0 },                 // confinamento lateral
+    { type: "roller" as const, face: "right", value: 0 },                // confinamento lateral
+    { type: "roller" as const, face: "front", value: 0 },                // confinamento lateral
+    { type: "roller" as const, face: "back", value: 0 },                 // confinamento lateral
+    { type: "traction" as const, face: "bottom", value: -1e6 },          // σ_zz = −1 MPa (compressão)
   ],
   pressure: [
     { type: "pressure" as const, face: "bottom", value: 0 },             // drenada (Dirichlet p=0)
-    { type: "flux" as const, face: "top", value: 0 },                    // selada (Neumann dp/dn=0)
-    { type: "flux" as const, face: "left", value: 0 },                   // selada
-    { type: "flux" as const, face: "right", value: 0 },                  // selada
-    { type: "flux" as const, face: "front", value: 0 },                  // selada
-    { type: "flux" as const, face: "back", value: 0 },                   // selada
+    { type: "flux" as const, face: "top", value: 0 },                    // impermeável (Neumann dP/dn=0)
+    { type: "flux" as const, face: "left", value: 0 },                   // impermeável
+    { type: "flux" as const, face: "right", value: 0 },                  // impermeável
+    { type: "flux" as const, face: "front", value: 0 },                  // impermeável
+    { type: "flux" as const, face: "back", value: 0 },                   // impermeável
   ],
 };
 
