@@ -103,7 +103,8 @@ export const apiClient = {
   ): Promise<{
     vertices: number[];
     cells: number[];
-    fields: Record<string, number[]>;
+    time_steps: number[];
+    fields: Record<string, number[][]>;
   }> => {
     const { data } = await http.get(`/simulations/${id}/mesh`);
     return data;

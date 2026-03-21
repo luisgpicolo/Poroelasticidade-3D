@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { apiClient } from "@/lib/api-client";
@@ -13,42 +13,56 @@ interface VtkViewerProps {
 interface MeshData {
   vertices: number[];
   cells: number[];
-  fields: Record<string, number[]>;
+  time_steps: number[];
+  fields: {
+    [fieldName: string]: number[][];
+  };
 }
 
-/** Map a 0-1 value to a blue→cyan→green→yellow→red rainbow color */
+/** Map a 0-1 value to a blue->cyan->green->yellow->red rainbow color */
 function scalarToColor(t: number): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
-  // 5-stop rainbow: blue(0) → cyan(0.25) → green(0.5) → yellow(0.75) → red(1)
   if (clamped < 0.25) {
     const s = clamped / 0.25;
-    return [0, s, 1]; // blue → cyan
+    return [0, s, 1];
   } else if (clamped < 0.5) {
     const s = (clamped - 0.25) / 0.25;
-    return [0, 1, 1 - s]; // cyan → green
+    return [0, 1, 1 - s];
   } else if (clamped < 0.75) {
     const s = (clamped - 0.5) / 0.25;
-    return [s, 1, 0]; // green → yellow
+    return [s, 1, 0];
   } else {
     const s = (clamped - 0.75) / 0.25;
-    return [1, 1 - s, 0]; // yellow → red
+    return [1, 1 - s, 0];
   }
+}
+
+/** Compute min/max of a numeric array */
+function fieldMinMax(data: number[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of data) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { min, max };
 }
 
 /** The 3D mesh rendered inside the Canvas */
 function SimulationMesh({
   meshData,
   activeField,
+  currentStepIndex,
 }: {
   meshData: MeshData;
   activeField: string;
+  currentStepIndex: number;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
 
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
 
-    // Vertices
     const positions = new Float32Array(meshData.vertices);
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
@@ -67,24 +81,21 @@ function SimulationMesh({
       ptr += nVerts + 1;
     }
     geo.setIndex(indices);
-
-    // Compute normals for proper lighting
     geo.computeVertexNormals();
 
     return geo;
   }, [meshData.vertices, meshData.cells]);
 
-  // Apply scalar field colors
+  // Apply scalar field colors for the active field at the current time step
   useEffect(() => {
-    const fieldData = meshData.fields[activeField];
-    if (!fieldData || !geometry) return;
+    const fieldSteps = meshData.fields[activeField];
+    if (!fieldSteps || !geometry) return;
 
-    let min = Infinity;
-    let max = -Infinity;
-    for (const v of fieldData) {
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
+    const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
+    const fieldData = fieldSteps[stepIdx];
+    if (!fieldData) return;
+
+    const { min, max } = fieldMinMax(fieldData);
     const range = max - min || 1;
 
     const colors = new Float32Array(fieldData.length * 3);
@@ -98,7 +109,7 @@ function SimulationMesh({
 
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geometry.attributes.color.needsUpdate = true;
-  }, [geometry, meshData.fields, activeField]);
+  }, [geometry, meshData.fields, activeField, currentStepIndex]);
 
   return (
     <mesh ref={meshRef} geometry={geometry}>
@@ -107,11 +118,24 @@ function SimulationMesh({
   );
 }
 
+/** Playback speed options */
+const SPEED_OPTIONS = [
+  { label: "0.5x", value: 0.5 },
+  { label: "1x", value: 1 },
+  { label: "2x", value: 2 },
+];
+
 export function VtkViewer({ simulationId }: VtkViewerProps) {
   const [meshData, setMeshData] = useState<MeshData | null>(null);
   const [activeField, setActiveField] = useState("displacement");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Timeline state
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,6 +149,7 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
           setMeshData(data as MeshData);
           const fields = Object.keys((data as MeshData).fields ?? {});
           if (fields.length > 0) setActiveField(fields[0]);
+          setCurrentStepIndex(0);
         }
       })
       .catch((err) => {
@@ -142,6 +167,79 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
   }, [simulationId]);
 
   const availableFields = meshData ? Object.keys(meshData.fields) : [];
+  const totalSteps = meshData?.time_steps?.length ?? 0;
+  const maxStepIndex = Math.max(0, totalSteps - 1);
+  const currentTime = meshData?.time_steps?.[currentStepIndex] ?? 0;
+
+  // Compute min/max for the current field at the current timestep
+  const { fieldMin, fieldMax } = useMemo(() => {
+    if (!meshData) return { fieldMin: 0, fieldMax: 0 };
+    const fieldSteps = meshData.fields[activeField];
+    if (!fieldSteps) return { fieldMin: 0, fieldMax: 0 };
+    const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
+    const fieldData = fieldSteps[stepIdx];
+    if (!fieldData) return { fieldMin: 0, fieldMax: 0 };
+    const { min, max } = fieldMinMax(fieldData);
+    return { fieldMin: min, fieldMax: max };
+  }, [meshData, activeField, currentStepIndex]);
+
+  // Playback animation
+  useEffect(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+
+    if (!isPlaying || totalSteps <= 1) return;
+
+    const baseIntervalMs = 500; // ms per step at 1x
+    const intervalMs = baseIntervalMs / playbackSpeed;
+
+    intervalRef.current = setInterval(() => {
+      setCurrentStepIndex((prev) => {
+        if (prev >= maxStepIndex) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
+  }, [isPlaying, playbackSpeed, maxStepIndex, totalSteps]);
+
+  const handleStepBackward = useCallback(() => {
+    setIsPlaying(false);
+    setCurrentStepIndex((prev) => Math.max(0, prev - 1));
+  }, []);
+
+  const handleStepForward = useCallback(() => {
+    setIsPlaying(false);
+    setCurrentStepIndex((prev) => Math.min(maxStepIndex, prev + 1));
+  }, [maxStepIndex]);
+
+  const handlePlayPause = useCallback(() => {
+    setIsPlaying((prev) => {
+      // If at the end, restart from beginning
+      if (!prev) {
+        setCurrentStepIndex((idx) => (idx >= maxStepIndex ? 0 : idx));
+      }
+      return !prev;
+    });
+  }, [maxStepIndex]);
+
+  const handleSliderChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setIsPlaying(false);
+      setCurrentStepIndex(Number(e.target.value));
+    },
+    [],
+  );
 
   return (
     <div className="relative h-full w-full" style={{ minHeight: 400 }}>
@@ -154,9 +252,16 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1} />
           <directionalLight position={[-3, -3, 2]} intensity={0.3} />
-          <SimulationMesh meshData={meshData} activeField={activeField} />
+          <SimulationMesh
+            meshData={meshData}
+            activeField={activeField}
+            currentStepIndex={currentStepIndex}
+          />
           <OrbitControls enableDamping dampingFactor={0.1} />
-          <gridHelper args={[4, 10, "#cbd5e1", "#e2e8f0"]} rotation={[Math.PI / 2, 0, 0]} />
+          <gridHelper
+            args={[4, 10, "#cbd5e1", "#e2e8f0"]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
           <axesHelper args={[2]} />
         </Canvas>
       )}
@@ -183,6 +288,68 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
         </div>
       )}
 
+      {/* Timeline control bar */}
+      {meshData && totalSteps > 1 && (
+        <div className="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-gray-900/80 px-4 py-2 shadow-lg backdrop-blur">
+          {/* Step backward */}
+          <button
+            onClick={handleStepBackward}
+            disabled={currentStepIndex <= 0}
+            className="text-sm text-white transition-opacity hover:opacity-80 disabled:opacity-30"
+            title="Step backward"
+          >
+            &#x23EE;
+          </button>
+
+          {/* Play / Pause */}
+          <button
+            onClick={handlePlayPause}
+            className="text-sm text-white transition-opacity hover:opacity-80"
+            title={isPlaying ? "Pause" : "Play"}
+          >
+            {isPlaying ? "\u23F8" : "\u25B6"}
+          </button>
+
+          {/* Step forward */}
+          <button
+            onClick={handleStepForward}
+            disabled={currentStepIndex >= maxStepIndex}
+            className="text-sm text-white transition-opacity hover:opacity-80 disabled:opacity-30"
+            title="Step forward"
+          >
+            &#x23ED;
+          </button>
+
+          {/* Slider */}
+          <input
+            type="range"
+            min={0}
+            max={maxStepIndex}
+            value={currentStepIndex}
+            onChange={handleSliderChange}
+            className="h-1.5 w-40 cursor-pointer appearance-none rounded-full bg-gray-600 accent-blue-500 sm:w-56"
+          />
+
+          {/* Time display */}
+          <span className="min-w-[5rem] text-center text-xs font-mono text-white">
+            t = {currentTime.toFixed(2)}s
+          </span>
+
+          {/* Playback speed selector */}
+          <select
+            value={playbackSpeed}
+            onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+            className="rounded bg-gray-700 px-1.5 py-0.5 text-xs text-white outline-none"
+          >
+            {SPEED_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Field selector toolbar */}
       {availableFields.length > 0 && (
         <div className="absolute bottom-4 left-4 flex gap-1 rounded-lg bg-white/90 p-1 shadow-md backdrop-blur">
@@ -202,22 +369,29 @@ export function VtkViewer({ simulationId }: VtkViewerProps) {
         </div>
       )}
 
-      {/* Color scale legend */}
+      {/* Color scale legend with min/max */}
       {meshData && (
         <div className="absolute right-4 top-4 rounded bg-white/90 p-2 shadow-md backdrop-blur">
-          <div
-            className="h-32 w-4 rounded"
-            style={{
-              background:
-                "linear-gradient(to bottom, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff)",
-            }}
-          />
-          <p className="mt-1 text-center text-[9px] font-medium text-gray-600">
-            High
+          <p className="mb-1 text-center text-[9px] font-semibold text-gray-700">
+            {activeField.replace(/_/g, " ")}
           </p>
-          <p className="text-center text-[9px] font-medium text-gray-600">
-            Low
-          </p>
+          <div className="flex items-stretch gap-1.5">
+            <div
+              className="h-32 w-4 rounded"
+              style={{
+                background:
+                  "linear-gradient(to bottom, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff)",
+              }}
+            />
+            <div className="flex flex-col justify-between">
+              <span className="text-[9px] font-mono text-gray-600">
+                {fieldMax.toExponential(2)}
+              </span>
+              <span className="text-[9px] font-mono text-gray-600">
+                {fieldMin.toExponential(2)}
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </div>
