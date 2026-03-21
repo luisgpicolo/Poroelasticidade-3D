@@ -543,7 +543,7 @@ export default function AnalyticsPage() {
                       dataKey="total_effect_index"
                       name="Total Effect"
                       fill="var(--accent-primary)"
-                      opacity={0.25}
+                      fillOpacity={0.25}
                       radius={[0, 4, 4, 0]}
                     />
                     {/* First-order Sobol index */}
