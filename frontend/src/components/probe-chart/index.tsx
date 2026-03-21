@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   LineChart,
   Line,
@@ -49,14 +49,37 @@ const FIELD_TABS: { key: FieldKey; label: string; unit: string }[] = [
 /** Map mesh field names to probe field names (handles name mismatches). */
 const FIELD_ALIAS: Record<string, FieldKey> = {
   displacement: 'displacement_z',
+  displacement_x: 'displacement_z',
+  displacement_y: 'displacement_z',
   displacement_z: 'displacement_z',
   pressure: 'pressure',
   von_mises: 'von_mises',
 };
 
+/** All valid probe field keys in priority order for fallback. */
+const FIELD_KEYS: FieldKey[] = ['displacement_z', 'pressure', 'von_mises'];
+
 function resolveFieldKey(raw: string | undefined | null): FieldKey | undefined {
   if (!raw) return undefined;
   return FIELD_ALIAS[raw];
+}
+
+/**
+ * Given the desired field key and a timestep object, return the actual key
+ * that exists on the timestep. This handles cases where the resolved field
+ * key doesn't match any property on the data (e.g. stale alias mapping).
+ */
+function findBestFieldKey(desired: FieldKey, timestep: Record<string, unknown>): FieldKey | null {
+  // Try the desired key first
+  if (timestep[desired] != null) return desired;
+  // Try resolving through alias (in case desired is a mesh-style name)
+  const aliased = FIELD_ALIAS[desired];
+  if (aliased && timestep[aliased] != null) return aliased;
+  // Fallback: return the first available probe field key
+  for (const k of FIELD_KEYS) {
+    if (timestep[k] != null) return k;
+  }
+  return null;
 }
 
 /* ─── Viridis colormap (dark purple → teal → yellow) ────────────────── */
@@ -237,11 +260,23 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
     return rawProbeData as ProbeLine;
   }, [rawProbeData, activeProbeId]);
 
-  /* Field state */
-  const [internalField, setInternalField] = useState<FieldKey>('displacement_z');
+  /* Field state — the probe chart ALWAYS owns its own field state.
+     Props are used only to initialise / sync, but we never fall through
+     to a mesh-style key like "displacement" that doesn't exist on probe data. */
+  const [internalField, setInternalField] = useState<FieldKey>(() => {
+    // Initialise from prop if provided, resolving mesh aliases
+    return resolveFieldKey(activeFieldProp) ?? resolveFieldKey(field) ?? 'displacement_z';
+  });
+
+  // If a parent passes a controlled field, resolve it through the alias map.
+  // This ensures "displacement" becomes "displacement_z", etc.
   const activeField: FieldKey =
-    resolveFieldKey(activeFieldProp) ?? resolveFieldKey(field) ?? internalField;
-  const onFieldChange = onFieldChangeProp ?? setInternalField;
+    (activeFieldProp != null ? resolveFieldKey(activeFieldProp) : undefined) ?? internalField;
+
+  const onFieldChange = useCallback((f: FieldKey) => {
+    setInternalField(f);
+    onFieldChangeProp?.(f);
+  }, [onFieldChangeProp]);
 
   const probeData = resolvedProbe;
 
@@ -272,12 +307,21 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
       colorMap[`step_${idx}`] = viridisColor(t);
     });
 
+    // Resolve the actual field key that exists on the probe timestep data.
+    // This protects against mesh-style names ("displacement") that don't
+    // exist as keys on the probe timestep objects.
+    const sampleTs = probeData.timesteps[0] as Record<string, unknown> | undefined;
+    const resolvedKey: FieldKey | null = sampleTs
+      ? findBestFieldKey(activeField, sampleTs)
+      : activeField;
+
     const data = probeData.positions.map((pos: number, posIdx: number) => {
       const point: Record<string, number> = { position: pos };
       indices.forEach((stepIdx) => {
-        const ts = probeData.timesteps[stepIdx];
-        if (ts && ts[activeField]) {
-          point[`step_${stepIdx}`] = ts[activeField][posIdx];
+        const ts = probeData.timesteps[stepIdx] as Record<string, unknown> | undefined;
+        const fieldArr = resolvedKey && ts ? (ts[resolvedKey] as number[] | undefined) : undefined;
+        if (fieldArr) {
+          point[`step_${stepIdx}`] = fieldArr[posIdx];
         }
       });
       return point;
