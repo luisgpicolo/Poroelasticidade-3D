@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     current_step: 0,
     total_steps: body.solver_settings?.time_steps ?? 100,
     geometry_type: body.geometry_type ?? "cube",
-    geometry_parameters: body.geometry_parameters,
+    geometry_parameters: body.geometry_parameters ?? { length: 1.0, width: 1.0, height: 1.0 },
     material_properties: body.material_properties ?? {
       young_modulus: 1e9,
       poisson_ratio: 0.3,
@@ -35,11 +35,13 @@ export async function POST(request: NextRequest) {
       porosity: 0.3,
       fluid_viscosity: 1e-3,
     },
-    boundary_conditions: body.boundary_conditions,
+    boundary_conditions: body.boundary_conditions ?? { displacement: [], pressure: [] },
     solver_settings: body.solver_settings ?? {
       time_steps: 100,
       total_time: 1.0,
       convergence_tolerance: 1e-6,
+      solver_type: "direct",
+      mesh_elements: 1000,
     },
     created_at: now,
     updated_at: now,
