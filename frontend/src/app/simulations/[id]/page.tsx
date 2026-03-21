@@ -2,9 +2,21 @@
 
 import { use } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSimulation, useRunSimulation } from "@/hooks/use-simulation";
-import { VtkViewer } from "@/components/viewer/vtk-viewer";
 import { Button } from "@/components/ui/button";
+
+const VtkViewer = dynamic(
+  () => import("@/components/viewer/vtk-viewer").then((m) => m.VtkViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+      </div>
+    ),
+  },
+);
 
 interface PageProps {
   params: Promise<{ id: string }>;
