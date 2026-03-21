@@ -1,10 +1,11 @@
 "use client";
 
-import { use } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSimulation, useRunSimulation } from "@/hooks/use-simulation";
 import { Button } from "@/components/ui/button";
+import { Component, type ReactNode } from "react";
 
 const VtkViewer = dynamic(
   () => import("@/components/viewer/vtk-viewer").then((m) => m.VtkViewer),
@@ -18,12 +19,38 @@ const VtkViewer = dynamic(
   },
 );
 
-interface PageProps {
-  params: Promise<{ id: string }>;
+/** Error boundary to catch Three.js / WebGL crashes gracefully */
+class ViewerErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full items-center justify-center text-center">
+          <div>
+            <p className="text-sm font-medium text-amber-600">
+              3D viewer unavailable
+            </p>
+            <p className="mt-1 text-xs text-gray-500">{this.state.message}</p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
-export default function SimulationDetailPage({ params }: PageProps) {
-  const { id } = use(params);
+export default function SimulationDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
   const { data: simulation, isLoading, error } = useSimulation(id);
   const runMutation = useRunSimulation();
 
@@ -99,45 +126,81 @@ export default function SimulationDetailPage({ params }: PageProps) {
 
       {/* Main Content: 3D Viewer + Properties */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* 3D VTK Viewer */}
+        {/* 3D Viewer */}
         <div className="lg:col-span-2">
-          <div className="card p-0 overflow-hidden">
+          <div className="card overflow-hidden p-0">
             <div className="border-b px-4 py-3">
               <h2 className="font-semibold">3D Visualization</h2>
             </div>
             <div className="h-[500px]">
-              <VtkViewer simulationId={simulation.id} />
+              <ViewerErrorBoundary>
+                <VtkViewer simulationId={simulation.id} />
+              </ViewerErrorBoundary>
             </div>
           </div>
         </div>
 
         {/* Properties Panel */}
         <div className="space-y-6">
-          {/* Simulation Parameters */}
           <div className="card">
             <h3 className="mb-4 font-semibold">Parameters</h3>
             <dl className="space-y-3 text-sm">
               <PropertyRow label="Geometry Type" value={simulation.geometry_type} />
               <PropertyRow
-                label="Young's Modulus"
-                value={simulation.material_properties?.young_modulus ? `${simulation.material_properties.young_modulus} Pa` : "--"}
+                label="Young&#39;s Modulus"
+                value={
+                  simulation.material_properties?.young_modulus
+                    ? `${simulation.material_properties.young_modulus.toExponential(2)} Pa`
+                    : "--"
+                }
               />
               <PropertyRow
-                label="Poisson's Ratio"
+                label="Poisson&#39;s Ratio"
                 value={simulation.material_properties?.poisson_ratio?.toString() ?? "--"}
               />
               <PropertyRow
                 label="Permeability"
-                value={simulation.material_properties?.permeability ? `${simulation.material_properties.permeability} m^2` : "--"}
+                value={
+                  simulation.material_properties?.permeability
+                    ? `${simulation.material_properties.permeability.toExponential(2)} m²`
+                    : "--"
+                }
               />
               <PropertyRow
                 label="Biot Coefficient"
                 value={simulation.material_properties?.biot_coefficient?.toString() ?? "--"}
               />
+              <PropertyRow
+                label="Porosity"
+                value={simulation.material_properties?.porosity?.toString() ?? "--"}
+              />
             </dl>
           </div>
 
-          {/* Timestamps */}
+          <div className="card">
+            <h3 className="mb-4 font-semibold">Solver</h3>
+            <dl className="space-y-3 text-sm">
+              <PropertyRow
+                label="Time Steps"
+                value={simulation.solver_settings?.time_steps?.toString() ?? "--"}
+              />
+              <PropertyRow
+                label="Total Time"
+                value={
+                  simulation.solver_settings?.total_time
+                    ? `${simulation.solver_settings.total_time} s`
+                    : "--"
+                }
+              />
+              <PropertyRow
+                label="Tolerance"
+                value={
+                  simulation.solver_settings?.convergence_tolerance?.toExponential(1) ?? "--"
+                }
+              />
+            </dl>
+          </div>
+
           <div className="card">
             <h3 className="mb-4 font-semibold">Timeline</h3>
             <dl className="space-y-3 text-sm">
