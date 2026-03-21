@@ -20,10 +20,10 @@ export function useSimulations(): UseQueryResult<Simulation[]> {
 }
 
 /** Fetch a single simulation by ID */
-export function useSimulation(id: string): UseQueryResult<Simulation> {
+export function useSimulation(id: string | undefined): UseQueryResult<Simulation> {
   return useQuery({
     queryKey: [...SIMULATIONS_KEY, id],
-    queryFn: () => apiClient.getSimulation(id),
+    queryFn: () => apiClient.getSimulation(id!),
     enabled: !!id,
     // Poll for updates while the simulation is running
     refetchInterval: (query) => {

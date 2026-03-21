@@ -83,8 +83,13 @@ export default function NewSimulationPage() {
   };
 
   const handleSubmit = async () => {
-    const result = await createMutation.mutateAsync(form);
-    router.push(`/simulations/${result.id}`);
+    try {
+      const result = await createMutation.mutateAsync(form);
+      router.push(`/simulations/${result.id}`);
+    } catch {
+      // Error is already captured in createMutation.isError / createMutation.error
+      // and displayed in the Review step UI — no further action needed.
+    }
   };
 
   const goNext = () => setCurrentStep((s) => Math.min(s + 1, 5));
@@ -263,9 +268,10 @@ export default function NewSimulationPage() {
                       type="number"
                       step="any"
                       value={form.geometry_parameters?.[dim] ?? ""}
-                      onChange={(e) =>
-                        updateGeometry(dim, parseFloat(e.target.value))
-                      }
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (!Number.isNaN(v)) updateGeometry(dim, v);
+                      }}
                       className={numberInputClass}
                     />
                   </div>
@@ -542,7 +548,10 @@ function NumberInput({
         type="number"
         step="any"
         value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
+        onChange={(e) => {
+          const v = parseFloat(e.target.value);
+          if (!Number.isNaN(v)) onChange(v);
+        }}
         className={inputClass}
       />
     </div>

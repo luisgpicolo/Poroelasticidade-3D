@@ -103,7 +103,7 @@ function fieldMinMax(data: number[]): { min: number; max: number } {
 
 export default function SimulationViewerPage() {
   const params = useParams<{ id: string }>();
-  const id = params.id;
+  const id = typeof params.id === 'string' ? params.id : params.id?.[0];
   const { data: simulation, isLoading, error } = useSimulation(id);
 
   // --- Visualization state ---
