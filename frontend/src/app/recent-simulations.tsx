@@ -7,7 +7,13 @@ import { StatusBadge } from "@/components/status-badge";
 export function RecentSimulations() {
   const { data: simulations, isLoading, error } = useSimulations();
 
-  const recent = simulations?.slice(0, 5);
+  const recent = simulations
+    ?.slice()
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
+    .slice(0, 5);
 
   return (
     <div
