@@ -175,36 +175,41 @@ export async function GET(_request: Request, context: RouteContext) {
 
   // --- Time-varying scalar fields --------------------------------------------
   //
-  // Physical model (Terzaghi 1D consolidation analogy extended to 3D):
-  //   cv = coefficient of consolidation (normalised to 1 for the demo)
-  //   T  = cv * t / H^2   (dimensionless time factor)
+  // Physical model: Drained consolidation of a porous rock cube saturated
+  // with fluid (Terzaghi 1D consolidation).
   //
-  // Pressure:  p(z, t) = p0 * sum_n [ (2/M) sin(M z/H) exp(-M^2 T) ]
-  //            Approximated with first 4 Fourier terms.
-  //            Radial decay from centre adds lateral variation.
+  // Boundary conditions:
+  //   BOTTOM (z=0): compressive stress sigma_zz = -1 MPa, DRAINED (p=0)
+  //   TOP    (z=H): FIXED / engastada (u_x=u_y=u_z=0), IMPERMEABLE (dp/dn=0)
+  //   LATERAL:      ROLLER / confinement (no normal disp), IMPERMEABLE
   //
-  // Displacement: u(z, t) = integral of strain ~ mv * (p0 - p) * z
-  //               Grows from 0 toward steady-state settlement.
+  // Pressure dissipates from the bottom upward (base is the drainage face).
+  // The top is fixed, so settlement occurs downward — maximum at z=0.
   //
-  // Von Mises:  sigma_vm ~ |dp/dz| proxy, peaks where pressure gradient is
-  //             steepest and evolves as the front moves.
+  // Terzaghi series (drainage at z=0):
+  //   p(z,t) = p0 * sum [ (2/M_n) * sin(M_n*(H-z)/H) * exp(-M_n^2*T) ]
+  //   M_n = (2n+1)*pi/2,  T = cv*t/H^2
+  //
+  // Displacement (fixed at top, settles at bottom):
+  //   u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * (1 + 0.15*sin(pi*x/L))
+  //   U(t) = 1 - sum [ (2/M^2) * exp(-M^2*T) ]   (consolidation ratio)
+  //
+  // Von Mises: proxy from |dp/dz| + deviatoric stress
   // -------------------------------------------------------------------------
 
-  const p0 = 1e6; // initial uniform excess pore pressure (Pa)
+  const p0 = 1e6; // initial uniform excess pore pressure (Pa) = 1 MPa
   const safeLz = Math.max(lz, 1e-12);
   const safeLx = Math.max(lx, 1e-12);
-  const H = safeLz; // drainage path length
+  const H = safeLz; // drainage path length = cube height
 
-  // Calibrate cv so that the dimensionless time T reaches ~2.0 at the final
-  // timestep.  T_final = cv * totalTime / H^2  =>  cv = T_final * H^2 / totalTime.
-  // T_final ≈ 2.0 gives ~95 % consolidation, spreading the evolution across
-  // the full set of demo timesteps instead of collapsing it into the first few.
+  // Calibrate cv so that T_final = cv * totalTime / H^2 ~ 2.0
+  // This spreads the consolidation evolution across all demo timesteps.
   const T_final = 2.0;
   const cv = (T_final * H * H) / totalTime;
 
-  const maxSettlement = 0.01 * safeLz; // max surface settlement
+  const maxSettlement = 0.01 * safeLz; // max surface settlement (1% of height)
 
-  // Fourier coefficients for Terzaghi series (first 4 terms)
+  // Fourier coefficients for Terzaghi series (4 terms)
   const fourierTerms = 4;
   const Ms: number[] = [];
   for (let n = 0; n < fourierTerms; n++) {
@@ -217,62 +222,59 @@ export async function GET(_request: Request, context: RouteContext) {
 
   for (let si = 0; si < timeSteps.length; si++) {
     const t = timeSteps[si];
-    const T = (cv * t) / (H * H); // time factor
+    const T = (cv * t) / (H * H); // dimensionless time factor
 
     const dispArr: number[] = new Array(numPoints);
     const presArr: number[] = new Array(numPoints);
     const vmsArr: number[] = new Array(numPoints);
+
+    // Consolidation ratio U(T) — global, used for displacement
+    // U = 1 - sum [ (2/M^2) * exp(-M^2*T) ]
+    let uSum = 0;
+    for (let n = 0; n < fourierTerms; n++) {
+      const M = Ms[n];
+      uSum += (2 / (M * M)) * Math.exp(-M * M * T);
+    }
+    const consolidationRatio = 1 - uSum; // 0 at t=0, ~1 at t->inf
 
     for (let pi = 0; pi < numPoints; pi++) {
       const x = vertices[pi * 3];
       const y = vertices[pi * 3 + 1];
       const z = vertices[pi * 3 + 2];
 
-      const zNorm = H > 0 ? z / H : 0; // 0 at bottom (impermeable), 1 at top (drained)
-
-      // --- Pore pressure (Terzaghi series + radial decay) ---
+      // --- Pore pressure (Terzaghi, drainage at z=0) ---
+      // p(z,t) = p0 * sum [ (2/M_n) * sin(M_n*(H-z)/H) * exp(-M_n^2*T) ]
+      // At z=0 (base, drained): arg = M_n*H/H = M_n -> series sums to ~1 at t=0
+      //   then decays to 0 as drainage occurs (p=0 BC satisfied over time)
+      // At z=H (top, impermeable): arg = 0 -> sin(0)=0 initially,
+      //   pressure remains high longest at the top (farthest from drain)
       let pSeries = 0;
-      let dpdzSeries = 0; // derivative for stress calculation
+      let dpdzSeries = 0; // dp/dz for von Mises calculation
       for (let n = 0; n < fourierTerms; n++) {
         const M = Ms[n];
         const expTerm = Math.exp(-M * M * T);
-        const sinTerm = Math.sin(M * zNorm);
-        const cosTerm = Math.cos(M * zNorm);
-        pSeries += (2 / M) * sinTerm * expTerm;
-        dpdzSeries += (2 / H) * cosTerm * expTerm; // dp/dz contribution
+        const arg = (M * (H - z)) / H; // M_n * (H-z)/H
+        pSeries += (2 / M) * Math.sin(arg) * expTerm;
+        // dp/dz = p0 * sum [ (2/M) * cos(M(H-z)/H) * (-M/H) * exp(-M^2*T) ]
+        //       = -p0 * sum [ (2/H) * cos(M(H-z)/H) * exp(-M^2*T) ]
+        dpdzSeries += (2 / H) * Math.cos(arg) * expTerm;
       }
 
-      // Lateral variation: pressure slightly higher at centre
-      const cx = safeLx / 2,
-        cy = Math.max(ly, 1e-12) / 2;
-      const diag = Math.sqrt(cx ** 2 + cy ** 2);
-      const rNorm = diag > 0
-        ? Math.sqrt((x - cx) ** 2 + (y - cy) ** 2) / diag
-        : 0;
-      const lateralFactor = 1.0 - 0.3 * rNorm; // 1.0 at centre, 0.7 at corners
+      const pressure = Math.max(0, p0 * pSeries);
 
-      const pressure = Math.max(0, p0 * pSeries * lateralFactor);
+      // --- Displacement (top fixed at z=H, settlement at z=0) ---
+      // u_z(z,t) = maxSettlement * ((H-z)/H) * U(t) * (1 + 0.15*sin(pi*x/L))
+      // u_z = 0 at z=H (fixed), maximum at z=0 (settling downward)
+      const zFromTop = (H - z) / H; // 1 at bottom (z=0), 0 at top (z=H)
+      const lateralModulation = 1 + 0.15 * Math.sin((Math.PI * x) / safeLx);
+      const disp = maxSettlement * zFromTop * consolidationRatio * lateralModulation;
 
-      // --- Displacement (settlement grows as pressure dissipates) ---
-      // Average degree of consolidation at this depth
-      let uDegree = 0;
-      for (let n = 0; n < fourierTerms; n++) {
-        const M = Ms[n];
-        uDegree += (2 / (M * M)) * Math.exp(-M * M * T);
-      }
-      const consolidationRatio = 1 - uDegree; // 0 at t=0, ~1 at t->inf
-      // Displacement increases linearly with z (top settles more)
-      const disp =
-        maxSettlement *
-        zNorm *
-        consolidationRatio *
-        (1 + 0.15 * Math.sin((Math.PI * x) / safeLx));
-
-      // --- Von Mises stress (proxy from pressure gradient magnitude) ---
-      const dpdzMag = Math.abs(p0 * dpdzSeries * lateralFactor);
-      // Add a base deviatoric stress from settlement that grows over time
+      // --- Von Mises stress (proxy from |dp/dz| + deviatoric) ---
+      // Pressure gradient magnitude (steepest near drainage front)
+      const dpdzMag = Math.abs(p0 * dpdzSeries);
+      // Base deviatoric stress from confinement and settlement
       const deviatoricBase =
-        2e5 * consolidationRatio * zNorm * (1 - 0.5 * zNorm);
+        2e5 * consolidationRatio * zFromTop * (1 - 0.5 * zFromTop);
       const vonMises = dpdzMag * 0.5 + deviatoricBase;
 
       dispArr[pi] = parseFloat(disp.toFixed(8));
