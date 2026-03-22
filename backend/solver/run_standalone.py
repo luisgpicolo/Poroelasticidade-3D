@@ -381,7 +381,7 @@ def run_fenicsx_solver(config, sim_id, results_dir):
 
     solver_cfg = config.get("solver", {})
     total_time = solver_cfg.get("total_time", 10.0)
-    num_steps = min(solver_cfg.get("time_steps", 50), 100)  # cap for performance
+    num_steps = solver_cfg.get("time_steps", 50)  # user defines how many steps
     P0 = config.get("load_magnitude", 1e6)
 
     element_type = config.get("element_type", "tet4")
