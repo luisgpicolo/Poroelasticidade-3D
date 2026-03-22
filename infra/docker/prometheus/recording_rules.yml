@@ -1,0 +1,53 @@
+# Poroelasticidade-3D - Prometheus Recording Rules
+# Pre-compute frequently used aggregations for dashboard performance.
+groups:
+  - name: simulation_recording_rules
+    interval: 30s
+    rules:
+      # Simulations completed per hour
+      - record: simulation:throughput:per_hour
+        expr: sum(rate(simulation_status_total{status="completed"}[5m])) * 3600
+
+      # Simulation failure ratio (5m window)
+      - record: simulation:failure_ratio:5m
+        expr: |
+          sum(rate(simulation_status_total{status="failed"}[5m]))
+          / clamp_min(sum(rate(simulation_status_total[5m])), 1)
+
+      # Average simulation duration by element type
+      - record: simulation:avg_duration:by_element
+        expr: |
+          sum(rate(simulation_duration_seconds_sum[5m])) by (element_type)
+          / clamp_min(sum(rate(simulation_duration_seconds_count[5m])) by (element_type), 1)
+
+  - name: api_recording_rules
+    interval: 15s
+    rules:
+      # Request rate per endpoint
+      - record: api:request_rate:by_path
+        expr: sum(rate(api_request_total[5m])) by (path)
+
+      # Latency percentiles (p50, p90, p99)
+      - record: api:latency_p50
+        expr: histogram_quantile(0.50, sum(rate(api_request_duration_seconds_bucket[5m])) by (le))
+
+      - record: api:latency_p90
+        expr: histogram_quantile(0.90, sum(rate(api_request_duration_seconds_bucket[5m])) by (le))
+
+      - record: api:latency_p99
+        expr: histogram_quantile(0.99, sum(rate(api_request_duration_seconds_bucket[5m])) by (le))
+
+      # Error rate (5xx)
+      - record: api:error_rate:5m
+        expr: |
+          sum(rate(api_request_total{status_code=~"5.."}[5m]))
+          / clamp_min(sum(rate(api_request_total[5m])), 1)
+
+  - name: solver_recording_rules
+    interval: 30s
+    rules:
+      # Average Newton iterations by element type
+      - record: solver:avg_iterations:by_element
+        expr: |
+          sum(rate(solver_convergence_iterations_sum[5m])) by (element_type)
+          / clamp_min(sum(rate(solver_convergence_iterations_count[5m])) by (element_type), 1)

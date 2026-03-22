@@ -7,7 +7,9 @@ global:
     cluster: "poroelasticidade-3d"
     environment: "development"
 
-rule_files: []
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+  - /etc/prometheus/recording_rules.yml
 
 scrape_configs:
   # Backend API (FastAPI + prometheus_client)

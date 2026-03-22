@@ -1,0 +1,126 @@
+# Poroelasticidade-3D - Prometheus Alert Rules
+groups:
+  # -------------------------------------------------------------------------
+  # Simulation alerts
+  # -------------------------------------------------------------------------
+  - name: simulation_alerts
+    rules:
+      - alert: SimulationFailureRate
+        expr: |
+          (
+            sum(rate(simulation_status_total{status="failed"}[5m]))
+            /
+            clamp_min(sum(rate(simulation_status_total[5m])), 1)
+          ) > 0.10
+        for: 5m
+        labels:
+          severity: warning
+          team: simulation
+        annotations:
+          summary: "High simulation failure rate"
+          description: >-
+            More than 10% of simulations have failed over the last 5 minutes.
+            Current failure rate: {{ $value | humanizePercentage }}.
+
+      - alert: SolverNotConverging
+        expr: solver_residual_norm > 1e-2
+        for: 5m
+        labels:
+          severity: critical
+          team: simulation
+        annotations:
+          summary: "Solver residual norm exceeds threshold"
+          description: >-
+            Simulation {{ $labels.simulation_id }} has a residual norm of
+            {{ $value }} (> 1e-2) for more than 5 minutes. The solver may
+            not be converging.
+
+  # -------------------------------------------------------------------------
+  # API / latency alerts
+  # -------------------------------------------------------------------------
+  - name: api_alerts
+    rules:
+      - alert: HighAPILatency
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(api_request_duration_seconds_bucket[5m])) by (le)
+          ) > 5
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "API p99 latency exceeds 5 seconds"
+          description: >-
+            The 99th-percentile API request latency is {{ $value | humanizeDuration }}
+            over the last 5 minutes.
+
+  # -------------------------------------------------------------------------
+  # Celery / queue alerts
+  # -------------------------------------------------------------------------
+  - name: celery_alerts
+    rules:
+      - alert: CeleryQueueBacklog
+        expr: celery_queue_length > 50
+        for: 10m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "Celery queue backlog is growing"
+          description: >-
+            Queue {{ $labels.queue }} has {{ $value }} pending tasks
+            for more than 10 minutes.
+
+  # -------------------------------------------------------------------------
+  # Infrastructure alerts
+  # -------------------------------------------------------------------------
+  - name: infrastructure_alerts
+    rules:
+      - alert: HighMemoryUsage
+        expr: |
+          (
+            container_memory_usage_bytes{name=~".*worker.*"}
+            / container_spec_memory_limit_bytes{name=~".*worker.*"}
+          ) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "Worker container memory usage above 80%"
+          description: >-
+            Container {{ $labels.name }} is using
+            {{ $value | humanizePercentage }} of its memory limit.
+
+      - alert: DatabaseConnectionExhausted
+        expr: |
+          (
+            db_connection_pool_size{state="active"}
+            / clamp_min(db_connection_pool_size{state="total"}, 1)
+          ) > 0.90
+        for: 2m
+        labels:
+          severity: critical
+          team: infrastructure
+        annotations:
+          summary: "Database connection pool nearly exhausted"
+          description: >-
+            {{ $value | humanizePercentage }} of available database connections
+            are in use. Application may start rejecting requests.
+
+      - alert: StorageNearFull
+        expr: |
+          (
+            sum(minio_storage_bytes) by (bucket)
+            / 10737418240
+          ) > 0.85
+        for: 1h
+        labels:
+          severity: warning
+          team: infrastructure
+        annotations:
+          summary: "MinIO storage usage exceeds 85%"
+          description: >-
+            Bucket {{ $labels.bucket }} is using {{ $value | humanizePercentage }}
+            of provisioned storage.

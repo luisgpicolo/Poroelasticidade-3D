@@ -1,4 +1,11 @@
-"""Structured logging configuration using structlog with JSON output."""
+"""Structured logging configuration using structlog with JSON output.
+
+Enhanced with:
+- OpenTelemetry trace_id / span_id injection into every log entry
+- request_id propagation via context variables
+- Log-level metrics (``log_messages_total`` counter)
+- Loki-friendly label structure
+"""
 
 from __future__ import annotations
 
@@ -9,11 +16,20 @@ from contextvars import ContextVar
 
 import structlog
 
-# Context variables for per-request tracing.
+# ---------------------------------------------------------------------------
+# Context variables for per-request tracing
+# ---------------------------------------------------------------------------
 correlation_id_ctx: ContextVar[str | None] = ContextVar(
     "correlation_id", default=None
 )
 trace_id_ctx: ContextVar[str | None] = ContextVar("trace_id", default=None)
+span_id_ctx: ContextVar[str | None] = ContextVar("span_id", default=None)
+request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+
+# ---------------------------------------------------------------------------
+# Structlog processors
+# ---------------------------------------------------------------------------
 
 
 def _inject_context_ids(
@@ -21,14 +37,73 @@ def _inject_context_ids(
     method_name: str,
     event_dict: structlog.types.EventDict,
 ) -> structlog.types.EventDict:
-    """Structlog processor that injects correlation and trace IDs."""
+    """Inject correlation, trace, span, and request IDs into every log entry."""
     cid = correlation_id_ctx.get()
     if cid:
         event_dict["correlation_id"] = cid
+
     tid = trace_id_ctx.get()
     if tid:
         event_dict["trace_id"] = tid
+
+    sid = span_id_ctx.get()
+    if sid:
+        event_dict["span_id"] = sid
+
+    rid = request_id_ctx.get()
+    if rid:
+        event_dict["request_id"] = rid
+
     return event_dict
+
+
+def _inject_otel_context(
+    logger: structlog.types.WrappedLogger,
+    method_name: str,
+    event_dict: structlog.types.EventDict,
+) -> structlog.types.EventDict:
+    """Extract trace_id and span_id from the active OpenTelemetry span.
+
+    This allows Loki to correlate logs with Tempo traces automatically when
+    using the ``derived_fields`` configuration in the Grafana Loki datasource.
+    """
+    try:
+        from opentelemetry import trace as otel_trace
+
+        span = otel_trace.get_current_span()
+        ctx = span.get_span_context()
+        if ctx and ctx.trace_id:
+            event_dict.setdefault(
+                "trace_id", format(ctx.trace_id, "032x")
+            )
+            event_dict.setdefault(
+                "span_id", format(ctx.span_id, "016x")
+            )
+    except ImportError:
+        # opentelemetry SDK not installed -- skip silently.
+        pass
+    return event_dict
+
+
+def _count_log_level(
+    logger: structlog.types.WrappedLogger,
+    method_name: str,
+    event_dict: structlog.types.EventDict,
+) -> structlog.types.EventDict:
+    """Increment ``log_messages_total`` Prometheus counter by log level."""
+    try:
+        from shared.metrics import log_messages_total
+
+        level = event_dict.get("level", method_name)
+        log_messages_total.labels(level=level).inc()
+    except ImportError:
+        pass
+    return event_dict
+
+
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
 
 
 def setup_logging(*, json_output: bool = True, log_level: str = "INFO") -> None:
@@ -41,8 +116,10 @@ def setup_logging(*, json_output: bool = True, log_level: str = "INFO") -> None:
     shared_processors: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,
         _inject_context_ids,
+        _inject_otel_context,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
+        _count_log_level,
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
     ]
