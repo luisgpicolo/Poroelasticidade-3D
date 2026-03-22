@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   ScatterChart,
   Scatter,
@@ -341,6 +342,7 @@ export default function SurrogatePage() {
   /* ================================================================ */
 
   return (
+    <ErrorBoundary name="Surrogate Modeling">
     <div
       style={{
         padding: 24,
@@ -1057,5 +1059,6 @@ export default function SurrogatePage() {
         }
       `}</style>
     </div>
+    </ErrorBoundary>
   );
 }

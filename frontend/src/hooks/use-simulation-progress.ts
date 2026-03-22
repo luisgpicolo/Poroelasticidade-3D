@@ -43,18 +43,33 @@ export function useSimulationProgress(
 ): UseSimulationProgressReturn {
   const { simulationId, enabled = true, onProgress, onComplete, onError } = options;
 
-  const store = useSimulationProgressStore();
+  // Use individual selectors to avoid re-renders when unrelated state changes.
+  // Actions are stable references from Zustand — they never change.
+  const updateProgress = useSimulationProgressStore((s) => s.updateProgress);
+  const setConnectionState = useSimulationProgressStore((s) => s.setConnectionState);
+  const progressData = useSimulationProgressStore((s) =>
+    simulationId ? s.progress[simulationId] ?? null : null
+  );
+
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPollingRef = useRef(false);
   const wsFailCountRef = useRef(0);
 
-  // Stable callback refs
+  // Stable callback refs — avoids re-creating callbacks when parent re-renders
   const onProgressRef = useRef(onProgress);
   const onCompleteRef = useRef(onComplete);
   const onErrorRef = useRef(onError);
   onProgressRef.current = onProgress;
   onCompleteRef.current = onComplete;
   onErrorRef.current = onError;
+
+  // Keep simulationId in a ref so startPolling/handleWsError always see the latest value
+  const simulationIdRef = useRef(simulationId);
+  simulationIdRef.current = simulationId;
+
+  // Keep store actions in refs for stable access from callbacks
+  const updateProgressRef = useRef(updateProgress);
+  updateProgressRef.current = updateProgress;
 
   const wsBase = getWsUrl();
   const wsUrl =
@@ -64,11 +79,12 @@ export function useSimulationProgress(
 
   const handleMessage = useCallback(
     (message: WSMessage) => {
-      if (!simulationId) return;
+      const currentSimId = simulationIdRef.current;
+      if (!currentSimId) return;
 
       if (message.type === "progress") {
         const payload = message.payload as ProgressPayload;
-        store.updateProgress(simulationId, payload);
+        updateProgressRef.current(currentSimId, payload);
         onProgressRef.current?.(payload);
 
         if (payload.progress >= 100) {
@@ -79,35 +95,8 @@ export function useSimulationProgress(
         onErrorRef.current?.(payload.message);
       }
     },
-    [simulationId, store]
+    [] // Stable — uses refs for all dependencies
   );
-
-  const handleWsError = useCallback(() => {
-    wsFailCountRef.current += 1;
-    // After 3 WebSocket failures, fall back to polling
-    if (wsFailCountRef.current >= 3 && !isPollingRef.current) {
-      startPolling(); // eslint-disable-line @typescript-eslint/no-use-before-define
-    }
-  }, []); // startPolling stabilized via ref
-
-  const { connectionState, disconnect } = useWebSocket({
-    url: wsUrl,
-    autoConnect: !!wsUrl,
-    onMessage: handleMessage,
-    onError: handleWsError,
-    onOpen: () => {
-      // WebSocket connected, stop polling if active
-      wsFailCountRef.current = 0;
-      stopPolling(); // eslint-disable-line @typescript-eslint/no-use-before-define
-    },
-  });
-
-  // Track connection state in store
-  useEffect(() => {
-    if (simulationId) {
-      store.setConnectionState(simulationId, connectionState);
-    }
-  }, [simulationId, connectionState, store]);
 
   // ── HTTP polling fallback ──
 
@@ -120,17 +109,24 @@ export function useSimulationProgress(
   }, []);
 
   const startPolling = useCallback(() => {
-    if (isPollingRef.current || !simulationId) return;
+    const currentSimId = simulationIdRef.current;
+    if (isPollingRef.current || !currentSimId) return;
     isPollingRef.current = true;
 
     const poll = async () => {
+      const simId = simulationIdRef.current;
+      if (!simId) {
+        stopPolling();
+        return;
+      }
+
       try {
-        const res = await fetch(`/api/v1/solver/status/${simulationId}`);
+        const res = await fetch(`/api/v1/solver/status/${simId}`);
         if (!res.ok) return;
         const data = await res.json();
 
         const payload: ProgressPayload = {
-          simulation_id: simulationId,
+          simulation_id: simId,
           step: data.step ?? 0,
           total_steps: data.total_steps ?? 0,
           time: data.time ?? 0,
@@ -140,7 +136,7 @@ export function useSimulationProgress(
           message: data.message,
         };
 
-        store.updateProgress(simulationId, payload);
+        updateProgressRef.current(simId, payload);
         onProgressRef.current?.(payload);
 
         if (data.status === "completed") {
@@ -157,7 +153,34 @@ export function useSimulationProgress(
 
     poll();
     pollingRef.current = setInterval(poll, POLLING_INTERVAL);
-  }, [simulationId, store, stopPolling]);
+  }, [stopPolling]); // Stable — uses refs for simulationId and store actions
+
+  const handleWsError = useCallback(() => {
+    wsFailCountRef.current += 1;
+    // After 3 WebSocket failures, fall back to polling
+    if (wsFailCountRef.current >= 3 && !isPollingRef.current) {
+      startPolling();
+    }
+  }, [startPolling]);
+
+  const { connectionState } = useWebSocket({
+    url: wsUrl,
+    autoConnect: !!wsUrl,
+    onMessage: handleMessage,
+    onError: handleWsError,
+    onOpen: () => {
+      // WebSocket connected, stop polling if active
+      wsFailCountRef.current = 0;
+      stopPolling();
+    },
+  });
+
+  // Track connection state in store
+  useEffect(() => {
+    if (simulationId) {
+      setConnectionState(simulationId, connectionState);
+    }
+  }, [simulationId, connectionState, setConnectionState]);
 
   // If no WebSocket URL is available, start polling immediately as primary
   useEffect(() => {
@@ -173,10 +196,8 @@ export function useSimulationProgress(
     };
   }, [simulationId, stopPolling]);
 
-  const progress = simulationId ? store.progress[simulationId] ?? null : null;
-
   return {
-    progress,
+    progress: progressData,
     connectionState,
     isPolling: isPollingRef.current,
   };

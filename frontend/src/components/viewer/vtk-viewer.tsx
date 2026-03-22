@@ -403,6 +403,13 @@ export function VtkViewer({
   const currentStepIndex = externalStep ?? internalStep;
   const setActiveField = onFieldChange ?? setInternalField;
 
+  // Reset local state immediately when simulation changes to avoid stale data
+  useEffect(() => {
+    setMeshData(null);
+    setError(null);
+    setIsLoading(true);
+  }, [simulationId]);
+
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);

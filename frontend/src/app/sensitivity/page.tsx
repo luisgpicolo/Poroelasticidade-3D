@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   BarChart,
   Bar,
@@ -496,6 +497,7 @@ export default function SensitivityPage() {
     : [];
 
   return (
+    <ErrorBoundary name="Sensitivity Analysis">
     <div
       style={{
         backgroundColor: "var(--bg-base)",
@@ -952,5 +954,6 @@ export default function SensitivityPage() {
         }
       `}</style>
     </div>
+    </ErrorBoundary>
   );
 }

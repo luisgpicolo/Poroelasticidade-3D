@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   FlaskConical,
   Play,
@@ -38,17 +39,39 @@ import type { ProgressPayload } from "@/types/websocket";
 
 const VtkViewer = dynamic(
   () =>
-    import("@/components/viewer/vtk-viewer").then((mod) => ({
-      default: mod.VtkViewer,
-    })),
+    import("@/components/viewer/vtk-viewer")
+      .then((mod) => ({
+        default: mod.VtkViewer,
+      }))
+      .catch((err) => {
+        console.error("[VtkViewer] Failed to load module:", err);
+        return {
+          default: () => (
+            <div style={{ height: 400, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--status-error)", fontSize: 13, padding: 20, textAlign: "center" as const }}>
+              Falha ao carregar o visualizador 3D. Verifique se as dependencias estao instaladas.
+            </div>
+          ),
+        };
+      }),
   { ssr: false, loading: () => <div style={{ height: 400, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando visualizador 3D...</div> }
 );
 
 const ProbeLineChart = dynamic(
   () =>
-    import("@/components/probe-chart").then((mod) => ({
-      default: mod.default,
-    })),
+    import("@/components/probe-chart")
+      .then((mod) => ({
+        default: mod.default,
+      }))
+      .catch((err) => {
+        console.error("[ProbeLineChart] Failed to load module:", err);
+        return {
+          default: () => (
+            <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--status-error)", fontSize: 13, padding: 20, textAlign: "center" as const }}>
+              Falha ao carregar o grafico de probe.
+            </div>
+          ),
+        };
+      }),
   { ssr: false, loading: () => <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando grafico...</div> }
 );
 
@@ -422,7 +445,9 @@ export default function SolverPage() {
               `[INFO] Redirecionando para o painel de visualizacao...`,
             ]);
             setTimeout(() => {
-              window.location.href = `/simulations/${simId}`;
+              if (typeof window !== "undefined") {
+                window.location.href = `/simulations/${simId}`;
+              }
             }, 1500);
           })
           .catch((err) => {
@@ -510,7 +535,9 @@ export default function SolverPage() {
               ]);
               // Wait 1.5s for the user to see the log, then redirect to the full viewer
               setTimeout(() => {
-                window.location.href = `/simulations/${id}`;
+                if (typeof window !== "undefined") {
+                  window.location.href = `/simulations/${id}`;
+                }
               }, 1500);
             } else {
               setLogLines((prev) => [
@@ -762,6 +789,7 @@ export default function SolverPage() {
   const solverBadge = formatSolverType(solverType);
 
   return (
+    <ErrorBoundary name="Solver">
     <div style={s.page}>
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* ── Header ── */}
@@ -1775,10 +1803,12 @@ export default function SolverPage() {
                   }}
                 >
                   {simId && (
-                    <VtkViewer
-                      simulationId={simId}
-                      currentStepIndex={viewerStepIndex}
-                    />
+                    <ErrorBoundary name="3D Viewer">
+                      <VtkViewer
+                        simulationId={simId}
+                        currentStepIndex={viewerStepIndex}
+                      />
+                    </ErrorBoundary>
                   )}
                 </div>
 
@@ -1856,11 +1886,13 @@ export default function SolverPage() {
                 </h2>
 
                 <div style={{ height: "360px" }}>
-                  <ProbeLineChart
-                    probeData={results.probes.probe_lines}
-                    currentStepIndex={viewerStepIndex}
-                    activeField="displacement_z"
-                  />
+                  <ErrorBoundary name="Probe Chart">
+                    <ProbeLineChart
+                      probeData={results.probes.probe_lines}
+                      currentStepIndex={viewerStepIndex}
+                      activeField="displacement_z"
+                    />
+                  </ErrorBoundary>
                 </div>
 
                 <p style={s.hint}>
@@ -1900,5 +1932,6 @@ export default function SolverPage() {
         }
       `}</style>
     </div>
+    </ErrorBoundary>
   );
 }

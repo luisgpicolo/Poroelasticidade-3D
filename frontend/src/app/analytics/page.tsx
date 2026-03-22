@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   XAxis,
   YAxis,
@@ -251,6 +252,7 @@ export default function AnalyticsPage() {
     : [];
 
   return (
+    <ErrorBoundary name="Analytics">
     <div
       style={{
         backgroundColor: "var(--bg-base)",
@@ -496,6 +498,7 @@ export default function AnalyticsPage() {
           <Card>
             <CardTitle icon={Trophy}>Performance</CardTitle>
             {perfData.length > 0 ? (
+              <ErrorBoundary name="Performance Chart">
               <div style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={perfData} barCategoryGap="30%">
@@ -540,6 +543,7 @@ export default function AnalyticsPage() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              </ErrorBoundary>
             ) : (
               <p
                 style={{
@@ -702,5 +706,6 @@ export default function AnalyticsPage() {
         </div>
       </div>
     </div>
+    </ErrorBoundary>
   );
 }

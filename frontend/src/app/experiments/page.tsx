@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   Database,
   RefreshCw,
@@ -249,6 +250,7 @@ export default function ExperimentsPage() {
   }
 
   return (
+    <ErrorBoundary name="Experiments">
     <div style={styles.page}>
       {/* ── Header ── */}
       <div style={styles.header}>
@@ -484,6 +486,7 @@ export default function ExperimentsPage() {
 
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </div>
+    </ErrorBoundary>
   );
 }
 

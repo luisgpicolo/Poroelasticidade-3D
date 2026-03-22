@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   ScatterChart,
   Scatter,
@@ -492,6 +493,7 @@ export default function OptimizationPage() {
   );
 
   return (
+    <ErrorBoundary name="Optimization">
     <div
       style={{
         backgroundColor: "var(--bg-base)",
@@ -1135,6 +1137,7 @@ export default function OptimizationPage() {
         }
       `}</style>
     </div>
+    </ErrorBoundary>
   );
 }
 

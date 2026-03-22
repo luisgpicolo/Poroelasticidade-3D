@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3 } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
+import { ErrorBoundary } from '@/components/error-boundary';
 
 /* ------------------------------------------------------------------ */
 /*  FEM Element type presets (must match _store.ts IDs)                */
@@ -172,6 +173,7 @@ export default function SimulationViewerPage() {
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
   const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
   const [probeField, setProbeField] = useState<'displacement_z' | 'pressure' | 'von_mises'>('displacement_z');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -185,13 +187,24 @@ export default function SimulationViewerPage() {
   const [probesPanelOpen, setProbesPanelOpen] = useState(false);
   const [bottomPanelCollapsed, setBottomPanelCollapsed] = useState(true);
 
+  /* ---- Reset all visualization state when simulation ID changes ---- */
+  useEffect(() => {
+    // Clear stale data immediately so the UI shows loading state
+    setMeshData(null);
+    setProbeData(null);
+    setActiveProbeId(null);
+    setCurrentStepIndex(0);
+    setIsPlaying(false);
+    setActiveField('displacement');
+  }, [id]);
+
   /* ---- Load mesh data ---- */
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     apiClient.getSimulationMesh(id)
       .then((data) => { if (!cancelled) { const md = data as MeshData; setMeshData(md); const f = Object.keys(md.fields ?? {}); if (f.length > 0) setActiveField(f[0]); setCurrentStepIndex(0); } })
-      .catch(() => {});
+      .catch((err) => { console.error('[MeshData] Failed to load mesh:', err); if (!cancelled) setMeshData(null); });
     return () => { cancelled = true; };
   }, [id]);
 
@@ -199,15 +212,24 @@ export default function SimulationViewerPage() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    setProbeError(null);
     apiClient.getSimulationProbes(id)
       .then((data: unknown) => {
         if (cancelled) return;
         const raw = data as { probe_lines?: ProbeLineData[] };
         const lines = raw.probe_lines ?? (Array.isArray(data) ? data as ProbeLineData[] : []);
         setProbeData(lines);
-        if (lines.length > 0) setActiveProbeId(lines[0].id);
+        if (lines.length > 0) {
+          setActiveProbeId(lines[0].id);
+          setProbesPanelOpen(true);
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('[ProbeData] Failed to load probe data:', err);
+        setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
+        setProbeData(null);
+      });
     return () => { cancelled = true; };
   }, [id]);
 
@@ -246,15 +268,59 @@ export default function SimulationViewerPage() {
   const handleStepChange = useCallback((i: number) => { setIsPlaying(false); setCurrentStepIndex(i); }, []);
   const handleSpeedChange = useCallback((s: number) => setPlaybackSpeed(s), []);
 
+  /* ---- Element variant bar (available during loading/error for navigation) ---- */
+  const variantsForBar = getVariantIds(id);
+  const renderElementBar = () => {
+    if (!variantsForBar) return null;
+    const activeElem = ELEMENT_SUFFIXES.find(e => e.suffix === variantsForBar.currentSuffix);
+    return (
+      <div style={{
+        height: 36, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8,
+        padding: '0 12px', background: 'var(--bg-surface, #0f0f14)',
+        borderBottom: '1px solid var(--border-subtle, #1a1a28)',
+      }}>
+        <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #8888a0)', flexShrink: 0 }} />
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'nowrap' }}>
+          Elemento FEM:
+        </span>
+        <div style={{ display: 'flex', gap: 3 }}>
+          {variantsForBar.variants.map((v) => (
+            <button key={v.id}
+              onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
+              title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
+              style={{
+                padding: '4px 10px', fontSize: 11, fontFamily: 'var(--font-mono)',
+                fontWeight: v.isActive ? 600 : 400,
+                color: v.isActive ? '#fff' : 'var(--text-secondary, #c8c8d4)',
+                background: v.isActive ? 'var(--accent-primary, #5b5bd6)' : 'var(--bg-elevated, #16161e)',
+                border: v.isActive ? '1px solid var(--accent-primary, #5b5bd6)' : '1px solid var(--border-subtle, #1a1a28)',
+                borderRadius: 4, cursor: v.isActive ? 'default' : 'pointer',
+                transition: 'all 150ms ease', whiteSpace: 'nowrap',
+              }}
+            >{v.label}</button>
+          ))}
+        </div>
+        {activeElem && (
+          <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #8888a0)' }}>
+            {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   /* ---- Loading state ---- */
   if (isPending) {
     return (
-      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-base, #0a0a0f)' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ width: 40, height: 40, border: '4px solid var(--accent-primary, #00d4ff)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} />
-          <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #606070)' }}>Loading simulation...</p>
-        </div>
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
         <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+        {renderElementBar()}
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ width: 40, height: 40, border: '4px solid var(--accent-primary, #00d4ff)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} />
+            <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #606070)' }}>Loading simulation...</p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -262,10 +328,13 @@ export default function SimulationViewerPage() {
   /* ---- Error state ---- */
   if (error || !simulation) {
     return (
-      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-base, #0a0a0f)' }}>
-        <div style={{ textAlign: 'center' }}>
-          <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #ff4060)' }}>Simulation not found or failed to load.</p>
-          {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #606070)' }}>{error.message}</p>}
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
+        {renderElementBar()}
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ textAlign: 'center' }}>
+            <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #ff4060)' }}>Simulation not found or failed to load.</p>
+            {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #606070)' }}>{error.message}</p>}
+          </div>
         </div>
       </div>
     );
@@ -277,7 +346,7 @@ export default function SimulationViewerPage() {
       ? `Finished ${new Date(simulation.completed_at).toLocaleDateString()}`
       : undefined;
 
-  const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? null;
+  const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? probeData?.[0] ?? null;
 
   const bottomHeight = bottomPanelCollapsed ? 32 : 160;
 
@@ -286,6 +355,7 @@ export default function SimulationViewerPage() {
   /* ================================================================ */
 
   return (
+    <ErrorBoundary name="Simulation Viewer">
     <div style={{
       height: '100vh',
       width: '100vw',
@@ -304,57 +374,7 @@ export default function SimulationViewerPage() {
       </div>
 
       {/* ======== ELEMENT TYPE SELECTOR BAR (36px) ======== */}
-      {(() => {
-        const variants = getVariantIds(id);
-        if (!variants) return null;
-        const activeElem = ELEMENT_SUFFIXES.find(e => e.suffix === variants.currentSuffix);
-        return (
-          <div style={{
-            height: 36,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '0 12px',
-            background: 'var(--bg-surface, #0f0f14)',
-            borderBottom: '1px solid var(--border-subtle, #1a1a28)',
-          }}>
-            <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #8888a0)', flexShrink: 0 }} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'nowrap' }}>
-              Elemento FEM:
-            </span>
-            <div style={{ display: 'flex', gap: 3 }}>
-              {variants.variants.map((v) => (
-                <button
-                  key={v.id}
-                  onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
-                  title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: 11,
-                    fontFamily: 'var(--font-mono)',
-                    fontWeight: v.isActive ? 600 : 400,
-                    color: v.isActive ? '#fff' : 'var(--text-secondary, #c8c8d4)',
-                    background: v.isActive ? 'var(--accent-primary, #5b5bd6)' : 'var(--bg-elevated, #16161e)',
-                    border: v.isActive ? '1px solid var(--accent-primary, #5b5bd6)' : '1px solid var(--border-subtle, #1a1a28)',
-                    borderRadius: 4,
-                    cursor: v.isActive ? 'default' : 'pointer',
-                    transition: 'all 150ms ease',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-            {activeElem && (
-              <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #8888a0)' }}>
-                {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
-              </span>
-            )}
-          </div>
-        );
-      })()}
+      {renderElementBar()}
 
       {/* ======== MIDDLE ROW (flex-1) ======== */}
       <div style={{
@@ -736,14 +756,30 @@ export default function SimulationViewerPage() {
             </div>
             {/* Probe chart */}
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              <SafeBoundary name="Probe Chart">
-                <ProbeLineChart
-                  probeData={activeProbe as never}
-                  activeField={probeField}
-                  currentStepIndex={currentStepIndex}
-                  onFieldChange={setProbeField}
-                />
-              </SafeBoundary>
+              {probeError ? (
+                <div style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  height: '100%', padding: 16,
+                  color: 'var(--status-error, #e5484d)',
+                  fontFamily: 'var(--font-mono, monospace)', fontSize: 12,
+                  textAlign: 'center', lineHeight: 1.6,
+                }}>
+                  <div>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Error loading probe data</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)' }}>{probeError}</div>
+                  </div>
+                </div>
+              ) : (
+                <SafeBoundary name="Probe Chart">
+                  <ProbeLineChart
+                    probeData={activeProbe ?? probeData as never}
+                    activeProbeId={activeProbeId}
+                    activeField={probeField}
+                    currentStepIndex={currentStepIndex}
+                    onFieldChange={setProbeField}
+                  />
+                </SafeBoundary>
+              )}
             </div>
           </div>
         )}
@@ -857,5 +893,6 @@ export default function SimulationViewerPage() {
         )}
       </div>
     </div>
+    </ErrorBoundary>
   );
 }

@@ -81,6 +81,9 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
     }
   }, []);
 
+  // Ref to break circular dependency: scheduleReconnect -> connectWs -> scheduleReconnect
+  const connectWsRef = useRef<() => void>(() => {});
+
   const scheduleReconnect = useCallback(() => {
     if (!reconnect || manualCloseRef.current) return;
     if (reconnectAttemptRef.current >= maxReconnectAttempts) return;
@@ -97,10 +100,10 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
 
     reconnectTimerRef.current = setTimeout(() => {
       if (mountedRef.current) {
-        connectWs(); // eslint-disable-line @typescript-eslint/no-use-before-define
+        connectWsRef.current();
       }
     }, delay);
-  }, [reconnect, maxReconnectAttempts]); // connectWs added via ref below
+  }, [reconnect, maxReconnectAttempts]);
 
   const connectWs = useCallback(() => {
     if (!url) {
@@ -178,6 +181,9 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
       scheduleReconnect();
     }
   }, [url, protocols, startHeartbeat, flushQueue, clearTimers, scheduleReconnect]);
+
+  // Keep ref in sync so scheduleReconnect always calls the latest connectWs
+  connectWsRef.current = connectWs;
 
   const sendMessage = useCallback((message: WSMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

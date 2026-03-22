@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import {
   LineChart,
   Line,
@@ -659,6 +660,7 @@ export default function TimeSeriesPage() {
   };
 
   return (
+    <ErrorBoundary name="Time Series">
     <div
       style={{
         padding: "32px 40px",
@@ -812,5 +814,6 @@ export default function TimeSeriesPage() {
         </>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

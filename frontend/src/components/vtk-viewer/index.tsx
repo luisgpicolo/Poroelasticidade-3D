@@ -272,7 +272,9 @@ const FRAGMENT_SHADER = `
       gl_FragColor = vec4(0.5, 0.5, 0.5, 1.0);
       return;
     }
+    // Flip normal for back-facing fragments (two-sided lighting, since culling is disabled)
     vec3 normal = normalize(vNormal);
+    if (!gl_FrontFacing) normal = -normal;
     vec3 lightDir = normalize(uLightDir);
     float diff = max(dot(normal, lightDir), 0.0);
     float diff2 = max(dot(normal, -lightDir), 0.0) * 0.3;
@@ -542,7 +544,14 @@ export function VtkViewer({
   const mouseBtnRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Fetch mesh on mount
+  // Reset local state immediately when simulation changes to avoid stale data
+  useEffect(() => {
+    setMeshData(null);
+    setError(null);
+    setIsLoading(true);
+  }, [simulationId]);
+
+  // Fetch mesh on mount or when simulationId changes
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
@@ -623,10 +632,27 @@ export function VtkViewer({
     gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, normals, gl.STATIC_DRAW);
 
-    // Color buffer (initially empty)
+    // Color buffer -- initialize with actual field data so the first frame is not black
     const colorBuffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions.length), gl.DYNAMIC_DRAW);
+    const initialColors = new Float32Array(positions.length); // length = numVerts * 3
+    const initFieldSteps = meshData.fields[activeField];
+    if (initFieldSteps) {
+      const initStepIdx = Math.min(currentStepIndex, initFieldSteps.length - 1);
+      const initFieldData = initFieldSteps[initStepIdx];
+      if (initFieldData) {
+        const { min: initMin, max: initMax } = fieldMinMax(initFieldData);
+        const initRange = initMax - initMin || 1;
+        for (let i = 0; i < initFieldData.length; i++) {
+          const t = (initFieldData[i] - initMin) / initRange;
+          const [r, g, b] = applyColormap(t, colormap);
+          initialColors[i * 3] = r;
+          initialColors[i * 3 + 1] = g;
+          initialColors[i * 3 + 2] = b;
+        }
+      }
+    }
+    gl.bufferData(gl.ARRAY_BUFFER, initialColors, gl.DYNAMIC_DRAW);
 
     // Index buffer
     const indexBuffer = gl.createBuffer()!;
@@ -665,8 +691,9 @@ export function VtkViewer({
     };
 
     gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
+    // Do NOT enable back-face culling -- meshes may have inconsistent winding
+    // (matches the Three.js viewer which uses DoubleSide)
+    gl.disable(gl.CULL_FACE);
     gl.clearColor(0.05, 0.05, 0.07, 1.0);
 
     return () => {
@@ -810,7 +837,7 @@ export function VtkViewer({
     return () => {
       cancelAnimationFrame(animFrameRef.current);
     };
-  }, [wireframe, showOrientation]);
+  }, [meshData, wireframe, showOrientation]);
 
   // Mouse interaction
   useEffect(() => {
