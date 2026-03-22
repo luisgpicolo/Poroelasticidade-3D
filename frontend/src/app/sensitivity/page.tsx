@@ -300,47 +300,56 @@ function BarWithErrorBar(props: {
       : importanceColor(value);
   const opacity = dataKey === "ST" ? 0.35 : 1;
 
+  // Guard against NaN values (no data loaded yet)
+  const safeX = Number.isFinite(x) ? x : 0;
+  const safeY = Number.isFinite(y) ? y : 0;
+  const safeW = Number.isFinite(width) && width > 0 ? width : 0;
+  const safeH = Number.isFinite(height) && height > 0 ? height : 0;
+  const safeValue = Number.isFinite(value) && value > 0 ? value : 1;
+
   // Error bar position: end of bar
-  const barEnd = x + width;
-  const chartScale = width / value;
-  const confPx = conf * chartScale;
+  const barEnd = safeX + safeW;
+  const chartScale = safeW / safeValue;
+  const confPx = Number.isFinite(conf) ? conf * chartScale : 0;
+
+  if (safeW === 0) return null;
 
   return (
     <g>
       <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
+        x={safeX}
+        y={safeY}
+        width={safeW}
+        height={safeH}
         fill={fill}
         opacity={opacity}
         rx={3}
         ry={3}
       />
       {/* Error bar */}
-      {confPx > 0 && (
+      {confPx > 0 && safeH > 0 && (
         <>
           <line
             x1={barEnd - confPx}
             x2={barEnd + confPx}
-            y1={y + height / 2}
-            y2={y + height / 2}
+            y1={safeY + safeH / 2}
+            y2={safeY + safeH / 2}
             stroke="var(--text-secondary, #ccc)"
             strokeWidth={1.5}
           />
           <line
             x1={barEnd - confPx}
             x2={barEnd - confPx}
-            y1={y + height / 2 - 4}
-            y2={y + height / 2 + 4}
+            y1={safeY + safeH / 2 - 4}
+            y2={safeY + safeH / 2 + 4}
             stroke="var(--text-secondary, #ccc)"
             strokeWidth={1.5}
           />
           <line
             x1={barEnd + confPx}
             x2={barEnd + confPx}
-            y1={y + height / 2 - 4}
-            y2={y + height / 2 + 4}
+            y1={safeY + safeH / 2 - 4}
+            y2={safeY + safeH / 2 + 4}
             stroke="var(--text-secondary, #ccc)"
             strokeWidth={1.5}
           />
