@@ -21,6 +21,8 @@ from shared.logging import (
     correlation_id_ctx,
     generate_correlation_id,
     get_logger,
+    request_id_ctx,
+    span_id_ctx,
     trace_id_ctx,
 )
 
@@ -49,6 +51,19 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         # Populate context vars for structured logging.
         correlation_id_ctx.set(correlation_id)
         trace_id_ctx.set(request_id)
+        request_id_ctx.set(request_id)
+
+        # Propagate OTel span context if available.
+        try:
+            from opentelemetry import trace as otel_trace
+
+            span = otel_trace.get_current_span()
+            ctx = span.get_span_context()
+            if ctx and ctx.trace_id:
+                trace_id_ctx.set(format(ctx.trace_id, "032x"))
+                span_id_ctx.set(format(ctx.span_id, "016x"))
+        except ImportError:
+            pass
 
         start = time.perf_counter()
         response = await call_next(request)
@@ -124,6 +139,13 @@ def register_middleware(app: FastAPI) -> None:
 
     Order matters -- outermost middleware is added last.
     """
+    from shared.metrics_middleware import register_metrics_middleware
+    from shared.rbac import RateLimitMiddleware
+
+    # Prometheus /metrics endpoint + HTTP/WebSocket instrumentation.
+    register_metrics_middleware(app)
+
     configure_cors(app)
+    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(ErrorHandlerMiddleware)
     app.add_middleware(RequestIDMiddleware)

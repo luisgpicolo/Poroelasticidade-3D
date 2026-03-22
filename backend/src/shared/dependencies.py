@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared.config import get_settings
 from shared.database import get_session
 from user_management.adapters.jwt_auth import JWTAuthAdapter
+from user_management.adapters.keycloak_auth import KeycloakAuthAdapter
 from user_management.adapters.postgres_users import PostgresUserRepository
 from user_management.application.services import AuthService, UserService
 
@@ -20,19 +21,44 @@ async def get_user_repository(
     return PostgresUserRepository(session)
 
 
+async def get_keycloak_auth_adapter(
+    session: AsyncSession,
+) -> AsyncGenerator[KeycloakAuthAdapter, None]:
+    """Provide a KeycloakAuthAdapter wired to Keycloak and Postgres user repo."""
+    settings = get_settings()
+    repo = PostgresUserRepository(session)
+    adapter = KeycloakAuthAdapter(
+        user_repo=repo,
+        settings=settings.keycloak,
+    )
+    yield adapter
+
+
 async def get_auth_service(
     session: AsyncSession,
 ) -> AsyncGenerator[AuthService, None]:
-    """Provide an AuthService with JWT adapter and Postgres user repo."""
+    """Provide an AuthService with Keycloak adapter and Postgres user repo.
+
+    Falls back to JWT adapter if Keycloak is not configured.
+    """
     settings = get_settings()
     repo = PostgresUserRepository(session)
-    jwt_adapter = JWTAuthAdapter(
-        repo,
-        secret_key=settings.auth.secret_key,
-        algorithm=settings.auth.algorithm,
-        access_token_expire_minutes=settings.auth.access_token_expire_minutes,
-    )
-    yield AuthService(auth_adapter=jwt_adapter, user_repo=repo)
+
+    # Use Keycloak adapter by default; fall back to local JWT.
+    if settings.keycloak.server_url:
+        auth_adapter = KeycloakAuthAdapter(
+            repo,
+            settings=settings.keycloak,
+        )
+    else:
+        auth_adapter = JWTAuthAdapter(
+            repo,
+            secret_key=settings.auth.secret_key,
+            algorithm=settings.auth.algorithm,
+            access_token_expire_minutes=settings.auth.access_token_expire_minutes,
+        )
+
+    yield AuthService(auth_adapter=auth_adapter, user_repo=repo)
 
 
 async def get_user_service(

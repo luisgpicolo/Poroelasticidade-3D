@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: poroelasticidade-3d
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: storage
+    app.kubernetes.io/part-of: poroelasticidade-3d
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: http-api
+      port: 9000
+      targetPort: http-api
+      protocol: TCP
+    - name: http-console
+      port: 9001
+      targetPort: http-console
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: storage

@@ -18,6 +18,14 @@ from backend.src.api.schemas.simulation import (
     SimulationSummary,
     TimeStepResult,
 )
+from shared.rbac import (
+    CurrentUser,
+    filter_by_ownership,
+    get_current_user,
+    require_any_role,
+    require_role,
+)
+from user_management.domain.entities import Role
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +55,7 @@ async def _get_simulation_service():  # noqa: ANN202
     response_model=SimulationDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new simulation",
+    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
 )
 async def create_simulation(
     payload: SimulationCreate,
@@ -73,8 +82,12 @@ async def list_simulations(
     sort_by: str = Query("created_at"),
     ascending: bool = Query(False),
     service=Depends(_get_simulation_service),
+    current_user: CurrentUser = None,
 ) -> SimulationListResponse:
-    """Return a paginated list of simulations, optionally filtered by status."""
+    """Return a paginated list of simulations, optionally filtered by status.
+
+    Non-Admin users only see simulations they own.
+    """
     items, total = await service.list(
         status=status_filter,
         offset=offset,
@@ -82,7 +95,32 @@ async def list_simulations(
         sort_by=sort_by,
         ascending=ascending,
     )
-    return SimulationListResponse(items=items, total=total, offset=offset, limit=limit)
+    # Row-level security: non-Admin users only see their own simulations.
+    filtered_items = filter_by_ownership(items, current_user)
+    return SimulationListResponse(
+        items=filtered_items,
+        total=len(filtered_items),
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.delete(
+    "/{simulation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a simulation",
+    dependencies=[Depends(require_role("Admin"))],
+)
+async def delete_simulation(
+    simulation_id: UUID,
+    service=Depends(_get_simulation_service),
+) -> None:
+    """Delete a simulation. Requires Admin role."""
+    result = await service.delete(simulation_id)
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found"
+        )
 
 
 @router.get(
@@ -93,6 +131,7 @@ async def list_simulations(
 async def get_simulation(
     simulation_id: UUID,
     service=Depends(_get_simulation_service),
+    current_user: CurrentUser = None,
 ) -> SimulationDetail:
     """Retrieve full details for a single simulation."""
     sim = await service.get(simulation_id)

@@ -19,6 +19,7 @@ from backend.src.api.schemas.analytics import (
     SurrogateTrainRequest,
     SurrogateTrainResponse,
 )
+from shared.rbac import require_any_role
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ async def _get_analytics_service():  # noqa: ANN202
     response_model=SurrogateTrainResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start surrogate model training",
+    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
 )
 async def train_surrogate(
     payload: SurrogateTrainRequest,
@@ -78,6 +80,7 @@ async def list_surrogates(
     "/surrogates/{surrogate_id}/predict",
     response_model=PredictionResponse,
     summary="Run surrogate prediction",
+    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
 )
 async def predict(
     surrogate_id: UUID,
@@ -103,6 +106,7 @@ async def predict(
     response_model=SensitivityResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run sensitivity analysis",
+    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
 )
 async def run_sensitivity(
     payload: SensitivityRequest,
@@ -126,6 +130,7 @@ async def run_sensitivity(
     response_model=OptimizationResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run multi-objective optimization",
+    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
 )
 async def run_optimization(
     payload: OptimizationRequest,

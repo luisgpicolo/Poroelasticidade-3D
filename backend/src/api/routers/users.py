@@ -13,6 +13,12 @@ from backend.src.api.schemas.user import (
     TokenResponse,
     UserProfile,
 )
+from shared.rbac import (
+    CurrentUser,
+    get_current_user as get_authenticated_user,
+    require_role,
+)
+from user_management.domain.entities import User
 
 logger = logging.getLogger(__name__)
 
@@ -30,21 +36,6 @@ async def _get_user_service():  # noqa: ANN202
     return UserService()
 
 
-async def _get_current_user() -> UserProfile:
-    """Extract and validate the current user from the request.
-
-    In production this reads the JWT from the Authorization header and
-    resolves the user.  Implemented as a dependency so it can be easily
-    overridden in tests.
-    """
-    # Placeholder: real implementation will decode JWT and query the DB.
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Not authenticated",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-
 # ---------------------------------------------------------------------------
 # Auth endpoints
 # ---------------------------------------------------------------------------
@@ -58,7 +49,7 @@ async def login(
     payload: LoginRequest,
     service=Depends(_get_user_service),
 ) -> TokenResponse:
-    """Authenticate with email and password.
+    """Authenticate with email and password via Keycloak.
 
     Returns a JWT access/refresh token pair on success.
     """
@@ -109,10 +100,32 @@ async def register(
     summary="Get current user",
 )
 async def get_current_user(
-    user: UserProfile = Depends(_get_current_user),
+    user: CurrentUser,
 ) -> UserProfile:
     """Return the profile of the currently authenticated user."""
-    return user
+    return UserProfile(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        username=user.username,
+        role=user.role.value,
+        is_active=user.is_active,
+    )
+
+
+@router.get(
+    "/users",
+    summary="List all users",
+    dependencies=[Depends(require_role("Admin"))],
+)
+async def list_users(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    service=Depends(_get_user_service),
+):
+    """Return a paginated list of all users. Requires Admin role."""
+    users = await service.list_users(offset=offset, limit=limit)
+    return {"items": users, "total": len(users), "offset": offset, "limit": limit}
 
 
 @router.get(
@@ -123,7 +136,7 @@ async def get_current_user(
 async def list_projects(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    user: UserProfile = Depends(_get_current_user),
+    user: CurrentUser = None,
     service=Depends(_get_user_service),
 ) -> ProjectListResponse:
     """Return a paginated list of projects belonging to the current user."""

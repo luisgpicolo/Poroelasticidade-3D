@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: poroelasticidade-3d
+  labels:
+    app.kubernetes.io/part-of: poroelasticidade-3d
+    app.kubernetes.io/managed-by: kubectl

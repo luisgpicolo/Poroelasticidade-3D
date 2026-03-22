@@ -1,0 +1,55 @@
+Poroelasticidade-3D has been deployed successfully!
+
+{{- if .Values.ingress.enabled }}
+
+Access the application:
+  URL: https://{{ .Values.ingress.host }}
+
+  Routes:
+    - Frontend:  https://{{ .Values.ingress.host }}/
+    - Backend:   https://{{ .Values.ingress.host }}/api
+    {{- if .Values.monitoring.grafana.enabled }}
+    - Grafana:   https://{{ .Values.ingress.host }}/grafana
+    {{- end }}
+
+{{- else }}
+
+To access the application, set up port-forwarding:
+
+  # Frontend
+  kubectl port-forward -n {{ .Release.Namespace }} svc/frontend 3000:{{ .Values.frontend.service.port }}
+
+  # Backend API
+  kubectl port-forward -n {{ .Release.Namespace }} svc/backend 8000:{{ .Values.backend.service.port }}
+
+  {{- if .Values.monitoring.grafana.enabled }}
+  # Grafana
+  kubectl port-forward -n {{ .Release.Namespace }} svc/grafana 3001:3000
+  {{- end }}
+{{- end }}
+
+Important next steps:
+
+  1. Update the secrets with real values:
+     kubectl get secret {{ include "poroelasticidade-3d.fullname" . }}-secrets -n {{ .Release.Namespace }} -o yaml
+
+  2. Verify all pods are running:
+     kubectl get pods -n {{ .Release.Namespace }}
+
+  3. Check pod logs for any issues:
+     kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }} --tail=50
+
+{{- if .Values.monitoring.enabled }}
+
+Monitoring stack:
+
+  {{- if .Values.monitoring.prometheus.enabled }}
+  - Prometheus: kubectl port-forward -n {{ .Release.Namespace }} svc/prometheus 9090:9090
+  {{- end }}
+  {{- if .Values.monitoring.loki.enabled }}
+  - Loki:       kubectl port-forward -n {{ .Release.Namespace }} svc/loki 3100:3100
+  {{- end }}
+  {{- if .Values.monitoring.tempo.enabled }}
+  - Tempo:      kubectl port-forward -n {{ .Release.Namespace }} svc/tempo 3200:3200
+  {{- end }}
+{{- end }}

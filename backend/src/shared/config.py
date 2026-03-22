@@ -53,6 +53,46 @@ class MinIOSettings(BaseSettings):
     secure: bool = False
 
 
+class KeycloakSettings(BaseSettings):
+    """Keycloak OIDC / OAuth2 settings."""
+
+    model_config = SettingsConfigDict(env_prefix="KEYCLOAK_")
+
+    server_url: str = "http://localhost:8080"
+    realm: str = "poroelasticidade"
+    client_id: str = "backend-api"
+    client_secret: str = "backend-api-secret-change-in-production"
+    jwks_cache_ttl: int = 300  # seconds
+
+    @property
+    def issuer_url(self) -> str:
+        return f"{self.server_url}/realms/{self.realm}"
+
+    @property
+    def jwks_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/certs"
+
+    @property
+    def token_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/token"
+
+    @property
+    def introspect_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/token/introspect"
+
+    @property
+    def userinfo_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/userinfo"
+
+    @property
+    def auth_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/auth"
+
+    @property
+    def logout_url(self) -> str:
+        return f"{self.issuer_url}/protocol/openid-connect/logout"
+
+
 class AuthSettings(BaseSettings):
     """JWT / authentication settings."""
 
@@ -85,6 +125,7 @@ class AppSettings(BaseSettings):
     redis: RedisSettings = RedisSettings()
     minio: MinIOSettings = MinIOSettings()
     auth: AuthSettings = AuthSettings()
+    keycloak: KeycloakSettings = KeycloakSettings()
     otel: OTelSettings = OTelSettings()
 
 

@@ -1,0 +1,301 @@
+# Default values for poroelasticidade-3d.
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imageRegistry: ghcr.io/luisgpicolo/poroelasticidade-3d
+  imagePullPolicy: Always
+  imagePullSecrets: []
+
+serviceAccount:
+  create: false
+  name: ""
+
+# ---------------------------------------------------------------------------
+# Backend (FastAPI)
+# ---------------------------------------------------------------------------
+backend:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ghcr.io/luisgpicolo/poroelasticidade-3d/backend
+    tag: latest
+    pullPolicy: Always
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 15
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  podAntiAffinity: soft
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# Worker (Celery)
+# ---------------------------------------------------------------------------
+worker:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ghcr.io/luisgpicolo/poroelasticidade-3d/worker
+    tag: latest
+    pullPolicy: Always
+  command: ["celery", "-A", "app.celery_app", "worker", "--loglevel=info", "--concurrency=4"]
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 60
+  podAntiAffinity: soft
+  terminationGracePeriodSeconds: 300
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# Frontend (Next.js)
+# ---------------------------------------------------------------------------
+frontend:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ghcr.io/luisgpicolo/poroelasticidade-3d/frontend
+    tag: latest
+    pullPolicy: Always
+  service:
+    type: ClusterIP
+    port: 3000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podAntiAffinity: soft
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# PostgreSQL (TimescaleDB)
+# ---------------------------------------------------------------------------
+postgres:
+  enabled: true
+  image:
+    repository: timescale/timescaledb
+    tag: latest-pg16
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  persistence:
+    size: 50Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# Redis
+# ---------------------------------------------------------------------------
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7-alpine
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  maxmemory: 256mb
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# MinIO
+# ---------------------------------------------------------------------------
+minio:
+  enabled: true
+  image:
+    repository: minio/minio
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  persistence:
+    size: 100Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  nodeSelector: {}
+  tolerations: []
+
+# ---------------------------------------------------------------------------
+# Ingress
+# ---------------------------------------------------------------------------
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  host: poroelasticidade.example.com
+  tls:
+    enabled: true
+    secretName: poroelasticidade-3d-tls
+
+# ---------------------------------------------------------------------------
+# Shared Configuration
+# ---------------------------------------------------------------------------
+config:
+  postgresHost: postgres
+  postgresPort: "5432"
+  postgresDb: poroelastic3d
+  redisUrl: redis://redis:6379/0
+  celeryBrokerUrl: redis://redis:6379/1
+  minioEndpoint: minio:9000
+  minioUseSsl: "false"
+  otelEndpoint: http://otel-collector:4317
+  nextPublicApiUrl: /api
+  grafanaRootUrl: /grafana/
+  grafanaServeFromSubPath: "true"
+
+# ---------------------------------------------------------------------------
+# Secrets (override in your values-secrets.yaml or use external-secrets)
+# ---------------------------------------------------------------------------
+secrets:
+  postgresUser: poroelastic
+  postgresPassword: CHANGEME
+  minioAccessKey: CHANGEME
+  minioSecretKey: CHANGEME
+  grafanaAdminUser: admin
+  grafanaAdminPassword: CHANGEME
+  appSecretKey: CHANGEME
+
+# ---------------------------------------------------------------------------
+# Monitoring Stack
+# ---------------------------------------------------------------------------
+monitoring:
+  enabled: true
+
+  prometheus:
+    enabled: true
+    image:
+      repository: prom/prometheus
+      tag: latest
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+    retention: 15d
+
+  grafana:
+    enabled: true
+    image:
+      repository: grafana/grafana
+      tag: latest
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  loki:
+    enabled: true
+    image:
+      repository: grafana/loki
+      tag: latest
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+  tempo:
+    enabled: true
+    image:
+      repository: grafana/tempo
+      tag: latest
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+  otelCollector:
+    enabled: true
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: latest
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# ---------------------------------------------------------------------------
+# Network Policies
+# ---------------------------------------------------------------------------
+networkPolicy:
+  enabled: true
