@@ -387,6 +387,13 @@ function persistResultsToLocalStorage(
     localStorage.setItem(`poro3d_sim_${simId}`, JSON.stringify(simulation));
     localStorage.setItem(`poro3d_mesh_${simId}`, JSON.stringify(mesh));
 
+    // Track ID in the global sim list so getSimulations() can find it
+    const ids: string[] = JSON.parse(localStorage.getItem("poro3d_sim_ids") ?? "[]");
+    if (!ids.includes(simId)) {
+      ids.push(simId);
+      localStorage.setItem("poro3d_sim_ids", JSON.stringify(ids));
+    }
+
     // Also save probes if available
     if (resultsData.probes) {
       localStorage.setItem(

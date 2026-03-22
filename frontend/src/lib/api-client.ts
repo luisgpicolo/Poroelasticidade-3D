@@ -56,12 +56,31 @@ function lsLoadSimulation(id: string): Simulation | null {
   try {
     const raw = localStorage.getItem(LS_PREFIX + id);
     if (!raw) return null;
-    const entry: LsEntry<Simulation> = JSON.parse(raw);
-    if (Date.now() - entry.ts > LS_TTL_MS) {
+    const parsed = JSON.parse(raw);
+
+    // Support both formats:
+    // 1. Wrapped: { data: Simulation, ts: number }  (saved by lsSaveSimulation)
+    // 2. Direct:  { id, name, ..., _savedAt }        (saved by solver page)
+    let sim: Simulation;
+    let savedAt: number;
+
+    if (parsed.data && parsed.ts) {
+      // Wrapped format
+      sim = parsed.data;
+      savedAt = parsed.ts;
+    } else if (parsed.id) {
+      // Direct format (from solver)
+      savedAt = parsed._savedAt ?? 0;
+      sim = parsed;
+    } else {
+      return null;
+    }
+
+    if (Date.now() - savedAt > LS_TTL_MS) {
       localStorage.removeItem(LS_PREFIX + id);
       return null;
     }
-    return entry.data;
+    return sim;
   } catch {
     return null;
   }

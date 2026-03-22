@@ -200,9 +200,29 @@ export default function SimulationViewerPage() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    const applyMesh = (md: MeshData) => {
+      if (cancelled) return;
+      setMeshData(md);
+      const f = Object.keys(md.fields ?? {});
+      if (f.length > 0) setActiveField(f[0]);
+      setCurrentStepIndex(0);
+    };
     apiClient.getSimulationMesh(id)
-      .then((data) => { if (!cancelled) { const md = data as MeshData; setMeshData(md); const f = Object.keys(md.fields ?? {}); if (f.length > 0) setActiveField(f[0]); setCurrentStepIndex(0); } })
-      .catch((err) => { console.error('[MeshData] Failed to load mesh:', err); if (!cancelled) setMeshData(null); });
+      .then((data) => applyMesh(data as MeshData))
+      .catch((err) => {
+        console.error('[MeshData] API failed, checking localStorage:', err);
+        if (cancelled) return;
+        // Fallback: check localStorage for mesh data (saved by solver)
+        try {
+          const raw = localStorage.getItem(`poro3d_mesh_${id}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const md = (parsed.data ?? parsed) as MeshData;
+            if (md.vertices?.length > 0) { applyMesh(md); return; }
+          }
+        } catch { /* ignore */ }
+        setMeshData(null);
+      });
     return () => { cancelled = true; };
   }, [id]);
 
@@ -224,7 +244,16 @@ export default function SimulationViewerPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error('[ProbeData] Failed to load probe data:', err);
+        console.error('[ProbeData] API failed, checking localStorage:', err);
+        // Fallback: check localStorage for probe data (saved by solver)
+        try {
+          const raw = localStorage.getItem(`poro3d_probes_${id}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const probes = parsed.probe_lines ?? (Array.isArray(parsed) ? parsed : []);
+            if (probes.length > 0) { setProbeData(probes); setActiveProbeId(probes[0].id); setProbesPanelOpen(true); return; }
+          }
+        } catch { /* ignore */ }
         setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
         setProbeData(null);
       });
