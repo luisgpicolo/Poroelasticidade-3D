@@ -8,6 +8,8 @@ import {
   FlaskConical,
   Plus,
   BrainCircuit,
+  LineChart,
+  BarChart3,
   Cpu,
   Settings,
   ChevronsLeft,
@@ -32,6 +34,8 @@ const navItems: NavItem[] = [
   { label: "Simulations", href: "/simulations", icon: FlaskConical },
   { label: "New Simulation", href: "/simulations/new", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
+  { label: "Séries Temporais", href: "/timeseries", icon: LineChart, badge: "NEW" },
+  { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3, badge: "NEW" },
   { label: "FEniCSx Solver", href: "/solver", icon: Cpu, badge: "NEW" },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
