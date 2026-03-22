@@ -1,4 +1,4 @@
-FROM dolfinx/dolfinx:v0.9.0
+FROM dolfinx/dolfinx:v0.10.0
 
 WORKDIR /app
 
