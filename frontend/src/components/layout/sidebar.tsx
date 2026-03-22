@@ -14,6 +14,8 @@ import {
   Settings,
   ChevronsLeft,
   ChevronsRight,
+  Database,
+  Target,
 } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useSidebar } from "@/app/providers";
@@ -36,6 +38,9 @@ const navItems: NavItem[] = [
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
   { label: "Séries Temporais", href: "/timeseries", icon: LineChart, badge: "NEW" },
   { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3, badge: "NEW" },
+  { label: "Experimentos", href: "/experiments", icon: Database, badge: "NEW" },
+  { label: "Otimização", href: "/optimization", icon: Target, badge: "NEW" },
+  { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit, badge: "NEW" },
   { label: "FEniCSx Solver", href: "/solver", icon: Cpu, badge: "NEW" },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
