@@ -18,7 +18,7 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from backend.src.simulation.domain.events import (
+from src.simulation.domain.events import (
     BoundaryConditionsApplied,
     DomainEvent,
     MeshGenerated,

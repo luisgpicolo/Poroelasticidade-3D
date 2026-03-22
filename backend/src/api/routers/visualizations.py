@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.src.api.schemas.visualization import (
+from src.api.schemas.visualization import (
     ExportFormat,
     ExportResponse,
     FieldListResponse,
@@ -25,9 +25,15 @@ router = APIRouter(prefix="/visualizations", tags=["visualizations"])
 
 async def _get_viz_service():  # noqa: ANN202
     """Return the visualization service instance."""
-    from backend.src.visualization.service import VisualizationService  # type: ignore[import-untyped]
-
-    return VisualizationService()
+    try:
+        from src.visualization.service import VisualizationService  # type: ignore[import-untyped]
+        return VisualizationService()
+    except Exception:
+        from fastapi import HTTPException, status as http_status
+        raise HTTPException(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Visualization service is not available",
+        )
 
 
 # ---------------------------------------------------------------------------

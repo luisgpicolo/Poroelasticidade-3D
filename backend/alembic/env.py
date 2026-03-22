@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -16,6 +17,18 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 target_metadata = None
 
 config = context.config
+
+# Build DATABASE_URL from DB_* env vars (matching config.py DatabaseSettings)
+# or fall back to DATABASE_URL env var if set explicitly.
+_db_host = os.getenv("DB_HOST", "localhost")
+_db_port = os.getenv("DB_PORT", "5432")
+_db_user = os.getenv("DB_USER", "poroelastic")
+_db_password = os.getenv("DB_PASSWORD", "changeme")
+_db_name = os.getenv("DB_NAME", "poroelastic3d")
+_default_url = f"postgresql://{_db_user}:{_db_password}@{_db_host}:{_db_port}/{_db_name}"
+url = os.getenv("DATABASE_URL", _default_url)
+# Strip async driver prefix if present (alembic uses sync connections)
+config.set_main_option("sqlalchemy.url", url.replace("+asyncpg", ""))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

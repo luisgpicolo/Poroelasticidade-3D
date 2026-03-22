@@ -7,9 +7,9 @@ from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
-from shared.exceptions import AuthenticationError
-from user_management.domain.entities import User
-from user_management.domain.ports import AuthPort, UserRepositoryPort
+from src.shared.exceptions import AuthenticationError
+from src.user_management.domain.entities import User
+from src.user_management.domain.ports import AuthPort, UserRepositoryPort
 
 _pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

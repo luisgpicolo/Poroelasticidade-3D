@@ -11,12 +11,12 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any, Protocol, runtime_checkable
 
-from backend.src.simulation.domain.entities import (
+from src.simulation.domain.entities import (
     Simulation,
     SimulationConfig,
     SimulationStatus,
 )
-from backend.src.simulation.domain.value_objects import TimeStep
+from src.simulation.domain.value_objects import TimeStep
 
 
 @runtime_checkable

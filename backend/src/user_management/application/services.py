@@ -7,9 +7,9 @@ from datetime import datetime
 
 from passlib.context import CryptContext
 
-from shared.exceptions import AuthenticationError, AuthorizationError, DomainError
-from user_management.domain.entities import Project, Role, User
-from user_management.domain.ports import AuthPort, UserRepositoryPort
+from src.shared.exceptions import AuthenticationError, AuthorizationError, DomainError
+from src.user_management.domain.entities import Project, Role, User
+from src.user_management.domain.ports import AuthPort, UserRepositoryPort
 
 _pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

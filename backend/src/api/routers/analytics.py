@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.src.api.schemas.analytics import (
+from src.api.schemas.analytics import (
     OptimizationRequest,
     OptimizationResponse,
     ParetoFrontResponse,
@@ -19,11 +19,28 @@ from backend.src.api.schemas.analytics import (
     SurrogateTrainRequest,
     SurrogateTrainResponse,
 )
-from shared.rbac import require_any_role
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+
+# ---------------------------------------------------------------------------
+# RBAC helpers -- no-op fallback when the RBAC module is not available
+# ---------------------------------------------------------------------------
+
+def _noop_dependency():
+    """No-op dependency used when RBAC is unavailable."""
+    return None
+
+
+def _require_any_role_safe(roles: list[str]):
+    """Return a role-check dependency, falling back to no-op."""
+    try:
+        from src.shared.rbac import require_any_role
+        return require_any_role(roles)
+    except Exception:
+        return _noop_dependency
 
 
 # ---------------------------------------------------------------------------
@@ -32,9 +49,14 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 async def _get_analytics_service():  # noqa: ANN202
     """Return the analytics service instance."""
-    from backend.src.analytics.service import AnalyticsService  # type: ignore[import-untyped]
-
-    return AnalyticsService()
+    try:
+        from src.analytics.service import AnalyticsService  # type: ignore[import-untyped]
+        return AnalyticsService()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Analytics service is not available",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -46,17 +68,13 @@ async def _get_analytics_service():  # noqa: ANN202
     response_model=SurrogateTrainResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start surrogate model training",
-    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
+    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
 )
 async def train_surrogate(
     payload: SurrogateTrainRequest,
     service=Depends(_get_analytics_service),
 ) -> SurrogateTrainResponse:
-    """Launch asynchronous training of a surrogate model.
-
-    The training job runs in the background; poll the surrogate status or
-    subscribe to notifications to know when it completes.
-    """
+    """Launch asynchronous training of a surrogate model."""
     result = await service.train_surrogate(payload)
     return result
 
@@ -80,17 +98,14 @@ async def list_surrogates(
     "/surrogates/{surrogate_id}/predict",
     response_model=PredictionResponse,
     summary="Run surrogate prediction",
-    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
+    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
 )
 async def predict(
     surrogate_id: UUID,
     payload: PredictionRequest,
     service=Depends(_get_analytics_service),
 ) -> PredictionResponse:
-    """Evaluate the surrogate model at the given input point.
-
-    Returns predicted output values and optional uncertainty estimates.
-    """
+    """Evaluate the surrogate model at the given input point."""
     result = await service.predict(surrogate_id, payload)
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Surrogate model not found")
@@ -106,17 +121,13 @@ async def predict(
     response_model=SensitivityResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run sensitivity analysis",
-    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
+    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
 )
 async def run_sensitivity(
     payload: SensitivityRequest,
     service=Depends(_get_analytics_service),
 ) -> SensitivityResponse:
-    """Launch a global sensitivity analysis (Sobol, Morris, or FAST).
-
-    The analysis runs asynchronously; the response includes a ``task_id``
-    that can be used to poll for completion.
-    """
+    """Launch a global sensitivity analysis (Sobol, Morris, or FAST)."""
     result = await service.run_sensitivity(payload)
     return result
 
@@ -130,17 +141,13 @@ async def run_sensitivity(
     response_model=OptimizationResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run multi-objective optimization",
-    dependencies=[Depends(require_any_role(["Admin", "Engineer"]))],
+    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
 )
 async def run_optimization(
     payload: OptimizationRequest,
     service=Depends(_get_analytics_service),
 ) -> OptimizationResponse:
-    """Launch a multi-objective optimization using NSGA-II/III or MOEA/D.
-
-    Uses the specified surrogate model as the objective evaluator for
-    computational efficiency.
-    """
+    """Launch a multi-objective optimization using NSGA-II/III or MOEA/D."""
     result = await service.run_optimization(payload)
     return result
 

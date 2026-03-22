@@ -18,7 +18,7 @@ from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.websockets import WebSocket
 
-from shared.metrics import (
+from src.shared.metrics import (
     api_request_duration_seconds,
     api_request_payload_bytes,
     api_request_total,

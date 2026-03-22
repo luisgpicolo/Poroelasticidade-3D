@@ -37,7 +37,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from backend.src.shared.database import Base
+from src.shared.database import Base
 
 logger = logging.getLogger(__name__)
 

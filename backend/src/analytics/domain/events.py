@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from backend.src.simulation.domain.events import DomainEvent
+from src.simulation.domain.events import DomainEvent
 
 
 # ---------------------------------------------------------------------------

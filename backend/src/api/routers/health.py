@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -19,11 +20,18 @@ class HealthResponse(BaseModel):
     status: str = "ok"
 
 
+class ServiceStatus(BaseModel):
+    """Status of a single service dependency."""
+
+    status: str = "ok"
+    detail: str = ""
+
+
 class ReadinessResponse(BaseModel):
     """Readiness probe response with dependency checks."""
 
     status: str
-    checks: dict[str, bool]
+    services: dict[str, str]
 
 
 @router.get(
@@ -42,63 +50,64 @@ async def health() -> HealthResponse:
     response_model=ReadinessResponse,
     summary="Readiness probe",
 )
-async def readiness() -> ReadinessResponse:
+async def readiness() -> Any:
     """Check that all critical dependencies are reachable.
 
     Verifies connectivity to:
     - PostgreSQL database
     - Redis cache / message broker
     - MinIO object storage
+
+    Returns { status: "ok", services: { db: "ok"/"error", redis: "ok"/"error", minio: "ok"/"error" } }
     """
-    checks: dict[str, bool] = {}
+    services: dict[str, str] = {}
 
     # --- Database -----------------------------------------------------------
     try:
-        from backend.src.shared.database import get_pool  # type: ignore[import-untyped]
+        from src.shared.database import get_pool  # type: ignore[import-untyped]
 
         pool = get_pool()
         async with pool.acquire() as conn:
             await conn.fetchval("SELECT 1")
-        checks["database"] = True
+        services["db"] = "ok"
     except Exception:
         logger.warning("Readiness: database check failed", exc_info=True)
-        checks["database"] = False
+        services["db"] = "error"
 
     # --- Redis --------------------------------------------------------------
     try:
-        from backend.src.shared.cache import get_redis  # type: ignore[import-untyped]
+        from src.shared.cache import get_redis  # type: ignore[import-untyped]
 
         redis = get_redis()
         await redis.ping()
-        checks["redis"] = True
+        services["redis"] = "ok"
     except Exception:
         logger.warning("Readiness: redis check failed", exc_info=True)
-        checks["redis"] = False
+        services["redis"] = "error"
 
     # --- MinIO --------------------------------------------------------------
     try:
-        from backend.src.shared.storage import get_minio_client  # type: ignore[import-untyped]
+        from src.shared.storage import get_minio_client  # type: ignore[import-untyped]
 
         client = get_minio_client()
         client.list_buckets()
-        checks["minio"] = True
+        services["minio"] = "ok"
     except Exception:
         logger.warning("Readiness: minio check failed", exc_info=True)
-        checks["minio"] = False
+        services["minio"] = "error"
 
-    all_healthy = all(checks.values())
-    response = ReadinessResponse(
-        status="ok" if all_healthy else "degraded",
-        checks=checks,
+    all_healthy = all(v == "ok" for v in services.values())
+    overall_status = "ok" if all_healthy else "degraded"
+
+    response_data = ReadinessResponse(
+        status=overall_status,
+        services=services,
     )
 
     if not all_healthy:
-        # Return 503 so load-balancers stop routing traffic here.
-        from fastapi.responses import JSONResponse
-
-        return JSONResponse(  # type: ignore[return-value]
-            content=response.model_dump(),
+        return JSONResponse(
+            content=response_data.model_dump(),
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    return response
+    return response_data

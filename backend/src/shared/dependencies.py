@@ -6,12 +6,12 @@ from collections.abc import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.config import get_settings
-from shared.database import get_session
-from user_management.adapters.jwt_auth import JWTAuthAdapter
-from user_management.adapters.keycloak_auth import KeycloakAuthAdapter
-from user_management.adapters.postgres_users import PostgresUserRepository
-from user_management.application.services import AuthService, UserService
+from src.shared.config import get_settings
+from src.shared.database import get_session
+from src.user_management.adapters.jwt_auth import JWTAuthAdapter
+from src.user_management.adapters.keycloak_auth import KeycloakAuthAdapter
+from src.user_management.adapters.postgres_users import PostgresUserRepository
+from src.user_management.application.services import AuthService, UserService
 
 
 async def get_user_repository(

@@ -14,12 +14,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.src.simulation.domain.events import (
+from src.simulation.domain.events import (
     DomainEvent,
     SimulationCompleted,
     SimulationFailed,
 )
-from backend.src.analytics.domain.events import (
+from src.analytics.domain.events import (
     OptimizationCompleted,
     SurrogateTrainingCompleted,
 )
@@ -114,7 +114,7 @@ async def on_simulation_completed_notify(event: DomainEvent) -> None:
     # Integration point: publish to Redis notification channel.
     #
     # Example:
-    #   from backend.src.shared.pubsub import publish_notification
+    #   from src.shared.pubsub import publish_notification
     #   await publish_notification(
     #       "simulation_complete",
     #       {
@@ -226,10 +226,10 @@ def register_simulation_event_handlers(event_bus: Any) -> None:
     Args:
         event_bus: An ``EventBus`` instance.
     """
-    from backend.src.simulation.domain.events import SimulationCompleted as SC
-    from backend.src.simulation.domain.events import SimulationFailed as SF
-    from backend.src.analytics.domain.events import SurrogateTrainingCompleted as STC
-    from backend.src.analytics.domain.events import OptimizationCompleted as OC
+    from src.simulation.domain.events import SimulationCompleted as SC
+    from src.simulation.domain.events import SimulationFailed as SF
+    from src.analytics.domain.events import SurrogateTrainingCompleted as STC
+    from src.analytics.domain.events import OptimizationCompleted as OC
 
     event_bus.subscribe(SC, on_simulation_completed_collect_data)
     event_bus.subscribe(SC, on_simulation_completed_update_stats)

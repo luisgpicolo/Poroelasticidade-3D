@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from shared.config import get_settings
+from src.shared.config import get_settings
 
 
 class Base(DeclarativeBase):
@@ -48,6 +48,30 @@ def _get_session_factory() -> async_sessionmaker[AsyncSession]:
     if _session_factory is None:
         _session_factory = create_session_factory()
     return _session_factory
+
+
+_engine = None
+
+
+async def get_pool():
+    """Return the async engine, creating it if needed."""
+    global _engine
+    if _engine is None:
+        _engine = create_engine()
+    return _engine
+
+
+async def init_pool():
+    """Alias for get_pool — used during startup."""
+    return await get_pool()
+
+
+async def close_pool():
+    """Dispose the async engine and release all connections."""
+    global _engine
+    if _engine is not None:
+        await _engine.dispose()
+        _engine = None
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:

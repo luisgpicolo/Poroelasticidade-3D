@@ -10,7 +10,7 @@ import uuid
 
 from pydantic import BaseModel, Field
 
-from backend.src.simulation.domain.entities import SimulationConfig
+from src.simulation.domain.entities import SimulationConfig
 
 
 class CreateSimulationCommand(BaseModel):

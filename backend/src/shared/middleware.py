@@ -21,13 +21,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
-from shared.config import get_settings
-from shared.exceptions import (
+from src.shared.config import get_settings
+from src.shared.exceptions import (
     AuthenticationError,
     AuthorizationError,
     DomainError,
 )
-from shared.logging import (
+from src.shared.logging import (
     correlation_id_ctx,
     generate_correlation_id,
     get_logger,
@@ -210,11 +210,11 @@ def register_middleware(app: FastAPI) -> None:
     7. MetricsMiddleware (Prometheus instrumentation)
     8. CORSMiddleware (origin enforcement)
     """
-    from shared.metrics_middleware import register_metrics_middleware
-    from shared.rate_limiter import RateLimiterMiddleware
-    from shared.rbac import RateLimitMiddleware
-    from shared.security_headers import SecurityHeadersMiddleware
-    from shared.validators import InputValidationMiddleware
+    from src.shared.metrics_middleware import register_metrics_middleware
+    from src.shared.rate_limiter import RateLimiterMiddleware
+    from src.shared.rbac import RateLimitMiddleware
+    from src.shared.security_headers import SecurityHeadersMiddleware
+    from src.shared.validators import InputValidationMiddleware
 
     # Prometheus /metrics endpoint + HTTP/WebSocket instrumentation.
     register_metrics_middleware(app)

@@ -197,7 +197,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         if self._redis is not None:
             return self._redis
         try:
-            from backend.src.shared.cache import get_redis  # type: ignore[import-untyped]
+            from src.shared.cache import get_redis  # type: ignore[import-untyped]
             self._redis = get_redis()
             return self._redis
         except Exception:

@@ -10,31 +10,54 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    working_dir: /app
     env_file:
       - .env
     environment:
-      POSTGRES_HOST: postgres
+      # Database — config.py uses DB_ prefix (DatabaseSettings)
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:-poroelastic}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      DB_NAME: ${POSTGRES_DB:-poroelastic3d}
+      # Redis — config.py uses REDIS_ prefix (RedisSettings)
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
+      # MinIO — config.py uses MINIO_ prefix (MinIOSettings)
       MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      # Observability
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_ENABLED: "false"
+      # MLflow
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
       AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
       AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      # Keycloak — config.py uses KEYCLOAK_ prefix
       KEYCLOAK_SERVER_URL: http://keycloak:8080
       KEYCLOAK_REALM: poroelasticidade
       KEYCLOAK_CLIENT_ID: backend-api
       KEYCLOAK_CLIENT_SECRET: backend-api-secret-change-in-production
+      # Python
+      PYTHONPATH: /app
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       minio:
-        condition: service_started
-      keycloak:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - poroelastic-net
 
@@ -42,25 +65,43 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.worker
+    working_dir: /app
     env_file:
       - .env
     environment:
-      POSTGRES_HOST: postgres
+      # Database — config.py uses DB_ prefix
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:-poroelastic}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      DB_NAME: ${POSTGRES_DB:-poroelastic3d}
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
+      # MinIO
       MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      # Observability
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_ENABLED: "false"
+      # MLflow
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
       AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
       AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      # Python
+      PYTHONPATH: /app
     depends_on:
       redis:
         condition: service_healthy
       postgres:
         condition: service_healthy
       minio:
-        condition: service_started
+        condition: service_healthy
     networks:
       - poroelastic-net
 
@@ -84,12 +125,15 @@ services:
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://backend:8000
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      BACKEND_URL: http://backend:8000
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000
       NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
       NEXT_PUBLIC_KEYCLOAK_REALM: poroelasticidade
       NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: frontend-app
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - poroelastic-net
 
@@ -195,6 +239,12 @@ services:
     volumes:
       - minio-data:/data
     command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     networks:
       - poroelastic-net
 
@@ -324,7 +374,7 @@ services:
       postgres:
         condition: service_healthy
       minio:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 10s

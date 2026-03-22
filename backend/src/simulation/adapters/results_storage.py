@@ -16,7 +16,7 @@ from typing import Any
 from minio import Minio
 from minio.error import S3Error
 
-from backend.src.simulation.domain.value_objects import TimeStep
+from src.simulation.domain.value_objects import TimeStep
 
 logger = logging.getLogger(__name__)
 

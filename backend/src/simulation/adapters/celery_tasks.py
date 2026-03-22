@@ -16,7 +16,7 @@ import uuid
 import redis
 from celery import Celery
 
-from backend.src.shared.pubsub import (
+from src.shared.pubsub import (
     MessageType,
     build_message,
     fields_channel,
@@ -180,11 +180,11 @@ def run_simulation_task(self, simulation_id: str) -> dict:
     """
     from minio import Minio
 
-    from backend.src.simulation.adapters.fenicsx_solver import FEniCSxSolver
-    from backend.src.simulation.adapters.mesh_repository import MinIOMeshRepository
-    from backend.src.simulation.adapters.results_storage import MinIOResultsStorage
-    from backend.src.simulation.application.commands import RunSimulationCommand
-    from backend.src.simulation.application.services import SimulationService
+    from src.simulation.adapters.fenicsx_solver import FEniCSxSolver
+    from src.simulation.adapters.mesh_repository import MinIOMeshRepository
+    from src.simulation.adapters.results_storage import MinIOResultsStorage
+    from src.simulation.application.commands import RunSimulationCommand
+    from src.simulation.application.services import SimulationService
 
     sim_uuid = uuid.UUID(simulation_id)
     redis_client = redis.Redis.from_url(REDIS_URL)
@@ -217,7 +217,7 @@ def run_simulation_task(self, simulation_id: str) -> dict:
         # TODO: Replace with actual SimulationRepositoryPort adapter (e.g., PostgreSQL)
         # For now, we use an in-memory stub that will be replaced when
         # the persistence adapter is implemented.
-        from backend.src.simulation.domain.entities import Simulation, SimulationStatus
+        from src.simulation.domain.entities import Simulation, SimulationStatus
 
         class _InMemorySimulationRepo:
             """Temporary in-memory simulation repository for task execution."""

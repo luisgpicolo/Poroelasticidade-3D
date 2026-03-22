@@ -16,10 +16,10 @@ import httpx
 from jose import JWTError, jwt
 from jose.backends import RSAKey
 
-from shared.config import KeycloakSettings, get_settings
-from shared.exceptions import AuthenticationError
-from user_management.domain.entities import Role, User
-from user_management.domain.ports import AuthPort, UserRepositoryPort
+from src.shared.config import KeycloakSettings, get_settings
+from src.shared.exceptions import AuthenticationError
+from src.user_management.domain.entities import Role, User
+from src.user_management.domain.ports import AuthPort, UserRepositoryPort
 
 logger = logging.getLogger(__name__)
 

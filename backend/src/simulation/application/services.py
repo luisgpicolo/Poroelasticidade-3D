@@ -15,11 +15,11 @@ import time
 import uuid
 from typing import Any
 
-from backend.src.simulation.domain.entities import (
+from src.simulation.domain.entities import (
     Simulation,
     SimulationStatus,
 )
-from backend.src.simulation.domain.events import (
+from src.simulation.domain.events import (
     MeshGenerated,
     SimulationCompleted,
     SimulationCreated,
@@ -27,18 +27,18 @@ from backend.src.simulation.domain.events import (
     SolverStepCompleted,
     TimeStepCompleted,
 )
-from backend.src.simulation.domain.ports import (
+from src.simulation.domain.ports import (
     MeshRepositoryPort,
     ResultsStoragePort,
     SimulationRepositoryPort,
     SolverPort,
 )
-from backend.src.simulation.application.commands import (
+from src.simulation.application.commands import (
     CancelSimulationCommand,
     CreateSimulationCommand,
     RunSimulationCommand,
 )
-from backend.src.simulation.application.queries import (
+from src.simulation.application.queries import (
     GetSimulationQuery,
     GetSimulationResultsQuery,
     ListSimulationsQuery,

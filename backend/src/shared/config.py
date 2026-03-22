@@ -6,7 +6,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class DatabaseSettings(BaseSettings):
-    """PostgreSQL connection settings."""
+    """PostgreSQL connection settings.
+
+    Accepts both POSTGRES_* (from docker-compose) and DB_* env vars.
+    POSTGRES_* takes precedence via validation aliases.
+    """
 
     model_config = SettingsConfigDict(env_prefix="DB_")
 
@@ -16,6 +20,22 @@ class DatabaseSettings(BaseSettings):
     password: str = "poroelastic"
     name: str = "poroelasticidade_3d"
     echo: bool = False
+
+    def __init__(self, **kwargs):
+        import os
+        # Map POSTGRES_* env vars to DB_* so both prefixes work
+        mappings = {
+            "POSTGRES_HOST": "DB_HOST",
+            "POSTGRES_PORT": "DB_PORT",
+            "POSTGRES_USER": "DB_USER",
+            "POSTGRES_PASSWORD": "DB_PASSWORD",
+            "POSTGRES_DB": "DB_NAME",
+        }
+        for pg_key, db_key in mappings.items():
+            val = os.environ.get(pg_key)
+            if val and not os.environ.get(db_key):
+                os.environ[db_key] = val
+        super().__init__(**kwargs)
 
     @property
     def async_url(self) -> str:

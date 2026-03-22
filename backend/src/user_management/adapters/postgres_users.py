@@ -9,9 +9,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from shared.database import Base
-from user_management.domain.entities import Role, User
-from user_management.domain.ports import UserRepositoryPort
+from src.shared.database import Base
+from src.user_management.domain.entities import Role, User
+from src.user_management.domain.ports import UserRepositoryPort
 
 
 class UserModel(Base):

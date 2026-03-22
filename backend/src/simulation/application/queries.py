@@ -11,7 +11,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from backend.src.simulation.domain.entities import SimulationStatus
+from src.simulation.domain.entities import SimulationStatus
 
 
 class GetSimulationQuery(BaseModel):

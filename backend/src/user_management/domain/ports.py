@@ -5,7 +5,7 @@ from __future__ import annotations
 import abc
 import uuid
 
-from user_management.domain.entities import User
+from src.user_management.domain.entities import User
 
 
 class AuthPort(abc.ABC):

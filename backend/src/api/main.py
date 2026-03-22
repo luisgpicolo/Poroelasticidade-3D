@@ -8,8 +8,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from backend.src.api.routers import analytics, health, simulations, users, visualizations, websocket
-
 logger = logging.getLogger(__name__)
 
 API_V1_PREFIX = "/api/v1"
@@ -36,7 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Database pool ------------------------------------------------------
     try:
-        from backend.src.shared.database import init_pool, close_pool  # type: ignore[import-untyped]
+        from src.shared.database import init_pool  # type: ignore[import-untyped]
 
         await init_pool()
         logger.info("Database pool initialised")
@@ -45,7 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Redis connection ---------------------------------------------------
     try:
-        from backend.src.shared.cache import init_redis, close_redis  # type: ignore[import-untyped]
+        from src.shared.cache import init_redis  # type: ignore[import-untyped]
 
         await init_redis()
         logger.info("Redis connection established")
@@ -54,7 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Redis Pub/Sub connection -------------------------------------------
     try:
-        from backend.src.shared.pubsub import get_pubsub_redis
+        from src.shared.pubsub import get_pubsub_redis
 
         await get_pubsub_redis()
         logger.info("Redis Pub/Sub connection established")
@@ -62,7 +60,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("Redis Pub/Sub connection skipped", exc_info=True)
 
     # --- OpenTelemetry ------------------------------------------------------
-    _setup_telemetry(app)
+    try:
+        _setup_telemetry(app)
+    except Exception:
+        logger.warning("OpenTelemetry setup failed", exc_info=True)
 
     yield
 
@@ -70,7 +71,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("Shutting down Poroelasticidade 3D API...")
 
     try:
-        from backend.src.shared.pubsub import close_pubsub_redis
+        from src.shared.pubsub import close_pubsub_redis
 
         await close_pubsub_redis()
         logger.info("Redis Pub/Sub connection closed")
@@ -78,7 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         pass
 
     try:
-        from backend.src.shared.cache import close_redis  # type: ignore[import-untyped]
+        from src.shared.cache import close_redis  # type: ignore[import-untyped]
 
         await close_redis()
         logger.info("Redis connection closed")
@@ -86,7 +87,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         pass
 
     try:
-        from backend.src.shared.database import close_pool  # type: ignore[import-untyped]
+        from src.shared.database import close_pool  # type: ignore[import-untyped]
 
         await close_pool()
         logger.info("Database pool closed")
@@ -135,7 +136,7 @@ def create_app() -> FastAPI:
 
     # --- Middleware (CORS, security headers, rate limiting, validation) ------
     try:
-        from shared.middleware import register_middleware
+        from src.shared.middleware import register_middleware
 
         register_middleware(app)
         logger.info("All middleware registered (CORS, security, rate limiting, validation)")
@@ -151,18 +152,53 @@ def create_app() -> FastAPI:
             allow_headers=["*"],
         )
 
-    # --- Routers ------------------------------------------------------------
-    app.include_router(health.router, prefix=API_V1_PREFIX)
-    app.include_router(simulations.router, prefix=API_V1_PREFIX)
-    app.include_router(visualizations.router, prefix=API_V1_PREFIX)
-    app.include_router(analytics.router, prefix=API_V1_PREFIX)
-    app.include_router(users.router, prefix=API_V1_PREFIX)
-
-    # WebSocket routes are mounted at root level (no API version prefix)
-    app.include_router(websocket.router)
+    # --- Routers (each import is wrapped so a broken router won't kill the app)
+    _register_routers(app)
 
     return app
 
 
-# Convenience: allow ``uvicorn backend.src.api.main:app``
+def _register_routers(app: FastAPI) -> None:
+    """Import and register each router inside a try/except so that a single
+    broken router does not prevent the entire application from starting."""
+
+    try:
+        from src.api.routers import health
+        app.include_router(health.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register health router", exc_info=True)
+
+    try:
+        from src.api.routers import simulations
+        app.include_router(simulations.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register simulations router", exc_info=True)
+
+    try:
+        from src.api.routers import visualizations
+        app.include_router(visualizations.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register visualizations router", exc_info=True)
+
+    try:
+        from src.api.routers import analytics
+        app.include_router(analytics.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register analytics router", exc_info=True)
+
+    try:
+        from src.api.routers import users
+        app.include_router(users.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register users router", exc_info=True)
+
+    try:
+        from src.api.routers import websocket
+        # WebSocket routes are mounted at root level (no API version prefix)
+        app.include_router(websocket.router)
+    except Exception:
+        logger.warning("Failed to register websocket router", exc_info=True)
+
+
+# Convenience: allow ``uvicorn src.api.main:app``
 app = create_app()

@@ -19,18 +19,6 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
-from jose import JWTError, jwt
-
-from backend.src.api.websocket_manager import manager
-from backend.src.shared.config import get_settings
-from backend.src.shared.pubsub import (
-    NOTIFICATION_CHANNEL,
-    MessageType,
-    build_message,
-    fields_channel,
-    progress_channel,
-    subscribe,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -45,25 +33,60 @@ HEARTBEAT_INTERVAL_SECONDS = 30
 
 
 # ---------------------------------------------------------------------------
+# Lazy imports -- so this module can load even if jose / redis are missing
+# ---------------------------------------------------------------------------
+
+def _get_manager():
+    """Lazily import the WebSocket ConnectionManager singleton."""
+    from src.api.websocket_manager import manager
+    return manager
+
+
+def _get_settings():
+    """Lazily import and return application settings."""
+    from src.shared.config import get_settings
+    return get_settings()
+
+
+def _get_pubsub_helpers():
+    """Lazily import pub/sub helpers. Returns a dict or None on failure."""
+    try:
+        from src.shared.pubsub import (
+            NOTIFICATION_CHANNEL,
+            MessageType,
+            build_message,
+            fields_channel,
+            progress_channel,
+            subscribe,
+        )
+        return {
+            "NOTIFICATION_CHANNEL": NOTIFICATION_CHANNEL,
+            "MessageType": MessageType,
+            "build_message": build_message,
+            "fields_channel": fields_channel,
+            "progress_channel": progress_channel,
+            "subscribe": subscribe,
+        }
+    except Exception:
+        logger.warning("Pub/sub helpers not available")
+        return None
+
+
+# ---------------------------------------------------------------------------
 # JWT authentication helper
 # ---------------------------------------------------------------------------
 
 
 async def _authenticate_ws(token: str | None) -> dict | None:
-    """Validate a JWT token and return its claims, or ``None`` on failure.
-
-    Args:
-        token: The raw JWT string from the ``token`` query parameter.
-
-    Returns:
-        Decoded claims dictionary, or ``None`` if validation fails.
-    """
+    """Validate a JWT token and return its claims, or ``None`` on failure."""
     if not token:
         return None
 
-    settings = get_settings()
     try:
-        claims: dict = jwt.decode(
+        from jose import JWTError, jwt as jose_jwt
+
+        settings = _get_settings()
+        claims: dict = jose_jwt.decode(
             token,
             settings.auth.secret_key,
             algorithms=[settings.auth.algorithm],
@@ -71,7 +94,7 @@ async def _authenticate_ws(token: str | None) -> dict | None:
         if "sub" not in claims:
             return None
         return claims
-    except JWTError:
+    except Exception:
         logger.warning("WebSocket JWT validation failed")
         return None
 
@@ -81,13 +104,20 @@ async def _authenticate_ws(token: str | None) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-async def _heartbeat_loop(websocket: WebSocket) -> None:
-    """Send periodic heartbeat pings to keep the connection alive.
+def _build_heartbeat_message() -> str:
+    """Build a heartbeat JSON message, falling back to simple JSON."""
+    try:
+        ps = _get_pubsub_helpers()
+        if ps:
+            return ps["build_message"](ps["MessageType"].HEARTBEAT, {})
+    except Exception:
+        pass
+    return json.dumps({"type": "heartbeat", "data": {}})
 
-    This coroutine runs indefinitely and should be used as a background
-    task that is cancelled when the WebSocket closes.
-    """
-    hb_message = build_message(MessageType.HEARTBEAT, {})
+
+async def _heartbeat_loop(websocket: WebSocket) -> None:
+    """Send periodic heartbeat pings to keep the connection alive."""
+    hb_message = _build_heartbeat_message()
     while True:
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
         try:
@@ -108,23 +138,19 @@ async def _bridge_redis_to_ws(
     *,
     broadcast_key: str | None = None,
 ) -> None:
-    """Subscribe to a Redis channel and forward messages to a WebSocket.
+    """Subscribe to a Redis channel and forward messages to a WebSocket."""
+    ps = _get_pubsub_helpers()
+    if ps is None:
+        logger.warning("Cannot bridge Redis to WS: pubsub not available")
+        return
 
-    Also bridges messages through the :pydata:`ConnectionManager` so that
-    all connected clients receive the data.
-
-    Args:
-        websocket: The WebSocket connection to send messages through.
-        channel: Redis pub/sub channel to subscribe to.
-        simulation_id: If set, broadcast through the manager's simulation group.
-        broadcast_key: If set, broadcast through the manager's topic group.
-    """
-    async for message in subscribe(channel):
+    mgr = _get_manager()
+    async for message in ps["subscribe"](channel):
         try:
             if simulation_id is not None:
-                await manager.broadcast_to_simulation(simulation_id, message)
+                await mgr.broadcast_to_simulation(simulation_id, message)
             elif broadcast_key is not None:
-                await manager.broadcast_to_topic(broadcast_key, message)
+                await mgr.broadcast_to_topic(broadcast_key, message)
             else:
                 await websocket.send_text(message)
         except Exception:
@@ -143,18 +169,7 @@ async def ws_simulation_progress(
     simulation_id: UUID,
     token: str | None = Query(None),
 ) -> None:
-    """Stream simulation progress updates in real time.
-
-    Publishes JSON frames containing step index, physical time,
-    convergence residual, and overall progress percentage.
-
-    Authentication is required via the ``token`` query parameter.
-
-    Args:
-        websocket: The WebSocket connection.
-        simulation_id: UUID of the simulation to watch.
-        token: JWT authentication token.
-    """
+    """Stream simulation progress updates in real time."""
     # --- Authenticate -------------------------------------------------------
     claims = await _authenticate_ws(token)
     if claims is None:
@@ -162,30 +177,27 @@ async def ws_simulation_progress(
         return
 
     sid = str(simulation_id)
-    await manager.connect_simulation(websocket, sid)
+    mgr = _get_manager()
+    await mgr.connect_simulation(websocket, sid)
 
-    # Start heartbeat in background
     heartbeat_task = asyncio.create_task(_heartbeat_loop(websocket))
     redis_task: asyncio.Task | None = None
 
     try:
-        # Bridge Redis -> all connected WebSocket clients for this simulation
-        channel = progress_channel(sid)
-        redis_task = asyncio.create_task(
-            _bridge_redis_to_ws(websocket, channel, simulation_id=sid)
-        )
+        ps = _get_pubsub_helpers()
+        if ps:
+            channel = ps["progress_channel"](sid)
+            redis_task = asyncio.create_task(
+                _bridge_redis_to_ws(websocket, channel, simulation_id=sid)
+            )
 
-        # Keep the connection open and handle client messages / disconnects
         while True:
-            # Wait for client messages (or disconnect).  Clients may send
-            # JSON commands like {"action": "ping"} but we don't require it.
             try:
                 data = await websocket.receive_text()
-                # Echo back a pong if client sends a ping
                 try:
                     msg = json.loads(data)
                     if msg.get("action") == "ping":
-                        pong = build_message(MessageType.HEARTBEAT, {"echo": "pong"})
+                        pong = _build_heartbeat_message()
                         await websocket.send_text(pong)
                 except (json.JSONDecodeError, TypeError):
                     pass
@@ -198,7 +210,7 @@ async def ws_simulation_progress(
         heartbeat_task.cancel()
         if redis_task is not None:
             redis_task.cancel()
-        await manager.disconnect_simulation(websocket, sid)
+        await mgr.disconnect_simulation(websocket, sid)
         logger.info("Cleaned up progress WS for simulation %s", sid)
 
 
@@ -208,34 +220,26 @@ async def ws_simulation_fields(
     simulation_id: UUID,
     token: str | None = Query(None),
 ) -> None:
-    """Stream field data snapshots (displacement, pressure, von Mises).
-
-    Each frame contains the field values for a completed time step.
-
-    Authentication is required via the ``token`` query parameter.
-
-    Args:
-        websocket: The WebSocket connection.
-        simulation_id: UUID of the simulation to watch.
-        token: JWT authentication token.
-    """
-    # --- Authenticate -------------------------------------------------------
+    """Stream field data snapshots (displacement, pressure, von Mises)."""
     claims = await _authenticate_ws(token)
     if claims is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
     sid = str(simulation_id)
-    await manager.connect_simulation(websocket, sid)
+    mgr = _get_manager()
+    await mgr.connect_simulation(websocket, sid)
 
     heartbeat_task = asyncio.create_task(_heartbeat_loop(websocket))
     redis_task: asyncio.Task | None = None
 
     try:
-        channel = fields_channel(sid)
-        redis_task = asyncio.create_task(
-            _bridge_redis_to_ws(websocket, channel, simulation_id=sid)
-        )
+        ps = _get_pubsub_helpers()
+        if ps:
+            channel = ps["fields_channel"](sid)
+            redis_task = asyncio.create_task(
+                _bridge_redis_to_ws(websocket, channel, simulation_id=sid)
+            )
 
         while True:
             try:
@@ -243,7 +247,7 @@ async def ws_simulation_fields(
                 try:
                     msg = json.loads(data)
                     if msg.get("action") == "ping":
-                        pong = build_message(MessageType.HEARTBEAT, {"echo": "pong"})
+                        pong = _build_heartbeat_message()
                         await websocket.send_text(pong)
                 except (json.JSONDecodeError, TypeError):
                     pass
@@ -256,7 +260,7 @@ async def ws_simulation_fields(
         heartbeat_task.cancel()
         if redis_task is not None:
             redis_task.cancel()
-        await manager.disconnect_simulation(websocket, sid)
+        await mgr.disconnect_simulation(websocket, sid)
         logger.info("Cleaned up fields WS for simulation %s", sid)
 
 
@@ -265,37 +269,29 @@ async def ws_notifications(
     websocket: WebSocket,
     token: str | None = Query(None),
 ) -> None:
-    """Broadcast system-wide notifications to connected clients.
-
-    Events include simulation completion, errors, and other system
-    alerts.
-
-    Authentication is required via the ``token`` query parameter.
-
-    Args:
-        websocket: The WebSocket connection.
-        token: JWT authentication token.
-    """
-    # --- Authenticate -------------------------------------------------------
+    """Broadcast system-wide notifications to connected clients."""
     claims = await _authenticate_ws(token)
     if claims is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
     topic = "notifications"
-    await manager.connect_topic(websocket, topic)
+    mgr = _get_manager()
+    await mgr.connect_topic(websocket, topic)
 
     heartbeat_task = asyncio.create_task(_heartbeat_loop(websocket))
     redis_task: asyncio.Task | None = None
 
     try:
-        redis_task = asyncio.create_task(
-            _bridge_redis_to_ws(
-                websocket,
-                NOTIFICATION_CHANNEL,
-                broadcast_key=topic,
+        ps = _get_pubsub_helpers()
+        if ps:
+            redis_task = asyncio.create_task(
+                _bridge_redis_to_ws(
+                    websocket,
+                    ps["NOTIFICATION_CHANNEL"],
+                    broadcast_key=topic,
+                )
             )
-        )
 
         while True:
             try:
@@ -303,7 +299,7 @@ async def ws_notifications(
                 try:
                     msg = json.loads(data)
                     if msg.get("action") == "ping":
-                        pong = build_message(MessageType.HEARTBEAT, {"echo": "pong"})
+                        pong = _build_heartbeat_message()
                         await websocket.send_text(pong)
                 except (json.JSONDecodeError, TypeError):
                     pass
@@ -316,5 +312,5 @@ async def ws_notifications(
         heartbeat_task.cancel()
         if redis_task is not None:
             redis_task.cancel()
-        await manager.disconnect_topic(websocket, topic)
+        await mgr.disconnect_topic(websocket, topic)
         logger.info("Cleaned up notifications WebSocket")

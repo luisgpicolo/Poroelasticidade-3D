@@ -57,7 +57,7 @@ class UserProfile(BaseModel):
     email: str
     full_name: str
     is_active: bool = True
-    created_at: datetime
+    created_at: datetime | None = None
 
 
 # ---------------------------------------------------------------------------

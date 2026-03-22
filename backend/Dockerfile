@@ -28,6 +28,12 @@ RUN apt-get update && \
 COPY --from=builder /install /usr/local
 COPY src/ ./src/
 COPY alembic/ ./alembic/
+COPY alembic.ini ./alembic.ini
+
+# Create symlink so "backend.src" imports resolve (code uses both "src." and "backend.src.")
+RUN ln -s /app /app/backend
+
+ENV PYTHONPATH=/app
 
 RUN chown -R appuser:appuser /app
 USER appuser
@@ -35,6 +41,6 @@ USER appuser
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
 
 CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

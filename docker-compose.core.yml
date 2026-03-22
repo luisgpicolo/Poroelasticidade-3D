@@ -1,0 +1,69 @@
+# docker-compose.core.yml
+# Override file that disables non-essential services for faster initial startup.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.core.yml up -d
+#
+# This starts ONLY: postgres, redis, minio, backend, worker, frontend
+# It disables: keycloak, dagster, mlflow, grafana, prometheus, loki, tempo,
+#              otel-collector, node-exporter, cadvisor, streamlit
+
+version: "3.9"
+
+services:
+  # --- Disable Keycloak stack ---
+  keycloak-db:
+    profiles: ["full"]
+
+  keycloak:
+    profiles: ["full"]
+
+  # --- Disable Observability stack ---
+  grafana:
+    profiles: ["full"]
+
+  prometheus:
+    profiles: ["full"]
+
+  node-exporter:
+    profiles: ["full"]
+
+  cadvisor:
+    profiles: ["full"]
+
+  loki:
+    profiles: ["full"]
+
+  tempo:
+    profiles: ["full"]
+
+  otel-collector:
+    profiles: ["full"]
+
+  # --- Disable MLflow ---
+  mlflow:
+    profiles: ["full"]
+
+  # --- Disable Dagster ---
+  dagster-postgres:
+    profiles: ["full"]
+
+  dagster-webserver:
+    profiles: ["full"]
+
+  dagster-daemon:
+    profiles: ["full"]
+
+  # --- Disable Streamlit ---
+  streamlit:
+    profiles: ["full"]
+
+  # --- Override backend to remove keycloak dependency ---
+  backend:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy

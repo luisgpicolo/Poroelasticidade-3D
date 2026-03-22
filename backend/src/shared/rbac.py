@@ -22,10 +22,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from shared.config import get_settings
-from shared.exceptions import AuthenticationError, AuthorizationError
-from user_management.adapters.keycloak_auth import KeycloakAuthAdapter
-from user_management.domain.entities import Role, User
+from src.shared.config import get_settings
+from src.shared.exceptions import AuthenticationError, AuthorizationError
+from src.user_management.adapters.keycloak_auth import KeycloakAuthAdapter
+from src.user_management.domain.entities import Role, User
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +43,8 @@ def _get_keycloak_adapter() -> KeycloakAuthAdapter:
     """Lazy-initialise and return the Keycloak auth adapter singleton."""
     global _keycloak_adapter  # noqa: PLW0603
     if _keycloak_adapter is None:
-        from shared.database import _get_session_factory
-        from user_management.adapters.postgres_users import PostgresUserRepository
+        from src.shared.database import _get_session_factory
+        from src.user_management.adapters.postgres_users import PostgresUserRepository
 
         # The adapter needs a UserRepositoryPort. We create a lightweight
         # wrapper that will use a fresh session for each request. Actual

@@ -22,7 +22,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Callable, Coroutine
 
-from backend.src.simulation.domain.events import DomainEvent
+from src.simulation.domain.events import DomainEvent
 
 logger = logging.getLogger(__name__)
 

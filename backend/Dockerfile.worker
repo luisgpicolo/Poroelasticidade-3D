@@ -14,9 +14,14 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY src/ ./src/
 
+# Create symlink so "backend.src" imports resolve (code uses both "src." and "backend.src.")
+RUN ln -s /app /app/backend
+
 # Non-root user (dolfinx image ships with 'fenics' user)
 RUN chown -R fenics:fenics /app
 USER fenics
 
-CMD ["celery", "-A", "src.simulation.celery_app", "worker", \
+ENV PYTHONPATH=/app
+
+CMD ["celery", "-A", "src.simulation.adapters.celery_tasks:celery_app", "worker", \
      "--loglevel=info", "--concurrency=2", "--pool=prefork"]

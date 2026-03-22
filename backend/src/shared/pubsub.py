@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator
 
 import redis.asyncio as aioredis
 
-from backend.src.shared.config import get_settings
+from src.shared.config import get_settings
 
 logger = logging.getLogger(__name__)
 
