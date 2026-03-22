@@ -5,6 +5,8 @@ Provides:
 - Test database session with automatic rollback
 - Mock Redis connection
 - Factory classes for domain entities
+- FEniCSx solver fixture (skip if not available)
+- Testcontainer fixtures for PostgreSQL, Redis, MinIO
 """
 
 from __future__ import annotations
@@ -33,6 +35,72 @@ from src.analytics.domain.entities import (
     SurrogateModelType,
     TrainingRun,
     TrainingStatus,
+)
+
+
+# ---------------------------------------------------------------------------
+# Dependency availability flags
+# ---------------------------------------------------------------------------
+
+try:
+    from mpi4py import MPI  # noqa: F401
+    from dolfinx import mesh as dmesh  # noqa: F401
+    HAS_FENICSX = True
+except ImportError:
+    HAS_FENICSX = False
+
+try:
+    from testcontainers.postgres import PostgresContainer  # noqa: F401
+    HAS_TESTCONTAINERS_PG = True
+except ImportError:
+    HAS_TESTCONTAINERS_PG = False
+
+try:
+    from testcontainers.redis import RedisContainer  # noqa: F401
+    HAS_TESTCONTAINERS_REDIS = True
+except ImportError:
+    HAS_TESTCONTAINERS_REDIS = False
+
+try:
+    from testcontainers.minio import MinioContainer  # noqa: F401
+    HAS_TESTCONTAINERS_MINIO = True
+except ImportError:
+    HAS_TESTCONTAINERS_MINIO = False
+
+try:
+    import hypothesis  # noqa: F401
+    HAS_HYPOTHESIS = True
+except ImportError:
+    HAS_HYPOTHESIS = False
+
+
+# ---------------------------------------------------------------------------
+# Skip markers
+# ---------------------------------------------------------------------------
+
+requires_fenicsx = pytest.mark.skipif(
+    not HAS_FENICSX,
+    reason="FEniCSx/DOLFINx not installed",
+)
+
+requires_testcontainers_pg = pytest.mark.skipif(
+    not HAS_TESTCONTAINERS_PG,
+    reason="testcontainers[postgres] not installed",
+)
+
+requires_testcontainers_redis = pytest.mark.skipif(
+    not HAS_TESTCONTAINERS_REDIS,
+    reason="testcontainers[redis] not installed",
+)
+
+requires_testcontainers_minio = pytest.mark.skipif(
+    not HAS_TESTCONTAINERS_MINIO,
+    reason="testcontainers[minio] not installed",
+)
+
+requires_hypothesis = pytest.mark.skipif(
+    not HAS_HYPOTHESIS,
+    reason="hypothesis not installed",
 )
 
 
@@ -146,7 +214,7 @@ def make_training_run(model_id: str | None = None, **overrides) -> TrainingRun:
 
 
 # ---------------------------------------------------------------------------
-# Fixtures
+# Fixtures — basic
 # ---------------------------------------------------------------------------
 
 @pytest.fixture()
@@ -189,3 +257,92 @@ async def async_client() -> AsyncGenerator[AsyncClient, None]:
 
     # Placeholder until the app is wired up
     yield AsyncClient(base_url="http://test")  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# Fixtures — FEniCSx solver
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def fenicsx_solver():
+    """Provide a BiotSolver configured for a small Terzaghi test.
+
+    Skipped automatically if FEniCSx is not installed.
+    """
+    if not HAS_FENICSX:
+        pytest.skip("FEniCSx/DOLFINx not installed")
+
+    from solver.material import PoroelasticMaterial
+    from solver.biot_solver import BiotSolver
+
+    mat = PoroelasticMaterial(
+        E=1e9,
+        nu=0.25,
+        k=1e-14,
+        alpha=1.0,
+        phi=0.2,
+        mu_f=1e-3,
+    )
+
+    params = {
+        "material": mat,
+        "geometry": {"lx": 1.0, "ly": 1.0, "lz": 1.0},
+        "mesh": {"element_type": "tet4", "n_elements": [4, 4, 4]},
+        "time": {"T": 1.0, "num_steps": 5, "dt": 0.2},
+        "loading": {"P0": 1e6},
+    }
+
+    solver = BiotSolver(params)
+    return solver
+
+
+# ---------------------------------------------------------------------------
+# Fixtures — Testcontainers (database, redis, minio)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="session")
+def postgres_url():
+    """Start a PostgreSQL testcontainer and return the connection URL.
+
+    Skipped if testcontainers[postgres] is not installed.
+    """
+    if not HAS_TESTCONTAINERS_PG:
+        pytest.skip("testcontainers[postgres] not installed")
+
+    from testcontainers.postgres import PostgresContainer
+
+    with PostgresContainer("postgres:16-alpine") as pg:
+        url = pg.get_connection_url()
+        yield url
+
+
+@pytest.fixture(scope="session")
+def redis_url():
+    """Start a Redis testcontainer and return the connection URL.
+
+    Skipped if testcontainers[redis] is not installed.
+    """
+    if not HAS_TESTCONTAINERS_REDIS:
+        pytest.skip("testcontainers[redis] not installed")
+
+    from testcontainers.redis import RedisContainer
+
+    with RedisContainer("redis:7-alpine") as r:
+        url = f"redis://{r.get_container_host_ip()}:{r.get_exposed_port(6379)}"
+        yield url
+
+
+@pytest.fixture(scope="session")
+def minio_url():
+    """Start a MinIO testcontainer and return the endpoint URL.
+
+    Skipped if testcontainers[minio] is not installed.
+    """
+    if not HAS_TESTCONTAINERS_MINIO:
+        pytest.skip("testcontainers[minio] not installed")
+
+    from testcontainers.minio import MinioContainer
+
+    with MinioContainer() as m:
+        config = m.get_config()
+        yield config

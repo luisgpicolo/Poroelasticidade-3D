@@ -70,6 +70,29 @@ class TestSimulationCreationFlow:
         sim.mark_cancelled()
         assert sim.status == SimulationStatus.CANCELLED
 
+    def test_multiple_simulations_independent(self) -> None:
+        """Multiple simulation instances don't share state."""
+        sim1 = make_simulation(name="Sim A")
+        sim2 = make_simulation(name="Sim B")
+
+        sim1.mark_running(total_steps=10)
+        sim1.advance_step(5)
+
+        assert sim2.status == SimulationStatus.PENDING
+        assert sim2.progress == 0.0
+        assert sim1.id != sim2.id
+
+    def test_progress_monotonically_increases(self) -> None:
+        """Progress should increase as steps advance."""
+        sim = make_simulation()
+        sim.mark_running(total_steps=10)
+
+        prev_progress = 0.0
+        for step in range(1, 11):
+            sim.advance_step(step)
+            assert sim.progress >= prev_progress
+            prev_progress = sim.progress
+
 
 # =========================================================================
 # Persistence stubs (to be wired once DB layer exists)
