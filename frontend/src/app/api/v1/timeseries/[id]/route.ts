@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../../solver/_backend-proxy";
 import { timeseriesStore } from "../_timeseries-store";
 import { solverStore } from "../../solver/_solver-store";
 
@@ -18,8 +19,15 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (!id || typeof id !== "string") {
     return NextResponse.json(
       { detail: "Missing simulation id" },
-      { status: 400 }
+      { status: 400 },
     );
+  }
+
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const backendResp = await proxyToBackend(`/api/v1/timeseries/${id}`);
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
   }
 
   // Check if we have cached timeseries results for this id
@@ -33,7 +41,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (!solverResults) {
     return NextResponse.json(
       { detail: `Simulation result not found: ${id}` },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -42,12 +50,14 @@ export async function GET(_request: NextRequest, { params }: Params) {
     const timeSteps = solverResults.mesh?.time_steps || [];
     const probeLines = solverResults.probes?.probe_lines || [];
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const timeseries: Record<string, any> = {
       simulation_id: id,
       solver_type: solverResults.solver_type,
       element_type: solverResults.element_type,
       num_timesteps: timeSteps.length,
       time_steps: timeSteps,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       probes: probeLines.map((probe: any) => ({
         id: probe.id,
         label: probe.label,
@@ -65,7 +75,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       { detail: `Analysis failed: ${message}` },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

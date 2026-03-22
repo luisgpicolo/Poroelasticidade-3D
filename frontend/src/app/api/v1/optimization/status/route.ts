@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
+import { proxyToBackend } from "../../solver/_backend-proxy";
 import { optimizationStore } from "../_optimization-store";
 
 /**
  * GET /api/v1/optimization/status
  *   Returns the current progress of the Bayesian optimization.
- *   Reads from the in-memory optimization store.
  */
 
 export async function GET() {
+  const backendResp = await proxyToBackend("/api/v1/optimization/status");
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
   // If final results exist and no progress data, optimization is complete
   if (optimizationStore.hasResults() && !optimizationStore.getProgress()) {
     return NextResponse.json({

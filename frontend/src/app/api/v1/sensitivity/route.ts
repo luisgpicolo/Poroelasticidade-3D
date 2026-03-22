@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../solver/_backend-proxy";
 import { sensitivityStore } from "./_sensitivity-store";
 
 /**
  * GET  /api/v1/sensitivity
- *   Returns sensitivity results if they exist in memory.
+ *   Returns sensitivity results if they exist.
  *
  * POST /api/v1/sensitivity
- *   Starts sensitivity analysis (simulated in-memory for Vercel).
+ *   Starts sensitivity analysis.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise runs simulated in-memory analysis.
  */
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
+  const backendResp = await proxyToBackend("/api/v1/sensitivity");
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
   const data = sensitivityStore.getResults();
 
   if (!data) {
@@ -20,7 +29,7 @@ export async function GET() {
         message:
           "No sensitivity results yet. POST to /api/v1/sensitivity to start an analysis.",
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -30,6 +39,15 @@ export async function GET() {
 // ── POST: launch sensitivity analysis ───────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
+    const backendResp = await proxyToBackend("/api/v1/sensitivity", {
+      method: "POST",
+      body: "{}",
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
     // Set initial progress
     sensitivityStore.setProgress({
       status: "running",
@@ -58,7 +76,8 @@ export async function POST(_request: NextRequest) {
         created_at: new Date().toISOString(),
         parameters: [],
         sobol_indices: {},
-        message: "Sensitivity analysis completed successfully (in-memory simulation).",
+        message:
+          "Sensitivity analysis completed successfully (in-memory simulation).",
       });
 
       // Clear progress to signal completion
@@ -81,7 +100,9 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error starting analysis";
+      error instanceof Error
+        ? error.message
+        : "Unknown error starting analysis";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

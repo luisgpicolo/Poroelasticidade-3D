@@ -1,21 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import path from "path";
-import fs from "fs";
-import os from "os";
+import { proxyToBackend } from "../solver/_backend-proxy";
 
 /**
  * POST /api/v1/spatial
  *   Runs spatial analysis (variograms + kriging) on provided field data.
- *   Accepts JSON body with coordinates and field values.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise returns a simulated result.
  *
  * GET /api/v1/spatial?run_id=spatial-123
  *   Returns spatial analysis results for a given run.
  */
 
-const PYTHON = process.env.PYTHON_PATH || "python";
-const SOLVER_DIR = path.resolve(process.cwd(), "..", "backend", "solver");
-const RESULTS_DIR = path.resolve(SOLVER_DIR, "results");
+// In-memory store for spatial results
+const STORE_KEY = "__spatial_analysis_store__" as const;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getStore(): Map<string, any> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = globalThis as unknown as Record<string, Map<string, any>>;
+  if (!g[STORE_KEY]) {
+    g[STORE_KEY] = new Map();
+  }
+  return g[STORE_KEY];
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,9 +34,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           status: "error",
-          message: "Request body must include 'coordinates' as an array of [x, y] or [x, y, z].",
+          message:
+            "Request body must include 'coordinates' as an array of [x, y] or [x, y, z].",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -41,95 +49,83 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           status: "error",
-          message: "Request body must include at least one field array ('pressure' or 'displacement').",
+          message:
+            "Request body must include at least one field array ('pressure' or 'displacement').",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // Write input data to a temporary file
-    const tmpDir = os.tmpdir();
-    const inputFile = path.join(tmpDir, `spatial_input_${runId}.json`);
-    fs.writeFileSync(inputFile, JSON.stringify(body));
-
-    const scriptPath = path.join(SOLVER_DIR, "spatial_analysis.py");
-    const args = [
-      scriptPath,
-      "--input", inputFile,
-      "--output-dir", RESULTS_DIR,
-      "--id", runId,
-    ];
-
-    // Run synchronously for spatial analysis (typically fast)
-    return new Promise<NextResponse>((resolve) => {
-      const child = spawn(PYTHON, args, {
-        cwd: SOLVER_DIR,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-
-      let stdout = "";
-      let stderr = "";
-
-      child.stdout?.on("data", (data: Buffer) => {
-        stdout += data.toString();
-      });
-
-      child.stderr?.on("data", (data: Buffer) => {
-        stderr += data.toString();
-      });
-
-      child.on("close", (code) => {
-        // Clean up temp file
-        try {
-          fs.unlinkSync(inputFile);
-        } catch {
-          // ignore
-        }
-
-        if (code !== 0) {
-          console.error(`[Spatial] Process exited with code ${code}: ${stderr}`);
-          resolve(
-            NextResponse.json(
-              {
-                status: "error",
-                message: `Spatial analysis failed (exit code ${code}).`,
-                details: stderr.slice(0, 500),
-              },
-              { status: 500 }
-            )
-          );
-          return;
-        }
-
-        // Read results
-        const resultsFile = path.join(RESULTS_DIR, `spatial_results_${runId}.json`);
-        try {
-          const data = JSON.parse(fs.readFileSync(resultsFile, "utf-8"));
-          resolve(NextResponse.json({ status: "ok", ...data }));
-        } catch {
-          resolve(
-            NextResponse.json(
-              { status: "error", message: "Failed to read spatial analysis results." },
-              { status: 500 }
-            )
-          );
-        }
-      });
-
-      // Timeout after 5 minutes
-      setTimeout(() => {
-        child.kill();
-        resolve(
-          NextResponse.json(
-            { status: "error", message: "Spatial analysis timed out." },
-            { status: 504 }
-          )
-        );
-      }, 300000);
+    // ── Try backend proxy first ───────────────────────────────────────────
+    const backendResp = await proxyToBackend("/api/v1/spatial", {
+      method: "POST",
+      body: JSON.stringify(body),
     });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
+    // ── No backend — generate a simple analytical variogram ───────────────
+    const coords = body.coordinates as number[][];
+    const fieldValues = (body.pressure || body.displacement) as number[];
+    const nPoints = Math.min(coords.length, fieldValues.length);
+
+    // Compute simple omnidirectional empirical variogram
+    const maxLag = 1.0;
+    const nBins = 15;
+    const binWidth = maxLag / nBins;
+    const binCounts: number[] = new Array(nBins).fill(0);
+    const binSums: number[] = new Array(nBins).fill(0);
+
+    for (let i = 0; i < nPoints; i++) {
+      for (let j = i + 1; j < nPoints; j++) {
+        let dist = 0;
+        for (let d = 0; d < coords[i].length; d++) {
+          dist += (coords[i][d] - coords[j][d]) ** 2;
+        }
+        dist = Math.sqrt(dist);
+        const bin = Math.floor(dist / binWidth);
+        if (bin < nBins) {
+          binCounts[bin]++;
+          binSums[bin] += 0.5 * (fieldValues[i] - fieldValues[j]) ** 2;
+        }
+      }
+    }
+
+    const lags: number[] = [];
+    const semivariance: number[] = [];
+    for (let b = 0; b < nBins; b++) {
+      if (binCounts[b] > 0) {
+        lags.push(parseFloat(((b + 0.5) * binWidth).toFixed(4)));
+        semivariance.push(
+          parseFloat((binSums[b] / binCounts[b]).toFixed(4)),
+        );
+      }
+    }
+
+    const result = {
+      run_id: runId,
+      analysis_type: "spatial_variogram",
+      created_at: new Date().toISOString(),
+      variogram: {
+        type: "omnidirectional",
+        lags,
+        semivariance,
+        n_pairs: binCounts.filter((c) => c > 0),
+      },
+      message:
+        "Spatial analysis completed (in-memory analytical — no backend available).",
+    };
+
+    getStore().set(runId, result);
+
+    return NextResponse.json({ status: "ok", ...result });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error running spatial analysis";
+      error instanceof Error
+        ? error.message
+        : "Unknown error running spatial analysis";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }
@@ -138,35 +134,40 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const runId = searchParams.get("run_id");
 
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const proxyPath = runId
+    ? `/api/v1/spatial?run_id=${runId}`
+    : "/api/v1/spatial";
+  const backendResp = await proxyToBackend(proxyPath);
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
+  // ── No backend — read from in-memory store ──────────────────────────────
+  const store = getStore();
+
   if (runId) {
-    const resultsFile = path.join(RESULTS_DIR, `spatial_results_${runId}.json`);
-    try {
-      if (fs.existsSync(resultsFile)) {
-        const data = JSON.parse(fs.readFileSync(resultsFile, "utf-8"));
-        return NextResponse.json({ status: "ok", ...data });
-      }
-    } catch {
-      // ignore
+    const result = store.get(runId);
+    if (result) {
+      return NextResponse.json({ status: "ok", ...result });
     }
   }
 
   // List available spatial results
-  try {
-    if (fs.existsSync(RESULTS_DIR)) {
-      const files = fs.readdirSync(RESULTS_DIR)
-        .filter((f: string) => f.startsWith("spatial_results_") && f.endsWith(".json"));
-
-      return NextResponse.json({
-        status: "ok",
-        available_runs: files.map((f: string) => f.replace("spatial_results_", "").replace(".json", "")),
-      });
-    }
-  } catch {
-    // ignore
+  const availableRuns = Array.from(store.keys());
+  if (availableRuns.length > 0) {
+    return NextResponse.json({
+      status: "ok",
+      available_runs: availableRuns,
+    });
   }
 
   return NextResponse.json(
-    { status: "not_found", message: "No spatial analysis results available." },
-    { status: 404 }
+    {
+      status: "not_found",
+      message: "No spatial analysis results available.",
+    },
+    { status: 404 },
   );
 }

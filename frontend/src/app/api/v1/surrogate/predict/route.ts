@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { execSync } from "child_process";
-import path from "path";
+import { proxyToBackend } from "../../solver/_backend-proxy";
 
 /**
  * POST /api/v1/surrogate/predict
- *   Receives parameters {k, E, alpha, phi, nu}, loads trained model,
- *   runs quick Python prediction, returns result.
+ *   Receives parameters {k, E, alpha, phi, nu}, returns prediction.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise returns a simple analytical estimate.
  */
 
 export async function POST(request: NextRequest) {
@@ -15,34 +15,62 @@ export async function POST(request: NextRequest) {
 
     if (k == null || E == null || alpha == null || phi == null || nu == null) {
       return NextResponse.json(
-        { status: "error", message: "Missing required parameters: k, E, alpha, phi, nu" },
-        { status: 400 }
+        {
+          status: "error",
+          message: "Missing required parameters: k, E, alpha, phi, nu",
+        },
+        { status: 400 },
       );
     }
 
-    const solverDir = path.join(process.cwd(), "..", "backend", "solver");
-    const pythonExe = "D:\\fenicsx\\python.exe";
-    const script = path.join(solverDir, "surrogate_model.py");
+    // ── Try backend proxy first ───────────────────────────────────────────
+    const backendResp = await proxyToBackend("/api/v1/surrogate/predict", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
 
-    const paramsJson = JSON.stringify({ k, E, alpha, phi, nu });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
 
-    // Run prediction synchronously (should be fast, < 1s)
-    const output = execSync(
-      `"${pythonExe}" "${script}" --predict "${paramsJson.replace(/"/g, '\\"')}"`,
-      {
-        cwd: solverDir,
-        timeout: 15_000,
-        encoding: "utf-8",
-        stdio: ["pipe", "pipe", "pipe"],
-      }
-    );
+    // ── No backend — return analytical prediction ─────────────────────────
+    // Simplified Terzaghi consolidation estimate
+    const G = E / (2.0 * (1.0 + nu));
+    const K_dr = E / (3.0 * (1.0 - 2.0 * nu));
+    const K_f = 2.2e9;
+    const K_s = 36.0e9;
+    const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s);
+    const S_e = (alpha * alpha) / K_dr + 1.0 / M_biot;
+    const cv = k / (1e-3 * S_e); // mu_f = 1e-3
+    const mv = 1.0 / (K_dr + (4.0 * G) / 3.0);
+    const P0 = 1e6; // reference load
+    const H = 1.0; // reference height
 
-    // Parse the JSON output from stdout
-    const lines = output.trim().split("\n");
-    const jsonLine = lines[lines.length - 1];
-    const result = JSON.parse(jsonLine);
+    // Consolidation at t=10s (dimensionless time T = cv*t/H^2)
+    const T = (cv * 10.0) / (H * H);
+    const nFourier = 20;
+    let U = 1.0;
+    for (let n = 0; n < nFourier; n++) {
+      const M = ((2 * n + 1) * Math.PI) / 2.0;
+      U -= (2.0 / (M * M)) * Math.exp(-(M * M) * T);
+    }
 
-    return NextResponse.json({ status: "ok", ...result });
+    const maxSettlement = mv * P0 * H;
+    const settlement = maxSettlement * U;
+
+    return NextResponse.json({
+      status: "ok",
+      prediction: {
+        consolidation_ratio: parseFloat(U.toFixed(6)),
+        max_settlement_m: parseFloat(settlement.toFixed(10)),
+        cv_m2_per_s: parseFloat(cv.toExponential(4)),
+        dimensionless_time_T: parseFloat(T.toExponential(4)),
+      },
+      model_type: "analytical_terzaghi",
+      message:
+        "Prediction from TypeScript analytical model (surrogate model not available without backend).",
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Prediction failed";

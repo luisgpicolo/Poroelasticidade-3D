@@ -1,56 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import { writeFileSync, mkdirSync } from "fs";
-import path from "path";
+import { proxyToBackend } from "../_backend-proxy";
+import { solverStore, runTerzaghiAnalytical } from "../_solver-store";
 
 export async function POST(request: NextRequest) {
   try {
     const config = await request.json();
     const simId = `fem-${Date.now()}`;
 
-    // Resolve paths relative to the Next.js project root (frontend/)
-    const backendSolverDir = path.join(process.cwd(), "..", "backend", "solver");
-    const configDir = path.join(backendSolverDir, "configs");
-    const resultsDir = path.join(backendSolverDir, "results");
+    // ── Try backend proxy first ─────────────────────────────────────────
+    const backendResp = await proxyToBackend("/api/v1/simulations", {
+      method: "POST",
+      body: JSON.stringify(config),
+    });
 
-    // Ensure directories exist
-    mkdirSync(configDir, { recursive: true });
-    mkdirSync(resultsDir, { recursive: true });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
 
-    // Write config file
-    const configPath = path.join(configDir, `${simId}.json`);
-    writeFileSync(configPath, JSON.stringify(config, null, 2));
+    // ── No backend — run TypeScript analytical solver ───────────────────
+    solverStore.setProgress(simId, {
+      status: "starting",
+      step: 0,
+      total_steps: config.solver?.time_steps ?? 100,
+      time: 0,
+      progress: 0,
+      elapsed: 0,
+      solver_type: "analytical_terzaghi",
+      element_type: config.element_type ?? "tet4",
+    });
 
-    // Spawn Python subprocess using FEniCSx conda environment on D:\fenicsx
-    const pythonScript = path.join(backendSolverDir, "run_standalone.py");
-    const fenicsPython = "D:\\fenicsx\\python.exe";
-    const fenicsPath = [
-      "D:\\fenicsx",
-      "D:\\fenicsx\\Scripts",
-      "D:\\fenicsx\\Library\\bin",
-      "D:\\fenicsx\\Library\\mingw-w64\\bin",
-      process.env.PATH || "",
-    ].join(";");
-
-    const proc = spawn(
-      fenicsPython,
-      [
-        pythonScript,
-        "--config",
-        path.join("configs", `${simId}.json`),
-        "--id",
-        simId,
-        "--output-dir",
-        "results",
-      ],
-      {
-        cwd: backendSolverDir,
-        detached: true,
-        stdio: "ignore",
-        env: { ...process.env, PATH: fenicsPath },
-      }
-    );
-    proc.unref();
+    // Fire and forget — progress is polled via /status/{id}
+    runTerzaghiAnalytical(config, simId).catch((err) => {
+      solverStore.setProgress(simId, {
+        status: "error",
+        progress: 0,
+        message: err instanceof Error ? err.message : "Solver failed",
+      });
+    });
 
     return NextResponse.json({
       simulation_id: simId,
@@ -62,7 +49,7 @@ export async function POST(request: NextRequest) {
       error instanceof Error ? error.message : "Unknown error spawning solver";
     return NextResponse.json(
       { error: message, status: "error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

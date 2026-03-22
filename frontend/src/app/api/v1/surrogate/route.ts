@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../solver/_backend-proxy";
 import { surrogateStore } from "./_surrogate-store";
 
 /**
  * GET  /api/v1/surrogate
- *   Returns surrogate results if they exist in memory.
+ *   Returns surrogate results if they exist.
  *
  * POST /api/v1/surrogate
- *   Starts surrogate model training (simulated in-memory for Vercel).
+ *   Starts surrogate model training.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise runs simulated in-memory training.
  */
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
+  const backendResp = await proxyToBackend("/api/v1/surrogate");
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
   const data = surrogateStore.getResults();
 
   if (!data) {
@@ -20,7 +29,7 @@ export async function GET() {
         message:
           "No surrogate results yet. POST to /api/v1/surrogate to start training.",
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -30,6 +39,15 @@ export async function GET() {
 // ── POST: launch surrogate training ─────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
+    const backendResp = await proxyToBackend("/api/v1/surrogate", {
+      method: "POST",
+      body: "{}",
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
     // Set initial progress
     surrogateStore.setProgress({
       status: "running",
@@ -61,7 +79,8 @@ export async function POST(_request: NextRequest) {
           rmse: 0.02,
           mae: 0.015,
         },
-        message: "Surrogate model trained successfully (in-memory simulation).",
+        message:
+          "Surrogate model trained successfully (in-memory simulation).",
       });
 
       // Clear progress to signal completion
@@ -84,7 +103,9 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error starting training";
+      error instanceof Error
+        ? error.message
+        : "Unknown error starting training";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

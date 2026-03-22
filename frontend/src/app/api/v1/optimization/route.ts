@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../solver/_backend-proxy";
 import { optimizationStore } from "./_optimization-store";
 
 /**
  * GET  /api/v1/optimization
- *   Returns optimization results if they exist in memory.
+ *   Returns optimization results if they exist.
  *
  * POST /api/v1/optimization
- *   Starts Bayesian optimization (simulated in-memory for Vercel).
+ *   Starts Bayesian optimization.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise runs simulated in-memory optimization.
  */
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
+  const backendResp = await proxyToBackend("/api/v1/optimization");
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
   const data = optimizationStore.getResults();
 
   if (!data) {
@@ -20,7 +29,7 @@ export async function GET() {
         message:
           "No optimization results yet. POST to /api/v1/optimization to start.",
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -30,6 +39,15 @@ export async function GET() {
 // ── POST: launch optimization ───────────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
+    const backendResp = await proxyToBackend("/api/v1/optimization", {
+      method: "POST",
+      body: "{}",
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
     // Set initial progress
     optimizationStore.setProgress({
       status: "running",
@@ -59,7 +77,8 @@ export async function POST(_request: NextRequest) {
         best_parameters: {},
         objective_value: 0.001,
         iterations_completed: iterations,
-        message: "Bayesian optimization completed successfully (in-memory simulation).",
+        message:
+          "Bayesian optimization completed successfully (in-memory simulation).",
       });
 
       // Clear progress to signal completion
@@ -82,7 +101,9 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error starting optimization";
+      error instanceof Error
+        ? error.message
+        : "Unknown error starting optimization";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

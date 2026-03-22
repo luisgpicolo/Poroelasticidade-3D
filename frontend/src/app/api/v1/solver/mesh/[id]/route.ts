@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readFileSync, existsSync } from "fs";
-import path from "path";
+import { proxyToBackend } from "../../_backend-proxy";
+import { solverStore } from "../../_solver-store";
 
 /**
  * GET /api/v1/solver/mesh/{id}
@@ -16,30 +16,28 @@ import path from "path";
  */
 export async function GET(
   _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: simId } = await params;
-  const resultsDir = path.join(
-    process.cwd(),
-    "..",
-    "backend",
-    "solver",
-    "results"
-  );
-  const resultsPath = path.join(resultsDir, `${simId}.json`);
 
-  if (!existsSync(resultsPath)) {
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const backendResp = await proxyToBackend(`/api/v1/simulations/${simId}/mesh`);
+
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
+  // ── No backend — use in-memory store ────────────────────────────────────
+  if (!solverStore.hasResults(simId)) {
     return NextResponse.json(
       { detail: "Solver results not found" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
   try {
-    const results = JSON.parse(readFileSync(resultsPath, "utf-8"));
-
-    // The solver results store mesh data under results.mesh
-    // Transform to the format VtkViewer expects
+    const results = solverStore.getResults(simId);
     const mesh = results.mesh || {};
 
     return NextResponse.json({
@@ -51,7 +49,7 @@ export async function GET(
   } catch {
     return NextResponse.json(
       { detail: "Failed to parse solver results" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

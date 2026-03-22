@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../solver/_backend-proxy";
 import { experimentStore } from "./_experiment-store";
 
 /**
@@ -14,12 +15,25 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const experimentId = searchParams.get("id");
 
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const proxyPath = experimentId
+    ? `/api/v1/experiments?id=${experimentId}`
+    : "/api/v1/experiments";
+  const backendResp = await proxyToBackend(proxyPath);
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
   // Single experiment detail
   if (experimentId) {
     if (!experimentStore.hasExperiment(experimentId)) {
       return NextResponse.json(
-        { status: "not_found", message: `Experiment ${experimentId} not found.` },
-        { status: 404 }
+        {
+          status: "not_found",
+          message: `Experiment ${experimentId} not found.`,
+        },
+        { status: 404 },
       );
     }
     try {
@@ -28,7 +42,7 @@ export async function GET(req: NextRequest) {
     } catch {
       return NextResponse.json(
         { status: "error", message: "Failed to read experiment." },
-        { status: 500 }
+        { status: 500 },
       );
     }
   }
@@ -56,7 +70,8 @@ export async function GET(req: NextRequest) {
     let bestOpt: number | null = null;
     const byType: Record<string, number> = {};
 
-    for (const exp of experiments) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const exp of experiments as any[]) {
       totalTime += exp.duration_s || 0;
       for (const tag of exp.tags || []) {
         byType[tag] = (byType[tag] || 0) + 1;
@@ -69,9 +84,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       status: "ok",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       experiments: [...experiments].sort(
         (a: any, b: any) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       ),
       summary: {
         total_experiments: experiments.length,
@@ -84,7 +100,7 @@ export async function GET(req: NextRequest) {
   } catch {
     return NextResponse.json(
       { status: "error", message: "Failed to read experiment index." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -92,6 +108,15 @@ export async function GET(req: NextRequest) {
 // ── POST: re-index experiments in memory ─────────────────────────────────────
 export async function POST() {
   try {
+    const backendResp = await proxyToBackend("/api/v1/experiments", {
+      method: "POST",
+      body: "{}",
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
     // In the in-memory model, experiments are already indexed.
     // This endpoint is kept for API compatibility.
     const experiments = experimentStore.getIndex();
@@ -103,7 +128,7 @@ export async function POST() {
   } catch {
     return NextResponse.json(
       { status: "error", message: "Failed to index experiments." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

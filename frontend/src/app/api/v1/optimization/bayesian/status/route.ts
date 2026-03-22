@@ -1,44 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
-import path from "path";
-import fs from "fs";
+import { proxyToBackend } from "../../../solver/_backend-proxy";
 
 /**
  * GET /api/v1/optimization/bayesian/status?run_id=bo-123
  *   Returns the current progress of the BoTorch Bayesian optimization.
- *   Reads from the progress JSON file written by the Python process.
  */
 
-const SOLVER_DIR = path.resolve(process.cwd(), "..", "backend", "solver");
-const RESULTS_DIR = path.resolve(SOLVER_DIR, "results");
+const STORE_KEY = "__bayesian_optimization_store__" as const;
+
+interface BayesianStore {
+  activeRunId: string | null;
+  progress: Record<string, unknown> | null;
+  results: Record<string, unknown> | null;
+}
+
+function getStore(): BayesianStore {
+  const g = globalThis as unknown as Record<string, BayesianStore>;
+  if (!g[STORE_KEY]) {
+    g[STORE_KEY] = { activeRunId: null, progress: null, results: null };
+  }
+  return g[STORE_KEY];
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const runId = searchParams.get("run_id") || "bo";
 
-  const progressFile = path.join(RESULTS_DIR, `bayesian_progress_${runId}.json`);
-
-  try {
-    if (fs.existsSync(progressFile)) {
-      const data = JSON.parse(fs.readFileSync(progressFile, "utf-8"));
-      return NextResponse.json(data);
-    }
-  } catch {
-    // ignore read errors
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const backendResp = await proxyToBackend(
+    `/api/v1/optimization/bayesian/status?run_id=${runId}`,
+  );
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
   }
 
-  // Check if results exist (completed without progress file)
-  const resultsFile = path.join(RESULTS_DIR, `bayesian_results_${runId}.json`);
-  try {
-    if (fs.existsSync(resultsFile)) {
-      return NextResponse.json({
-        status: "completed",
-        progress: 100,
-        run_id: runId,
-        message: "Bayesian optimization completed. Fetch GET /api/v1/optimization/bayesian for results.",
-      });
-    }
-  } catch {
-    // ignore
+  // ── No backend — read from in-memory store ──────────────────────────────
+  const store = getStore();
+
+  if (store.progress) {
+    return NextResponse.json(store.progress);
+  }
+
+  if (store.results) {
+    return NextResponse.json({
+      status: "completed",
+      progress: 100,
+      run_id: runId,
+      message:
+        "Bayesian optimization completed. Fetch GET /api/v1/optimization/bayesian for results.",
+    });
   }
 
   return NextResponse.json({

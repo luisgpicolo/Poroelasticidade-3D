@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
-import { existsSync, readFileSync } from "fs";
-import path from "path";
+import { solverStore } from "@/app/api/v1/solver/_solver-store";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -47,19 +46,10 @@ export async function GET(_request: Request, context: RouteContext) {
   const simulation = store.get(id);
 
   if (!simulation) {
-    // Check for solver results (solver IDs start with "fem-")
-    const solverResultsPath = path.join(
-      process.cwd(), "..", "backend", "solver", "results", `${id}.json`
-    );
-    if (existsSync(solverResultsPath)) {
-      try {
-        const results = JSON.parse(readFileSync(solverResultsPath, "utf-8"));
-        if (results.probes) {
-          return NextResponse.json(results.probes);
-        }
-      } catch {
-        // fall through
-      }
+    // Check for solver results in the in-memory store
+    const solverResults = solverStore.getResults(id);
+    if (solverResults?.probes) {
+      return NextResponse.json(solverResults.probes);
     }
     return NextResponse.json(
       { detail: "Simulation not found" },
