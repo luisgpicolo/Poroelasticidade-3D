@@ -196,10 +196,11 @@ export default function SimulationViewerPage() {
     setActiveField('displacement');
   }, [id]);
 
-  /* ---- Load mesh data ---- */
+  /* ---- Load mesh + probe data (sequential: seed server → fetch mesh → fetch probes) ---- */
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+
     const applyMesh = (md: MeshData) => {
       if (cancelled) return;
       setMeshData(md);
@@ -208,44 +209,74 @@ export default function SimulationViewerPage() {
       setCurrentStepIndex(0);
     };
 
-    apiClient.getSimulationMesh(id)
-      .then((data) => applyMesh(data as MeshData))
-      .catch((err) => {
-        console.error('[MeshData] API failed, checking localStorage:', err);
-        if (cancelled) return;
-        // Fallback: check localStorage for mesh data (saved by solver)
-        try {
-          const raw = localStorage.getItem(`poro3d_mesh_${id}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            const md = (parsed.data ?? parsed) as MeshData;
-            if (md.vertices?.length > 0) { applyMesh(md); return; }
+    const loadMeshFromLocalStorage = (): boolean => {
+      try {
+        const raw = localStorage.getItem(`poro3d_mesh_${id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const md = (parsed.data ?? parsed) as MeshData;
+          if (md.vertices?.length > 0) { applyMesh(md); return true; }
+        }
+      } catch { /* ignore */ }
+      return false;
+    };
+
+    const loadProbesFromLocalStorage = (): boolean => {
+      try {
+        const raw = localStorage.getItem(`poro3d_probes_${id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const probes = parsed.probe_lines ?? (Array.isArray(parsed) ? parsed : []);
+          if (probes.length > 0) {
+            setProbeData(probes);
+            setActiveProbeId(probes[0].id);
+            setProbesPanelOpen(true);
+            return true;
           }
+        }
+      } catch { /* ignore */ }
+      return false;
+    };
+
+    (async () => {
+      // Step 1: Seed the server with simulation params so mesh/probes
+      // endpoints use the user's actual material_properties, not hardcoded defaults.
+      // This is critical on Vercel where each serverless instance has an empty store.
+      const simData = simulation ?? (() => {
+        try {
+          const raw = localStorage.getItem(`poro3d_sim_${id}`);
+          if (raw) { const p = JSON.parse(raw); return p.data ?? p; }
         } catch { /* ignore */ }
-        setMeshData(null);
-      });
-    return () => { cancelled = true; };
-  }, [id, simulation]);
+        return null;
+      })();
 
-  /* ---- Seed server with simulation params (for Vercel cold starts) ---- */
-  useEffect(() => {
-    if (!id || !simulation) return;
-    // POST the simulation data to the server so ALL endpoints (mesh, probes, results)
-    // have access to the user's actual parameters, even on a fresh serverless instance.
-    fetch(`/api/v1/simulations/${id}/mesh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ simulation }),
-    }).catch(() => { /* fire and forget */ });
-  }, [id, simulation]);
+      if (simData) {
+        try {
+          await fetch(`/api/v1/simulations/${id}/mesh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ simulation: simData }),
+          });
+        } catch { /* ignore — GET will use fallback */ }
+      }
+      if (cancelled) return;
 
-  /* ---- Load probe data ---- */
-  useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-    setProbeError(null);
-    apiClient.getSimulationProbes(id)
-      .then((data: unknown) => {
+      // Step 2: Fetch mesh data (server now has correct params)
+      try {
+        const data = await apiClient.getSimulationMesh(id);
+        applyMesh(data as MeshData);
+      } catch (err) {
+        console.error('[MeshData] API failed, checking localStorage:', err);
+        if (!cancelled) {
+          if (!loadMeshFromLocalStorage()) setMeshData(null);
+        }
+      }
+      if (cancelled) return;
+
+      // Step 3: Fetch probe data (server still has correct params from step 1)
+      setProbeError(null);
+      try {
+        const data: unknown = await apiClient.getSimulationProbes(id);
         if (cancelled) return;
         const raw = data as { probe_lines?: ProbeLineData[] };
         const lines = raw.probe_lines ?? (Array.isArray(data) ? data as ProbeLineData[] : []);
@@ -254,24 +285,18 @@ export default function SimulationViewerPage() {
           setActiveProbeId(lines[0].id);
           setProbesPanelOpen(true);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled) return;
         console.error('[ProbeData] API failed, checking localStorage:', err);
-        // Fallback: check localStorage for probe data (saved by solver)
-        try {
-          const raw = localStorage.getItem(`poro3d_probes_${id}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            const probes = parsed.probe_lines ?? (Array.isArray(parsed) ? parsed : []);
-            if (probes.length > 0) { setProbeData(probes); setActiveProbeId(probes[0].id); setProbesPanelOpen(true); return; }
-          }
-        } catch { /* ignore */ }
-        setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
-        setProbeData(null);
-      });
+        if (!loadProbesFromLocalStorage()) {
+          setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
+          setProbeData(null);
+        }
+      }
+    })();
+
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, simulation]);
 
   /* ---- Derived ---- */
   const timeSteps = meshData?.time_steps ?? [];
