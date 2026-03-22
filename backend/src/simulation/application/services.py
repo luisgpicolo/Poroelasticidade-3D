@@ -3,6 +3,9 @@
 Orchestrates domain logic, port interactions, and domain event emission.
 The SimulationService is the primary entry point for all use cases
 related to simulation lifecycle management.
+
+Integrates with the Event Store for event persistence and the Event Bus
+for async event dispatching.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from backend.src.simulation.domain.events import (
     SimulationCompleted,
     SimulationCreated,
     SimulationFailed,
+    SolverStepCompleted,
     TimeStepCompleted,
 )
 from backend.src.simulation.domain.ports import (
@@ -47,14 +51,16 @@ class SimulationService:
     """Orchestrates simulation lifecycle operations.
 
     This service coordinates between the domain model, the FEM solver,
-    mesh/results storage, and the simulation repository. It is the
-    single entry point for all simulation-related use cases.
+    mesh/results storage, the simulation repository, and optionally
+    the Event Store and Event Bus for full event sourcing support.
 
     Args:
         solver: FEM solver adapter (FEniCSx).
         mesh_repository: Object storage for computational meshes.
         results_storage: Object storage for per-step results.
         simulation_repository: Persistence for Simulation aggregates.
+        event_store: Optional Event Store for persisting domain events.
+        event_bus: Optional Event Bus for dispatching domain events.
     """
 
     def __init__(
@@ -63,17 +69,59 @@ class SimulationService:
         mesh_repository: MeshRepositoryPort,
         results_storage: ResultsStoragePort,
         simulation_repository: SimulationRepositoryPort,
+        event_store: Any | None = None,
+        event_bus: Any | None = None,
     ) -> None:
         self._solver = solver
         self._mesh_repo = mesh_repository
         self._results_storage = results_storage
         self._sim_repo = simulation_repository
+        self._event_store = event_store
+        self._event_bus = event_bus
         self._cancelled: set[uuid.UUID] = set()
+
+    async def _persist_and_dispatch_events(self, simulation: Simulation) -> None:
+        """Persist pending events to the Event Store and dispatch via Event Bus.
+
+        Collects all pending events from the aggregate, persists them
+        atomically in the Event Store, and then dispatches them through
+        the Event Bus for handler processing.
+        """
+        events = simulation.collect_events()
+        if not events:
+            return
+
+        # Persist to event store
+        if self._event_store is not None:
+            try:
+                expected_version = simulation.version - len(events)
+                await self._event_store.append(
+                    aggregate_id=simulation.id,
+                    aggregate_type="Simulation",
+                    events=events,
+                    expected_version=expected_version,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to persist events for simulation %s", simulation.id
+                )
+
+        # Dispatch via event bus
+        if self._event_bus is not None:
+            try:
+                await self._event_bus.publish_many(events)
+            except Exception:
+                logger.exception(
+                    "Failed to dispatch events for simulation %s", simulation.id
+                )
 
     async def create_simulation(
         self, command: CreateSimulationCommand
     ) -> Simulation:
         """Create a new simulation and persist it.
+
+        Uses the ``Simulation.create()`` factory method which produces
+        a ``SimulationCreated`` domain event.
 
         Args:
             command: Command containing the simulation name and configuration.
@@ -81,15 +129,14 @@ class SimulationService:
         Returns:
             The newly created Simulation aggregate.
         """
-        simulation = Simulation(
+        simulation = Simulation.create(
             name=command.name,
             config=command.config,
         )
         await self._sim_repo.save(simulation)
+        await self._persist_and_dispatch_events(simulation)
 
-        event = SimulationCreated(simulation_id=simulation.id)
-        logger.info("Simulation created: %s (%s)", simulation.name, event.simulation_id)
-
+        logger.info("Simulation created: %s (%s)", simulation.name, simulation.id)
         return simulation
 
     async def run_simulation(self, command: RunSimulationCommand) -> None:
@@ -123,20 +170,23 @@ class SimulationService:
             if not mesh_valid:
                 raise RuntimeError("Mesh validation failed for the given configuration")
 
+            simulation.record_mesh_generated()
             logger.info("Mesh generated for simulation %s", simulation.id)
 
             # Phase 2: Transient solve
             total_steps = int(simulation.config.t_end / simulation.config.dt)
-            simulation.mark_running(total_steps=total_steps)
+            simulation.start(total_steps=total_steps, solver_type="fenicsx")
             await self._sim_repo.save(simulation)
+            await self._persist_and_dispatch_events(simulation)
 
             wall_start = time.monotonic()
 
             async for step in self._solver.solve(simulation.config):
                 # Check for cancellation
                 if simulation.id in self._cancelled:
-                    simulation.mark_cancelled()
+                    simulation.mark_cancelled(reason="User requested cancellation")
                     await self._sim_repo.save(simulation)
+                    await self._persist_and_dispatch_events(simulation)
                     self._cancelled.discard(simulation.id)
                     logger.info("Simulation %s cancelled at step %d", simulation.id, step.index)
                     return
@@ -149,8 +199,20 @@ class SimulationService:
                     pressure=None,
                 )
 
-                # Update progress
-                simulation.advance_step(step.index + 1)
+                # Update progress with events
+                simulation.advance_step(
+                    step.index + 1,
+                    convergence_info={
+                        "residual": step.residual,
+                        "iterations": step.iterations,
+                        "converged": step.converged,
+                    },
+                )
+                simulation.record_solver_step(
+                    step=step.index,
+                    time=step.time,
+                    residual_norm=step.residual,
+                )
                 await self._sim_repo.save(simulation)
 
                 logger.debug(
@@ -162,29 +224,22 @@ class SimulationService:
                 )
 
             elapsed = time.monotonic() - wall_start
-            simulation.mark_completed()
+            simulation.mark_completed(elapsed_seconds=elapsed)
             await self._sim_repo.save(simulation)
+            await self._persist_and_dispatch_events(simulation)
 
-            event = SimulationCompleted(
-                simulation_id=simulation.id,
-                total_steps=total_steps,
-                elapsed_seconds=elapsed,
-            )
             logger.info(
                 "Simulation %s completed: %d steps in %.1f s",
                 simulation.id,
-                event.total_steps,
-                event.elapsed_seconds,
+                total_steps,
+                elapsed,
             )
 
         except Exception as exc:
-            simulation.mark_failed()
+            simulation.mark_failed(error_message=str(exc))
             await self._sim_repo.save(simulation)
+            await self._persist_and_dispatch_events(simulation)
 
-            event = SimulationFailed(
-                simulation_id=simulation.id,
-                error_message=str(exc),
-            )
             logger.error("Simulation %s failed: %s", simulation.id, exc)
             raise
 
@@ -202,8 +257,9 @@ class SimulationService:
             raise ValueError(f"Simulation {command.simulation_id} not found")
 
         if simulation.status in (SimulationStatus.PENDING, SimulationStatus.MESHING):
-            simulation.mark_cancelled()
+            simulation.mark_cancelled(reason="Cancelled before execution")
             await self._sim_repo.save(simulation)
+            await self._persist_and_dispatch_events(simulation)
             logger.info("Simulation %s cancelled (was %s)", simulation.id, simulation.status)
         elif simulation.status == SimulationStatus.RUNNING:
             self._cancelled.add(simulation.id)

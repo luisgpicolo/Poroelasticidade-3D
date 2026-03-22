@@ -18,6 +18,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/1
       MINIO_ENDPOINT: minio:9000
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       KEYCLOAK_SERVER_URL: http://keycloak:8080
       KEYCLOAK_REALM: poroelasticidade
       KEYCLOAK_CLIENT_ID: backend-api
@@ -46,6 +50,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/1
       MINIO_ENDPOINT: minio:9000
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
     depends_on:
       redis:
         condition: service_healthy
@@ -292,10 +300,136 @@ services:
     networks:
       - poroelastic-net
 
+  # ---------------------------------------------------------------------------
+  # MLflow tracking server
+  # ---------------------------------------------------------------------------
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.2
+    ports:
+      - "5000:5000"
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql://${POSTGRES_USER:-poroelastic}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/mlflow
+      MLFLOW_DEFAULT_ARTIFACT_ROOT: s3://mlflow-artifacts
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    command: >
+      mlflow server
+        --host 0.0.0.0
+        --port 5000
+        --backend-store-uri postgresql://${POSTGRES_USER:-poroelastic}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/mlflow
+        --default-artifact-root s3://mlflow-artifacts
+        --serve-artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - poroelastic-net
+
+  # ---------------------------------------------------------------------------
+  # Dagster orchestration
+  # ---------------------------------------------------------------------------
+  dagster-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dagster
+      POSTGRES_USER: dagster
+      POSTGRES_PASSWORD: ${DAGSTER_DB_PASSWORD:-dagster_secret}
+    volumes:
+      - dagster-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dagster -d dagster"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - poroelastic-net
+
+  dagster-webserver:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "3002:3000"
+    environment:
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      DAGSTER_POSTGRES_HOST: dagster-postgres
+      DAGSTER_POSTGRES_PORT: "5432"
+      DAGSTER_POSTGRES_DB: dagster
+      DAGSTER_POSTGRES_USER: dagster
+      DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_DB_PASSWORD:-dagster_secret}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-poroelastic3d}
+      POSTGRES_USER: ${POSTGRES_USER:-poroelastic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    command: >
+      dagster-webserver
+        -h 0.0.0.0
+        -p 3000
+        -m backend.src.analytics.pipeline.definitions
+    depends_on:
+      dagster-postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+      minio:
+        condition: service_started
+    networks:
+      - poroelastic-net
+
+  dagster-daemon:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      DAGSTER_POSTGRES_HOST: dagster-postgres
+      DAGSTER_POSTGRES_PORT: "5432"
+      DAGSTER_POSTGRES_DB: dagster
+      DAGSTER_POSTGRES_USER: dagster
+      DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_DB_PASSWORD:-dagster_secret}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-poroelastic3d}
+      POSTGRES_USER: ${POSTGRES_USER:-poroelastic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    command: dagster-daemon run
+    depends_on:
+      dagster-postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+      minio:
+        condition: service_started
+    networks:
+      - poroelastic-net
+
 volumes:
   postgres-data:
   minio-data:
   keycloak-db-data:
+  dagster-db-data:
 
 networks:
   poroelastic-net:

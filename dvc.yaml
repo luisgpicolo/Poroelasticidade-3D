@@ -1,0 +1,94 @@
+stages:
+  generate-training-data:
+    cmd: python backend/solver/surrogate_model.py --generate-data
+    deps:
+      - backend/solver/surrogate_model.py
+      - backend/solver/biot_solver.py
+    params:
+      - training_data.n_samples
+      - training_data.sampling_method
+      - training_data.random_seed
+      - training_data.parameter_ranges
+      - training_data.fem
+    outs:
+      - data/training/features.npy
+      - data/training/targets_displacement.npy
+      - data/training/targets_pressure.npy
+      - data/training/targets_consolidation.npy
+      - data/training/metadata.json
+    plots:
+      - data/training/parameter_distributions.png:
+          cache: false
+
+  train-surrogate:
+    cmd: python -m backend.src.analytics.pipeline.run train
+    deps:
+      - data/training/features.npy
+      - data/training/targets_displacement.npy
+      - data/training/targets_pressure.npy
+      - data/training/targets_consolidation.npy
+      - backend/solver/surrogate_model.py
+      - backend/src/analytics/adapters/mlflow_tracking.py
+    params:
+      - surrogate
+    outs:
+      - data/models/gaussian_process/:
+          persist: true
+      - data/models/mlp_neural_network/:
+          persist: true
+      - data/models/random_forest/:
+          persist: true
+      - data/models/scalers/:
+          persist: true
+    metrics:
+      - data/models/metrics.json:
+          cache: false
+
+  evaluate:
+    cmd: python -m backend.src.analytics.pipeline.run evaluate
+    deps:
+      - data/models/gaussian_process/
+      - data/models/mlp_neural_network/
+      - data/models/random_forest/
+      - data/models/scalers/
+      - data/training/features.npy
+      - data/training/targets_displacement.npy
+    params:
+      - evaluation
+    metrics:
+      - data/evaluation/evaluation_report.json:
+          cache: false
+    plots:
+      - data/evaluation/predictions_vs_actual.png:
+          cache: false
+      - data/evaluation/residuals.png:
+          cache: false
+      - data/evaluation/model_comparison.png:
+          cache: false
+
+  sensitivity-analysis:
+    cmd: python backend/solver/sensitivity_analysis.py
+    deps:
+      - backend/solver/sensitivity_analysis.py
+    params:
+      - sensitivity
+    outs:
+      - backend/solver/results/sensitivity_results.json:
+          persist: true
+    plots:
+      - backend/solver/results/sensitivity_bar_chart.png:
+          cache: false
+
+  optimize:
+    cmd: python backend/solver/optimization.py
+    deps:
+      - backend/solver/optimization.py
+      - backend/solver/results/sensitivity_results.json
+    params:
+      - optimization
+    outs:
+      - backend/solver/results/optimization_results.json:
+          persist: true
+    plots:
+      - backend/solver/results/pareto_front.png:
+          cache: false

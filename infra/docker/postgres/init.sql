@@ -1,6 +1,9 @@
 -- Poroelasticidade-3D Database Initialization
 -- TimescaleDB + PostgreSQL schema for poroelastic simulation platform
 
+-- Create MLflow backend database (used by MLflow tracking server)
+CREATE DATABASE mlflow;
+
 -- Create TimescaleDB extension
 CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";

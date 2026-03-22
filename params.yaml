@@ -1,0 +1,78 @@
+# Default training and analysis parameters for poroelasticity surrogate models
+# Referenced by DVC pipeline stages and Dagster assets
+
+# -- Training data generation -------------------------------------------------
+training_data:
+  n_samples: 200
+  sampling_method: lhs  # lhs | sobol | random
+  random_seed: 42
+  parameter_ranges:
+    permeability: [1.0e-16, 1.0e-12]       # m^2 (log scale)
+    young_modulus: [1.0e+8, 5.0e+10]        # Pa  (log scale)
+    biot_coefficient: [0.3, 1.0]            # dimensionless
+    porosity: [0.05, 0.45]                  # dimensionless
+    poisson_ratio: [0.1, 0.35]             # dimensionless
+  log_scale_params:
+    - permeability
+    - young_modulus
+  # FEM simulation settings for each sample
+  fem:
+    loading_pressure: 1.0e+6    # Pa
+    domain_height: 1.0          # m
+    fluid_viscosity: 1.0e-3     # Pa.s
+    total_time: 10.0            # s
+    num_time_steps: 10
+    n_fourier_terms: 20
+
+# -- Surrogate model training -------------------------------------------------
+surrogate:
+  test_size: 0.2
+  random_state: 42
+  models:
+    gaussian_process:
+      enabled: true
+      kernel: rbf
+      n_restarts_optimizer: 5
+      normalize_y: true
+    mlp_neural_network:
+      enabled: true
+      hidden_layer_sizes: [128, 64, 32]
+      activation: relu
+      solver: adam
+      max_iter: 2000
+      learning_rate_init: 0.001
+      early_stopping: true
+      validation_fraction: 0.15
+    random_forest:
+      enabled: true
+      n_estimators: 200
+      max_depth: 20
+      min_samples_split: 3
+
+# -- Sensitivity analysis -----------------------------------------------------
+sensitivity:
+  method: sobol               # sobol | morris
+  n_samples: 512              # Saltelli: generates N*(2D+2) evaluations
+  confidence_level: 0.95
+  seed: 42
+
+# -- Bayesian optimization ----------------------------------------------------
+optimization:
+  n_trials: 200
+  sampler: tpe                # tpe | cmaes
+  objectives:
+    - name: max_displacement
+      direction: minimize
+    - name: consolidation_time
+      direction: maximize
+  seed: 42
+
+# -- Evaluation ----------------------------------------------------------------
+evaluation:
+  metrics:
+    - r2
+    - mae
+    - rmse
+    - max_error
+  fem_benchmark_samples: 20
+  speedup_baseline_ms: 10000   # FEM time per sample in ms

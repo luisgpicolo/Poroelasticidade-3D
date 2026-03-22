@@ -1,0 +1,31 @@
+# DVC-tracked data -- do not commit raw data to git
+# These files are managed by DVC and stored in MinIO/S3
+
+# Training data
+/training/*.npy
+/training/*.h5
+/training/*.hdf5
+
+# Model artifacts
+/models/gaussian_process/
+/models/mlp_neural_network/
+/models/random_forest/
+/models/scalers/
+/models/*.joblib
+/models/*.pkl
+/models/*.pt
+/models/*.onnx
+
+# Evaluation outputs
+/evaluation/*.json
+/evaluation/*.png
+/evaluation/*.csv
+
+# Raw FEM simulation results
+/raw_simulations/
+/fem_results/
+
+# Temporary files
+*.tmp
+*.bak
+__pycache__/

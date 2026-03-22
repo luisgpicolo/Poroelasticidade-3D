@@ -1,0 +1,134 @@
+schema: '2.0'
+stages:
+  generate-training-data:
+    cmd: python backend/solver/surrogate_model.py --generate-data
+    deps:
+    - path: backend/solver/surrogate_model.py
+      hash: md5
+      md5: placeholder
+      size: 15000
+    - path: backend/solver/biot_solver.py
+      hash: md5
+      md5: placeholder
+      size: 12000
+    params:
+      params.yaml:
+        training_data.n_samples: 200
+        training_data.sampling_method: lhs
+        training_data.random_seed: 42
+        training_data.parameter_ranges:
+          permeability:
+          - 1.0e-16
+          - 1.0e-12
+          young_modulus:
+          - 100000000.0
+          - 50000000000.0
+          biot_coefficient:
+          - 0.3
+          - 1.0
+          porosity:
+          - 0.05
+          - 0.45
+          poisson_ratio:
+          - 0.1
+          - 0.35
+        training_data.fem:
+          loading_pressure: 1000000.0
+          domain_height: 1.0
+          fluid_viscosity: 0.001
+          total_time: 10.0
+          num_time_steps: 10
+          n_fourier_terms: 20
+    outs:
+    - path: data/training/features.npy
+      hash: md5
+      md5: placeholder
+      size: 8000
+    - path: data/training/targets_displacement.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: data/training/targets_pressure.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: data/training/targets_consolidation.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: data/training/metadata.json
+      hash: md5
+      md5: placeholder
+      size: 500
+  train-surrogate:
+    cmd: python -m backend.src.analytics.pipeline.run train
+    deps:
+    - path: data/training/features.npy
+      hash: md5
+      md5: placeholder
+      size: 8000
+    - path: data/training/targets_displacement.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: data/training/targets_pressure.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: data/training/targets_consolidation.npy
+      hash: md5
+      md5: placeholder
+      size: 1600
+    - path: backend/solver/surrogate_model.py
+      hash: md5
+      md5: placeholder
+      size: 15000
+    - path: backend/src/analytics/adapters/mlflow_tracking.py
+      hash: md5
+      md5: placeholder
+      size: 20000
+    params:
+      params.yaml:
+        surrogate:
+          test_size: 0.2
+          random_state: 42
+          models:
+            gaussian_process:
+              enabled: true
+              kernel: rbf
+              n_restarts_optimizer: 5
+              normalize_y: true
+            mlp_neural_network:
+              enabled: true
+              hidden_layer_sizes:
+              - 128
+              - 64
+              - 32
+              activation: relu
+              solver: adam
+              max_iter: 2000
+              learning_rate_init: 0.001
+              early_stopping: true
+              validation_fraction: 0.15
+            random_forest:
+              enabled: true
+              n_estimators: 200
+              max_depth: 20
+              min_samples_split: 3
+    outs:
+    - path: data/models/gaussian_process/
+      hash: md5
+      md5: placeholder.dir
+      size: 50000
+    - path: data/models/mlp_neural_network/
+      hash: md5
+      md5: placeholder.dir
+      size: 30000
+    - path: data/models/random_forest/
+      hash: md5
+      md5: placeholder.dir
+      size: 100000
+    - path: data/models/scalers/
+      hash: md5
+      md5: placeholder.dir
+      size: 5000
