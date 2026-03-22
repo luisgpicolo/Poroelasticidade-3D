@@ -121,3 +121,43 @@ variable "redis_node_type" {
   type        = string
   default     = "cache.t3.small"
 }
+
+# ============================================================
+# DOMAIN & CERTIFICATES
+# ============================================================
+variable "domain_name" {
+  description = "Domain name for the application (e.g., poro3d.example.com)"
+  type        = string
+}
+
+variable "acm_certificate_arn" {
+  description = "ARN of the ACM certificate for HTTPS (must be in us-east-1 for CloudFront)"
+  type        = string
+}
+
+# ============================================================
+# SECRETS
+# ============================================================
+variable "jwt_signing_key" {
+  description = "JWT signing key for authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "minio_access_key" {
+  description = "MinIO access key"
+  type        = string
+  sensitive   = true
+}
+
+variable "minio_secret_key" {
+  description = "MinIO secret key"
+  type        = string
+  sensitive   = true
+}
+
+variable "secrets_rotation_lambda_arn" {
+  description = "ARN of the Lambda function for Secrets Manager rotation"
+  type        = string
+  default     = ""
+}

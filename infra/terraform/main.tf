@@ -32,6 +32,20 @@ provider "aws" {
   }
 }
 
+# Provider alias for us-east-1 (required for CloudFront WAF)
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+
+  default_tags {
+    tags = {
+      Project     = "Poroelasticidade-3D"
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    }
+  }
+}
+
 # ============================================================
 # DATA SOURCES
 # ============================================================
@@ -265,6 +279,14 @@ resource "aws_ecs_service" "backend" {
     security_groups  = [aws_security_group.backend.id]
     assign_public_ip = false
   }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.backend.arn
+    container_name   = "backend"
+    container_port   = 8000
+  }
+
+  depends_on = [aws_lb_listener.https]
 }
 
 resource "aws_ecs_service" "worker" {
