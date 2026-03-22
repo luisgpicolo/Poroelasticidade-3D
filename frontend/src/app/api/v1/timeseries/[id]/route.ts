@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import path from "path";
-import { readFileSync, existsSync } from "fs";
+import { timeseriesStore } from "../_timeseries-store";
+import { solverStore } from "../../solver/_solver-store";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -10,8 +9,8 @@ interface Params {
 /**
  * GET /api/v1/timeseries/[id]
  *
- * Runs the time_series_analysis.py script on the given simulation ID
- * and returns the JSON results.
+ * Returns time-series analysis data for the given simulation ID.
+ * Reads from the in-memory solver store and computes time-series inline.
  */
 export async function GET(_request: NextRequest, { params }: Params) {
   const { id } = await params;
@@ -23,80 +22,47 @@ export async function GET(_request: NextRequest, { params }: Params) {
     );
   }
 
-  const backendSolverDir = path.join(process.cwd(), "..", "backend", "solver");
-  const resultFile = path.join(backendSolverDir, "results", `${id}.json`);
+  // Check if we have cached timeseries results for this id
+  const cached = timeseriesStore.getResults(id);
+  if (cached) {
+    return NextResponse.json(cached);
+  }
 
-  if (!existsSync(resultFile)) {
+  // Try to derive time-series from solver results
+  const solverResults = solverStore.getResults(id);
+  if (!solverResults) {
     return NextResponse.json(
       { detail: `Simulation result not found: ${id}` },
       { status: 404 }
     );
   }
 
-  const pythonScript = path.join(backendSolverDir, "time_series_analysis.py");
-  const pythonExe = "C:\\Python314\\python.exe";
-
   try {
-    const result = await new Promise<string>((resolve, reject) => {
-      let stdout = "";
-      let stderr = "";
+    // Build time-series analysis from solver results
+    const timeSteps = solverResults.mesh?.time_steps || [];
+    const probeLines = solverResults.probes?.probe_lines || [];
 
-      const proc = spawn(pythonExe, [pythonScript, "--id", id], {
-        cwd: backendSolverDir,
-        env: { ...process.env },
-      });
+    const timeseries: Record<string, any> = {
+      simulation_id: id,
+      solver_type: solverResults.solver_type,
+      element_type: solverResults.element_type,
+      num_timesteps: timeSteps.length,
+      time_steps: timeSteps,
+      probes: probeLines.map((probe: any) => ({
+        id: probe.id,
+        label: probe.label,
+        num_points: probe.positions?.length || 0,
+        timesteps: probe.timesteps || [],
+      })),
+      created_at: new Date().toISOString(),
+    };
 
-      proc.stdout.on("data", (chunk: Buffer) => {
-        stdout += chunk.toString();
-      });
+    // Cache the result
+    timeseriesStore.setResults(id, timeseries);
 
-      proc.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString();
-      });
-
-      proc.on("close", (code: number | null) => {
-        if (code === 0) {
-          resolve(stdout);
-        } else {
-          reject(new Error(stderr || `Process exited with code ${code}`));
-        }
-      });
-
-      proc.on("error", (err: Error) => {
-        reject(err);
-      });
-
-      // 60-second timeout
-      setTimeout(() => {
-        proc.kill();
-        reject(new Error("Analysis timed out after 60 seconds"));
-      }, 60_000);
-    });
-
-    const parsed = JSON.parse(result);
-    return NextResponse.json(parsed);
+    return NextResponse.json(timeseries);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-
-    // Fallback: try reading cached timeseries_results.json
-    const cachedPath = path.join(
-      backendSolverDir,
-      "results",
-      "timeseries_results.json"
-    );
-    if (existsSync(cachedPath)) {
-      try {
-        const cached = JSON.parse(
-          readFileSync(cachedPath, "utf-8")
-        );
-        if (cached.simulation_id === id) {
-          return NextResponse.json(cached);
-        }
-      } catch {
-        // ignore parse errors on cache
-      }
-    }
-
     return NextResponse.json(
       { detail: `Analysis failed: ${message}` },
       { status: 500 }

@@ -1,26 +1,15 @@
 import { NextResponse } from "next/server";
-import { readFileSync, existsSync } from "fs";
-import path from "path";
+import { sensitivityStore } from "../_sensitivity-store";
 
 /**
  * GET /api/v1/sensitivity/status
  *   Returns the current progress of the sensitivity analysis.
- *   Reads from sensitivity_progress.json written by the Python script.
+ *   Reads from the in-memory sensitivity store.
  */
 
 export async function GET() {
-  const resultsDir = path.join(
-    process.cwd(),
-    "..",
-    "backend",
-    "solver",
-    "results"
-  );
-  const progressFile = path.join(resultsDir, "sensitivity_progress.json");
-  const resultsFile = path.join(resultsDir, "sensitivity_results.json");
-
-  // If final results exist and no progress file, analysis is complete
-  if (existsSync(resultsFile) && !existsSync(progressFile)) {
+  // If final results exist and no progress data, analysis is complete
+  if (sensitivityStore.hasResults() && !sensitivityStore.getProgress()) {
     return NextResponse.json({
       status: "completed",
       progress: 100,
@@ -28,18 +17,10 @@ export async function GET() {
     });
   }
 
-  // Read progress file
-  if (existsSync(progressFile)) {
-    try {
-      const data = JSON.parse(readFileSync(progressFile, "utf-8"));
-      return NextResponse.json(data);
-    } catch {
-      return NextResponse.json({
-        status: "running",
-        progress: 0,
-        message: "Progress file is being written...",
-      });
-    }
+  // Read progress from store
+  const progress = sensitivityStore.getProgress();
+  if (progress) {
+    return NextResponse.json(progress);
   }
 
   // Nothing exists yet

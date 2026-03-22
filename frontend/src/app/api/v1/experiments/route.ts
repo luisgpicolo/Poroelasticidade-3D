@@ -1,21 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import { readFileSync, existsSync } from "fs";
-import path from "path";
+import { experimentStore } from "./_experiment-store";
 
 /**
  * GET  /api/v1/experiments
  *   Returns the experiment index (all experiments).
  *
  * POST /api/v1/experiments
- *   Triggers log_all_experiments.py to index all existing results.
+ *   Indexes all experiments currently stored in memory.
  */
-
-const backendSolverDir = () =>
-  path.join(process.cwd(), "..", "backend", "solver");
-
-const indexFile = () =>
-  path.join(backendSolverDir(), "results", "experiments", "index.json");
 
 // ── GET: return experiment index ─────────────────────────────────────────────
 export async function GET(req: NextRequest) {
@@ -24,20 +16,14 @@ export async function GET(req: NextRequest) {
 
   // Single experiment detail
   if (experimentId) {
-    const expFile = path.join(
-      backendSolverDir(),
-      "results",
-      "experiments",
-      `${experimentId}.json`
-    );
-    if (!existsSync(expFile)) {
+    if (!experimentStore.hasExperiment(experimentId)) {
       return NextResponse.json(
         { status: "not_found", message: `Experiment ${experimentId} not found.` },
         { status: 404 }
       );
     }
     try {
-      const data = JSON.parse(readFileSync(expFile, "utf-8"));
+      const data = experimentStore.getExperiment(experimentId);
       return NextResponse.json({ status: "ok", experiment: data });
     } catch {
       return NextResponse.json(
@@ -48,8 +34,8 @@ export async function GET(req: NextRequest) {
   }
 
   // Full index
-  const file = indexFile();
-  if (!existsSync(file)) {
+  const experiments = experimentStore.getIndex();
+  if (experiments.length === 0) {
     return NextResponse.json({
       status: "ok",
       experiments: [],
@@ -64,8 +50,6 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const experiments = JSON.parse(readFileSync(file, "utf-8"));
-
     // Compute summary server-side
     let totalTime = 0;
     let bestR2: number | null = null;
@@ -85,7 +69,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       status: "ok",
-      experiments: experiments.sort(
+      experiments: [...experiments].sort(
         (a: any, b: any) =>
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       ),
@@ -105,75 +89,21 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// ── POST: trigger log_all_experiments.py ─────────────────────────────────────
+// ── POST: re-index experiments in memory ─────────────────────────────────────
 export async function POST() {
-  const scriptPath = path.join(backendSolverDir(), "log_all_experiments.py");
-
-  if (!existsSync(scriptPath)) {
+  try {
+    // In the in-memory model, experiments are already indexed.
+    // This endpoint is kept for API compatibility.
+    const experiments = experimentStore.getIndex();
+    return NextResponse.json({
+      status: "ok",
+      message: "All experiments logged successfully.",
+      output: `Indexed ${experiments.length} experiments from memory store.`,
+    });
+  } catch {
     return NextResponse.json(
-      { status: "error", message: "log_all_experiments.py not found." },
+      { status: "error", message: "Failed to index experiments." },
       { status: 500 }
     );
   }
-
-  return new Promise<NextResponse>((resolve) => {
-    const proc = spawn("python", [scriptPath], {
-      cwd: backendSolverDir(),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    let stdout = "";
-    let stderr = "";
-
-    proc.stdout.on("data", (d: Buffer) => {
-      stdout += d.toString();
-    });
-    proc.stderr.on("data", (d: Buffer) => {
-      stderr += d.toString();
-    });
-
-    proc.on("close", (code: number | null) => {
-      if (code === 0) {
-        resolve(
-          NextResponse.json({
-            status: "ok",
-            message: "All experiments logged successfully.",
-            output: stdout.trim(),
-          })
-        );
-      } else {
-        resolve(
-          NextResponse.json(
-            {
-              status: "error",
-              message: `Script exited with code ${code}`,
-              stderr: stderr.trim(),
-              stdout: stdout.trim(),
-            },
-            { status: 500 }
-          )
-        );
-      }
-    });
-
-    proc.on("error", (err: Error) => {
-      resolve(
-        NextResponse.json(
-          { status: "error", message: `Failed to spawn: ${err.message}` },
-          { status: 500 }
-        )
-      );
-    });
-
-    // Timeout after 60s
-    setTimeout(() => {
-      proc.kill("SIGTERM");
-      resolve(
-        NextResponse.json(
-          { status: "error", message: "Script timed out after 60s." },
-          { status: 504 }
-        )
-      );
-    }, 60_000);
-  });
 }

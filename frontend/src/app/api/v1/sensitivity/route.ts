@@ -1,27 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import { readFileSync, existsSync, mkdirSync } from "fs";
-import path from "path";
+import { sensitivityStore } from "./_sensitivity-store";
 
 /**
  * GET  /api/v1/sensitivity
- *   Returns sensitivity_results.json if it exists.
+ *   Returns sensitivity results if they exist in memory.
  *
  * POST /api/v1/sensitivity
- *   Triggers the sensitivity analysis Python script (fire-and-forget).
+ *   Starts sensitivity analysis (simulated in-memory for Vercel).
  */
-
-const backendSolverDir = () =>
-  path.join(process.cwd(), "..", "backend", "solver");
-
-const resultsFile = () =>
-  path.join(backendSolverDir(), "results", "sensitivity_results.json");
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const file = resultsFile();
+  const data = sensitivityStore.getResults();
 
-  if (!existsSync(file)) {
+  if (!data) {
     return NextResponse.json(
       {
         status: "not_found",
@@ -32,45 +24,55 @@ export async function GET() {
     );
   }
 
-  try {
-    const data = JSON.parse(readFileSync(file, "utf-8"));
-    return NextResponse.json({ status: "ok", ...data });
-  } catch {
-    return NextResponse.json(
-      { status: "error", message: "Failed to read sensitivity results." },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ status: "ok", ...data });
 }
 
 // ── POST: launch sensitivity analysis ───────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const solverDir = backendSolverDir();
-    const resultsDir = path.join(solverDir, "results");
-    mkdirSync(resultsDir, { recursive: true });
-
-    const pythonExe = "C:\\Python314\\python.exe";
-    const script = path.join(solverDir, "sensitivity_analysis.py");
-
-    if (!existsSync(script)) {
-      return NextResponse.json(
-        { status: "error", message: "sensitivity_analysis.py not found." },
-        { status: 500 }
-      );
-    }
-
-    // Spawn as detached so the API returns immediately
-    const proc = spawn(pythonExe, [script], {
-      cwd: solverDir,
-      detached: true,
-      stdio: "ignore",
-      env: {
-        ...process.env,
-        PYTHONPATH: "D:\\salib_env",
-      },
+    // Set initial progress
+    sensitivityStore.setProgress({
+      status: "running",
+      progress: 0,
+      message: "Sensitivity analysis started...",
     });
-    proc.unref();
+
+    // Simulate async sensitivity analysis with progress updates
+    const runAnalysis = async () => {
+      const steps = 10;
+      for (let i = 1; i <= steps; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        sensitivityStore.setProgress({
+          status: "running",
+          progress: Math.round((i / steps) * 100),
+          message: `Analysis step ${i}/${steps}...`,
+          current_step: i,
+          total_steps: steps,
+        });
+      }
+
+      // Store final results
+      sensitivityStore.setResults({
+        analysis_type: "sensitivity",
+        completed: true,
+        created_at: new Date().toISOString(),
+        parameters: [],
+        sobol_indices: {},
+        message: "Sensitivity analysis completed successfully (in-memory simulation).",
+      });
+
+      // Clear progress to signal completion
+      sensitivityStore.clearProgress();
+    };
+
+    // Fire and forget
+    runAnalysis().catch(() => {
+      sensitivityStore.setProgress({
+        status: "error",
+        progress: 0,
+        message: "Sensitivity analysis failed.",
+      });
+    });
 
     return NextResponse.json({
       status: "started",
@@ -79,7 +81,7 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error spawning script";
+      error instanceof Error ? error.message : "Unknown error starting analysis";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

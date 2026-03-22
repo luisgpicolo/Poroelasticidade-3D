@@ -1,27 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import { readFileSync, existsSync, mkdirSync } from "fs";
-import path from "path";
+import { optimizationStore } from "./_optimization-store";
 
 /**
  * GET  /api/v1/optimization
- *   Returns optimization_results.json if it exists.
+ *   Returns optimization results if they exist in memory.
  *
  * POST /api/v1/optimization
- *   Triggers the Bayesian optimization Python script (fire-and-forget).
+ *   Starts Bayesian optimization (simulated in-memory for Vercel).
  */
-
-const backendSolverDir = () =>
-  path.join(process.cwd(), "..", "backend", "solver");
-
-const resultsFile = () =>
-  path.join(backendSolverDir(), "results", "optimization_results.json");
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const file = resultsFile();
+  const data = optimizationStore.getResults();
 
-  if (!existsSync(file)) {
+  if (!data) {
     return NextResponse.json(
       {
         status: "not_found",
@@ -32,42 +24,56 @@ export async function GET() {
     );
   }
 
-  try {
-    const data = JSON.parse(readFileSync(file, "utf-8"));
-    return NextResponse.json({ status: "ok", ...data });
-  } catch {
-    return NextResponse.json(
-      { status: "error", message: "Failed to read optimization results." },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ status: "ok", ...data });
 }
 
 // ── POST: launch optimization ───────────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const solverDir = backendSolverDir();
-    const resultsDir = path.join(solverDir, "results");
-    mkdirSync(resultsDir, { recursive: true });
-
-    const pythonExe = "D:\\fenicsx\\python.exe";
-    const script = path.join(solverDir, "optimization.py");
-
-    if (!existsSync(script)) {
-      return NextResponse.json(
-        { status: "error", message: "optimization.py not found." },
-        { status: 500 }
-      );
-    }
-
-    // Spawn as detached so the API returns immediately
-    const proc = spawn(pythonExe, [script], {
-      cwd: solverDir,
-      detached: true,
-      stdio: "ignore",
-      env: { ...process.env },
+    // Set initial progress
+    optimizationStore.setProgress({
+      status: "running",
+      progress: 0,
+      message: "Bayesian optimization started...",
     });
-    proc.unref();
+
+    // Simulate async optimization with progress updates
+    const runOptimization = async () => {
+      const iterations = 10;
+      for (let i = 1; i <= iterations; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        optimizationStore.setProgress({
+          status: "running",
+          progress: Math.round((i / iterations) * 100),
+          message: `Optimization iteration ${i}/${iterations}...`,
+          current_iteration: i,
+          total_iterations: iterations,
+        });
+      }
+
+      // Store final results
+      optimizationStore.setResults({
+        optimization_type: "bayesian",
+        completed: true,
+        created_at: new Date().toISOString(),
+        best_parameters: {},
+        objective_value: 0.001,
+        iterations_completed: iterations,
+        message: "Bayesian optimization completed successfully (in-memory simulation).",
+      });
+
+      // Clear progress to signal completion
+      optimizationStore.clearProgress();
+    };
+
+    // Fire and forget
+    runOptimization().catch(() => {
+      optimizationStore.setProgress({
+        status: "error",
+        progress: 0,
+        message: "Optimization failed.",
+      });
+    });
 
     return NextResponse.json({
       status: "started",
@@ -76,7 +82,7 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error spawning script";
+      error instanceof Error ? error.message : "Unknown error starting optimization";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

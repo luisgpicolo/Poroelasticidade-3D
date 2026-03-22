@@ -1,26 +1,15 @@
 import { NextResponse } from "next/server";
-import { readFileSync, existsSync } from "fs";
-import path from "path";
+import { surrogateStore } from "../_surrogate-store";
 
 /**
  * GET /api/v1/surrogate/status
  *   Returns the current progress of surrogate model training.
- *   Reads from surrogate_progress.json written by the Python script.
+ *   Reads from the in-memory surrogate store.
  */
 
 export async function GET() {
-  const resultsDir = path.join(
-    process.cwd(),
-    "..",
-    "backend",
-    "solver",
-    "results"
-  );
-  const progressFile = path.join(resultsDir, "surrogate_progress.json");
-  const resultsFile = path.join(resultsDir, "surrogate_results.json");
-
-  // If final results exist and no progress file, training is complete
-  if (existsSync(resultsFile) && !existsSync(progressFile)) {
+  // If final results exist and no progress data, training is complete
+  if (surrogateStore.hasResults() && !surrogateStore.getProgress()) {
     return NextResponse.json({
       status: "completed",
       progress: 100,
@@ -28,18 +17,10 @@ export async function GET() {
     });
   }
 
-  // Read progress file
-  if (existsSync(progressFile)) {
-    try {
-      const data = JSON.parse(readFileSync(progressFile, "utf-8"));
-      return NextResponse.json(data);
-    } catch {
-      return NextResponse.json({
-        status: "running",
-        progress: 0,
-        message: "Progress file is being written...",
-      });
-    }
+  // Read progress from store
+  const progress = surrogateStore.getProgress();
+  if (progress) {
+    return NextResponse.json(progress);
   }
 
   // Nothing exists yet

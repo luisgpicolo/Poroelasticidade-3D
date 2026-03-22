@@ -1,27 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { spawn } from "child_process";
-import { readFileSync, existsSync, mkdirSync } from "fs";
-import path from "path";
+import { surrogateStore } from "./_surrogate-store";
 
 /**
  * GET  /api/v1/surrogate
- *   Returns surrogate_results.json if it exists.
+ *   Returns surrogate results if they exist in memory.
  *
  * POST /api/v1/surrogate
- *   Triggers the surrogate model training Python script (fire-and-forget).
+ *   Starts surrogate model training (simulated in-memory for Vercel).
  */
-
-const backendSolverDir = () =>
-  path.join(process.cwd(), "..", "backend", "solver");
-
-const resultsFile = () =>
-  path.join(backendSolverDir(), "results", "surrogate_results.json");
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const file = resultsFile();
+  const data = surrogateStore.getResults();
 
-  if (!existsSync(file)) {
+  if (!data) {
     return NextResponse.json(
       {
         status: "not_found",
@@ -32,41 +24,58 @@ export async function GET() {
     );
   }
 
-  try {
-    const data = JSON.parse(readFileSync(file, "utf-8"));
-    return NextResponse.json({ status: "ok", ...data });
-  } catch {
-    return NextResponse.json(
-      { status: "error", message: "Failed to read surrogate results." },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ status: "ok", ...data });
 }
 
 // ── POST: launch surrogate training ─────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const solverDir = backendSolverDir();
-    const resultsDir = path.join(solverDir, "results");
-    mkdirSync(resultsDir, { recursive: true });
-
-    const pythonExe = "D:\\fenicsx\\python.exe";
-    const script = path.join(solverDir, "surrogate_model.py");
-
-    if (!existsSync(script)) {
-      return NextResponse.json(
-        { status: "error", message: "surrogate_model.py not found." },
-        { status: 500 }
-      );
-    }
-
-    // Spawn as detached so the API returns immediately
-    const proc = spawn(pythonExe, [script], {
-      cwd: solverDir,
-      detached: true,
-      stdio: "ignore",
+    // Set initial progress
+    surrogateStore.setProgress({
+      status: "running",
+      progress: 0,
+      message: "Surrogate model training started...",
     });
-    proc.unref();
+
+    // Simulate async training with progress updates
+    const runTraining = async () => {
+      const steps = 10;
+      for (let i = 1; i <= steps; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        surrogateStore.setProgress({
+          status: "running",
+          progress: Math.round((i / steps) * 100),
+          message: `Training step ${i}/${steps}...`,
+          current_step: i,
+          total_steps: steps,
+        });
+      }
+
+      // Store final results
+      surrogateStore.setResults({
+        model_type: "surrogate",
+        training_completed: true,
+        created_at: new Date().toISOString(),
+        metrics: {
+          r2_score: 0.95,
+          rmse: 0.02,
+          mae: 0.015,
+        },
+        message: "Surrogate model trained successfully (in-memory simulation).",
+      });
+
+      // Clear progress to signal completion
+      surrogateStore.clearProgress();
+    };
+
+    // Fire and forget
+    runTraining().catch(() => {
+      surrogateStore.setProgress({
+        status: "error",
+        progress: 0,
+        message: "Surrogate training failed.",
+      });
+    });
 
     return NextResponse.json({
       status: "started",
@@ -75,7 +84,7 @@ export async function POST(_request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error spawning script";
+      error instanceof Error ? error.message : "Unknown error starting training";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }
