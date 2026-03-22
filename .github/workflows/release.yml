@@ -1,0 +1,249 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g., 1.2.3)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  validate:
+    name: Validate Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate semver format
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$'; then
+            echo "ERROR: Version '$VERSION' does not match semver format (X.Y.Z or X.Y.Z-prerelease)"
+            exit 1
+          fi
+          echo "Version $VERSION is valid"
+
+      - name: Check tag does not already exist
+        run: |
+          if git rev-parse "v${{ github.event.inputs.version }}" >/dev/null 2>&1; then
+            echo "ERROR: Tag v${{ github.event.inputs.version }} already exists"
+            exit 1
+          fi
+          echo "Tag v${{ github.event.inputs.version }} is available"
+
+  create-tag:
+    name: Create Git Tag
+    runs-on: ubuntu-latest
+    needs: validate
+    permissions:
+      contents: write
+    outputs:
+      tag: v${{ github.event.inputs.version }}
+      sha: ${{ steps.tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and push tag
+        id: tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${{ github.event.inputs.version }}" -m "Release v${{ github.event.inputs.version }}"
+          git push origin "v${{ github.event.inputs.version }}"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  changelog:
+    name: Generate Changelog
+    runs-on: ubuntu-latest
+    needs: create-tag
+    permissions:
+      contents: read
+    outputs:
+      changelog: ${{ steps.changelog.outputs.changelog }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate changelog from conventional commits
+        id: changelog
+        run: |
+          TAG="v${{ github.event.inputs.version }}"
+
+          # Find the previous tag
+          PREV_TAG=$(git tag --sort=-version:refname | grep -E '^v[0-9]' | head -2 | tail -1)
+          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "$TAG" ]; then
+            PREV_TAG=$(git rev-list --max-parents=0 HEAD)
+            echo "No previous tag found, using initial commit"
+          fi
+
+          echo "Generating changelog from $PREV_TAG to $TAG"
+
+          # Build changelog sections
+          CHANGELOG=""
+
+          # Features
+          FEATS=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" --grep="^feat" 2>/dev/null || true)
+          if [ -n "$FEATS" ]; then
+            CHANGELOG="${CHANGELOG}### Features\n${FEATS}\n\n"
+          fi
+
+          # Bug Fixes
+          FIXES=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" --grep="^fix" 2>/dev/null || true)
+          if [ -n "$FIXES" ]; then
+            CHANGELOG="${CHANGELOG}### Bug Fixes\n${FIXES}\n\n"
+          fi
+
+          # Performance
+          PERFS=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" --grep="^perf" 2>/dev/null || true)
+          if [ -n "$PERFS" ]; then
+            CHANGELOG="${CHANGELOG}### Performance\n${PERFS}\n\n"
+          fi
+
+          # Breaking Changes
+          BREAKING=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" --grep="BREAKING CHANGE" 2>/dev/null || true)
+          if [ -n "$BREAKING" ]; then
+            CHANGELOG="${CHANGELOG}### BREAKING CHANGES\n${BREAKING}\n\n"
+          fi
+
+          # Other changes
+          OTHER=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" \
+            --grep="^chore\|^docs\|^refactor\|^ci\|^test\|^style\|^build" 2>/dev/null || true)
+          if [ -n "$OTHER" ]; then
+            CHANGELOG="${CHANGELOG}### Other Changes\n${OTHER}\n\n"
+          fi
+
+          # If nothing matched conventional commits, list all commits
+          if [ -z "$CHANGELOG" ]; then
+            ALL=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)" 2>/dev/null || true)
+            CHANGELOG="### Changes\n${ALL}\n\n"
+          fi
+
+          # Write to file for the release step
+          echo -e "$CHANGELOG" > changelog.md
+
+          # Set output (escape for GH Actions)
+          {
+            echo "changelog<<CHANGELOG_EOF"
+            echo -e "$CHANGELOG"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload changelog
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog
+          path: changelog.md
+
+  build-release-images:
+    name: Build Release Docker Images
+    runs-on: ubuntu-latest
+    needs: create-tag
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - context: ./backend
+            image: backend
+            dockerfile: ./backend/Dockerfile
+          - context: ./backend
+            image: worker
+            dockerfile: ./backend/Dockerfile.worker
+          - context: ./frontend
+            image: frontend
+            dockerfile: ./frontend/Dockerfile
+          - context: ./backend/solver
+            image: solver
+            dockerfile: ./backend/solver/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ github.event.inputs.version }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:v${{ github.event.inputs.version }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:latest
+          cache-from: type=gha,scope=${{ matrix.image }}-release
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-release
+          sbom: true
+          provenance: true
+          build-args: |
+            VERSION=${{ github.event.inputs.version }}
+            COMMIT_SHA=${{ needs.create-tag.outputs.sha }}
+
+      - name: Sign image with cosign
+        env:
+          COSIGN_EXPERIMENTAL: "true"
+        run: |
+          cosign sign --yes \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.image }}@${{ steps.build.outputs.digest }}
+
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [changelog, build-release-images]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: changelog
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.event.inputs.version }}
+          name: v${{ github.event.inputs.version }}
+          body_path: changelog.md
+          prerelease: ${{ github.event.inputs.prerelease }}
+          generate_release_notes: false

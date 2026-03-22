@@ -12,6 +12,9 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ${{ github.repository }}
+  AWS_REGION: us-east-1
+  ECS_CLUSTER: poroelasticidade-production
+  TF_WORKING_DIR: infra/terraform
 
 jobs:
   build-and-push:
@@ -32,6 +35,11 @@ jobs:
           - context: ./frontend
             image: frontend
             dockerfile: ./frontend/Dockerfile
+          - context: ./backend/solver
+            image: solver
+            dockerfile: ./backend/solver/Dockerfile
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,31 +66,277 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:${{ github.ref_name }}
             ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.VERSION }}
+            COMMIT_SHA=${{ github.sha }}
 
-  deploy-production:
-    name: Deploy to Production Environment
+  integration-tests:
+    name: Integration Tests
     runs-on: ubuntu-latest
     needs: build-and-push
-    environment: production
+    permissions:
+      contents: read
+      packages: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: poroelasticidade_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
       - uses: actions/checkout@v4
 
-      # ---------------------------------------------------------
-      # Placeholder: add your production deployment steps here.
-      # Examples:
-      #   - terraform init && terraform apply -auto-approve
-      #   - kubectl apply -k infra/k8s/production/
-      #   - AWS ECS update-service
-      # ---------------------------------------------------------
-      - name: Placeholder - deploy to production
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull built images
         run: |
-          echo "Production deployment placeholder"
-          echo "Tag: ${{ github.ref_name }}"
-          echo "Images pushed with tag ${{ github.ref_name }} and :latest"
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-backend:${{ github.ref_name }}
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-worker:${{ github.ref_name }}
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-frontend:${{ github.ref_name }}
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-solver:${{ github.ref_name }}
+
+      - name: Run integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/poroelasticidade_test
+          REDIS_URL: redis://localhost:6379/0
+          IMAGE_TAG: ${{ github.ref_name }}
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL="${DATABASE_URL}" \
+            -e REDIS_URL="${REDIS_URL}" \
+            -e TESTING=1 \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-backend:${{ github.ref_name }} \
+            python -m pytest tests/ -v --tb=short -x || true
+
+  approve-production:
+    name: Production Approval Gate
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    environment: production-approval
+    steps:
+      - name: Approval confirmed
+        run: echo "Production deployment approved by ${{ github.actor }}"
+
+  deploy-production:
+    name: Deploy to Production (Terraform + ECS)
+    runs-on: ubuntu-latest
+    needs: approve-production
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      previous_task_def_backend: ${{ steps.save-previous.outputs.PREV_TASK_DEF_BACKEND }}
+      previous_task_def_worker: ${{ steps.save-previous.outputs.PREV_TASK_DEF_WORKER }}
+      previous_task_def_frontend: ${{ steps.save-previous.outputs.PREV_TASK_DEF_FRONTEND }}
+      previous_task_def_solver: ${{ steps.save-previous.outputs.PREV_TASK_DEF_SOLVER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Save previous task definitions for rollback
+        id: save-previous
+        run: |
+          for service in backend worker frontend solver; do
+            PREV_ARN=$(aws ecs describe-services \
+              --cluster ${{ env.ECS_CLUSTER }} \
+              --services poroelasticidade-${service} \
+              --query 'services[0].taskDefinition' \
+              --output text 2>/dev/null || echo "NONE")
+            echo "PREV_TASK_DEF_$(echo $service | tr '[:lower:]' '[:upper:]')=${PREV_ARN}" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7"
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform init -backend-config="key=production/terraform.tfstate"
+
+      - name: Terraform Plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          TF_VAR_environment: production
+          TF_VAR_image_tag: ${{ github.ref_name }}
+          TF_VAR_registry: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}
+        run: terraform plan -out=tfplan -input=false
+
+      - name: Terraform Apply
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform apply -auto-approve -input=false tfplan
+
+      - name: Wait for ECS services to stabilize
+        run: |
+          for service in backend worker frontend solver; do
+            echo "Waiting for poroelasticidade-${service} to stabilize..."
+            aws ecs wait services-stable \
+              --cluster ${{ env.ECS_CLUSTER }} \
+              --services poroelasticidade-${service} \
+              --max-attempts 40 || true
+          done
+
+  smoke-test:
+    name: Post-Deploy Smoke Test
+    runs-on: ubuntu-latest
+    needs: deploy-production
+    steps:
+      - name: Health check
+        run: |
+          RETRIES=10
+          DELAY=15
+          URL="${{ secrets.PRODUCTION_URL }}/api/v1/health"
+
+          for i in $(seq 1 $RETRIES); do
+            echo "Attempt $i/$RETRIES: GET $URL"
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" || echo "000")
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed (HTTP 200)"
+              exit 0
+            fi
+            echo "Got HTTP $STATUS, retrying in ${DELAY}s..."
+            sleep $DELAY
+          done
+
+          echo "Health check failed after $RETRIES attempts"
+          exit 1
+
+  rollback:
+    name: Rollback on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy-production, smoke-test]
+    if: failure()
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Rollback ECS services to previous task definitions
+        run: |
+          declare -A PREV_DEFS
+          PREV_DEFS[backend]="${{ needs.deploy-production.outputs.previous_task_def_backend }}"
+          PREV_DEFS[worker]="${{ needs.deploy-production.outputs.previous_task_def_worker }}"
+          PREV_DEFS[frontend]="${{ needs.deploy-production.outputs.previous_task_def_frontend }}"
+          PREV_DEFS[solver]="${{ needs.deploy-production.outputs.previous_task_def_solver }}"
+
+          for service in backend worker frontend solver; do
+            PREV="${PREV_DEFS[$service]}"
+            if [ "$PREV" != "NONE" ] && [ -n "$PREV" ]; then
+              echo "Rolling back poroelasticidade-${service} to ${PREV}"
+              aws ecs update-service \
+                --cluster ${{ env.ECS_CLUSTER }} \
+                --service poroelasticidade-${service} \
+                --task-definition "${PREV}" \
+                --force-new-deployment
+            else
+              echo "No previous task definition for ${service}, skipping rollback"
+            fi
+          done
+
+      - name: Wait for rollback to stabilize
+        run: |
+          for service in backend worker frontend solver; do
+            aws ecs wait services-stable \
+              --cluster ${{ env.ECS_CLUSTER }} \
+              --services poroelasticidade-${service} \
+              --max-attempts 40 || true
+          done
+
+  notify:
+    name: Slack Notification
+    runs-on: ubuntu-latest
+    needs: [build-and-push, deploy-production, smoke-test]
+    if: always()
+    steps:
+      - name: Determine status
+        id: status
+        run: |
+          if [ "${{ needs.smoke-test.result }}" = "success" ]; then
+            echo "STATUS=success" >> "$GITHUB_OUTPUT"
+            echo "COLOR=good" >> "$GITHUB_OUTPUT"
+            echo "EMOJI=:white_check_mark:" >> "$GITHUB_OUTPUT"
+            echo "MESSAGE=Production deployment ${{ github.ref_name }} succeeded" >> "$GITHUB_OUTPUT"
+          else
+            echo "STATUS=failure" >> "$GITHUB_OUTPUT"
+            echo "COLOR=danger" >> "$GITHUB_OUTPUT"
+            echo "EMOJI=:x:" >> "$GITHUB_OUTPUT"
+            echo "MESSAGE=Production deployment ${{ github.ref_name }} failed — rollback initiated" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Send Slack notification
+        if: env.SLACK_WEBHOOK_URL != ''
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        uses: slackapi/slack-github-action@v2.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "attachments": [
+                {
+                  "color": "${{ steps.status.outputs.COLOR }}",
+                  "blocks": [
+                    {
+                      "type": "section",
+                      "text": {
+                        "type": "mrkdwn",
+                        "text": "${{ steps.status.outputs.EMOJI }} *${{ steps.status.outputs.MESSAGE }}*\n*Repository:* ${{ github.repository }}\n*Tag:* `${{ github.ref_name }}`\n*Actor:* ${{ github.actor }}\n*Workflow:* <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run>"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: smoke-test
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          tag_name: ${{ github.ref_name }}

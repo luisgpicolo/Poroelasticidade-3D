@@ -13,6 +13,13 @@ updates:
       - python
     commit-message:
       prefix: "chore(deps):"
+    reviewers:
+      - luisg
+    groups:
+      python-minor:
+        update-types:
+          - minor
+          - patch
 
   # JavaScript (npm) - Frontend dependencies
   - package-ecosystem: npm
@@ -26,6 +33,11 @@ updates:
       - javascript
     commit-message:
       prefix: "chore(deps):"
+    groups:
+      npm-minor:
+        update-types:
+          - minor
+          - patch
 
   # GitHub Actions
   - package-ecosystem: github-actions
@@ -40,7 +52,7 @@ updates:
     commit-message:
       prefix: "chore(ci):"
 
-  # Docker
+  # Docker - Backend
   - package-ecosystem: docker
     directory: /backend
     schedule:
@@ -52,8 +64,21 @@ updates:
     commit-message:
       prefix: "chore(docker):"
 
+  # Docker - Frontend
   - package-ecosystem: docker
     directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    labels:
+      - dependencies
+      - docker
+    commit-message:
+      prefix: "chore(docker):"
+
+  # Docker - Solver
+  - package-ecosystem: docker
+    directory: /backend/solver
     schedule:
       interval: weekly
       day: monday
