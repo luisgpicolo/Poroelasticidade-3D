@@ -389,7 +389,7 @@ function ScatterTooltip({
         fontFamily: mono,
       }}
     >
-      x: {d.x.toFixed(4)}, y: {d.y.toFixed(4)}
+      x: {d.x?.toFixed(4) ?? "--"}, y: {d.y?.toFixed(4) ?? "--"}
     </div>
   );
 }
@@ -439,14 +439,16 @@ export default function SensitivityPage() {
     pollRef.current = setInterval(async () => {
       try {
         const s = await fetchJson<StatusResponse>("/api/v1/sensitivity/status");
-        setProgress(s.progress);
-        setStatusMsg(s.message ?? "");
+        setProgress(s?.progress ?? 0);
+        setStatusMsg(s?.message ?? "");
 
-        if (s.status === "completed") {
+        if (s?.status === "completed") {
           stopPolling();
           // Fetch final results
           const data = await fetchJson<SobolResults>("/api/v1/sensitivity");
-          setResults(data);
+          if (data) {
+            setResults(data);
+          }
           setStatus("completed");
         } else if (s.status === "error") {
           stopPolling();
@@ -478,22 +480,25 @@ export default function SensitivityPage() {
 
   /* derived data */
   const s1Data = results
-    ? [...(results.parameters ?? [])].sort((a, b) => b.S1 - a.S1)
+    ? [...(results.parameters ?? [])].sort((a, b) => (b.S1 ?? 0) - (a.S1 ?? 0))
     : [];
 
-  const outputInfluenceData = results?.output_influence?.map((oi) => ({
-    output: OUTPUT_LABELS[oi?.output] ?? oi?.output ?? "unknown",
-    ...Object.fromEntries(
-      Object.entries(oi?.parameters ?? {}).map(([k, v]) => [
-        PARAM_LABELS[k] ?? k,
-        v,
-      ])
-    ),
-  })) ?? [];
+  const outputInfluenceData = (results?.output_influence ?? [])
+    .filter((oi): oi is OutputInfluence => oi != null)
+    .map((oi) => ({
+      output: OUTPUT_LABELS[oi.output] ?? oi.output ?? "unknown",
+      ...Object.fromEntries(
+        Object.entries(oi.parameters ?? {}).map(([k, v]) => [
+          PARAM_LABELS[k] ?? k,
+          v,
+        ])
+      ),
+    }));
 
-  const scatterParams = results ? Object.keys(results.scatter_data ?? {}) : [];
-  const scatterOutputs = results && scatterParams.length
-    ? Object.keys(results.scatter_data[scatterParams[0]] ?? {})
+  const scatterDataObj = results?.scatter_data ?? {};
+  const scatterParams = Object.keys(scatterDataObj);
+  const scatterOutputs = scatterParams.length > 0
+    ? Object.keys(scatterDataObj[scatterParams[0]] ?? {})
     : [];
 
   return (
@@ -867,7 +872,7 @@ export default function SensitivityPage() {
                 {scatterParams.map((param) =>
                   scatterOutputs.map((output) => {
                     const points =
-                      results.scatter_data?.[param]?.[output] ?? [];
+                      scatterDataObj[param]?.[output] ?? [];
                     return (
                       <div
                         key={`${param}-${output}`}

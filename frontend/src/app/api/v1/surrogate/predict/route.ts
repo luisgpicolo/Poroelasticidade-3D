@@ -59,15 +59,22 @@ export async function POST(request: NextRequest) {
     const maxSettlement = mv * P0 * H;
     const settlement = maxSettlement * U;
 
+    // Return in the PredictionResult shape the frontend expects:
+    // { status, input, predictions: Record<string, { values, uncertainty? }> }
+    const values: Record<string, number> = {
+      max_displacement: parseFloat(settlement.toFixed(10)),
+      max_pressure: parseFloat((P0 * (1 - U)).toFixed(2)),
+      consolidation_time: parseFloat((T > 0 ? (10.0 / T) * 0.848 : 0).toFixed(4)),
+    };
+
     return NextResponse.json({
       status: "ok",
-      prediction: {
-        consolidation_ratio: parseFloat(U.toFixed(6)),
-        max_settlement_m: parseFloat(settlement.toFixed(10)),
-        cv_m2_per_s: parseFloat(cv.toExponential(4)),
-        dimensionless_time_T: parseFloat(T.toExponential(4)),
+      input: { k, E, alpha, phi, nu },
+      predictions: {
+        analytical_terzaghi: {
+          values,
+        },
       },
-      model_type: "analytical_terzaghi",
       message:
         "Prediction from TypeScript analytical model (surrogate model not available without backend).",
     });

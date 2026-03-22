@@ -204,7 +204,22 @@ export default function SurrogatePage() {
       if (res.ok) {
         const data = await res.json();
         if (data.status === "ok") {
-          setResults(data);
+          // Ensure all required fields exist with safe defaults so the UI
+          // never calls Object.keys / Object.entries on null / undefined.
+          const safe: SurrogateResults = {
+            status: data.status ?? "ok",
+            training_samples: data.training_samples ?? 0,
+            test_samples: data.test_samples ?? 0,
+            models: data.models ?? {},
+            best_model: data.best_model ?? "",
+            feature_names: data.feature_names ?? [],
+            target_names: data.target_names ?? [],
+            predictions_test: {
+              actual: data.predictions_test?.actual ?? [],
+              predicted: data.predictions_test?.predicted ?? {},
+            },
+          };
+          setResults(safe);
           setError(null);
         }
       }
@@ -1002,7 +1017,7 @@ export default function SurrogatePage() {
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Speedup</div>
                           <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--accent-primary)" }}>
-                            {fmtSpeedup(results.models[results.best_model]?.speedup_vs_fem ?? 0)}x
+                            {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
                           </div>
                         </div>
                       </div>

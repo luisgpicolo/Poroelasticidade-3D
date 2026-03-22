@@ -336,13 +336,13 @@ function BestSolutionCard({
           gap: "6px 16px",
         }}
       >
-        {Object.entries(params ?? {}).map(([k, v]) => (
+        {Object.entries(params != null && typeof params === "object" ? params : {}).map(([k, v]) => (
           <div key={k} style={{ fontSize: 11, fontFamily: mono }}>
             <span style={{ color: "var(--text-tertiary)" }}>
               {PARAM_LABELS[k]?.split(" (")[0] ?? k}:{" "}
             </span>
             <span style={{ color: "var(--text-secondary)" }}>
-              {formatParam(k, v)}
+              {formatParam(k, typeof v === "number" ? v : 0)}
             </span>
           </div>
         ))}
@@ -402,10 +402,10 @@ export default function OptimizationPage() {
         const s = await fetchJson<StatusResponse>(
           "/api/v1/optimization/status"
         );
-        setProgress(s.progress);
+        setProgress(s.progress ?? 0);
         setStatusMsg(
           s.phase
-            ? `${s.phase} - ${s.progress.toFixed(0)}%`
+            ? `${s.phase} - ${(s.progress ?? 0).toFixed(0)}%`
             : s.message ?? ""
         );
 
@@ -414,7 +414,9 @@ export default function OptimizationPage() {
           const data = await fetchJson<
             OptimizationResults & { status: string }
           >("/api/v1/optimization");
-          setResults(data);
+          if (data && typeof data === "object") {
+            setResults(data);
+          }
           setStatus("completed");
         } else if (s.status === "error") {
           stopPolling();
@@ -448,45 +450,52 @@ export default function OptimizationPage() {
 
   /* derived data */
   const paretoSet = new Set(
-    results?.pareto_front?.map(
-      (p) => `${(p?.displacement ?? 0).toFixed(8)}_${(p?.consolidation_time ?? 0).toFixed(8)}`
-    ) ?? []
+    Array.isArray(results?.pareto_front)
+      ? results.pareto_front
+          .filter((p) => p != null)
+          .map(
+            (p) => `${(p.displacement ?? 0).toFixed(8)}_${(p.consolidation_time ?? 0).toFixed(8)}`
+          )
+      : []
   );
 
-  const scatterData =
-    results?.all_trials
-      ?.filter(
-        (t) =>
-          t.displacement != null &&
-          t.consolidation_time != null &&
-          t.state === "COMPLETE"
-      )
-      .map((t) => ({
-        x: t.displacement!,
-        y: t.consolidation_time!,
-        trial: t.number,
-        isPareto: paretoSet.has(
-          `${t.displacement!.toFixed(8)}_${t.consolidation_time!.toFixed(8)}`
-        ),
-      })) ?? [];
+  const scatterData = Array.isArray(results?.all_trials)
+    ? results.all_trials
+        .filter(
+          (t) =>
+            t != null &&
+            t.displacement != null &&
+            t.consolidation_time != null &&
+            t.state === "COMPLETE"
+        )
+        .map((t) => ({
+          x: t.displacement!,
+          y: t.consolidation_time!,
+          trial: t.number,
+          isPareto: paretoSet.has(
+            `${t.displacement!.toFixed(8)}_${t.consolidation_time!.toFixed(8)}`
+          ),
+        }))
+    : [];
 
   const maxTrial = results?.n_trials ?? 1;
 
   // Importance bar data
   const importanceData = (objective: "displacement" | "consolidation_time") => {
-    const imp = results?.parameter_importance?.[objective] ?? {};
+    const raw = results?.parameter_importance?.[objective];
+    const imp = (raw != null && typeof raw === "object") ? raw : {};
     return Object.entries(imp)
       .map(([k, v]) => ({
         name: PARAM_LABELS[k]?.split(" (")[0] ?? k,
-        value: v,
+        value: typeof v === "number" ? v : 0,
         key: k,
       }))
       .sort((a, b) => b.value - a.value);
   };
 
   // Paginated trials
-  const allTrials = results?.all_trials ?? [];
-  const totalPages = Math.ceil(allTrials.length / trialsPerPage);
+  const allTrials = Array.isArray(results?.all_trials) ? results.all_trials : [];
+  const totalPages = Math.max(1, Math.ceil(allTrials.length / trialsPerPage));
   const paginatedTrials = allTrials.slice(
     trialPage * trialsPerPage,
     (trialPage + 1) * trialsPerPage
@@ -557,7 +566,7 @@ export default function OptimizationPage() {
             </div>
             <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
               {status === "running"
-                ? statusMsg || `Progresso: ${progress.toFixed(0)}%`
+                ? statusMsg || `Progresso: ${(progress ?? 0).toFixed(0)}%`
                 : status === "completed"
                   ? "Otimizacao concluida. Clique para re-executar."
                   : status === "error"
@@ -758,7 +767,7 @@ export default function OptimizationPage() {
               <div style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
-                    data={results.optimization_history ?? []}
+                    data={Array.isArray(results.optimization_history) ? results.optimization_history : []}
                     margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
                   >
                     <CartesianGrid
@@ -980,7 +989,7 @@ export default function OptimizationPage() {
                 </span>
               </div>
               <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {results.n_trials}
+                {results.n_trials ?? 0}
               </span>
             </Card>
             <Card>
