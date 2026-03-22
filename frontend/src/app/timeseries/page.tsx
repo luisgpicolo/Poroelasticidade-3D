@@ -1,0 +1,816 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  ReferenceLine,
+  ScatterChart,
+  Scatter,
+  ComposedChart,
+} from "recharts";
+import {
+  Activity,
+  TrendingDown,
+  BarChart3,
+  Timer,
+  Target,
+  Sigma,
+  Gauge,
+  Search,
+} from "lucide-react";
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+
+interface TimeSeriesResult {
+  simulation_id: string;
+  monitoring_point: { x: number; y: number; z: number };
+  arima: {
+    order: number[] | null;
+    aic: number | null;
+    bic: number | null;
+    fitted_values: number[];
+    forecast: number[];
+    forecast_times: number[];
+    error?: string;
+  };
+  change_points: {
+    pressure: number[];
+    displacement: number[];
+  };
+  exponential_fit: {
+    p0: number | null;
+    tau: number | null;
+    r_squared: number | null;
+    cv_analytical: number | null;
+    cv_fitted: number | null;
+    error?: string;
+  };
+  regression: {
+    slope: number | null;
+    intercept: number | null;
+    r_squared: number | null;
+    error?: string;
+  };
+  time_series_data: {
+    times: number[];
+    pressure: number[];
+    displacement: number[];
+    von_mises: number[];
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Style constants                                                    */
+/* ------------------------------------------------------------------ */
+
+const mono = "var(--font-mono, monospace)";
+
+const COLORS = {
+  primary: "#6366f1",
+  forecast: "#f59e0b",
+  fit: "#10b981",
+  scatter: "#f472b6",
+  changePoint: "#ef4444",
+  grid: "rgba(255,255,255,0.06)",
+  axisText: "var(--text-tertiary)",
+};
+
+/* ------------------------------------------------------------------ */
+/*  Sub-components                                                     */
+/* ------------------------------------------------------------------ */
+
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-surface)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 8,
+        padding: 20,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CardTitle({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        marginBottom: 16,
+      }}
+    >
+      <Icon size={15} style={{ color: "var(--accent-primary)" }} />
+      <h2
+        style={{
+          fontSize: 14,
+          fontWeight: 600,
+          color: "var(--text-primary)",
+          margin: 0,
+        }}
+      >
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  icon: Icon,
+  color,
+}: {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
+  color?: string;
+}) {
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 8,
+        padding: "14px 16px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        minWidth: 140,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <Icon size={12} style={{ color: "var(--text-tertiary)" }} />
+        <span
+          style={{
+            fontSize: 10,
+            fontWeight: 500,
+            color: "var(--text-tertiary)",
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+          }}
+        >
+          {label}
+        </span>
+      </div>
+      <span
+        style={{
+          fontSize: 22,
+          fontWeight: 600,
+          fontFamily: mono,
+          color: color ?? "var(--text-primary)",
+          lineHeight: 1,
+        }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function DarkTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color: string }>;
+  label?: string | number;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: 6,
+        padding: "8px 12px",
+        fontSize: 11,
+      }}
+    >
+      <div
+        style={{
+          fontFamily: mono,
+          color: "var(--text-tertiary)",
+          marginBottom: 4,
+        }}
+      >
+        t = {typeof label === "number" ? label.toFixed(3) : label}
+      </div>
+      {payload.map((p, i) => (
+        <div key={i} style={{ color: p.color, fontFamily: mono }}>
+          {p.name}: {p.value?.toExponential?.(3) ?? p.value}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Simulation selector                                                */
+/* ------------------------------------------------------------------ */
+
+function SimulationSelector({
+  value,
+  onChange,
+  simulations,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  simulations: { id: string; name?: string }[];
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <Search size={14} style={{ color: "var(--text-tertiary)" }} />
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          border: "1px solid var(--border-subtle)",
+          borderRadius: 6,
+          padding: "8px 12px",
+          color: "var(--text-primary)",
+          fontFamily: mono,
+          fontSize: 12,
+          minWidth: 300,
+          cursor: "pointer",
+        }}
+      >
+        <option value="">-- Select a simulation --</option>
+        {simulations.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name ?? s.id}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Chart builders                                                     */
+/* ------------------------------------------------------------------ */
+
+function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
+  const { times, pressure } = data.time_series_data;
+  const { fitted_values, forecast, forecast_times } = data.arima;
+
+  const chartData = times.map((t, i) => ({
+    time: t,
+    actual: pressure[i],
+    fitted: fitted_values[i] ?? null,
+  }));
+
+  // Append forecast points
+  if (forecast.length > 0 && forecast_times.length > 0) {
+    // Bridge: last actual point
+    chartData.push({
+      time: times[times.length - 1],
+      actual: pressure[pressure.length - 1],
+      fitted: null,
+    });
+    forecast_times.forEach((t, i) => {
+      chartData.push({
+        time: t,
+        actual: null as unknown as number,
+        fitted: null,
+        forecast: forecast[i],
+      } as typeof chartData[0] & { forecast?: number });
+    });
+  }
+
+  return (
+    <Card>
+      <CardTitle icon={Activity}>
+        Pressure at Midpoint &mdash; ARIMA Forecast
+      </CardTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <LineChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            label={{
+              value: "Time (s)",
+              position: "insideBottomRight",
+              offset: -4,
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <YAxis
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            tickFormatter={(v: number) => v.toExponential(1)}
+            label={{
+              value: "p (Pa)",
+              angle: -90,
+              position: "insideLeft",
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <Tooltip content={<DarkTooltip />} />
+          <Legend
+            wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
+          />
+          <Line
+            type="monotone"
+            dataKey="actual"
+            stroke={COLORS.primary}
+            strokeWidth={2}
+            dot={false}
+            name="Actual p(t)"
+          />
+          <Line
+            type="monotone"
+            dataKey="fitted"
+            stroke={COLORS.fit}
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+            dot={false}
+            name="ARIMA Fitted"
+          />
+          {forecast.length > 0 && (
+            <Line
+              type="monotone"
+              dataKey="forecast"
+              stroke={COLORS.forecast}
+              strokeWidth={2}
+              strokeDasharray="6 3"
+              dot={{ r: 3, fill: COLORS.forecast }}
+              name="Forecast"
+            />
+          )}
+        </LineChart>
+      </ResponsiveContainer>
+    </Card>
+  );
+}
+
+function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
+  const { times, displacement } = data.time_series_data;
+  const cpDisp = data.change_points.displacement;
+
+  const chartData = times.map((t, i) => ({
+    time: t,
+    uz: displacement[i],
+  }));
+
+  return (
+    <Card>
+      <CardTitle icon={TrendingDown}>
+        Displacement u_z(t) at Bottom &mdash; Change Points
+      </CardTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <LineChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            label={{
+              value: "Time (s)",
+              position: "insideBottomRight",
+              offset: -4,
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <YAxis
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            tickFormatter={(v: number) => v.toExponential(1)}
+            label={{
+              value: "u_z (m)",
+              angle: -90,
+              position: "insideLeft",
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <Tooltip content={<DarkTooltip />} />
+          <Legend
+            wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
+          />
+          <Line
+            type="monotone"
+            dataKey="uz"
+            stroke={COLORS.primary}
+            strokeWidth={2}
+            dot={false}
+            name="u_z(t)"
+          />
+          {cpDisp.map((cp, i) => (
+            <ReferenceLine
+              key={`cp-d-${i}`}
+              x={cp}
+              stroke={COLORS.changePoint}
+              strokeDasharray="6 3"
+              strokeWidth={2}
+              label={{
+                value: `CP ${cp.toFixed(2)}s`,
+                position: "top",
+                fill: COLORS.changePoint,
+                fontSize: 10,
+              }}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </Card>
+  );
+}
+
+function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
+  const { times, pressure } = data.time_series_data;
+  const { p0, tau } = data.exponential_fit;
+
+  const chartData = times.map((t, i) => {
+    const entry: Record<string, number | null> = {
+      time: t,
+      actual: pressure[i],
+    };
+    if (p0 != null && tau != null && t > 0) {
+      entry.fit = p0 * Math.exp(-t / tau);
+    } else {
+      entry.fit = null;
+    }
+    return entry;
+  });
+
+  return (
+    <Card>
+      <CardTitle icon={Gauge}>
+        Exponential Decay Fit &mdash; Pressure
+      </CardTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <LineChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            label={{
+              value: "Time (s)",
+              position: "insideBottomRight",
+              offset: -4,
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <YAxis
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            tickFormatter={(v: number) => v.toExponential(1)}
+            label={{
+              value: "p (Pa)",
+              angle: -90,
+              position: "insideLeft",
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <Tooltip content={<DarkTooltip />} />
+          <Legend
+            wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
+          />
+          <Line
+            type="monotone"
+            dataKey="actual"
+            stroke={COLORS.primary}
+            strokeWidth={2}
+            dot={false}
+            name="Actual p(t)"
+          />
+          <Line
+            type="monotone"
+            dataKey="fit"
+            stroke={COLORS.fit}
+            strokeWidth={2}
+            strokeDasharray="5 3"
+            dot={false}
+            name={`Fit: p0*exp(-t/${tau?.toFixed(2) ?? "?"})`}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </Card>
+  );
+}
+
+function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
+  const { times, pressure } = data.time_series_data;
+  const { slope, intercept } = data.regression;
+
+  const chartData: Array<Record<string, number | null>> = [];
+  times.forEach((t, i) => {
+    if (t > 0 && pressure[i] > 0) {
+      const logP = Math.log(pressure[i]);
+      const entry: Record<string, number | null> = {
+        time: t,
+        logP,
+      };
+      if (slope != null && intercept != null) {
+        entry.regression = slope * t + intercept;
+      }
+      chartData.push(entry);
+    }
+  });
+
+  return (
+    <Card>
+      <CardTitle icon={Sigma}>
+        Log-Linear Regression &mdash; ln(p) vs t
+      </CardTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <ComposedChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <XAxis
+            dataKey="time"
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            label={{
+              value: "Time (s)",
+              position: "insideBottomRight",
+              offset: -4,
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <YAxis
+            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            label={{
+              value: "ln(p)",
+              angle: -90,
+              position: "insideLeft",
+              fontSize: 10,
+              fill: COLORS.axisText,
+            }}
+          />
+          <Tooltip content={<DarkTooltip />} />
+          <Legend
+            wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
+          />
+          <Scatter
+            dataKey="logP"
+            fill={COLORS.scatter}
+            name="ln(p) data"
+            r={3}
+          />
+          <Line
+            type="linear"
+            dataKey="regression"
+            stroke={COLORS.fit}
+            strokeWidth={2}
+            dot={false}
+            name={`Fit: slope=${slope?.toFixed(3) ?? "?"}`}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Main page                                                          */
+/* ------------------------------------------------------------------ */
+
+export default function TimeSeriesPage() {
+  const [simulations, setSimulations] = useState<
+    { id: string; name?: string }[]
+  >([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [result, setResult] = useState<TimeSeriesResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Fetch simulation list
+  useEffect(() => {
+    fetch("/api/v1/simulations")
+      .then((r) => r.json())
+      .then((data) => {
+        const completed = (Array.isArray(data) ? data : []).filter(
+          (s: { status: string }) => s.status === "completed"
+        );
+        setSimulations(
+          completed.map((s: { id: string; name?: string }) => ({
+            id: s.id,
+            name: s.name,
+          }))
+        );
+      })
+      .catch(() => {
+        /* ignore – user can type ID manually */
+      });
+  }, []);
+
+  const runAnalysis = useCallback(async (id: string) => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch(`/api/v1/timeseries/${encodeURIComponent(id)}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail ?? `HTTP ${res.status}`);
+      }
+      const data: TimeSeriesResult = await res.json();
+      setResult(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleSelect = (id: string) => {
+    setSelectedId(id);
+    if (id) runAnalysis(id);
+  };
+
+  // R2 color helper
+  const r2Color = (v: number | null | undefined) => {
+    if (v == null) return "var(--text-tertiary)";
+    if (v >= 0.95) return "#00e68a";
+    if (v >= 0.9) return "#f0c040";
+    return "#ff4060";
+  };
+
+  return (
+    <div
+      style={{
+        padding: "32px 40px",
+        maxWidth: 1200,
+        margin: "0 auto",
+        color: "var(--text-primary)",
+      }}
+    >
+      {/* Header */}
+      <div style={{ marginBottom: 28 }}>
+        <h1
+          style={{
+            fontSize: 22,
+            fontWeight: 700,
+            margin: "0 0 6px",
+          }}
+        >
+          Time Series Analysis
+        </h1>
+        <p
+          style={{
+            fontSize: 13,
+            color: "var(--text-secondary)",
+            margin: 0,
+          }}
+        >
+          ARIMA forecasting, change-point detection, exponential decay fitting
+          and log-linear regression on poroelastic simulation probe data.
+        </p>
+      </div>
+
+      {/* Simulation selector */}
+      <div style={{ marginBottom: 24 }}>
+        <SimulationSelector
+          value={selectedId}
+          onChange={handleSelect}
+          simulations={simulations}
+        />
+      </div>
+
+      {/* Loading / error states */}
+      {loading && (
+        <Card>
+          <div
+            style={{
+              textAlign: "center",
+              padding: 40,
+              color: "var(--text-secondary)",
+              fontSize: 14,
+            }}
+          >
+            Running analysis...
+          </div>
+        </Card>
+      )}
+
+      {error && (
+        <Card
+          style={{
+            borderColor: "#ef4444",
+            backgroundColor: "rgba(239,68,68,0.06)",
+          }}
+        >
+          <div style={{ color: "#ef4444", fontSize: 13 }}>{error}</div>
+        </Card>
+      )}
+
+      {/* Results */}
+      {result && (
+        <>
+          {/* Metric cards row */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
+              gap: 12,
+              marginBottom: 24,
+            }}
+          >
+            <MetricCard
+              label="R\u00B2 (exp fit)"
+              value={
+                result.exponential_fit.r_squared != null
+                  ? result.exponential_fit.r_squared.toFixed(4)
+                  : "--"
+              }
+              icon={Target}
+              color={r2Color(result.exponential_fit.r_squared)}
+            />
+            <MetricCard
+              label="Tau (s)"
+              value={
+                result.exponential_fit.tau != null
+                  ? result.exponential_fit.tau.toFixed(3)
+                  : "--"
+              }
+              icon={Timer}
+            />
+            <MetricCard
+              label="AIC"
+              value={
+                result.arima.aic != null
+                  ? result.arima.aic.toFixed(1)
+                  : "--"
+              }
+              icon={BarChart3}
+            />
+            <MetricCard
+              label="R\u00B2 (regression)"
+              value={
+                result.regression.r_squared != null
+                  ? result.regression.r_squared.toFixed(4)
+                  : "--"
+              }
+              icon={Sigma}
+              color={r2Color(result.regression.r_squared)}
+            />
+            <MetricCard
+              label="cv fitted"
+              value={
+                result.exponential_fit.cv_fitted != null
+                  ? result.exponential_fit.cv_fitted.toExponential(2)
+                  : "--"
+              }
+              icon={Gauge}
+            />
+            <MetricCard
+              label="ARIMA order"
+              value={
+                result.arima.order
+                  ? `(${result.arima.order.join(",")})`
+                  : "--"
+              }
+              icon={Activity}
+            />
+          </div>
+
+          {/* Charts in 2-column grid */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 16,
+            }}
+          >
+            <PressureArimaChart data={result} />
+            <DisplacementChangePointChart data={result} />
+            <ExponentialDecayChart data={result} />
+            <LogLinearRegressionChart data={result} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
