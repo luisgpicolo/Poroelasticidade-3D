@@ -77,7 +77,6 @@ const Fallback = () => (
 
 /* Dynamic imports (ssr: false) for heavy/canvas components */
 const ThreeJsViewer = dynamic(() => import('@/components/viewer/vtk-viewer').then(m => m.VtkViewer), { ssr: false, loading: Fallback });
-const VtkEnhancedViewer = dynamic(() => import('@/components/vtk-viewer').then(m => m.VtkViewer), { ssr: false, loading: Fallback });
 const ProbeLineChart = dynamic(() => import('@/components/probe-chart').then(m => m.ProbeLineChart ?? m.default), { ssr: false, loading: Fallback });
 
 /* Static imports for lightweight UI panels */
@@ -178,8 +177,7 @@ export default function SimulationViewerPage() {
   const [probeField, setProbeField] = useState<'displacement_z' | 'pressure' | 'von_mises'>('displacement_z');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /* ---- Viewer mode (Three.js fallback vs VTK.js enhanced) ---- */
-  const [viewerMode, setViewerMode] = useState<'vtk' | 'threejs'>('vtk');
+  /* ---- Viewer mode ---- */
 
   /* ---- Panel visibility state ---- */
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
@@ -448,33 +446,18 @@ export default function SimulationViewerPage() {
           {/* Viewport (flex-1, fills ALL remaining space) */}
           <div style={{ flex: 1, position: 'relative', minHeight: 0, overflow: 'hidden' }}>
             <SafeBoundary name="3D Viewer">
-              {viewerMode === 'vtk' ? (
-                <VtkEnhancedViewer
-                  simulationId={simulation.id}
-                  activeField={activeField}
-                  currentStepIndex={currentStepIndex}
-                  onFieldChange={setActiveField}
-                  onMeshDataLoaded={(md: MeshData) => {
-                    setMeshData(md);
-                    const fields = Object.keys(md.fields ?? {});
-                    if (fields.length > 0) setActiveField(fields[0]);
-                    setCurrentStepIndex(0);
-                  }}
-                />
-              ) : (
-                <ThreeJsViewer
-                  simulationId={simulation.id}
-                  activeField={activeField}
-                  currentStepIndex={currentStepIndex}
-                  onFieldChange={setActiveField}
-                  onMeshDataLoaded={(md) => {
-                    setMeshData(md);
-                    const fields = Object.keys(md.fields ?? {});
-                    if (fields.length > 0) setActiveField(fields[0]);
-                    setCurrentStepIndex(0);
-                  }}
-                />
-              )}
+              <ThreeJsViewer
+                simulationId={simulation.id}
+                activeField={activeField}
+                currentStepIndex={currentStepIndex}
+                onFieldChange={setActiveField}
+                onMeshDataLoaded={(md) => {
+                  setMeshData(md);
+                  const fields = Object.keys(md.fields ?? {});
+                  if (fields.length > 0) setActiveField(fields[0]);
+                  setCurrentStepIndex(0);
+                }}
+              />
             </SafeBoundary>
 
             {/* Simulation info overlay (top-left of viewport) — collapsible */}
@@ -656,25 +639,6 @@ export default function SimulationViewerPage() {
               display: 'flex',
               gap: 4,
             }}>
-              {/* Viewer mode toggle */}
-              <button
-                onClick={() => setViewerMode(v => v === 'vtk' ? 'threejs' : 'vtk')}
-                title={viewerMode === 'vtk' ? 'Switch to Three.js viewer (fallback)' : 'Switch to VTK.js viewer (enhanced)'}
-                style={{
-                  padding: '3px 8px',
-                  fontSize: 9,
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 600,
-                  border: '1px solid var(--border-subtle, #1e1e2a)',
-                  borderRadius: 4,
-                  background: 'var(--bg-elevated, #1a1a24)',
-                  color: 'var(--text-secondary, #a0a0b0)',
-                  cursor: 'pointer',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {viewerMode === 'vtk' ? 'VTK' : '3JS'}
-              </button>
               <PanelToggle
                 onClick={() => setProbesPanelOpen(v => !v)}
                 title={probesPanelOpen ? 'Hide probe chart' : 'Show probe chart'}

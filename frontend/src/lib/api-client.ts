@@ -82,8 +82,14 @@ export const apiClient = {
 
   // ── Simulations ────────────────────────────────────────────────────
   getSimulations: async (): Promise<Simulation[]> => {
-    const { data } = await http.get<Simulation[]>("/simulations");
-    return data;
+    const { data } = await http.get<
+      Simulation[] | { items: Simulation[]; total: number }
+    >("/simulations");
+    // The backend returns a paginated wrapper { items, total, offset, limit }.
+    // Unwrap it so the rest of the frontend receives a plain array.
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === "object" && "items" in data) return data.items;
+    return [];
   },
 
   getSimulation: async (id: string): Promise<Simulation> => {

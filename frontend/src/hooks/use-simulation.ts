@@ -25,6 +25,9 @@ export function useSimulation(id: string | undefined): UseQueryResult<Simulation
     queryKey: [...SIMULATIONS_KEY, id],
     queryFn: () => apiClient.getSimulation(id!),
     enabled: !!id,
+    // Keep cached data fresh for 30s — avoids unnecessary refetch right
+    // after creation (which can fail on Vercel cold starts).
+    staleTime: 30_000,
     // Poll for updates while the simulation is running
     refetchInterval: (query) => {
       const sim = query.state.data;
@@ -40,7 +43,24 @@ export function useCreateSimulation() {
   return useMutation({
     mutationFn: (payload: SimulationCreate) =>
       apiClient.createSimulation(payload),
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // Pre-populate the individual simulation cache so the detail page
+      // doesn't need to re-fetch from the API (avoids Vercel cold-start
+      // issues where the in-memory store may be empty on a new instance).
+      queryClient.setQueryData([...SIMULATIONS_KEY, data.id], data);
+
+      // Also cache all element variants if the response includes them,
+      // so switching between Tet4/Tet10/Hex8/Hex27 works immediately.
+      const resp = data as Simulation & {
+        variants?: { id: string; element_type?: string; [k: string]: unknown }[];
+        _all_variants?: Simulation[];
+      };
+      if (resp._all_variants) {
+        for (const variant of resp._all_variants) {
+          queryClient.setQueryData([...SIMULATIONS_KEY, variant.id], variant);
+        }
+      }
+
       queryClient.invalidateQueries({ queryKey: SIMULATIONS_KEY });
     },
   });

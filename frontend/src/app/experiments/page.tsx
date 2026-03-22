@@ -218,15 +218,15 @@ export default function ExperimentsPage() {
       case "id":
         return dir * a.id.localeCompare(b.id);
       case "name":
-        return dir * a.name.localeCompare(b.name);
+        return dir * (a.name ?? "").localeCompare(b.name ?? "");
       case "tags":
-        return dir * (a.tags[0] || "").localeCompare(b.tags[0] || "");
+        return dir * ((a.tags ?? [])[0] || "").localeCompare((b.tags ?? [])[0] || "");
       case "created_at":
         return dir * (new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
       case "duration_s":
         return dir * ((a.duration_s || 0) - (b.duration_s || 0));
       case "status":
-        return dir * a.status.localeCompare(b.status);
+        return dir * (a.status ?? "").localeCompare(b.status ?? "");
       case "key_metric": {
         const va = Object.values(a.key_metric || {})[0] ?? 0;
         const vb = Object.values(b.key_metric || {})[0] ?? 0;
@@ -426,7 +426,7 @@ export default function ExperimentsPage() {
                   <td style={styles.td}>{exp.name}</td>
                   {/* Tags */}
                   <td style={styles.td}>
-                    {exp.tags.map((tag) => (
+                    {(exp.tags ?? []).map((tag) => (
                       <span key={tag} style={{ ...styles.badge, ...(TAG_COLORS[tag] || { bg: "#333", fg: "#aaa" }), background: TAG_COLORS[tag]?.bg, color: TAG_COLORS[tag]?.fg }}>
                         {tag.replace("_", " ")}
                       </span>
@@ -573,12 +573,12 @@ function ExpandedDetail({ detail }: { detail: ExperimentDetail | null }) {
       </div>
 
       {/* Artifacts */}
-      {(detail.artifacts || []).length > 0 && (
+      {(detail.artifacts ?? []).length > 0 && (
         <div style={{ marginTop: 16 }}>
           <h4 style={{ fontSize: 12, fontWeight: 600, color: "var(--text-tertiary)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
             Artefatos
           </h4>
-          {detail.artifacts.map((a, i) => (
+          {(detail.artifacts ?? []).map((a, i) => (
             <div key={i} style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", padding: "2px 0" }}>
               {a}
             </div>
@@ -726,7 +726,9 @@ function formatKeyMetric(km: KeyMetric | null | undefined): string {
   if (km.speedup != null) parts.push(`${km.speedup.toFixed(0)}x`);
   if (km.objective != null) parts.push(`obj=${km.objective.toFixed(4)}`);
   if (parts.length === 0) {
-    const [k, v] = Object.entries(km)[0];
+    const entries = Object.entries(km);
+    if (entries.length === 0) return "—";
+    const [k, v] = entries[0];
     return `${k}=${typeof v === "number" ? v.toFixed(4) : v}`;
   }
   return parts.join(" | ");

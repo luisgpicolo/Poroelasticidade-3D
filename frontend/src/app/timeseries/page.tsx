@@ -280,12 +280,15 @@ function SimulationSelector({
 /* ------------------------------------------------------------------ */
 
 function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
-  const { times, pressure } = data.time_series_data;
-  const { fitted_values, forecast, forecast_times } = data.arima;
+  const times = data?.time_series_data?.times ?? [];
+  const pressure = data?.time_series_data?.pressure ?? [];
+  const fitted_values = data?.arima?.fitted_values ?? [];
+  const forecast = data?.arima?.forecast ?? [];
+  const forecast_times = data?.arima?.forecast_times ?? [];
 
   const chartData: { time: number; actual: number | null; fitted: number | null; forecast?: number | null }[] = times.map((t, i) => ({
     time: t,
-    actual: pressure[i],
+    actual: pressure[i] ?? null,
     fitted: fitted_values[i] ?? null,
   }));
 
@@ -294,7 +297,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
     // Bridge: last actual point
     chartData.push({
       time: times[times.length - 1],
-      actual: pressure[pressure.length - 1],
+      actual: pressure[pressure.length - 1] ?? null,
       fitted: null,
     });
     forecast_times.forEach((t, i) => {
@@ -376,8 +379,9 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
 }
 
 function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
-  const { times, displacement } = data.time_series_data;
-  const cpDisp = data.change_points.displacement;
+  const times = data?.time_series_data?.times ?? [];
+  const displacement = data?.time_series_data?.displacement ?? [];
+  const cpDisp = data?.change_points?.displacement ?? [];
 
   const chartData = times.map((t, i) => ({
     time: t,
@@ -426,7 +430,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
             dot={false}
             name="u_z(t)"
           />
-          {cpDisp.map((cp, i) => (
+          {(cpDisp ?? []).map((cp, i) => (
             <ReferenceLine
               key={`cp-d-${i}`}
               x={cp}
@@ -448,8 +452,10 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
 }
 
 function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
-  const { times, pressure } = data.time_series_data;
-  const { p0, tau } = data.exponential_fit;
+  const times = data?.time_series_data?.times ?? [];
+  const pressure = data?.time_series_data?.pressure ?? [];
+  const p0 = data?.exponential_fit?.p0 ?? null;
+  const tau = data?.exponential_fit?.tau ?? null;
 
   const chartData = times.map((t, i) => {
     const entry: Record<string, number | null> = {
@@ -522,8 +528,10 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
 }
 
 function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
-  const { times, pressure } = data.time_series_data;
-  const { slope, intercept } = data.regression;
+  const times = data?.time_series_data?.times ?? [];
+  const pressure = data?.time_series_data?.pressure ?? [];
+  const slope = data?.regression?.slope ?? null;
+  const intercept = data?.regression?.intercept ?? null;
 
   const chartData: Array<Record<string, number | null>> = [];
   times.forEach((t, i) => {
@@ -743,17 +751,17 @@ export default function TimeSeriesPage() {
             <MetricCard
               label="R\u00B2 (exp fit)"
               value={
-                result.exponential_fit.r_squared != null
+                result?.exponential_fit?.r_squared != null
                   ? result.exponential_fit.r_squared.toFixed(4)
                   : "--"
               }
               icon={Target}
-              color={r2Color(result.exponential_fit.r_squared)}
+              color={r2Color(result?.exponential_fit?.r_squared)}
             />
             <MetricCard
               label="Tau (s)"
               value={
-                result.exponential_fit.tau != null
+                result?.exponential_fit?.tau != null
                   ? result.exponential_fit.tau.toFixed(3)
                   : "--"
               }
@@ -762,7 +770,7 @@ export default function TimeSeriesPage() {
             <MetricCard
               label="AIC"
               value={
-                result.arima.aic != null
+                result?.arima?.aic != null
                   ? result.arima.aic.toFixed(1)
                   : "--"
               }
@@ -771,17 +779,17 @@ export default function TimeSeriesPage() {
             <MetricCard
               label="R\u00B2 (regression)"
               value={
-                result.regression.r_squared != null
+                result?.regression?.r_squared != null
                   ? result.regression.r_squared.toFixed(4)
                   : "--"
               }
               icon={Sigma}
-              color={r2Color(result.regression.r_squared)}
+              color={r2Color(result?.regression?.r_squared)}
             />
             <MetricCard
               label="cv fitted"
               value={
-                result.exponential_fit.cv_fitted != null
+                result?.exponential_fit?.cv_fitted != null
                   ? result.exponential_fit.cv_fitted.toExponential(2)
                   : "--"
               }
@@ -790,7 +798,7 @@ export default function TimeSeriesPage() {
             <MetricCard
               label="ARIMA order"
               value={
-                result.arima.order
+                result?.arima?.order
                   ? `(${result.arima.order.join(",")})`
                   : "--"
               }

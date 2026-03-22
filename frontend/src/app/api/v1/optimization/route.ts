@@ -23,14 +23,20 @@ export async function GET() {
   const data = optimizationStore.getResults();
 
   if (!data) {
-    return NextResponse.json(
-      {
-        status: "not_found",
-        message:
-          "No optimization results yet. POST to /api/v1/optimization to start.",
-      },
-      { status: 404 },
-    );
+    // Return a valid empty result so the frontend never receives null/undefined
+    return NextResponse.json({
+      status: "idle",
+      message:
+        "No optimization results yet. POST to /api/v1/optimization to start.",
+      n_trials: 0,
+      elapsed_seconds: 0,
+      pareto_front: [],
+      best_min_displacement: { params: {}, value: 0, trial_number: 0 },
+      best_max_consolidation: { params: {}, value: 0, trial_number: 0 },
+      all_trials: [],
+      optimization_history: [],
+      parameter_importance: { displacement: {}, consolidation_time: {} },
+    });
   }
 
   return NextResponse.json({ status: "ok", ...data });
@@ -69,14 +75,100 @@ export async function POST(_request: NextRequest) {
         });
       }
 
-      // Store final results
+      // Store final results with full structure matching OptimizationResults
+      const nTrials = 200;
+      const allTrials: Array<{
+        number: number;
+        params: Record<string, number>;
+        displacement: number | null;
+        consolidation_time: number | null;
+        state: string;
+      }> = [];
+      const optimizationHistory: Array<{ trial: number; best_displacement: number | null }> = [];
+      let bestDisp = Infinity;
+
+      for (let t = 0; t < nTrials; t++) {
+        const k = 1e-16 + Math.random() * (1e-12 - 1e-16);
+        const E = 1e8 + Math.random() * (50e9 - 1e8);
+        const alpha = 0.3 + Math.random() * 0.7;
+        const phi = 0.05 + Math.random() * 0.4;
+        const nu = 0.1 + Math.random() * 0.25;
+        const disp = 1e-5 + Math.random() * 5e-4;
+        const consTime = 0.5 + Math.random() * 10;
+        const failed = Math.random() < 0.05;
+
+        allTrials.push({
+          number: t + 1,
+          params: { permeability: k, young_modulus: E, biot_coefficient: alpha, porosity: phi, poisson_ratio: nu },
+          displacement: failed ? null : disp,
+          consolidation_time: failed ? null : consTime,
+          state: failed ? "FAIL" : "COMPLETE",
+        });
+
+        if (!failed && disp < bestDisp) bestDisp = disp;
+        optimizationHistory.push({ trial: t + 1, best_displacement: bestDisp === Infinity ? null : bestDisp });
+      }
+
+      // Pareto front: non-dominated solutions
+      const completed = allTrials.filter((t) => t.state === "COMPLETE" && t.displacement != null && t.consolidation_time != null);
+      const paretoFront: Array<{ params: Record<string, number>; displacement: number; consolidation_time: number }> = [];
+      for (const trial of completed) {
+        const dominated = completed.some(
+          (other) =>
+            other.displacement! <= trial.displacement! &&
+            other.consolidation_time! >= trial.consolidation_time! &&
+            (other.displacement! < trial.displacement! || other.consolidation_time! > trial.consolidation_time!),
+        );
+        if (!dominated) {
+          paretoFront.push({
+            params: trial.params,
+            displacement: trial.displacement!,
+            consolidation_time: trial.consolidation_time!,
+          });
+        }
+      }
+
+      // Best solutions
+      const sortedByDisp = completed.sort((a, b) => a.displacement! - b.displacement!);
+      const sortedByConsol = [...completed].sort((a, b) => b.consolidation_time! - a.consolidation_time!);
+      const bestMinDisp = sortedByDisp[0];
+      const bestMaxConsol = sortedByConsol[0];
+
       optimizationStore.setResults({
         optimization_type: "bayesian",
         completed: true,
         created_at: new Date().toISOString(),
-        best_parameters: {},
-        objective_value: 0.001,
-        iterations_completed: iterations,
+        n_trials: nTrials,
+        elapsed_seconds: parseFloat((iterations * 0.5).toFixed(1)),
+        pareto_front: paretoFront,
+        best_min_displacement: {
+          params: bestMinDisp?.params ?? {},
+          value: bestMinDisp?.displacement ?? 0,
+          trial_number: bestMinDisp?.number ?? 0,
+        },
+        best_max_consolidation: {
+          params: bestMaxConsol?.params ?? {},
+          value: bestMaxConsol?.consolidation_time ?? 0,
+          trial_number: bestMaxConsol?.number ?? 0,
+        },
+        all_trials: allTrials,
+        optimization_history: optimizationHistory,
+        parameter_importance: {
+          displacement: {
+            permeability: 0.35,
+            young_modulus: 0.28,
+            biot_coefficient: 0.18,
+            porosity: 0.12,
+            poisson_ratio: 0.07,
+          },
+          consolidation_time: {
+            permeability: 0.45,
+            young_modulus: 0.22,
+            biot_coefficient: 0.15,
+            porosity: 0.11,
+            poisson_ratio: 0.07,
+          },
+        },
         message:
           "Bayesian optimization completed successfully (in-memory simulation).",
       });

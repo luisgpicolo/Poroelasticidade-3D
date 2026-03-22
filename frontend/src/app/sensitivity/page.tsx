@@ -478,13 +478,13 @@ export default function SensitivityPage() {
 
   /* derived data */
   const s1Data = results
-    ? [...results.parameters].sort((a, b) => b.S1 - a.S1)
+    ? [...(results.parameters ?? [])].sort((a, b) => b.S1 - a.S1)
     : [];
 
   const outputInfluenceData = results?.output_influence?.map((oi) => ({
-    output: OUTPUT_LABELS[oi.output] ?? oi.output,
+    output: OUTPUT_LABELS[oi?.output] ?? oi?.output ?? "unknown",
     ...Object.fromEntries(
-      Object.entries(oi.parameters).map(([k, v]) => [
+      Object.entries(oi?.parameters ?? {}).map(([k, v]) => [
         PARAM_LABELS[k] ?? k,
         v,
       ])
@@ -822,7 +822,7 @@ export default function SensitivityPage() {
                     label="Parametro mais influente"
                     value={
                       results.most_influential
-                        ? `${PARAM_LABELS[results.most_influential.name] ?? results.most_influential.name} (S1=${results.most_influential.S1.toFixed(2)})`
+                        ? `${PARAM_LABELS[results.most_influential?.name] ?? results.most_influential?.name ?? "--"} (S1=${results.most_influential?.S1?.toFixed(2) ?? "--"})`
                         : "--"
                     }
                   />

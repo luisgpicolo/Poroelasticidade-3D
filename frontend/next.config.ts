@@ -35,15 +35,7 @@ const nextConfig: NextConfig = {
       '@modules': path.resolve(__dirname, 'src/modules'),
     };
 
-    // VTK.js compatibility: handle .glsl shader imports and worker files
-    config.module = config.module || {};
-    config.module.rules = config.module.rules || [];
-    config.module.rules.push({
-      test: /\.glsl$/i,
-      loader: 'raw-loader',
-    });
-
-    // Ensure vtk.js ESM modules resolve correctly
+    // Ensure browser builds don't try to resolve Node.js modules
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,

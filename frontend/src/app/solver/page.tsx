@@ -411,7 +411,7 @@ export default function SolverPage() {
           if (lastLine.startsWith(stepPrefix)) return prev;
           return [
             ...prev,
-            `${stepPrefix} t=${data.time.toFixed(4)}s | progress=${data.progress.toFixed(1)}%${
+            `${stepPrefix} t=${(data.time ?? 0).toFixed(4)}s | progress=${(data.progress ?? 0).toFixed(1)}%${
               data.convergence_residual ? ` | residual=${data.convergence_residual.toExponential(2)}` : ""
             }`,
           ];
@@ -428,7 +428,7 @@ export default function SolverPage() {
       setProgress(100);
       setLogLines((prev) => [
         ...prev,
-        `[INFO] Simulacao completa via WebSocket. Tempo total: ${data.elapsed.toFixed(1)}s`,
+        `[INFO] Simulacao completa via WebSocket. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
         "[INFO] Buscando resultados...",
       ]);
 
@@ -438,10 +438,10 @@ export default function SolverPage() {
           .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
           .then((resultsData: SolverResults) => {
             setResults(resultsData);
-            setSolverType(resultsData.solver_type);
+            setSolverType(resultsData.solver_type ?? "");
             setLogLines((prev) => [
               ...prev,
-              `[INFO] Resultados carregados: ${resultsData.mesh.time_steps.length} time steps`,
+              `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
               `[INFO] Redirecionando para o painel de visualizacao...`,
             ]);
             setTimeout(() => {
@@ -525,12 +525,12 @@ export default function SolverPage() {
             if (resResults.ok) {
               const resultsData: SolverResults = await resResults.json();
               setResults(resultsData);
-              setSolverType(resultsData.solver_type);
+              setSolverType(resultsData.solver_type ?? "");
               setLogLines((prev) => [
                 ...prev,
-                `[INFO] Resultados carregados: ${resultsData.mesh.time_steps.length} time steps`,
-                `[INFO] Solver: ${formatSolverType(resultsData.solver_type).label}`,
-                `[INFO] Vertices: ${Math.floor(resultsData.mesh.vertices.length / 3)} | Celulas: ${resultsData.mesh.cells.length > 0 ? "OK" : "N/A"}`,
+                `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
+                `[INFO] Solver: ${formatSolverType(resultsData.solver_type ?? "").label}`,
+                `[INFO] Vertices: ${Math.floor((resultsData.mesh?.vertices?.length ?? 0) / 3)} | Celulas: ${(resultsData.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
                 `[INFO] Redirecionando para o painel de visualizacao...`,
               ]);
               // Wait 1.5s for the user to see the log, then redirect to the full viewer
@@ -1669,7 +1669,7 @@ export default function SolverPage() {
                               }}
                               axisLine={{ stroke: "var(--border-subtle)" }}
                               tickLine={{ stroke: "var(--border-subtle)" }}
-                              tickFormatter={(v: number) => v.toExponential(0)}
+                              tickFormatter={(v: number) => (v != null && isFinite(v) && v > 0) ? v.toExponential(0) : "0"}
                             />
                             <Tooltip
                               contentStyle={{
@@ -1681,7 +1681,7 @@ export default function SolverPage() {
                                 color: "var(--text-primary)",
                               }}
                               formatter={(value: number) => [
-                                value.toExponential(2),
+                                (value != null && isFinite(value)) ? value.toExponential(2) : "N/A",
                                 "Residual",
                               ]}
                               labelFormatter={(label: number) => `Step ${label}`}
@@ -1755,7 +1755,7 @@ export default function SolverPage() {
             </div>
 
             {/* ── Results Card — 3D Viewer ── */}
-            {status === "completed" && results && (
+            {status === "completed" && results && results.mesh && (
               <div style={s.card}>
                 <h2 style={s.cardTitle}>
                   <Box size={16} style={{ color: "var(--text-tertiary)" }} />
@@ -1777,16 +1777,16 @@ export default function SolverPage() {
                 </h2>
 
                 {/* Time step slider */}
-                {results.mesh.time_steps.length > 1 && (
+                {(results.mesh?.time_steps?.length ?? 0) > 1 && (
                   <div style={{ marginBottom: "12px" }}>
                     <label style={s.label}>
-                      Time step: {viewerStepIndex} / {results.mesh.time_steps.length - 1} (t ={" "}
-                      {results.mesh.time_steps[viewerStepIndex]?.toFixed(4)}s)
+                      Time step: {viewerStepIndex} / {(results.mesh?.time_steps?.length ?? 1) - 1} (t ={" "}
+                      {results.mesh?.time_steps?.[viewerStepIndex]?.toFixed(4) ?? "?"}s)
                     </label>
                     <input
                       type="range"
                       min={0}
-                      max={results.mesh.time_steps.length - 1}
+                      max={(results.mesh?.time_steps?.length ?? 1) - 1}
                       value={viewerStepIndex}
                       onChange={(e) => setViewerStepIndex(parseInt(e.target.value))}
                       style={{ width: "100%", accentColor: "var(--accent-primary)" }}
@@ -1835,12 +1835,12 @@ export default function SolverPage() {
                       }}
                     >
                       {[
-                        { label: "cv", value: results.parameters.cv.toExponential(3), unit: "m2/s" },
-                        { label: "H", value: results.parameters.H.toFixed(2), unit: "m" },
-                        { label: "dt", value: (results.parameters.total_time / results.parameters.num_steps).toFixed(4), unit: "s" },
-                        { label: "E", value: (results.parameters.E / 1e9).toFixed(2), unit: "GPa" },
-                        { label: "nu", value: results.parameters.nu.toFixed(3), unit: "" },
-                        { label: "P0", value: (results.parameters.P0 / 1e6).toFixed(2), unit: "MPa" },
+                        { label: "cv", value: (results.parameters.cv ?? 0).toExponential(3), unit: "m2/s" },
+                        { label: "H", value: (results.parameters.H ?? 0).toFixed(2), unit: "m" },
+                        { label: "dt", value: (results.parameters.num_steps ? results.parameters.total_time / results.parameters.num_steps : 0).toFixed(4), unit: "s" },
+                        { label: "E", value: ((results.parameters.E ?? 0) / 1e9).toFixed(2), unit: "GPa" },
+                        { label: "nu", value: (results.parameters.nu ?? 0).toFixed(3), unit: "" },
+                        { label: "P0", value: ((results.parameters.P0 ?? 0) / 1e6).toFixed(2), unit: "MPa" },
                       ].map((p) => (
                         <div
                           key={p.label}

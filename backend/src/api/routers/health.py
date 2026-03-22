@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from fastapi import APIRouter, status
@@ -13,11 +14,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["health"])
 
+# Track when the module was first imported (≈ process start time)
+_start_time = time.monotonic()
+
 
 class HealthResponse(BaseModel):
     """Liveness probe response."""
 
     status: str = "ok"
+    version: str = "0.1.0"
+    uptime: float | None = None
 
 
 class ServiceStatus(BaseModel):
@@ -42,7 +48,8 @@ class ReadinessResponse(BaseModel):
 )
 async def health() -> HealthResponse:
     """Return an immediate 200 to confirm the process is alive."""
-    return HealthResponse()
+    uptime_seconds = round(time.monotonic() - _start_time, 1)
+    return HealthResponse(uptime=uptime_seconds)
 
 
 @router.get(

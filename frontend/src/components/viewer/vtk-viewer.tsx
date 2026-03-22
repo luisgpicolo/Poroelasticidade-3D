@@ -67,24 +67,30 @@ function SimulationMesh({
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
 
-    const positions = new Float32Array(meshData.vertices);
+    const vertices = meshData.vertices ?? [];
+    const cells = meshData.cells ?? [];
+
+    const positions = new Float32Array(vertices);
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
     // Build index from cell data (format: [3, i0, i1, i2, 3, i0, i1, i2, ...])
     const indices: number[] = [];
     let ptr = 0;
-    while (ptr < meshData.cells.length) {
-      const nVerts = meshData.cells[ptr];
+    while (ptr < cells.length) {
+      const nVerts = cells[ptr];
+      if (typeof nVerts !== "number" || nVerts <= 0) break;
       if (nVerts === 3) {
         indices.push(
-          meshData.cells[ptr + 1],
-          meshData.cells[ptr + 2],
-          meshData.cells[ptr + 3],
+          cells[ptr + 1],
+          cells[ptr + 2],
+          cells[ptr + 3],
         );
       }
       ptr += nVerts + 1;
     }
-    geo.setIndex(indices);
+    if (indices.length > 0) {
+      geo.setIndex(indices);
+    }
     geo.computeVertexNormals();
 
     return geo;
@@ -263,7 +269,8 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       yMax = -Infinity;
     let zMin = Infinity,
       zMax = -Infinity;
-    const verts = meshData.vertices;
+    const verts = meshData.vertices ?? [];
+    if (verts.length === 0) return { xMin: 0, xMax: 1, yMin: 0, yMax: 1, zMin: 0, zMax: 1 };
     for (let i = 0; i < verts.length; i += 3) {
       const x = verts[i],
         y = verts[i + 1],
@@ -483,7 +490,7 @@ export function VtkViewer({
       }}
     >
       {/* Three.js Canvas */}
-      {meshData && (
+      {meshData && (meshData.vertices?.length ?? 0) > 0 && (
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           style={{ background: "var(--bg-viewport, #0a0a0e)" }}

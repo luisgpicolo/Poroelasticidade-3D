@@ -300,25 +300,25 @@ export default function SurrogatePage() {
 
   // ── Build scatter data ──
   const buildScatterData = (targetIdx: number, modelName: string) => {
-    if (!results) return [];
+    if (!results?.predictions_test) return [];
     const actual = results.predictions_test.actual;
-    const predicted = results.predictions_test.predicted[modelName];
+    const predicted = results.predictions_test.predicted?.[modelName];
     if (!actual || !predicted) return [];
     return actual.map((row, i) => ({
-      actual: row[targetIdx],
-      predicted: predicted[i][targetIdx],
+      actual: row?.[targetIdx] ?? 0,
+      predicted: predicted[i]?.[targetIdx] ?? 0,
     }));
   };
 
   // ── Build residual data ──
   const buildResidualData = (targetIdx: number) => {
-    if (!results) return [];
+    if (!results?.predictions_test) return [];
     const best = results.best_model;
     const actual = results.predictions_test.actual;
-    const predicted = results.predictions_test.predicted[best];
+    const predicted = results.predictions_test.predicted?.[best];
     if (!actual || !predicted) return [];
 
-    const residuals = actual.map((row, i) => predicted[i][targetIdx] - row[targetIdx]);
+    const residuals = actual.map((row, i) => (predicted[i]?.[targetIdx] ?? 0) - (row?.[targetIdx] ?? 0));
     // Histogram: 10 bins
     const min = Math.min(...residuals);
     const max = Math.max(...residuals);
@@ -486,13 +486,13 @@ export default function SurrogatePage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {Object.entries(results.models).map(([name, m]) => {
+                      {Object.entries(results.models ?? {}).map(([name, m]) => {
+                        const r2Vals = Object.values(m.r2 ?? {});
                         const avgR2 =
-                          Object.values(m.r2).reduce((a, b) => a + b, 0) /
-                          Object.values(m.r2).length;
+                          r2Vals.length > 0 ? r2Vals.reduce((a, b) => a + b, 0) / r2Vals.length : 0;
+                        const maeVals = Object.values(m.mae ?? {});
                         const avgMAE =
-                          Object.values(m.mae).reduce((a, b) => a + b, 0) /
-                          Object.values(m.mae).length;
+                          maeVals.length > 0 ? maeVals.reduce((a, b) => a + b, 0) / maeVals.length : 0;
                         const isBest = name === results.best_model;
 
                         return (
@@ -539,7 +539,7 @@ export default function SurrogatePage() {
                                 fontWeight: 600,
                               }}
                             >
-                              {fmtSpeedup(m.speedup_vs_fem)}x
+                              {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
                             </td>
                           </tr>
                         );
@@ -567,14 +567,14 @@ export default function SurrogatePage() {
                       letterSpacing: "-0.03em",
                     }}
                   >
-                    {fmtSpeedup(results.models[results.best_model].speedup_vs_fem)}x
+                    {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
                   </div>
                   <div style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 4 }}>
                     mais rapido que FEM
                   </div>
                   <div style={{ fontSize: 12, color: "var(--text-tertiary)", marginTop: 8 }}>
-                    Melhor modelo: {MODEL_LABELS[results.best_model]} |{" "}
-                    Inferencia: {results.models[results.best_model].inference_time_ms.toFixed(2)} ms/amostra
+                    Melhor modelo: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
+                    Inferencia: {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(2)} ms/amostra
                   </div>
                 </Card>
               )}
@@ -586,7 +586,7 @@ export default function SurrogatePage() {
                   R2 por Variavel de Saida
                 </h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {results.target_names.map((t) => (
+                  {(results.target_names ?? []).map((t) => (
                     <div key={t}>
                       <div
                         style={{
@@ -600,8 +600,8 @@ export default function SurrogatePage() {
                         <span>{TARGET_LABELS[t] || t}</span>
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
-                        {Object.entries(results.models).map(([name, m]) => {
-                          const val = m.r2[t] ?? 0;
+                        {Object.entries(results.models ?? {}).map(([name, m]) => {
+                          const val = m.r2?.[t] ?? 0;
                           return (
                             <div
                               key={name}
@@ -641,7 +641,7 @@ export default function SurrogatePage() {
                         })}
                       </div>
                       <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                        {Object.entries(results.models).map(([name]) => (
+                        {Object.entries(results.models ?? {}).map(([name]) => (
                           <div
                             key={name}
                             style={{ flex: 1, fontSize: 9, color: "var(--text-tertiary)", textAlign: "center" }}
@@ -665,7 +665,7 @@ export default function SurrogatePage() {
                     Actual vs Predicted
                   </h3>
                   <div style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
-                    {results.target_names.map((t) => (
+                    {(results.target_names ?? []).map((t) => (
                       <button
                         key={t}
                         onClick={() => setActiveTarget(t)}
@@ -731,7 +731,7 @@ export default function SurrogatePage() {
                         strokeDasharray="6 4"
                         strokeWidth={1}
                       />
-                      {Object.keys(results.models).map((name) => (
+                      {Object.keys(results.models ?? {}).map((name) => (
                         <Scatter
                           key={name}
                           name={MODEL_LABELS[name]}
@@ -752,7 +752,7 @@ export default function SurrogatePage() {
               {/* Residual distribution */}
               <Card>
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
-                  Distribuicao de Residuos ({MODEL_LABELS[results.best_model]})
+                  Distribuicao de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
                 </h3>
                 <div style={{ height: 200 }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -891,7 +891,7 @@ export default function SurrogatePage() {
               <div>
                 {prediction && prediction.predictions ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    {Object.entries(prediction.predictions).map(([modelName, pred]) => {
+                    {Object.entries(prediction.predictions ?? {}).map(([modelName, pred]) => {
                       if (pred.error || !pred.values) return null;
                       const isBest = modelName === results.best_model;
 
@@ -921,7 +921,7 @@ export default function SurrogatePage() {
                           </div>
 
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                            {Object.entries(pred.values).map(([k, v]) => (
+                            {Object.entries(pred.values ?? {}).map(([k, v]) => (
                               <div
                                 key={k}
                                 style={{
@@ -947,7 +947,7 @@ export default function SurrogatePage() {
                                 Incerteza (1 sigma):
                               </span>
                               <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 4 }}>
-                                {Object.entries(pred.uncertainty).map(([k, v]) => (
+                                {Object.entries(pred.uncertainty ?? {}).map(([k, v]) => (
                                   <div
                                     key={k}
                                     style={{
@@ -988,7 +988,7 @@ export default function SurrogatePage() {
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Surrogate</div>
                           <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "#00e68a" }}>
-                            {results.models[results.best_model]?.inference_time_ms.toFixed(1)}ms
+                            {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
                           </div>
                         </div>
                         <div style={{ fontSize: 16, color: "var(--text-tertiary)" }}>vs</div>

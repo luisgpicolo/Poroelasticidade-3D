@@ -336,7 +336,7 @@ function BestSolutionCard({
           gap: "6px 16px",
         }}
       >
-        {Object.entries(params).map(([k, v]) => (
+        {Object.entries(params ?? {}).map(([k, v]) => (
           <div key={k} style={{ fontSize: 11, fontFamily: mono }}>
             <span style={{ color: "var(--text-tertiary)" }}>
               {PARAM_LABELS[k]?.split(" (")[0] ?? k}:{" "}
@@ -449,7 +449,7 @@ export default function OptimizationPage() {
   /* derived data */
   const paretoSet = new Set(
     results?.pareto_front?.map(
-      (p) => `${p.displacement.toFixed(8)}_${p.consolidation_time.toFixed(8)}`
+      (p) => `${(p?.displacement ?? 0).toFixed(8)}_${(p?.consolidation_time ?? 0).toFixed(8)}`
     ) ?? []
   );
 
@@ -758,7 +758,7 @@ export default function OptimizationPage() {
               <div style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
-                    data={results.optimization_history}
+                    data={results.optimization_history ?? []}
                     margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
                   >
                     <CartesianGrid
@@ -829,22 +829,26 @@ export default function OptimizationPage() {
               marginBottom: 20,
             }}
           >
+            {results.best_min_displacement && (
             <BestSolutionCard
               title="Min Subsidencia"
               icon={TrendingDown}
               iconColor="#00e68a"
               label="Deslocamento Maximo"
               value={results.best_min_displacement.value}
-              params={results.best_min_displacement.params}
+              params={results.best_min_displacement.params ?? {}}
             />
+            )}
+            {results.best_max_consolidation && (
             <BestSolutionCard
               title="Max Estabilidade"
               icon={Shield}
               iconColor="#6366f1"
               label="Tempo de Consolidacao (s)"
               value={results.best_max_consolidation.value}
-              params={results.best_max_consolidation.params}
+              params={results.best_max_consolidation.params ?? {}}
             />
+            )}
           </div>
 
           {/* Row 3: Parameter Importance */}
@@ -987,7 +991,7 @@ export default function OptimizationPage() {
                 </span>
               </div>
               <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {results.pareto_front.length}
+                {(results.pareto_front ?? []).length}
               </span>
             </Card>
             <Card>
@@ -998,7 +1002,7 @@ export default function OptimizationPage() {
                 </span>
               </div>
               <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {results.elapsed_seconds.toFixed(1)}s
+                {(results.elapsed_seconds ?? 0).toFixed(1)}s
               </span>
             </Card>
           </div>
@@ -1048,19 +1052,19 @@ export default function OptimizationPage() {
                     >
                       <td style={tdStyle}>{t.number}</td>
                       <td style={tdStyle}>
-                        {formatParam("permeability", t.params.permeability)}
+                        {formatParam("permeability", t.params?.permeability ?? 0)}
                       </td>
                       <td style={tdStyle}>
-                        {formatParam("young_modulus", t.params.young_modulus)}
+                        {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
                       </td>
                       <td style={tdStyle}>
-                        {t.params.biot_coefficient?.toFixed(4)}
+                        {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
                       </td>
                       <td style={tdStyle}>
-                        {t.params.porosity?.toFixed(4)}
+                        {t.params?.porosity?.toFixed(4) ?? "--"}
                       </td>
                       <td style={tdStyle}>
-                        {t.params.poisson_ratio?.toFixed(4)}
+                        {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
                       </td>
                       <td style={tdStyle}>
                         {formatSci(t.displacement)}

@@ -232,9 +232,9 @@ export default function AnalyticsPage() {
 
   /* derived stats */
   const totalModels = models?.length ?? 0;
-  const bestR2 = models?.reduce(
+  const bestR2 = (models ?? []).reduce(
     (best, m) =>
-      m.r2_score !== undefined && m.r2_score > best ? m.r2_score : best,
+      m?.r2_score !== undefined && m.r2_score > best ? m.r2_score : best,
     0
   );
   const avgTraining = models?.length ? "~12 s" : "--";
@@ -246,8 +246,8 @@ export default function AnalyticsPage() {
 
   /* sensitivity data sorted */
   const sensData = sensitivity?.parameters
-    ? [...sensitivity.parameters].sort(
-        (a, b) => b.sensitivity_index - a.sensitivity_index
+    ? [...(sensitivity.parameters ?? [])].sort(
+        (a, b) => (b?.sensitivity_index ?? 0) - (a?.sensitivity_index ?? 0)
       )
     : [];
 

@@ -29,7 +29,23 @@ export async function GET() {
  * Returns the first variant (Tet4) and redirects to it.
  */
 export async function POST(request: NextRequest) {
-  const body = await request.json();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { detail: "Invalid or missing JSON body" },
+      { status: 400 },
+    );
+  }
+
+  if (!body || typeof body !== "object") {
+    return NextResponse.json(
+      { detail: "Request body must be a JSON object" },
+      { status: 400 },
+    );
+  }
 
   const baseId = crypto.randomUUID().slice(0, 8);
   const now = new Date().toISOString();
@@ -123,5 +139,9 @@ export async function POST(request: NextRequest) {
       id: s.id,
       element_type: s.name.split(" — ").pop(),
     })),
+    // Include full variant data so the frontend can cache all of them,
+    // avoiding Vercel cold-start issues where the in-memory store may
+    // be empty on a different serverless instance.
+    _all_variants: createdSimulations,
   }, { status: 201 });
 }
