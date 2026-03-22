@@ -49,7 +49,7 @@ export function ConnectionStatus({
   size = 8,
   showLabel = true,
 }: ConnectionStatusProps) {
-  const config = STATE_CONFIG[state];
+  const config = STATE_CONFIG[state] ?? STATE_CONFIG.disconnected;
   const displayLabel = label ?? config.label;
 
   return (

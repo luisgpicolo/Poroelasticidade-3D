@@ -1,44 +1,9 @@
 /**
- * Helper to proxy requests to the FastAPI backend when BACKEND_URL is set.
- * Returns null if no backend is configured.
+ * Re-exports from the shared API helpers.
+ *
+ * This file exists for backward compatibility -- all solver and non-solver
+ * routes that already import from "./solver/_backend-proxy" will continue
+ * to work without changes.  New routes should import from "../_api-helpers".
  */
 
-export function getBackendUrl(): string | null {
-  return process.env.BACKEND_URL || null;
-}
-
-/**
- * Proxy a request to the FastAPI backend.
- * Returns the Response from the backend, or null if no backend is configured.
- */
-export async function proxyToBackend(
-  path: string,
-  options: {
-    method?: string;
-    body?: string | null;
-    headers?: Record<string, string>;
-  } = {},
-): Promise<Response | null> {
-  const backendUrl = getBackendUrl();
-  if (!backendUrl) return null;
-
-  const url = `${backendUrl}${path}`;
-  const { method = "GET", body = null, headers = {} } = options;
-
-  try {
-    const resp = await fetch(url, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-      },
-      body,
-    });
-
-    return resp;
-  } catch (error) {
-    // Backend is unreachable — return null so caller can fall back
-    console.error(`Backend proxy error (${url}):`, error);
-    return null;
-  }
-}
+export { getBackendUrl, proxyToBackend, isVercelEnvironment } from "../_api-helpers";

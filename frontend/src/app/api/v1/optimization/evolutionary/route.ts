@@ -83,15 +83,33 @@ export async function POST(request: NextRequest) {
         };
       }
 
+      // Generate a scientifically plausible Pareto front for poroelastic calibration
+      const paretoFront = [];
+      const nPareto = 12;
+      for (let p = 0; p < nPareto; p++) {
+        const t = p / (nPareto - 1); // 0..1
+        // Trade-off: lower fitting error vs higher regularization penalty
+        const obj1 = 0.0005 + 0.004 * (1 - t) ** 2; // fitting error (Pa)
+        const obj2 = 0.6 + 0.38 * t; // model plausibility score
+        paretoFront.push({
+          E: parseFloat((10e9 + 8e9 * t).toFixed(0)), // Young's modulus 10-18 GPa
+          nu: parseFloat((0.15 + 0.15 * t).toFixed(3)), // Poisson's ratio 0.15-0.30
+          k: parseFloat((50e-15 + 300e-15 * (1 - t)).toFixed(2)), // Permeability 50-350 mD
+          alpha: parseFloat((0.7 + 0.25 * t).toFixed(3)), // Biot coefficient
+          obj1: parseFloat(obj1.toFixed(5)),
+          obj2: parseFloat(obj2.toFixed(3)),
+        });
+      }
+
       store.results = {
         optimization_type: "evolutionary_nsga2",
         completed: true,
         run_id: runId,
         created_at: new Date().toISOString(),
-        pareto_front: [
-          { E: 14.4e9, nu: 0.2, k: 190e-15, obj1: 0.001, obj2: 0.95 },
-        ],
+        pareto_front: paretoFront,
+        hypervolume: 0.847,
         generations_completed: steps,
+        population_size: 40,
         message:
           "NSGA-II optimization completed (in-memory simulation — no backend available).",
       };

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../../solver/_backend-proxy";
 import { lstmStore } from "../_timeseries-store";
 
 /**
@@ -6,7 +7,9 @@ import { lstmStore } from "../_timeseries-store";
  *   Returns LSTM results for the given run ID.
  *
  * POST /api/v1/timeseries/lstm
- *   Starts LSTM training/prediction (simulated in-memory for Vercel).
+ *   Starts LSTM training/prediction.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise runs simulated in-memory analysis.
  *   Body: { simulation_id, run_id?, lookback?, hidden_size?, epochs?, ... }
  */
 
@@ -17,10 +20,20 @@ export async function GET(request: NextRequest) {
   if (!id) {
     return NextResponse.json(
       { status: "error", message: "Missing query parameter: id" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const backendResp = await proxyToBackend(
+    `/api/v1/timeseries/lstm?id=${id}`,
+  );
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
+  // ── No backend — read from in-memory store ──────────────────────────────
   const data = lstmStore.getResults(id);
   if (!data) {
     return NextResponse.json(
@@ -28,7 +41,7 @@ export async function GET(request: NextRequest) {
         status: "not_found",
         message: `No LSTM results for run '${id}'. POST to /api/v1/timeseries/lstm to start.`,
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -39,12 +52,26 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const simulationId: string = body.simulation_id ?? body.simulationId ?? "sim-default";
+
+    // ── Try backend proxy first ───────────────────────────────────────────
+    const backendResp = await proxyToBackend("/api/v1/timeseries/lstm", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
+    // ── No backend — simulated in-memory LSTM ─────────────────────────────
+    const simulationId: string =
+      body.simulation_id ?? body.simulationId ?? "sim-default";
     const runId: string = body.run_id ?? body.runId ?? `lstm-${Date.now()}`;
     const lookback: number = body.lookback ?? 20;
     const hiddenSize: number = body.hidden_size ?? body.hiddenSize ?? 64;
     const epochs: number = body.epochs ?? 200;
-    const forecastHorizon: number = body.forecast_horizon ?? body.forecastHorizon ?? 20;
+    const forecastHorizon: number =
+      body.forecast_horizon ?? body.forecastHorizon ?? 20;
 
     // Set initial progress
     lstmStore.setProgress(runId, {
@@ -84,6 +111,31 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Generate plausible LSTM predictions (pressure decay curve with noise)
+      const timeSteps: number[] = [];
+      const observed: number[] = [];
+      const predicted: number[] = [];
+      const lowerCI: number[] = [];
+      const upperCI: number[] = [];
+      const basePressure = 15e6; // 15 MPa initial pore pressure
+      for (let t = 0; t < lookback + forecastHorizon; t++) {
+        const tNorm = t / (lookback + forecastHorizon);
+        const trueVal =
+          basePressure * Math.exp(-1.2 * tNorm) * (1 + 0.05 * Math.sin(6 * tNorm));
+        const noise = (Math.random() - 0.5) * basePressure * 0.01;
+        timeSteps.push(t);
+        if (t < lookback) {
+          observed.push(parseFloat((trueVal + noise).toFixed(1)));
+          predicted.push(parseFloat((trueVal + noise * 0.3).toFixed(1)));
+        } else {
+          observed.push(parseFloat((trueVal + noise).toFixed(1)));
+          predicted.push(parseFloat((trueVal).toFixed(1)));
+        }
+        const ciWidth = basePressure * 0.02 * (1 + (t >= lookback ? (t - lookback) * 0.05 : 0));
+        lowerCI.push(parseFloat((predicted[t] - ciWidth).toFixed(1)));
+        upperCI.push(parseFloat((predicted[t] + ciWidth).toFixed(1)));
+      }
+
       // Store simulated LSTM results
       lstmStore.setResults(runId, {
         simulation_id: simulationId,
@@ -103,6 +155,11 @@ export async function POST(request: NextRequest) {
           epochs_trained: epochs,
           final_train_loss: 0.00042,
           final_val_loss: 0.00068,
+          loss_curve: Array.from({ length: 10 }, (_, i) => ({
+            epoch: Math.round(((i + 1) / 10) * epochs),
+            train_loss: parseFloat((0.05 * Math.exp(-0.3 * (i + 1))).toFixed(5)),
+            val_loss: parseFloat((0.06 * Math.exp(-0.28 * (i + 1))).toFixed(5)),
+          })),
         },
         metrics: {
           mse: 0.00015,
@@ -113,8 +170,14 @@ export async function POST(request: NextRequest) {
         predictions: {
           forecast_horizon: forecastHorizon,
           mc_dropout_samples: 50,
+          time_steps: timeSteps,
+          observed,
+          predicted,
+          lower_ci_95: lowerCI,
+          upper_ci_95: upperCI,
         },
-        message: "LSTM training and forecasting completed (in-memory simulation).",
+        message:
+          "LSTM training and forecasting completed (in-memory simulation).",
       });
 
       lstmStore.clearProgress(runId);
@@ -139,7 +202,9 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error starting LSTM training";
+      error instanceof Error
+        ? error.message
+        : "Unknown error starting LSTM training";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

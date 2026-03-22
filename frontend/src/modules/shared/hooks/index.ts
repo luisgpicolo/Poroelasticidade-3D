@@ -3,4 +3,4 @@
  */
 
 export { useWebSocket } from '@/hooks/use-websocket';
-export { useEventBus } from '../event-bus';
+export { useEventBus } from '../use-event-bus';

@@ -24,18 +24,24 @@ interface WebSocketContextValue {
   notificationConnectionState: ConnectionState;
   /** Send a message on the notification WebSocket */
   sendNotificationMessage: (msg: WSMessage) => void;
-  /** Build a per-simulation WebSocket URL */
-  getSimulationWsUrl: (simulationId: string, channel: "progress" | "fields") => string;
+  /** Build a per-simulation WebSocket URL (returns null if WS unavailable) */
+  getSimulationWsUrl: (simulationId: string, channel: "progress" | "fields") => string | null;
 }
 
 const WebSocketContext = createContext<WebSocketContextValue | null>(null);
 
+/** Default no-op context value for when WebSocket is unavailable */
+const FALLBACK_CONTEXT: WebSocketContextValue = {
+  notificationConnectionState: "disconnected",
+  sendNotificationMessage: () => {},
+  getSimulationWsUrl: () => null,
+};
+
 export function useWebSocketContext(): WebSocketContextValue {
   const ctx = useContext(WebSocketContext);
-  if (!ctx) {
-    throw new Error("useWebSocketContext must be used within <WebSocketProvider>");
-  }
-  return ctx;
+  // Return a safe fallback instead of throwing — allows components to render
+  // without a WebSocket provider (e.g. on Vercel with no WS backend).
+  return ctx ?? FALLBACK_CONTEXT;
 }
 
 /* ── Provider ── */
@@ -73,6 +79,12 @@ export function WebSocketProvider({
 
   const connectNotifications = useCallback(() => {
     if (!mountedRef.current) return;
+
+    // No WebSocket URL configured — stay disconnected silently (e.g. Vercel deployment)
+    if (!baseUrl) {
+      setConnState("disconnected");
+      return;
+    }
 
     const url = `${baseUrl}/ws/notifications`;
     setConnState("connecting");
@@ -162,7 +174,8 @@ export function WebSocketProvider({
   }, []);
 
   const getSimulationWsUrl = useCallback(
-    (simulationId: string, channel: "progress" | "fields") => {
+    (simulationId: string, channel: "progress" | "fields"): string | null => {
+      if (!baseUrl) return null;
       let url = `${baseUrl}/ws/simulations/${simulationId}/${channel}`;
       // Inject auth token
       if (typeof window !== "undefined") {

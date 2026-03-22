@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../../solver/_backend-proxy";
 import { sarimaxStore } from "../_timeseries-store";
 
 /**
@@ -6,7 +7,9 @@ import { sarimaxStore } from "../_timeseries-store";
  *   Returns SARIMAX results for the given run ID.
  *
  * POST /api/v1/timeseries/sarimax
- *   Starts SARIMAX analysis (simulated in-memory for Vercel).
+ *   Starts SARIMAX analysis.
+ *   When BACKEND_URL is set, proxies to FastAPI.
+ *   Otherwise runs simulated in-memory analysis.
  *   Body: { simulation_id, run_id?, n_forecast?, criterion? }
  */
 
@@ -17,10 +20,20 @@ export async function GET(request: NextRequest) {
   if (!id) {
     return NextResponse.json(
       { status: "error", message: "Missing query parameter: id" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
+  // ── Try backend proxy first ─────────────────────────────────────────────
+  const backendResp = await proxyToBackend(
+    `/api/v1/timeseries/sarimax?id=${id}`,
+  );
+  if (backendResp) {
+    const data = await backendResp.json();
+    return NextResponse.json(data, { status: backendResp.status });
+  }
+
+  // ── No backend — read from in-memory store ──────────────────────────────
   const data = sarimaxStore.getResults(id);
   if (!data) {
     return NextResponse.json(
@@ -28,7 +41,7 @@ export async function GET(request: NextRequest) {
         status: "not_found",
         message: `No SARIMAX results for run '${id}'. POST to /api/v1/timeseries/sarimax to start.`,
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -39,8 +52,22 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const simulationId: string = body.simulation_id ?? body.simulationId ?? "sim-default";
-    const runId: string = body.run_id ?? body.runId ?? `sarimax-${Date.now()}`;
+
+    // ── Try backend proxy first ───────────────────────────────────────────
+    const backendResp = await proxyToBackend("/api/v1/timeseries/sarimax", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (backendResp) {
+      const data = await backendResp.json();
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+
+    // ── No backend — simulated in-memory SARIMAX ──────────────────────────
+    const simulationId: string =
+      body.simulation_id ?? body.simulationId ?? "sim-default";
+    const runId: string =
+      body.run_id ?? body.runId ?? `sarimax-${Date.now()}`;
     const nForecast: number = body.n_forecast ?? body.nForecast ?? 10;
     const criterion: string = body.criterion ?? "aic";
 
@@ -77,6 +104,21 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Generate plausible forecast data
+      const forecastValues: number[] = [];
+      const forecastLower: number[] = [];
+      const forecastUpper: number[] = [];
+      const basePressure = 12e6; // 12 MPa
+      for (let t = 0; t < nForecast; t++) {
+        const trend = basePressure * Math.exp(-0.08 * t);
+        const seasonal = basePressure * 0.02 * Math.sin((2 * Math.PI * t) / 4);
+        const val = trend + seasonal;
+        const ciWidth = basePressure * 0.015 * (1 + t * 0.1);
+        forecastValues.push(parseFloat(val.toFixed(1)));
+        forecastLower.push(parseFloat((val - ciWidth).toFixed(1)));
+        forecastUpper.push(parseFloat((val + ciWidth).toFixed(1)));
+      }
+
       // Store simulated SARIMAX results
       sarimaxStore.setResults(runId, {
         simulation_id: simulationId,
@@ -90,6 +132,11 @@ export async function POST(request: NextRequest) {
         bic: -238.2,
         criterion_used: criterion,
         n_forecast: nForecast,
+        forecast: {
+          values: forecastValues,
+          lower_ci_95: forecastLower,
+          upper_ci_95: forecastUpper,
+        },
         diagnostics: {
           ljung_box: {
             independent_at_005: true,
@@ -101,6 +148,8 @@ export async function POST(request: NextRequest) {
             skewness: -0.12,
             kurtosis: 3.05,
           },
+          acf: [1.0, 0.04, -0.08, 0.03, -0.02, 0.01],
+          pacf: [1.0, 0.04, -0.09, 0.02, -0.01, 0.005],
         },
         message:
           "SARIMAX analysis completed (in-memory simulation).",
@@ -128,7 +177,9 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error starting SARIMAX analysis";
+      error instanceof Error
+        ? error.message
+        : "Unknown error starting SARIMAX analysis";
     return NextResponse.json({ status: "error", message }, { status: 500 });
   }
 }

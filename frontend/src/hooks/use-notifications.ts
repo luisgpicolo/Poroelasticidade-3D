@@ -38,7 +38,8 @@ export function useNotifications(
   const onToastRef = useRef(onToast);
   onToastRef.current = onToast;
 
-  const wsUrl = `${getWsUrl()}/ws/notifications`;
+  const wsBase = getWsUrl();
+  const wsUrl = wsBase ? `${wsBase}/ws/notifications` : null;
 
   const handleMessage = useCallback(
     (message: WSMessage) => {
@@ -60,7 +61,7 @@ export function useNotifications(
 
   const { connectionState } = useWebSocket({
     url: wsUrl,
-    autoConnect: true,
+    autoConnect: !!wsUrl,
     onMessage: handleMessage,
   });
 

@@ -10,25 +10,23 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
 
 /**
- * Returns the WebSocket base URL.
+ * Returns the WebSocket base URL, or null if no WS backend is configured.
  * If NEXT_PUBLIC_WS_URL is set, uses that directly.
- * Otherwise auto-derives from NEXT_PUBLIC_API_URL or window.location.
+ * Otherwise auto-derives from NEXT_PUBLIC_API_URL.
+ * Returns null when no explicit WS/API URL is configured (e.g. on Vercel
+ * with no backend), so callers can gracefully skip WebSocket connections.
  */
-export function getWsUrl(): string {
+export function getWsUrl(): string | null {
   if (WS_URL) return WS_URL;
 
-  // Derive from API URL
+  // Derive from API URL — only if explicitly configured
   if (BASE_URL) {
     return BASE_URL.replace(/^http/, "ws");
   }
 
-  // Derive from current page location (client-side only)
-  if (typeof window !== "undefined") {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    return `${protocol}//${window.location.host}`;
-  }
-
-  return "ws://localhost:8000";
+  // No explicit backend URL configured — return null so callers
+  // fall back to HTTP polling or skip WebSocket entirely.
+  return null;
 }
 
 function createAxiosClient(): AxiosInstance {

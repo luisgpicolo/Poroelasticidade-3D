@@ -90,8 +90,9 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
   const [streamedLogs, setStreamedLogs] = useState<LogEntry[]>([]);
   const streamLogRef = useRef<HTMLDivElement>(null);
 
-  const wsUrl = enableStreaming && simulation.status === 'running'
-    ? `${getWsUrl()}/ws/simulations/${simulation.id}/logs`
+  const wsBase = getWsUrl();
+  const wsUrl = enableStreaming && simulation.status === 'running' && wsBase
+    ? `${wsBase}/ws/simulations/${simulation.id}/logs`
     : null;
 
   const handleWsMessage = useCallback((message: WSMessage) => {

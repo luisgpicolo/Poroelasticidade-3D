@@ -103,7 +103,11 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
   }, [reconnect, maxReconnectAttempts]); // connectWs added via ref below
 
   const connectWs = useCallback(() => {
-    if (!url) return;
+    if (!url) {
+      // No URL provided — stay disconnected silently (e.g. no WS backend on Vercel)
+      setConnectionState("disconnected");
+      return;
+    }
 
     // Close any existing connection
     if (wsRef.current) {

@@ -60,9 +60,10 @@ export function useFieldStream(options: UseFieldStreamOptions): UseFieldStreamRe
   const isPausedRef = useRef(false);
   onFrameRef.current = onFrame;
 
+  const wsBase = getWsUrl();
   const wsUrl =
-    simulationId && enabled
-      ? `${getWsUrl()}/ws/simulations/${simulationId}/fields`
+    simulationId && enabled && wsBase
+      ? `${wsBase}/ws/simulations/${simulationId}/fields`
       : null;
 
   const handleMessage = useCallback(

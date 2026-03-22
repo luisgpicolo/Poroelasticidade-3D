@@ -56,9 +56,10 @@ export function useSimulationProgress(
   onCompleteRef.current = onComplete;
   onErrorRef.current = onError;
 
+  const wsBase = getWsUrl();
   const wsUrl =
-    simulationId && enabled
-      ? `${getWsUrl()}/ws/simulations/${simulationId}/progress`
+    simulationId && enabled && wsBase
+      ? `${wsBase}/ws/simulations/${simulationId}/progress`
       : null;
 
   const handleMessage = useCallback(
@@ -157,6 +158,13 @@ export function useSimulationProgress(
     poll();
     pollingRef.current = setInterval(poll, POLLING_INTERVAL);
   }, [simulationId, store, stopPolling]);
+
+  // If no WebSocket URL is available, start polling immediately as primary
+  useEffect(() => {
+    if (!wsBase && simulationId && enabled) {
+      startPolling();
+    }
+  }, [wsBase, simulationId, enabled, startPolling]);
 
   // Cleanup on unmount or simulation change
   useEffect(() => {
