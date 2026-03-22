@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.src.api.routers import analytics, health, simulations, users, visualizations
+from backend.src.api.routers import analytics, health, simulations, users, visualizations, websocket
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except Exception:
         logger.warning("Redis connection skipped (module not available)", exc_info=True)
 
+    # --- Redis Pub/Sub connection -------------------------------------------
+    try:
+        from backend.src.shared.pubsub import get_pubsub_redis
+
+        await get_pubsub_redis()
+        logger.info("Redis Pub/Sub connection established")
+    except Exception:
+        logger.warning("Redis Pub/Sub connection skipped", exc_info=True)
+
     # --- OpenTelemetry ------------------------------------------------------
     _setup_telemetry(app)
 
@@ -60,6 +69,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Shutdown -----------------------------------------------------------
     logger.info("Shutting down Poroelasticidade 3D API...")
+
+    try:
+        from backend.src.shared.pubsub import close_pubsub_redis
+
+        await close_pubsub_redis()
+        logger.info("Redis Pub/Sub connection closed")
+    except Exception:
+        pass
 
     try:
         from backend.src.shared.cache import close_redis  # type: ignore[import-untyped]
@@ -132,6 +149,9 @@ def create_app() -> FastAPI:
     app.include_router(visualizations.router, prefix=API_V1_PREFIX)
     app.include_router(analytics.router, prefix=API_V1_PREFIX)
     app.include_router(users.router, prefix=API_V1_PREFIX)
+
+    # WebSocket routes are mounted at root level (no API version prefix)
+    app.include_router(websocket.router)
 
     return app
 

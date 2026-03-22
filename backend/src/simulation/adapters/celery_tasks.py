@@ -16,6 +16,15 @@ import uuid
 import redis
 from celery import Celery
 
+from backend.src.shared.pubsub import (
+    MessageType,
+    build_message,
+    fields_channel,
+    progress_channel,
+    publish_sync,
+    NOTIFICATION_CHANNEL,
+)
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -26,6 +35,10 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
 MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
 MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
+
+# Interval (in steps) at which field data snapshots are published.
+# Configurable via environment variable; defaults to every 5 steps.
+FIELD_SNAPSHOT_INTERVAL = int(os.getenv("FIELD_SNAPSHOT_INTERVAL", "5"))
 
 celery_app = Celery(
     "poroelasticidade",
@@ -45,13 +58,8 @@ celery_app.conf.update(
 )
 
 # ---------------------------------------------------------------------------
-# Redis Pub/Sub channel helpers
+# Redis Pub/Sub helpers (synchronous, for use inside Celery tasks)
 # ---------------------------------------------------------------------------
-
-
-def _progress_channel(simulation_id: str | uuid.UUID) -> str:
-    """Return the Redis Pub/Sub channel name for simulation progress updates."""
-    return f"simulation:{simulation_id}:progress"
 
 
 def _publish_progress(
@@ -61,14 +69,85 @@ def _publish_progress(
 ) -> None:
     """Publish a progress update to the simulation's Redis Pub/Sub channel.
 
+    Publishes to both the legacy ``simulation:{id}:progress`` channel and
+    the new ``sim:{id}:progress`` channel used by the WebSocket layer.
+
     Args:
         redis_client: Connected Redis client.
         simulation_id: UUID of the simulation.
         data: Progress payload (step_index, time, residual, status, etc.).
     """
-    channel = _progress_channel(simulation_id)
-    message = json.dumps(data, default=str)
-    redis_client.publish(channel, message)
+    sid = str(simulation_id)
+
+    # Legacy channel (kept for backward compatibility with existing WS in simulations.py)
+    legacy_channel = f"simulation:{simulation_id}:progress"
+    legacy_message = json.dumps(data, default=str)
+    redis_client.publish(legacy_channel, legacy_message)
+
+    # New standardised channel via pubsub module
+    msg = build_message(
+        data.get("status", MessageType.PROGRESS),
+        data,
+        simulation_id=sid,
+    )
+    publish_sync(REDIS_URL, progress_channel(sid), msg)
+
+
+def _publish_field_snapshot(
+    simulation_id: str | uuid.UUID,
+    *,
+    step: int,
+    time: float,
+    displacement: dict | None = None,
+    pressure: dict | None = None,
+    von_mises: dict | None = None,
+) -> None:
+    """Publish a field data snapshot to the fields channel.
+
+    Args:
+        simulation_id: UUID of the simulation.
+        step: Current step index.
+        time: Physical time [s].
+        displacement: Displacement field summary.
+        pressure: Pressure field summary.
+        von_mises: Von Mises stress field summary.
+    """
+    sid = str(simulation_id)
+    msg = build_message(
+        MessageType.FIELD_DATA,
+        {
+            "step": step,
+            "time": time,
+            "fields": {
+                "displacement": displacement,
+                "pressure": pressure,
+                "von_mises": von_mises,
+            },
+        },
+        simulation_id=sid,
+    )
+    publish_sync(REDIS_URL, fields_channel(sid), msg)
+
+
+def _publish_notification_sync(
+    notification_type: str,
+    payload: dict,
+    *,
+    simulation_id: str | None = None,
+) -> None:
+    """Publish a system notification synchronously.
+
+    Args:
+        notification_type: Sub-type (e.g. ``simulation_complete``).
+        payload: Notification payload.
+        simulation_id: Optional simulation UUID.
+    """
+    msg = build_message(
+        MessageType.NOTIFICATION,
+        {"notification_type": notification_type, **payload},
+        simulation_id=simulation_id,
+    )
+    publish_sync(REDIS_URL, NOTIFICATION_CHANNEL, msg)
 
 
 # ---------------------------------------------------------------------------
@@ -180,12 +259,19 @@ def run_simulation_task(self, simulation_id: str) -> dict:
         finally:
             loop.close()
 
-        # Publish completion
+        # Publish completion to progress channel
         _publish_progress(redis_client, sim_uuid, {
             "status": "COMPLETED",
             "simulation_id": simulation_id,
             "progress": 1.0,
         })
+
+        # Broadcast completion notification
+        _publish_notification_sync(
+            "simulation_complete",
+            {"message": f"Simulation {simulation_id} completed successfully."},
+            simulation_id=simulation_id,
+        )
 
         self.update_state(
             state="SUCCESS",
@@ -205,6 +291,16 @@ def run_simulation_task(self, simulation_id: str) -> dict:
             "simulation_id": simulation_id,
             "error": str(exc),
         })
+
+        # Broadcast error notification
+        _publish_notification_sync(
+            "simulation_error",
+            {
+                "message": f"Simulation {simulation_id} failed.",
+                "error": str(exc),
+            },
+            simulation_id=simulation_id,
+        )
 
         self.update_state(
             state="FAILURE",
