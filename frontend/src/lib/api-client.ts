@@ -7,6 +7,29 @@ import type {
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
+
+/**
+ * Returns the WebSocket base URL.
+ * If NEXT_PUBLIC_WS_URL is set, uses that directly.
+ * Otherwise auto-derives from NEXT_PUBLIC_API_URL or window.location.
+ */
+export function getWsUrl(): string {
+  if (WS_URL) return WS_URL;
+
+  // Derive from API URL
+  if (BASE_URL) {
+    return BASE_URL.replace(/^http/, "ws");
+  }
+
+  // Derive from current page location (client-side only)
+  if (typeof window !== "undefined") {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}`;
+  }
+
+  return "ws://localhost:8000";
+}
 
 function createAxiosClient(): AxiosInstance {
   const client = axios.create({

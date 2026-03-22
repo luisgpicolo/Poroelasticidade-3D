@@ -19,6 +19,18 @@ import {
 } from "lucide-react";
 import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import { useSimulationProgress } from "@/hooks/use-simulation-progress";
+import { ConnectionStatus } from "@/components/connection-status";
+import type { ProgressPayload } from "@/types/websocket";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dynamic imports (SSR disabled)
@@ -340,6 +352,91 @@ export default function SolverPage() {
       if (pollingRef.current) clearInterval(pollingRef.current);
     };
   }, []);
+
+  // ── WebSocket-based progress (preferred over polling) ──
+  const [convergenceHistory, setConvergenceHistory] = useState<
+    Array<{ step: number; residual: number }>
+  >([]);
+
+  const {
+    progress: wsProgress,
+    connectionState: wsConnectionState,
+    isPolling: wsIsPolling,
+  } = useSimulationProgress({
+    simulationId: simId,
+    enabled: status === "running",
+    onProgress: useCallback((data: ProgressPayload) => {
+      // Update local state from WebSocket data — keeps UI in sync
+      setProgress(data.progress);
+      setCurrentStep(data.step);
+      setTotalSteps(data.total_steps);
+      setElapsed(data.elapsed);
+
+      // Track convergence for live plot
+      if (data.convergence_residual !== undefined && data.convergence_residual > 0) {
+        setConvergenceHistory((prev) => {
+          const next = [...prev, { step: data.step, residual: data.convergence_residual! }];
+          return next.slice(-200); // Keep last 200 points
+        });
+      }
+
+      // Add log line
+      if (data.step > 0) {
+        setLogLines((prev) => {
+          const stepPrefix = `[STEP ${data.step}/${data.total_steps}]`;
+          const lastLine = prev[prev.length - 1] || "";
+          if (lastLine.startsWith(stepPrefix)) return prev;
+          return [
+            ...prev,
+            `${stepPrefix} t=${data.time.toFixed(4)}s | progress=${data.progress.toFixed(1)}%${
+              data.convergence_residual ? ` | residual=${data.convergence_residual.toExponential(2)}` : ""
+            }`,
+          ];
+        });
+      }
+    }, []),
+    onComplete: useCallback((data: ProgressPayload) => {
+      // Stop polling if it was active
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+      setStatus("completed");
+      setProgress(100);
+      setLogLines((prev) => [
+        ...prev,
+        `[INFO] Simulacao completa via WebSocket. Tempo total: ${data.elapsed.toFixed(1)}s`,
+        "[INFO] Buscando resultados...",
+      ]);
+
+      // Fetch results
+      if (simId) {
+        fetch(`/api/v1/solver/results/${simId}`)
+          .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+          .then((resultsData: SolverResults) => {
+            setResults(resultsData);
+            setSolverType(resultsData.solver_type);
+            setLogLines((prev) => [
+              ...prev,
+              `[INFO] Resultados carregados: ${resultsData.mesh.time_steps.length} time steps`,
+              `[INFO] Redirecionando para o painel de visualizacao...`,
+            ]);
+            setTimeout(() => {
+              window.location.href = `/simulations/${simId}`;
+            }, 1500);
+          })
+          .catch((err) => {
+            setLogLines((prev) => [
+              ...prev,
+              `[ERROR] Falha ao buscar resultados: ${err}`,
+            ]);
+          });
+      }
+    }, [simId]),
+    onError: useCallback((message: string) => {
+      setLogLines((prev) => [...prev, `[WS ERROR] ${message}`]);
+    }, []),
+  });
 
   const update = <K extends keyof SimConfig>(key: K, value: SimConfig[K]) =>
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -1359,6 +1456,23 @@ export default function SolverPage() {
 
               {(status === "running" || status === "completed") && (
                 <>
+                  {/* Connection status */}
+                  {status === "running" && (
+                    <div style={{ marginBottom: "10px", display: "flex", alignItems: "center", gap: 12 }}>
+                      <ConnectionStatus
+                        state={wsConnectionState}
+                        label={
+                          wsConnectionState === "connected"
+                            ? wsIsPolling
+                              ? "Polling (fallback)"
+                              : "WebSocket"
+                            : undefined
+                        }
+                        size={7}
+                      />
+                    </div>
+                  )}
+
                   {/* Progress bar */}
                   <div style={{ marginBottom: "16px" }}>
                     <div
@@ -1480,6 +1594,83 @@ export default function SolverPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Live convergence chart */}
+                  {convergenceHistory.length > 1 && (
+                    <div style={{ marginBottom: "16px" }}>
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          color: "var(--text-secondary)",
+                          marginBottom: "8px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        <Activity size={13} style={{ color: "var(--accent-primary)" }} />
+                        Live Convergence
+                      </div>
+                      <div style={{ height: 120, width: "100%" }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={convergenceHistory}
+                            margin={{ top: 4, right: 12, bottom: 4, left: 8 }}
+                          >
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              stroke="var(--border-subtle)"
+                            />
+                            <XAxis
+                              dataKey="step"
+                              tick={{
+                                fill: "var(--text-tertiary)",
+                                fontSize: 10,
+                                fontFamily: "var(--font-mono)",
+                              }}
+                              axisLine={{ stroke: "var(--border-subtle)" }}
+                              tickLine={{ stroke: "var(--border-subtle)" }}
+                            />
+                            <YAxis
+                              scale="log"
+                              domain={["auto", "auto"]}
+                              tick={{
+                                fill: "var(--text-tertiary)",
+                                fontSize: 10,
+                                fontFamily: "var(--font-mono)",
+                              }}
+                              axisLine={{ stroke: "var(--border-subtle)" }}
+                              tickLine={{ stroke: "var(--border-subtle)" }}
+                              tickFormatter={(v: number) => v.toExponential(0)}
+                            />
+                            <Tooltip
+                              contentStyle={{
+                                background: "var(--bg-elevated)",
+                                border: "1px solid var(--border-subtle)",
+                                borderRadius: 6,
+                                fontSize: 11,
+                                fontFamily: "var(--font-mono)",
+                                color: "var(--text-primary)",
+                              }}
+                              formatter={(value: number) => [
+                                value.toExponential(2),
+                                "Residual",
+                              ]}
+                              labelFormatter={(label: number) => `Step ${label}`}
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="residual"
+                              stroke="var(--accent-primary)"
+                              strokeWidth={1.5}
+                              dot={false}
+                              isAnimationActive={false}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Log output */}
                   <div

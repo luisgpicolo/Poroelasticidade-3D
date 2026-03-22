@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { ChevronDown, Wifi, WifiOff } from 'lucide-react';
 import {
   LineChart,
   Line,
@@ -13,11 +13,16 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import type { Simulation } from '@/types/simulation';
+import { useWebSocket } from '@/hooks/use-websocket';
+import { getWsUrl } from '@/lib/api-client';
+import type { WSMessage, LogEntryPayload, ConnectionState } from '@/types/websocket';
 
 interface LogPanelProps {
   simulation: Simulation;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  /** Enable real-time log streaming via WebSocket (default false) */
+  enableStreaming?: boolean;
 }
 
 type TabId = 'log' | 'convergence' | 'console';
@@ -73,13 +78,56 @@ const tabs: { id: TabId; label: string }[] = [
   { id: 'console', label: 'Console' },
 ];
 
-export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: LogPanelProps) {
+export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, enableStreaming = false }: LogPanelProps) {
   const [activeTab, setActiveTab] = useState<TabId>('log');
   const tabBarRef = useRef<HTMLDivElement>(null);
   const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0 });
 
   const logEntries = useMemo(() => generateLogEntries(simulation), [simulation]);
   const convergenceData = useMemo(() => generateConvergenceData(), []);
+
+  // ── Real-time log streaming ──
+  const [streamedLogs, setStreamedLogs] = useState<LogEntry[]>([]);
+  const streamLogRef = useRef<HTMLDivElement>(null);
+
+  const wsUrl = enableStreaming && simulation.status === 'running'
+    ? `${getWsUrl()}/ws/simulations/${simulation.id}/logs`
+    : null;
+
+  const handleWsMessage = useCallback((message: WSMessage) => {
+    if (message.type === 'log') {
+      const payload = message.payload as LogEntryPayload;
+      setStreamedLogs((prev) => {
+        const entry: LogEntry = {
+          timestamp: new Date(payload.timestamp).toLocaleTimeString('en-US', { hour12: false }),
+          message: payload.message,
+          level: payload.level,
+        };
+        return [...prev.slice(-500), entry]; // Keep last 500 entries
+      });
+    }
+  }, []);
+
+  const { connectionState: logWsState } = useWebSocket({
+    url: wsUrl,
+    autoConnect: !!wsUrl,
+    onMessage: handleWsMessage,
+  });
+
+  // Auto-scroll streamed logs
+  useEffect(() => {
+    if (streamLogRef.current) {
+      streamLogRef.current.scrollTop = streamLogRef.current.scrollHeight;
+    }
+  }, [streamedLogs]);
+
+  // Clear streamed logs when simulation changes
+  useEffect(() => {
+    setStreamedLogs([]);
+  }, [simulation.id]);
+
+  const displayLogs = streamedLogs.length > 0 ? streamedLogs : logEntries;
+  const isStreamingActive = logWsState === 'connected' && streamedLogs.length > 0;
 
   /* Sliding underline measurement */
   useEffect(() => {
@@ -212,6 +260,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
         <div style={{ flex: 1, overflow: 'hidden' }}>
           {activeTab === 'log' && (
             <div
+              ref={streamLogRef}
               style={{
                 height: '100%',
                 overflowY: 'auto',
@@ -222,7 +271,25 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse }: 
                 background: 'var(--bg-base)',
               }}
             >
-              {logEntries.map((entry, i) => (
+              {enableStreaming && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  marginBottom: 4,
+                  fontSize: 11,
+                  color: 'var(--text-tertiary)',
+                }}>
+                  {logWsState === 'connected' ? (
+                    <><Wifi size={11} style={{ color: '#30a46c' }} /> Live streaming</>
+                  ) : logWsState === 'connecting' ? (
+                    <><Wifi size={11} style={{ color: '#f5a623' }} /> Connecting...</>
+                  ) : (
+                    <><WifiOff size={11} /> Offline (showing cached logs)</>
+                  )}
+                </div>
+              )}
+              {displayLogs.map((entry, i) => (
                 <div key={i} style={{ display: 'flex', gap: 8 }}>
                   <span style={{ color: 'var(--text-tertiary)', flexShrink: 0 }}>
                     [{entry.timestamp}]

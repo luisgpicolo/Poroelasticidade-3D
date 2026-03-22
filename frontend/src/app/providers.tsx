@@ -8,6 +8,9 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { WebSocketProvider } from "@/components/providers/websocket-provider";
+import { NotificationToastContainer, useToasts } from "@/components/notification-toast";
+import { useNotifications } from "@/hooks/use-notifications";
 
 /* ── Sidebar Context ── */
 
@@ -68,9 +71,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SidebarContext.Provider value={{ isCollapsed, toggle }}>
-        {children}
-      </SidebarContext.Provider>
+      <WebSocketProvider>
+        <SidebarContext.Provider value={{ isCollapsed, toggle }}>
+          {children}
+          <NotificationToasts />
+        </SidebarContext.Provider>
+      </WebSocketProvider>
     </QueryClientProvider>
+  );
+}
+
+/** Inner component that connects to notification WebSocket and renders toasts */
+function NotificationToasts() {
+  const { toasts, showToast, dismissToast } = useToasts();
+  useNotifications(showToast);
+
+  return (
+    <NotificationToastContainer toasts={toasts} onDismiss={dismissToast} />
   );
 }
