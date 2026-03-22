@@ -108,21 +108,31 @@ export async function GET(_request: Request, context: RouteContext) {
     timeSteps.push(parseFloat((s * dt).toFixed(8)));
   }
 
-  // --- Terzaghi parameters ---------------------------------------------------
+  // --- Material properties (from user input) ---------------------------------
+  const mat = simulation.material_properties ?? {};
+  const E = mat.young_modulus ?? 14.4e9;
+  const nu = mat.poisson_ratio ?? 0.2;
+  const k_perm = mat.permeability ?? 190e-15;
+  const alpha = mat.biot_coefficient ?? 0.79;
+  const phi = mat.porosity ?? 0.21;
+  const mu_f = mat.fluid_viscosity ?? 1e-3;
+
+  // --- Derived poroelastic parameters (Biot theory) -------------------------
+  const G = E / (2.0 * (1.0 + nu));
+  const K_dr = E / (3.0 * (1.0 - 2.0 * nu));
+  const K_f = 2.2e9;   // fluid bulk modulus (water)
+  const K_s = 36.0e9;  // solid grain bulk modulus (quartz)
+  const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s);
+  const S_e = (alpha * alpha) / K_dr + 1.0 / M_biot;
+  const cv = k_perm / (mu_f * S_e);
+  const mv = 1.0 / (K_dr + (4.0 * G) / 3.0);
+
   const p0 = 1e6; // initial uniform excess pore pressure (Pa)
   const H = safeLz; // drainage path length
+  const maxSettlement = mv * p0 * H;
 
-  // Calibrate cv so that the dimensionless time T reaches ~2.0 at the final
-  // timestep.  T_final = cv * totalTime / H^2  =>  cv = T_final * H^2 / totalTime.
-  // T_final ≈ 2.0 gives ~95 % consolidation, spreading the evolution across
-  // the full set of demo timesteps instead of collapsing it into the first few.
-  const T_final = 2.0;
-  const cv = (T_final * H * H) / totalTime;
-
-  const maxSettlement = 0.01 * safeLz; // max surface settlement
-
-  // Fourier coefficients (first 4 terms)
-  const fourierTerms = 4;
+  // Fourier coefficients (20 terms for accuracy)
+  const fourierTerms = 20;
   const Ms: number[] = [];
   for (let n = 0; n < fourierTerms; n++) {
     Ms.push(((2 * n + 1) * Math.PI) / 2);

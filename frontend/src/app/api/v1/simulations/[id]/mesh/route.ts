@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
 import { solverStore } from "@/app/api/v1/solver/_solver-store";
+import type { Simulation } from "@/types/simulation";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -26,20 +27,33 @@ interface RouteContext {
  */
 /**
  * POST /api/v1/simulations/[id]/mesh
- * Accepts mesh data from the client and caches it in the solverStore so that
- * a subsequent GET from the same (or a warm) serverless instance can return it.
- * This is the server-side complement to the localStorage persistence done in
- * the solver page — belt-and-suspenders for Vercel cold starts.
+ * Two modes:
+ * 1. If body has `vertices` + `cells` → caches pre-computed mesh data
+ * 2. If body has `simulation` → generates mesh using those params (solves
+ *    the Vercel serverless cold-start problem where GET's in-memory store
+ *    is empty and falls back to hardcoded defaults)
  */
 export async function POST(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   try {
     const body = await request.json();
+
+    // Mode 1: Pre-computed mesh data (from solver page)
     if (body && body.vertices && body.cells) {
-      // Store as solver results so the GET handler can find them
       solverStore.setResults(id, { mesh: body });
       return NextResponse.json({ ok: true });
     }
+
+    // Mode 2: Simulation params → generate mesh with user's actual parameters
+    if (body && body.simulation) {
+      // Temporarily put the simulation in the store so the GET handler picks it up
+      const sim = body.simulation as Simulation;
+      store.set(id, sim);
+      // Now delegate to the GET handler logic by generating inline
+      // (we can't call GET from POST, so redirect the client to GET)
+      return NextResponse.json({ ok: true, use_get: true });
+    }
+
     return NextResponse.json({ error: "Invalid mesh data" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Failed to parse body" }, { status: 400 });

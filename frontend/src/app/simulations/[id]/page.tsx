@@ -207,6 +207,7 @@ export default function SimulationViewerPage() {
       if (f.length > 0) setActiveField(f[0]);
       setCurrentStepIndex(0);
     };
+
     apiClient.getSimulationMesh(id)
       .then((data) => applyMesh(data as MeshData))
       .catch((err) => {
@@ -224,7 +225,19 @@ export default function SimulationViewerPage() {
         setMeshData(null);
       });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, simulation]);
+
+  /* ---- Seed server with simulation params (for Vercel cold starts) ---- */
+  useEffect(() => {
+    if (!id || !simulation) return;
+    // POST the simulation data to the server so ALL endpoints (mesh, probes, results)
+    // have access to the user's actual parameters, even on a fresh serverless instance.
+    fetch(`/api/v1/simulations/${id}/mesh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ simulation }),
+    }).catch(() => { /* fire and forget */ });
+  }, [id, simulation]);
 
   /* ---- Load probe data ---- */
   useEffect(() => {
