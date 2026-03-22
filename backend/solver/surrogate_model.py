@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""
+Surrogate Model Training for 3D Poroelasticity.
+
+Trains three sklearn models (Gaussian Process, MLP Neural Network, Random Forest)
+on sensitivity analysis data, compares performance, and exports results.
+
+Usage:
+    D:\\fenicsx\\python.exe surrogate_model.py
+    D:\\fenicsx\\python.exe surrogate_model.py --predict '{"k":1e-14,"E":1e9,"alpha":0.8,"phi":0.2,"nu":0.25}'
+"""
+
+import json
+import math
+import os
+import sys
+import time
+import argparse
+
+import numpy as np
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+RESULTS_DIR = os.path.join(SCRIPT_DIR, "results")
+SENSITIVITY_FILE = os.path.join(RESULTS_DIR, "sensitivity_results.json")
+SURROGATE_DIR = os.path.join(RESULTS_DIR, "surrogate_models")
+SURROGATE_RESULTS_FILE = os.path.join(RESULTS_DIR, "surrogate_results.json")
+PROGRESS_FILE = os.path.join(RESULTS_DIR, "surrogate_progress.json")
+
+os.makedirs(SURROGATE_DIR, exist_ok=True)
+
+FEATURE_NAMES = ["permeability", "young_modulus", "biot_coefficient", "porosity", "poisson_ratio"]
+TARGET_NAMES = ["max_displacement", "max_pressure", "consolidation_time"]
+
+
+# ---------------------------------------------------------------------------
+# Terzaghi analytical solver (same as sensitivity_analysis.py)
+# ---------------------------------------------------------------------------
+def terzaghi_metrics(k, E, alpha, phi, nu,
+                     P0=1e6, H=1.0, mu_f=1e-3,
+                     total_time=10.0, num_steps=10, n_fourier=20):
+    """Return (max_displacement, max_pressure, consolidation_time_90)."""
+    G = E / (2.0 * (1.0 + nu))
+    K_dr = E / (3.0 * (1.0 - 2.0 * nu))
+
+    K_f = 2.2e9
+    K_s = 36.0e9
+    M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s)
+
+    S_e = alpha ** 2 / K_dr + 1.0 / M_biot
+    cv = k / (mu_f * S_e)
+
+    mv = 1.0 / (K_dr + 4.0 * G / 3.0)
+
+    Ms = [(2 * n + 1) * math.pi / 2.0 for n in range(n_fourier)]
+    t_final = total_time
+    T_final = cv * t_final / (H * H) if H > 0 else 0.0
+
+    U_final = 1.0 - sum(2.0 / (M ** 2) * math.exp(-M ** 2 * T_final) for M in Ms)
+    max_settlement = mv * P0 * H
+    max_disp = max_settlement * U_final
+
+    max_pres = 0.0
+    for zN in [i / 20.0 for i in range(21)]:
+        p_val = sum(
+            (2.0 / M) * math.sin(M * zN) * math.exp(-M ** 2 * T_final)
+            for M in Ms
+        ) * P0
+        if abs(p_val) > abs(max_pres):
+            max_pres = abs(p_val)
+
+    t_low, t_high = 0.0, total_time * 100
+    t90 = t_high
+    for _ in range(80):
+        t_mid = 0.5 * (t_low + t_high)
+        T_mid = cv * t_mid / (H * H) if H > 0 else 0.0
+        U_mid = 1.0 - sum(2.0 / (M ** 2) * math.exp(-M ** 2 * T_mid) for M in Ms)
+        if U_mid < 0.9:
+            t_low = t_mid
+        else:
+            t_high = t_mid
+            t90 = t_mid
+    if cv < 1e-30:
+        t90 = float("inf")
+
+    return float(max_disp), float(max_pres), float(t90)
+
+
+# ---------------------------------------------------------------------------
+# Progress helper
+# ---------------------------------------------------------------------------
+def write_progress(step, total_steps, status="running", extra=None):
+    progress = {
+        "status": status,
+        "step": step,
+        "total_steps": total_steps,
+        "progress": round(step / total_steps * 100, 1) if total_steps > 0 else 0,
+    }
+    if extra:
+        progress.update(extra)
+    try:
+        with open(PROGRESS_FILE, "w") as f:
+            json.dump(progress, f)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Generate LHS training data if sensitivity_results.json is missing
+# ---------------------------------------------------------------------------
+def generate_training_data(n_samples=100):
+    """Generate training data using Latin Hypercube Sampling."""
+    print(f"[surrogate] Generating {n_samples} training samples via LHS ...")
+
+    rng = np.random.default_rng(42)
+
+    # LHS: divide each dimension into n_samples equal strata
+    samples = np.zeros((n_samples, 5))
+    bounds = [
+        (1e-16, 1e-12, True),   # k (log scale)
+        (1e8, 50e9, True),      # E (log scale)
+        (0.3, 1.0, False),      # alpha
+        (0.05, 0.45, False),    # phi
+        (0.1, 0.35, False),     # nu
+    ]
+
+    for j, (lo, hi, log_scale) in enumerate(bounds):
+        if log_scale:
+            lo, hi = np.log10(lo), np.log10(hi)
+        perms = rng.permutation(n_samples)
+        for i in range(n_samples):
+            u = (perms[i] + rng.random()) / n_samples
+            val = lo + u * (hi - lo)
+            if log_scale:
+                val = 10.0 ** val
+            samples[i, j] = val
+
+    Y_disp = np.zeros(n_samples)
+    Y_pres = np.zeros(n_samples)
+    Y_t90 = np.zeros(n_samples)
+
+    for i in range(n_samples):
+        d, p, t = terzaghi_metrics(samples[i, 0], samples[i, 1], samples[i, 2],
+                                    samples[i, 3], samples[i, 4])
+        Y_disp[i] = d
+        Y_pres[i] = p
+        Y_t90[i] = t
+        if (i + 1) % 20 == 0:
+            print(f"  [{i + 1}/{n_samples}]")
+
+    return samples, Y_disp, Y_pres, Y_t90
+
+
+# ---------------------------------------------------------------------------
+# Load data
+# ---------------------------------------------------------------------------
+def load_data():
+    """Load training data from sensitivity_results.json or generate it."""
+    if os.path.exists(SENSITIVITY_FILE):
+        print(f"[surrogate] Loading data from {SENSITIVITY_FILE}")
+        with open(SENSITIVITY_FILE) as f:
+            data = json.load(f)
+
+        raw = data["raw_data"]
+        X = np.array(raw["parameter_sets"])  # shape (N, 5)
+        Y_disp = np.array(raw["max_displacement"])
+        Y_pres = np.array(raw["max_pressure"])
+        Y_t90 = np.array(raw["consolidation_time"])
+
+        print(f"[surrogate] Loaded {X.shape[0]} samples with {X.shape[1]} features")
+        return X, Y_disp, Y_pres, Y_t90
+    else:
+        print("[surrogate] sensitivity_results.json not found, generating data...")
+        return generate_training_data(100)
+
+
+# ---------------------------------------------------------------------------
+# Train and evaluate
+# ---------------------------------------------------------------------------
+def train_and_evaluate():
+    """Train 3 models, evaluate, save results."""
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.gaussian_process import GaussianProcessRegressor
+    from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+    from sklearn.neural_network import MLPRegressor
+    from sklearn.ensemble import RandomForestRegressor
+    from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
+    import joblib
+
+    write_progress(0, 10, "running", {"message": "Loading data..."})
+
+    X, Y_disp, Y_pres, Y_t90 = load_data()
+
+    # Stack targets
+    Y = np.column_stack([Y_disp, Y_pres, Y_t90])
+
+    # Remove invalid rows (inf/nan)
+    valid = np.all(np.isfinite(X), axis=1) & np.all(np.isfinite(Y), axis=1)
+    X = X[valid]
+    Y = Y[valid]
+    print(f"[surrogate] Valid samples: {X.shape[0]}")
+
+    write_progress(1, 10, "running", {"message": "Splitting data..."})
+
+    # Train/test split
+    X_train, X_test, Y_train, Y_test = train_test_split(
+        X, Y, test_size=0.2, random_state=42
+    )
+
+    print(f"[surrogate] Training: {X_train.shape[0]}, Test: {X_test.shape[0]}")
+
+    # Scale features (important for GP and MLP)
+    scaler_X = StandardScaler()
+    X_train_s = scaler_X.fit_transform(X_train)
+    X_test_s = scaler_X.transform(X_test)
+
+    # Scale targets for MLP
+    scaler_Y = StandardScaler()
+    Y_train_s = scaler_Y.fit_transform(Y_train)
+
+    # Save scalers
+    joblib.dump(scaler_X, os.path.join(SURROGATE_DIR, "scaler_X.joblib"))
+    joblib.dump(scaler_Y, os.path.join(SURROGATE_DIR, "scaler_Y.joblib"))
+
+    # Simulated FEM time per sample (based on real solver ~10s per simulation)
+    FEM_TIME_PER_SAMPLE_MS = 10_000  # 10 seconds
+
+    results = {
+        "training_samples": int(X_train.shape[0]),
+        "test_samples": int(X_test.shape[0]),
+        "models": {},
+        "best_model": None,
+        "feature_names": FEATURE_NAMES,
+        "target_names": TARGET_NAMES,
+        "predictions_test": {
+            "actual": Y_test.tolist(),
+            "predicted": {},
+        },
+    }
+
+    # ── Model definitions ────────────────────────────────────────────────
+    models = {
+        "gaussian_process": {
+            "label": "Gaussian Process",
+            "model_class": GaussianProcessRegressor,
+            "params": {
+                "kernel": ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=0.1),
+                "n_restarts_optimizer": 5,
+                "random_state": 42,
+                "normalize_y": True,
+            },
+            "use_scaled_y": False,
+        },
+        "mlp_neural_network": {
+            "label": "MLP Neural Network",
+            "model_class": MLPRegressor,
+            "params": {
+                "hidden_layer_sizes": (128, 64, 32),
+                "activation": "relu",
+                "solver": "adam",
+                "max_iter": 2000,
+                "random_state": 42,
+                "early_stopping": True,
+                "validation_fraction": 0.15,
+                "learning_rate": "adaptive",
+                "learning_rate_init": 0.001,
+            },
+            "use_scaled_y": True,
+        },
+        "random_forest": {
+            "label": "Random Forest",
+            "model_class": RandomForestRegressor,
+            "params": {
+                "n_estimators": 200,
+                "max_depth": 20,
+                "min_samples_split": 3,
+                "random_state": 42,
+                "n_jobs": -1,
+            },
+            "use_scaled_y": False,
+        },
+    }
+
+    best_r2 = -float("inf")
+    best_name = None
+    step = 2
+
+    for name, spec in models.items():
+        write_progress(step, 10, "running", {"message": f"Training {spec['label']}..."})
+        print(f"\n[surrogate] Training {spec['label']}...")
+        t0 = time.time()
+
+        model = spec["model_class"](**spec["params"])
+
+        # GP: train per-target (GP doesn't natively support multi-output well)
+        if name == "gaussian_process":
+            predictions = np.zeros_like(Y_test)
+            per_target_models = []
+            for t_idx, t_name in enumerate(TARGET_NAMES):
+                gp = GaussianProcessRegressor(
+                    kernel=ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=0.1),
+                    n_restarts_optimizer=5,
+                    random_state=42,
+                    normalize_y=True,
+                )
+                gp.fit(X_train_s, Y_train[:, t_idx])
+                predictions[:, t_idx] = gp.predict(X_test_s)
+                per_target_models.append(gp)
+            train_time = time.time() - t0
+
+            # Save per-target GP models
+            for t_idx, t_name in enumerate(TARGET_NAMES):
+                joblib.dump(per_target_models[t_idx],
+                            os.path.join(SURROGATE_DIR, f"gp_{t_name}.joblib"))
+
+        elif spec["use_scaled_y"]:
+            model.fit(X_train_s, Y_train_s)
+            train_time = time.time() - t0
+            predictions = scaler_Y.inverse_transform(model.predict(X_test_s))
+            joblib.dump(model, os.path.join(SURROGATE_DIR, f"{name}.joblib"))
+        else:
+            model.fit(X_train_s, Y_train)
+            train_time = time.time() - t0
+            predictions = model.predict(X_test_s)
+            joblib.dump(model, os.path.join(SURROGATE_DIR, f"{name}.joblib"))
+
+        # Metrics per target
+        r2 = {}
+        mae = {}
+        rmse = {}
+        for t_idx, t_name in enumerate(TARGET_NAMES):
+            r2[t_name] = round(float(r2_score(Y_test[:, t_idx], predictions[:, t_idx])), 6)
+            mae[t_name] = round(float(mean_absolute_error(Y_test[:, t_idx], predictions[:, t_idx])), 8)
+            rmse[t_name] = round(float(np.sqrt(mean_squared_error(Y_test[:, t_idx], predictions[:, t_idx]))), 8)
+
+        # Inference speed benchmark (predict 1000 samples)
+        X_bench = np.tile(X_test_s[:1], (1000, 1))
+        t_inf_start = time.time()
+        if name == "gaussian_process":
+            for gp_m in per_target_models:
+                gp_m.predict(X_bench)
+        elif spec["use_scaled_y"]:
+            model.predict(X_bench)
+        else:
+            model.predict(X_bench)
+        t_inf = (time.time() - t_inf_start) / 1000 * 1000  # ms per sample
+
+        speedup = FEM_TIME_PER_SAMPLE_MS / t_inf if t_inf > 0 else float("inf")
+
+        avg_r2 = np.mean(list(r2.values()))
+        if avg_r2 > best_r2:
+            best_r2 = avg_r2
+            best_name = name
+
+        results["models"][name] = {
+            "r2": r2,
+            "mae": mae,
+            "rmse": rmse,
+            "training_time_seconds": round(train_time, 3),
+            "inference_time_ms": round(t_inf, 4),
+            "speedup_vs_fem": int(speedup),
+        }
+        results["predictions_test"]["predicted"][name] = predictions.tolist()
+
+        print(f"  R2:  {r2}")
+        print(f"  MAE: {mae}")
+        print(f"  RMSE: {rmse}")
+        print(f"  Inference: {t_inf:.4f} ms/sample | Speedup: {int(speedup)}x")
+        print(f"  Training time: {train_time:.3f}s")
+
+        step += 2
+
+    results["best_model"] = best_name
+    write_progress(9, 10, "running", {"message": "Saving results..."})
+
+    # Save results JSON
+    with open(SURROGATE_RESULTS_FILE, "w") as f:
+        json.dump(results, f, indent=2)
+
+    print(f"\n[surrogate] Results saved to {SURROGATE_RESULTS_FILE}")
+    print(f"[surrogate] Models saved to {SURROGATE_DIR}/")
+    print(f"[surrogate] Best model: {best_name} (avg R2 = {best_r2:.4f})")
+
+    write_progress(10, 10, "completed", {
+        "message": "Training completed!",
+        "best_model": best_name,
+    })
+
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Prediction mode
+# ---------------------------------------------------------------------------
+def predict_with_model(params_json):
+    """Load trained model and predict for given parameters."""
+    import joblib
+
+    params = json.loads(params_json)
+    k = params["k"]
+    E = params["E"]
+    alpha = params["alpha"]
+    phi = params["phi"]
+    nu = params["nu"]
+
+    X_new = np.array([[k, E, alpha, phi, nu]])
+
+    # Load scaler
+    scaler_X = joblib.load(os.path.join(SURROGATE_DIR, "scaler_X.joblib"))
+    X_scaled = scaler_X.transform(X_new)
+
+    predictions = {}
+
+    # Try GP first (best for uncertainty)
+    try:
+        gp_preds = []
+        gp_stds = []
+        for t_name in TARGET_NAMES:
+            gp = joblib.load(os.path.join(SURROGATE_DIR, f"gp_{t_name}.joblib"))
+            pred, std = gp.predict(X_scaled, return_std=True)
+            gp_preds.append(float(pred[0]))
+            gp_stds.append(float(std[0]))
+        predictions["gaussian_process"] = {
+            "values": dict(zip(TARGET_NAMES, gp_preds)),
+            "uncertainty": dict(zip(TARGET_NAMES, gp_stds)),
+        }
+    except Exception as e:
+        predictions["gaussian_process"] = {"error": str(e)}
+
+    # MLP
+    try:
+        scaler_Y = joblib.load(os.path.join(SURROGATE_DIR, "scaler_Y.joblib"))
+        mlp = joblib.load(os.path.join(SURROGATE_DIR, "mlp_neural_network.joblib"))
+        pred_s = mlp.predict(X_scaled)
+        pred = scaler_Y.inverse_transform(pred_s)[0]
+        predictions["mlp_neural_network"] = {
+            "values": dict(zip(TARGET_NAMES, [float(v) for v in pred])),
+        }
+    except Exception as e:
+        predictions["mlp_neural_network"] = {"error": str(e)}
+
+    # Random Forest
+    try:
+        rf = joblib.load(os.path.join(SURROGATE_DIR, "random_forest.joblib"))
+        pred = rf.predict(X_scaled)[0]
+        predictions["random_forest"] = {
+            "values": dict(zip(TARGET_NAMES, [float(v) for v in pred])),
+        }
+    except Exception as e:
+        predictions["random_forest"] = {"error": str(e)}
+
+    result = {
+        "input": {"k": k, "E": E, "alpha": alpha, "phi": phi, "nu": nu},
+        "predictions": predictions,
+    }
+
+    print(json.dumps(result))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Surrogate Model Training & Prediction")
+    parser.add_argument("--predict", type=str, default=None,
+                        help='JSON string with parameters: {"k":..., "E":..., "alpha":..., "phi":..., "nu":...}')
+    args = parser.parse_args()
+
+    if args.predict:
+        predict_with_model(args.predict)
+    else:
+        train_and_evaluate()
