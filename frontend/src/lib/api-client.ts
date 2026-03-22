@@ -157,12 +157,20 @@ function createAxiosClient(): AxiosInstance {
     timeout: 30_000,
   });
 
-  // Request interceptor — attach auth token if available
+  // Request interceptor — attach auth token + route to backend in local mode
   client.interceptors.request.use((config) => {
     if (typeof window !== "undefined") {
       const token = localStorage.getItem("auth_token");
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
+      }
+
+      // In local mode, route solver-related requests to the Docker backend
+      const mode = localStorage.getItem("poro3d_deployment_mode");
+      if (mode === "local") {
+        const backendUrl = "http://localhost:8000";
+        // Rewrite baseURL for requests that need the real FEniCSx solver
+        config.baseURL = `${backendUrl}/api/v1`;
       }
     }
     return config;

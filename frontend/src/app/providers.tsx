@@ -12,6 +12,7 @@ import { WebSocketProvider } from "@/components/providers/websocket-provider";
 import { NotificationToastContainer, useToasts } from "@/components/notification-toast";
 import { useNotifications } from "@/hooks/use-notifications";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { DeploymentModeProvider, DeploymentModeBanner } from "@/components/deployment-mode";
 
 /* ── Sidebar Context ── */
 
@@ -72,16 +73,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <WebSocketProvider>
-        <SidebarContext.Provider value={{ isCollapsed, toggle }}>
-          <ErrorBoundary name="Page Content">
-            {children}
-          </ErrorBoundary>
-          <ErrorBoundary name="Notifications" fallback={null}>
-            <NotificationToasts />
-          </ErrorBoundary>
-        </SidebarContext.Provider>
-      </WebSocketProvider>
+      <DeploymentModeProvider>
+        <WebSocketProvider>
+          <SidebarContext.Provider value={{ isCollapsed, toggle }}>
+            <DeploymentModeBanner />
+            <ErrorBoundary name="Page Content">
+              {children}
+            </ErrorBoundary>
+            <ErrorBoundary name="Notifications" fallback={null}>
+              <NotificationToasts />
+            </ErrorBoundary>
+          </SidebarContext.Provider>
+        </WebSocketProvider>
+      </DeploymentModeProvider>
     </QueryClientProvider>
   );
 }

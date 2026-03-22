@@ -32,6 +32,14 @@ import {
 import { useSimulationProgress } from "@/hooks/use-simulation-progress";
 import { ConnectionStatus } from "@/components/connection-status";
 import type { ProgressPayload } from "@/types/websocket";
+import { useDeploymentMode } from "@/components/deployment-mode";
+
+/** Returns the base URL for solver API calls based on deployment mode */
+function getSolverBaseUrl(): string {
+  if (typeof window === "undefined") return "";
+  const mode = localStorage.getItem("poro3d_deployment_mode");
+  return mode === "local" ? "http://localhost:8000" : "";
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dynamic imports (SSR disabled)
@@ -548,13 +556,13 @@ export default function SolverPage() {
 
       // Try to get results: first from status endpoint (includes _results inline),
       // then fall back to separate results endpoint
-      fetch(`/api/v1/solver/status/${simId}`)
+      fetch(`${getSolverBaseUrl()}/api/v1/solver/status/${simId}`)
         .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
         .then((statusData) => {
           const resultsData: SolverResults | null = statusData._results ?? null;
           if (resultsData) return resultsData;
           // Fallback to results endpoint
-          return fetch(`/api/v1/solver/results/${simId}`)
+          return fetch(`${getSolverBaseUrl()}/api/v1/solver/results/${simId}`)
             .then((res) => (res.ok ? res.json() : Promise.reject(res.status)));
         })
         .then((resultsData: SolverResults) => {
@@ -596,7 +604,7 @@ export default function SolverPage() {
 
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`/api/v1/solver/status/${id}`);
+        const res = await fetch(`${getSolverBaseUrl()}/api/v1/solver/status/${id}`);
         if (!res.ok) return;
         const data: StatusResponse = await res.json();
 
@@ -646,7 +654,7 @@ export default function SolverPage() {
 
           if (!resultsData) {
             try {
-              const resResults = await fetch(`/api/v1/solver/results/${id}`);
+              const resResults = await fetch(`${getSolverBaseUrl()}/api/v1/solver/results/${id}`);
               if (resResults.ok) {
                 resultsData = await resResults.json();
               }
@@ -734,7 +742,7 @@ export default function SolverPage() {
       ]);
 
       try {
-        const res = await fetch("/api/v1/solver/run", {
+        const res = await fetch(`${getSolverBaseUrl()}/api/v1/solver/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiConfig),
@@ -806,7 +814,7 @@ export default function SolverPage() {
       ]);
 
       try {
-        const res = await fetch("/api/v1/solver/run", {
+        const res = await fetch(`${getSolverBaseUrl()}/api/v1/solver/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiConfig),
@@ -833,7 +841,7 @@ export default function SolverPage() {
         await new Promise<void>((resolve) => {
           const poll = setInterval(async () => {
             try {
-              const statusRes = await fetch(`/api/v1/solver/status/${batchSimId}`);
+              const statusRes = await fetch(`${getSolverBaseUrl()}/api/v1/solver/status/${batchSimId}`);
               if (!statusRes.ok) return;
               const statusData: StatusResponse = await statusRes.json();
 
@@ -849,7 +857,7 @@ export default function SolverPage() {
                 clearInterval(poll);
                 // Fetch results
                 try {
-                  const resResults = await fetch(`/api/v1/solver/results/${batchSimId}`);
+                  const resResults = await fetch(`${getSolverBaseUrl()}/api/v1/solver/results/${batchSimId}`);
                   if (resResults.ok) {
                     const resultsData: SolverResults = await resResults.json();
                     setBatchRuns((prev) =>
@@ -1376,7 +1384,7 @@ export default function SolverPage() {
               <button
                 onClick={async () => {
                   try {
-                    await fetch("/api/v1/solver/stop", {
+                    await fetch(`${getSolverBaseUrl()}/api/v1/solver/stop`, {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ simulation_id: simId }),
