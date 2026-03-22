@@ -247,6 +247,24 @@ export default function SimulationViewerPage() {
     return { currentFieldMin: min, currentFieldMax: max };
   }, [meshData, activeField, currentStepIndex]);
 
+  /* Max values per field (independent of active field selection) */
+  const { maxDisplacement, maxPressure, maxVonMises } = useMemo(() => {
+    if (!meshData) return { maxDisplacement: undefined, maxPressure: undefined, maxVonMises: undefined };
+    const si = Math.min(currentStepIndex, (meshData.time_steps?.length ?? 1) - 1);
+    const getMax = (fieldName: string): number | undefined => {
+      const steps = meshData.fields[fieldName];
+      if (!steps) return undefined;
+      const data = steps[Math.min(si, steps.length - 1)];
+      if (!data) return undefined;
+      return fieldMinMax(data).max;
+    };
+    return {
+      maxDisplacement: getMax('displacement'),
+      maxPressure: getMax('pressure'),
+      maxVonMises: getMax('von_mises'),
+    };
+  }, [meshData, currentStepIndex]);
+
   /* ---- Playback ---- */
   useEffect(() => {
     if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
@@ -783,6 +801,9 @@ export default function SimulationViewerPage() {
                   fieldMin={currentFieldMin}
                   fieldMax={currentFieldMax}
                   activeField={activeField}
+                  maxDisplacement={maxDisplacement}
+                  maxPressure={maxPressure}
+                  maxVonMises={maxVonMises}
                 />
               </SafeBoundary>
             </div>

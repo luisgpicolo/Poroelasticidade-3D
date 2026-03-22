@@ -11,6 +11,9 @@ interface PropertiesPanelProps {
   fieldMin?: number;
   fieldMax?: number;
   activeField?: string;
+  maxDisplacement?: number;
+  maxPressure?: number;
+  maxVonMises?: number;
 }
 
 /* ─── Constants ──────────────────────────────────────────────────── */
@@ -277,6 +280,9 @@ export default function PropertiesPanel({
   fieldMin,
   fieldMax,
   activeField,
+  maxDisplacement,
+  maxPressure,
+  maxVonMises,
 }: PropertiesPanelProps) {
   const mat = simulation.material_properties;
   const solver = simulation.solver_settings;
@@ -352,19 +358,19 @@ export default function PropertiesPanel({
         <Section title="Results">
           <Row
             label="Max Displacement"
-            value={fmtSci(fieldMax)}
+            value={fmtSci(maxDisplacement)}
             accent
             index={0}
           />
           <Row
             label="Max Pressure"
-            value={fmtSci(fieldMax)}
+            value={fmtSci(maxPressure)}
             accent
             index={1}
           />
           <Row
             label="Max Von Mises"
-            value={fmtSci(fieldMax)}
+            value={fmtSci(maxVonMises)}
             accent
             index={2}
           />
@@ -377,7 +383,7 @@ export default function PropertiesPanel({
               padding: '8px 16px',
             }}
           >
-            <GhostButton>VTK</GhostButton>
+            <GhostButton>HDF5</GhostButton>
             <GhostButton>CSV</GhostButton>
           </div>
         </Section>
