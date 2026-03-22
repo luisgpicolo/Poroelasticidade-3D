@@ -56,6 +56,19 @@ services:
     networks:
       - poroelastic-net
 
+  streamlit:
+    build:
+      context: ./backend/dashboard
+      dockerfile: Dockerfile
+    ports:
+      - "8501:8501"
+    environment:
+      API_BASE_URL: http://backend:8000
+    depends_on:
+      - backend
+    networks:
+      - poroelastic-net
+
   frontend:
     build:
       context: ./frontend
