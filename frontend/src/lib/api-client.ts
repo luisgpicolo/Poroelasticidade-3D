@@ -9,6 +9,108 @@ import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
 
+/* ── localStorage persistence layer ─────────────────────────────────────
+ * On Vercel serverless each API route runs in an isolated process, so the
+ * in-memory Map store written by POST is NOT available to GET.  We persist
+ * simulation objects in localStorage (client-side) as a reliable fallback.
+ * Keys are prefixed with `poro3d_` and entries expire after 24 h.
+ * ────────────────────────────────────────────────────────────────────── */
+
+const LS_PREFIX = "poro3d_sim_";
+const LS_LIST_KEY = "poro3d_sim_ids";
+const LS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+interface LsEntry<T> {
+  data: T;
+  ts: number; // Date.now() when saved
+}
+
+function lsAvailable(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.localStorage;
+  } catch {
+    return false;
+  }
+}
+
+/** Save a simulation to localStorage */
+function lsSaveSimulation(sim: Simulation): void {
+  if (!lsAvailable()) return;
+  try {
+    const entry: LsEntry<Simulation> = { data: sim, ts: Date.now() };
+    localStorage.setItem(LS_PREFIX + sim.id, JSON.stringify(entry));
+    // Track ID in the list
+    const ids: string[] = JSON.parse(localStorage.getItem(LS_LIST_KEY) ?? "[]");
+    if (!ids.includes(sim.id)) {
+      ids.push(sim.id);
+      localStorage.setItem(LS_LIST_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // quota exceeded or other — silently ignore
+  }
+}
+
+/** Load a simulation from localStorage (returns null if missing/expired) */
+function lsLoadSimulation(id: string): Simulation | null {
+  if (!lsAvailable()) return null;
+  try {
+    const raw = localStorage.getItem(LS_PREFIX + id);
+    if (!raw) return null;
+    const entry: LsEntry<Simulation> = JSON.parse(raw);
+    if (Date.now() - entry.ts > LS_TTL_MS) {
+      localStorage.removeItem(LS_PREFIX + id);
+      return null;
+    }
+    return entry.data;
+  } catch {
+    return null;
+  }
+}
+
+/** Load all non-expired simulations from localStorage */
+function lsLoadAllSimulations(): Simulation[] {
+  if (!lsAvailable()) return [];
+  try {
+    const ids: string[] = JSON.parse(localStorage.getItem(LS_LIST_KEY) ?? "[]");
+    const result: Simulation[] = [];
+    const validIds: string[] = [];
+    for (const id of ids) {
+      const sim = lsLoadSimulation(id);
+      if (sim) {
+        result.push(sim);
+        validIds.push(id);
+      }
+    }
+    // Prune expired IDs
+    if (validIds.length !== ids.length) {
+      localStorage.setItem(LS_LIST_KEY, JSON.stringify(validIds));
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+/** Remove a simulation from localStorage */
+function lsRemoveSimulation(id: string): void {
+  if (!lsAvailable()) return;
+  try {
+    localStorage.removeItem(LS_PREFIX + id);
+    const ids: string[] = JSON.parse(localStorage.getItem(LS_LIST_KEY) ?? "[]");
+    const filtered = ids.filter((i) => i !== id);
+    localStorage.setItem(LS_LIST_KEY, JSON.stringify(filtered));
+  } catch {
+    // ignore
+  }
+}
+
+/** Save multiple simulations at once */
+export function lsSaveSimulations(sims: Simulation[]): void {
+  for (const s of sims) lsSaveSimulation(s);
+}
+
+export { lsLoadSimulation, lsLoadAllSimulations, lsRemoveSimulation };
+
 /**
  * Returns the WebSocket base URL, or null if no WS backend is configured.
  * If NEXT_PUBLIC_WS_URL is set, uses that directly.
@@ -82,19 +184,49 @@ export const apiClient = {
 
   // ── Simulations ────────────────────────────────────────────────────
   getSimulations: async (): Promise<Simulation[]> => {
-    const { data } = await http.get<
-      Simulation[] | { items: Simulation[]; total: number }
-    >("/simulations");
-    // The backend returns a paginated wrapper { items, total, offset, limit }.
-    // Unwrap it so the rest of the frontend receives a plain array.
-    if (Array.isArray(data)) return data;
-    if (data && typeof data === "object" && "items" in data) return data.items;
-    return [];
+    try {
+      const { data } = await http.get<
+        Simulation[] | { items: Simulation[]; total: number }
+      >("/simulations");
+      // The backend returns a paginated wrapper { items, total, offset, limit }.
+      // Unwrap it so the rest of the frontend receives a plain array.
+      let sims: Simulation[] = [];
+      if (Array.isArray(data)) sims = data;
+      else if (data && typeof data === "object" && "items" in data) sims = data.items;
+
+      // Merge with localStorage entries (in case serverless lost some)
+      const lsSims = lsLoadAllSimulations();
+      const apiIds = new Set(sims.map((s) => s.id));
+      for (const ls of lsSims) {
+        if (!apiIds.has(ls.id)) sims.push(ls);
+      }
+
+      // Persist API results to localStorage for future resilience
+      for (const s of sims) lsSaveSimulation(s);
+
+      return sims;
+    } catch {
+      // API completely unavailable — return localStorage data
+      const lsSims = lsLoadAllSimulations();
+      if (lsSims.length > 0) return lsSims;
+      throw new Error("Failed to load simulations");
+    }
   },
 
   getSimulation: async (id: string): Promise<Simulation> => {
-    const { data } = await http.get<Simulation>(`/simulations/${id}`);
-    return data;
+    // Check localStorage first — avoids Vercel serverless cold-start 404s
+    const cached = lsLoadSimulation(id);
+
+    try {
+      const { data } = await http.get<Simulation>(`/simulations/${id}`);
+      // Persist to localStorage for future page refreshes
+      lsSaveSimulation(data);
+      return data;
+    } catch (err) {
+      // If API returned 404 or failed, fall back to localStorage
+      if (cached) return cached;
+      throw err;
+    }
   },
 
   createSimulation: async (payload: SimulationCreate): Promise<Simulation> => {
@@ -115,6 +247,7 @@ export const apiClient = {
 
   deleteSimulation: async (id: string): Promise<void> => {
     await http.delete(`/simulations/${id}`);
+    lsRemoveSimulation(id);
   },
 
   runSimulation: async (id: string): Promise<{ task_id: string }> => {

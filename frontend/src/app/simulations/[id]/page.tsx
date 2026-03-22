@@ -343,13 +343,61 @@ export default function SimulationViewerPage() {
 
   /* ---- Error state ---- */
   if (error || !simulation) {
+    const debugInfo = {
+      id,
+      error: error ? { name: error.name, message: error.message, stack: error.stack?.split('\n').slice(0, 3).join('\n') } : null,
+      simulationIsNull: !simulation,
+      isPending,
+      url: typeof window !== 'undefined' ? window.location.href : 'SSR',
+      localStorage_keys: typeof window !== 'undefined'
+        ? Object.keys(localStorage).filter(k => k.startsWith('poro3d_')).join(', ') || '(none)'
+        : 'SSR',
+      timestamp: new Date().toISOString(),
+    };
+    const debugText = JSON.stringify(debugInfo, null, 2);
+
     return (
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
         {renderElementBar()}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ textAlign: 'center' }}>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ textAlign: 'center', maxWidth: 600 }}>
             <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #ff4060)' }}>Simulation not found or failed to load.</p>
             {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #606070)' }}>{error.message}</p>}
+            <details style={{ marginTop: 16, textAlign: 'left' }}>
+              <summary style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)', cursor: 'pointer', userSelect: 'none' }}>
+                Debug Info (copy and paste this)
+              </summary>
+              <pre
+                onClick={(e) => {
+                  const el = e.currentTarget;
+                  if (typeof window !== 'undefined') {
+                    navigator.clipboard.writeText(el.textContent ?? '').then(() => {
+                      el.style.borderColor = '#22c55e';
+                      setTimeout(() => { el.style.borderColor = '#1e1e2a'; }, 1500);
+                    });
+                  }
+                }}
+                style={{
+                  marginTop: 8,
+                  padding: 12,
+                  background: 'rgba(0,0,0,0.4)',
+                  border: '1px solid #1e1e2a',
+                  borderRadius: 6,
+                  fontSize: 10,
+                  fontFamily: 'var(--font-mono, monospace)',
+                  color: 'var(--text-secondary, #a0a0b0)',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-all',
+                  cursor: 'pointer',
+                  transition: 'border-color 300ms',
+                  maxHeight: 200,
+                  overflow: 'auto',
+                }}
+                title="Click to copy"
+              >
+                {debugText}
+              </pre>
+            </details>
           </div>
         </div>
       </div>

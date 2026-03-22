@@ -165,10 +165,160 @@ const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
   completed_at: now,
 }));
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   3 Benchmark demos: Terzaghi, Mandel, Cryer — fixed deterministic IDs
+   ───────────────────────────────────────────────────────────────────────────── */
+
+const benchmarkDemos: Simulation[] = [
+  {
+    id: "demo-terzaghi-tet4",
+    name: "Terzaghi 1-D Consolidation (Benchmark)",
+    description:
+      "Problema clássico de Terzaghi: consolidação unidimensional de uma coluna de solo saturado. " +
+      "Carga vertical aplicada no topo, drenagem pela base. Solução analítica conhecida para " +
+      "validação do código numérico.",
+    status: "completed",
+    progress: 100,
+    current_step: 100,
+    total_steps: 100,
+    geometry_type: "cube",
+    geometry_parameters: { length: 1.0, width: 1.0, height: 10.0 },
+    material_properties: {
+      young_modulus: 14.4e9,       // Berea Sandstone
+      poisson_ratio: 0.20,
+      permeability: 190e-15,       // ~190 mD
+      biot_coefficient: 0.79,
+      porosity: 0.21,
+      fluid_viscosity: 1e-3,       // water
+    },
+    boundary_conditions: {
+      displacement: [
+        { type: "displacement", face: "bottom", value: [0, 0, 0] },
+        { type: "roller", face: "left", value: 0 },
+        { type: "roller", face: "right", value: 0 },
+        { type: "roller", face: "front", value: 0 },
+        { type: "roller", face: "back", value: 0 },
+        { type: "traction", face: "top", value: -1e6 },
+      ],
+      pressure: [
+        { type: "pressure", face: "bottom", value: 0 },
+        { type: "flux", face: "top", value: 0 },
+        { type: "flux", face: "left", value: 0 },
+        { type: "flux", face: "right", value: 0 },
+        { type: "flux", face: "front", value: 0 },
+        { type: "flux", face: "back", value: 0 },
+      ],
+    },
+    solver_settings: {
+      time_steps: 100,
+      total_time: 10.0,
+      convergence_tolerance: 1e-8,
+      solver_type: "direct",
+      mesh_elements: 1536,
+    },
+    created_at: now,
+    updated_at: now,
+    started_at: now,
+    completed_at: now,
+  },
+  {
+    id: "demo-mandel-tet4",
+    name: "Mandel Problem (Benchmark)",
+    description:
+      "Problema de Mandel: amostra retangular larga confinada lateralmente com drenagem nas " +
+      "faces laterais. Exibe o efeito Mandel-Cryer — aumento transitório de poropressão no " +
+      "centro antes da dissipação. Solução analítica 2D para validação.",
+    status: "completed",
+    progress: 100,
+    current_step: 200,
+    total_steps: 200,
+    geometry_type: "cube",
+    geometry_parameters: { length: 10.0, width: 2.0, height: 1.0 },
+    material_properties: {
+      young_modulus: 24.0e9,       // Indiana Limestone
+      poisson_ratio: 0.25,
+      permeability: 50e-15,        // ~50 mD
+      biot_coefficient: 0.65,
+      porosity: 0.14,
+      fluid_viscosity: 1e-3,       // water
+    },
+    boundary_conditions: {
+      displacement: [
+        { type: "displacement", face: "bottom", value: [0, 0, 0] },
+        { type: "roller", face: "front", value: 0 },
+        { type: "roller", face: "back", value: 0 },
+        { type: "traction", face: "top", value: -2e6 },
+      ],
+      pressure: [
+        { type: "pressure", face: "left", value: 0 },
+        { type: "pressure", face: "right", value: 0 },
+        { type: "flux", face: "top", value: 0 },
+        { type: "flux", face: "bottom", value: 0 },
+        { type: "flux", face: "front", value: 0 },
+        { type: "flux", face: "back", value: 0 },
+      ],
+    },
+    solver_settings: {
+      time_steps: 200,
+      total_time: 50.0,
+      convergence_tolerance: 1e-7,
+      solver_type: "direct",
+      mesh_elements: 2000,
+    },
+    created_at: now,
+    updated_at: now,
+    started_at: now,
+    completed_at: now,
+  },
+  {
+    id: "demo-cryer-tet4",
+    name: "Cryer Sphere Consolidation (Benchmark)",
+    description:
+      "Problema de Cryer: esfera poroelástica saturada sob pressão hidrostática uniforme com " +
+      "drenagem na superfície externa. Demonstra o efeito Mandel-Cryer — pico de poropressão " +
+      "no centro antes da dissipação completa. Solução analítica 3D esférica.",
+    status: "completed",
+    progress: 100,
+    current_step: 150,
+    total_steps: 150,
+    geometry_type: "sphere",
+    geometry_parameters: { radius: 1.0 },
+    material_properties: {
+      young_modulus: 30.0e9,       // Castlegate Sandstone
+      poisson_ratio: 0.18,
+      permeability: 500e-15,       // ~500 mD (highly permeable)
+      biot_coefficient: 0.90,
+      porosity: 0.28,
+      fluid_viscosity: 1e-3,       // water
+    },
+    boundary_conditions: {
+      displacement: [
+        { type: "traction", face: "outer", value: -1e6 },
+      ],
+      pressure: [
+        { type: "pressure", face: "outer", value: 0 },
+      ],
+    },
+    solver_settings: {
+      time_steps: 150,
+      total_time: 20.0,
+      convergence_tolerance: 1e-7,
+      solver_type: "direct",
+      mesh_elements: 3000,
+    },
+    created_at: now,
+    updated_at: now,
+    started_at: now,
+    completed_at: now,
+  },
+];
+
+const allSeed = [...benchmarkDemos, ...seed];
+
 function getOrCreateStore(): Map<string, Simulation> {
   const g = globalThis as unknown as Record<string, Map<string, Simulation>>;
   if (!g[STORE_KEY]) {
-    g[STORE_KEY] = new Map(seed.map((s) => [s.id, s]));
+    g[STORE_KEY] = new Map(allSeed.map((s) => [s.id, s]));
   }
   return g[STORE_KEY];
 }

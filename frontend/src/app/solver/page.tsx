@@ -311,6 +311,107 @@ function buildApiConfig(cfg: SimConfig) {
   };
 }
 
+/**
+ * Persist solver results to localStorage so the simulation detail page can
+ * read them even when Vercel serves the GET from a different serverless
+ * instance (where the in-memory solverStore is empty).
+ */
+function persistResultsToLocalStorage(
+  simId: string,
+  resultsData: SolverResults,
+  cfg: SimConfig,
+) {
+  if (typeof window === "undefined") return;
+  try {
+    const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
+    const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
+    const now = new Date().toISOString();
+
+    // Build a Simulation-shaped object so the detail page can render it
+    const simulation = {
+      id: simId,
+      name: `FEM Solver — ${cfg.elementType.toUpperCase()}`,
+      description: `Solver run: ${resultsData.solver_type ?? "analytical"} | ${cfg.elementType}`,
+      status: "completed" as const,
+      progress: 100,
+      current_step: resultsData.mesh?.time_steps?.length ?? cfg.timeSteps,
+      total_steps: resultsData.mesh?.time_steps?.length ?? cfg.timeSteps,
+      geometry_type: "block",
+      geometry_parameters: {
+        length: cfg.length,
+        width: cfg.width,
+        height: cfg.height,
+      },
+      material_properties: {
+        young_modulus: rock?.properties.youngs_modulus.value ?? 14.4e9,
+        poisson_ratio: rock?.properties.poissons_ratio.value ?? 0.2,
+        permeability: rock?.properties.permeability.value ?? 1e-13,
+        biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
+        porosity: rock?.properties.porosity.value ?? 0.2,
+        fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+      },
+      solver_settings: {
+        time_steps: cfg.timeSteps,
+        total_time: cfg.totalTime,
+        convergence_tolerance: cfg.tolerance,
+        solver_type: resultsData.solver_type ?? "analytical_terzaghi",
+        mesh_elements: Math.round(
+          (cfg.length / cfg.elementSize) *
+          (cfg.width / cfg.elementSize) *
+          (cfg.height / cfg.elementSize),
+        ),
+      },
+      boundary_conditions: {
+        displacement: [
+          { type: "displacement", face: "top", value: [0, 0, 0] },
+        ],
+        pressure: [
+          { type: "pressure", face: "bottom", value: 0 },
+        ],
+      },
+      created_at: now,
+      updated_at: now,
+      completed_at: now,
+      _savedAt: Date.now(), // TTL reference
+    };
+
+    // Build mesh payload (same shape as GET /simulations/[id]/mesh)
+    const mesh = {
+      vertices: resultsData.mesh?.vertices ?? [],
+      cells: resultsData.mesh?.cells ?? [],
+      time_steps: resultsData.mesh?.time_steps ?? [],
+      fields: resultsData.mesh?.fields ?? {},
+      _savedAt: Date.now(),
+    };
+
+    localStorage.setItem(`poro3d_sim_${simId}`, JSON.stringify(simulation));
+    localStorage.setItem(`poro3d_mesh_${simId}`, JSON.stringify(mesh));
+
+    // Also save probes if available
+    if (resultsData.probes) {
+      localStorage.setItem(
+        `poro3d_probes_${simId}`,
+        JSON.stringify({ ...resultsData.probes, _savedAt: Date.now() }),
+      );
+    }
+
+    // Also try to POST mesh data to the server so the GET endpoint can
+    // serve it even if the original solver serverless instance is gone.
+    // Fire-and-forget — we don't block on this.
+    fetch(`/api/v1/simulations/${simId}/mesh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(mesh),
+    }).catch(() => {
+      // Silently ignore — localStorage is the primary fallback
+    });
+
+    console.log(`[Solver] Persisted results to localStorage for ${simId}`);
+  } catch (err) {
+    console.warn("[Solver] Failed to persist results to localStorage:", err);
+  }
+}
+
 function formatSolverType(type: string): { label: string; color: string } {
   if (type === "analytical_terzaghi" || type?.includes("terzaghi") || type?.includes("analytical")) {
     return { label: "Solucao Analitica (Terzaghi)", color: "var(--status-warning)" };
@@ -362,6 +463,9 @@ export default function SolverPage() {
   const logRef = useRef<HTMLDivElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
+  // Keep a ref to the latest config so polling callbacks (stale closures) can access it
+  const configRef = useRef(config);
+  configRef.current = config;
 
   useEffect(() => {
     if (logRef.current) {
@@ -439,6 +543,10 @@ export default function SolverPage() {
           .then((resultsData: SolverResults) => {
             setResults(resultsData);
             setSolverType(resultsData.solver_type ?? "");
+            // Persist to localStorage so detail page survives Vercel serverless instance loss
+            if (simId) {
+              persistResultsToLocalStorage(simId, resultsData, config);
+            }
             setLogLines((prev) => [
               ...prev,
               `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
@@ -526,6 +634,8 @@ export default function SolverPage() {
               const resultsData: SolverResults = await resResults.json();
               setResults(resultsData);
               setSolverType(resultsData.solver_type ?? "");
+              // Persist to localStorage so detail page survives Vercel serverless instance loss
+              persistResultsToLocalStorage(id, resultsData, configRef.current);
               setLogLines((prev) => [
                 ...prev,
                 `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,

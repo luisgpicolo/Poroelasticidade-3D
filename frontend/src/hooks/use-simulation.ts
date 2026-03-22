@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, lsSaveSimulations } from "@/lib/api-client";
 import type { Simulation, SimulationCreate } from "@/types/simulation";
 
 const SIMULATIONS_KEY = ["simulations"] as const;
@@ -56,9 +56,15 @@ export function useCreateSimulation() {
         _all_variants?: Simulation[];
       };
       if (resp._all_variants) {
+        // Persist ALL variants to localStorage so they survive page
+        // refreshes / Vercel cold starts (different serverless instance).
+        lsSaveSimulations(resp._all_variants);
         for (const variant of resp._all_variants) {
           queryClient.setQueryData([...SIMULATIONS_KEY, variant.id], variant);
         }
+      } else {
+        // At minimum persist the primary simulation
+        lsSaveSimulations([data]);
       }
 
       queryClient.invalidateQueries({ queryKey: SIMULATIONS_KEY });
