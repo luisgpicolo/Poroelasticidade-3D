@@ -1110,14 +1110,14 @@ export default function SolverPage() {
             </button>
 
             {/* ── Stop Button ── */}
-            {status === "running" && currentSimId && (
+            {status === "running" && simId && (
               <button
                 onClick={async () => {
                   try {
                     await fetch("/api/v1/solver/stop", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ simulation_id: currentSimId }),
+                      body: JSON.stringify({ simulation_id: simId }),
                     });
                     setLogLines((prev) => [...prev, "[INFO] Sinal de parada enviado ao solver..."]);
                   } catch {
