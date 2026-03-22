@@ -427,6 +427,19 @@ export default function SolverPage() {
               `[ERROR] Erro ao buscar resultados: ${err}`,
             ]);
           }
+        } else if (data.status === "stopped") {
+          // User stopped the simulation — stay on this page, reset to idle
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          pollingRef.current = null;
+          setStatus("idle");
+          setProgress(0);
+          setSimId(null);
+          setLogLines((prev) => [
+            ...prev,
+            `[INFO] Simulacao PARADA pelo usuario no step ${data.step ?? '?'}/${data.total_steps ?? '?'}`,
+            `[INFO] Tempo decorrido: ${(data.elapsed ?? 0).toFixed(1)}s`,
+            "[INFO] Pronto para nova configuracao.",
+          ]);
         } else if (data.status === "error") {
           if (pollingRef.current) clearInterval(pollingRef.current);
           pollingRef.current = null;
@@ -1119,7 +1132,17 @@ export default function SolverPage() {
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ simulation_id: simId }),
                     });
-                    setLogLines((prev) => [...prev, "[INFO] Sinal de parada enviado ao solver..."]);
+                    // Stop polling immediately
+                    if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+                    setLogLines((prev) => [...prev, "[INFO] Sinal de parada enviado ao solver...", "[INFO] Aguardando finalizacao..."]);
+                    // Reset after a short delay to let the solver write the stop status
+                    setTimeout(() => {
+                      setStatus("idle");
+                      setProgress(0);
+                      setSimId(null);
+                      setResults(null);
+                      setLogLines((prev) => [...prev, "[INFO] Simulacao abortada. Pronto para nova configuracao."]);
+                    }, 2000);
                   } catch {
                     setLogLines((prev) => [...prev, "[ERROR] Falha ao enviar sinal de parada"]);
                   }
