@@ -1109,6 +1109,45 @@ export default function SolverPage() {
               {status === "running" ? "Simulacao em andamento..." : "Executar Simulacao"}
             </button>
 
+            {/* ── Stop Button ── */}
+            {status === "running" && currentSimId && (
+              <button
+                onClick={async () => {
+                  try {
+                    await fetch("/api/v1/solver/stop", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ simulation_id: currentSimId }),
+                    });
+                    setLogLines((prev) => [...prev, "[INFO] Sinal de parada enviado ao solver..."]);
+                  } catch {
+                    setLogLines((prev) => [...prev, "[ERROR] Falha ao enviar sinal de parada"]);
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  padding: "10px 16px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: "#fff",
+                  background: "var(--status-error, #e5484d)",
+                  border: "none",
+                  borderRadius: "var(--radius-md, 6px)",
+                  cursor: "pointer",
+                  transition: "background 150ms ease",
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "#d13438"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "var(--status-error, #e5484d)"; }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+                Parar Simulação
+              </button>
+            )}
+
             {/* ── Run All 4 Elements Button ── */}
             <button
               onClick={handleRunAll}

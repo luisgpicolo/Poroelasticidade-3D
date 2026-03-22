@@ -189,7 +189,15 @@ def run_analytical_fallback(config, sim_id, results_dir):
     z_probe = np.linspace(0, Lz, n_probe)
     probe_timesteps = []
 
+    stop_file = os.path.join(results_dir, f"{sim_id}_stop")
+
     for si, t in enumerate(time_steps):
+        # Check for stop signal
+        if os.path.exists(stop_file):
+            print(f"  STOPPED by user at step {si}/{num_steps}")
+            os.remove(stop_file)
+            break
+
         T = cv * t / (H * H) if H > 0 else 0.0
 
         # Consolidation ratio
@@ -603,8 +611,25 @@ def run_fenicsx_solver(config, sim_id, results_dir):
     # ── Time-stepping loop ──────────────────────────────────────────────
     t = 0.0
     print(f"\n  Starting time stepping ({num_steps} steps)...")
+    stop_file = os.path.join(results_dir, f"{sim_id}_stop")
 
     for step in range(num_steps):
+        # Check for stop signal
+        if os.path.exists(stop_file):
+            print(f"\n  STOPPED by user at step {step+1}/{num_steps}")
+            os.remove(stop_file)
+            # Save partial results
+            progress = {
+                "status": "stopped",
+                "step": step, "total_steps": num_steps,
+                "time": round(t, 8), "progress": round(step / num_steps * 100, 1),
+                "elapsed": round(time.time() - t_start, 2),
+                "solver_type": "fenicsx_fem", "element_type": element_type,
+            }
+            with open(os.path.join(results_dir, f"{sim_id}_progress.json"), "w") as f:
+                json.dump(progress, f)
+            break
+
         t += dt
 
         # Assemble matrix and vector
