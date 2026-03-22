@@ -112,6 +112,7 @@ interface StatusResponse {
   elapsed?: number;
   message?: string;
   error?: string;
+  _results?: SolverResults;
 }
 
 interface SolverResults {
@@ -540,39 +541,44 @@ export default function SolverPage() {
       setLogLines((prev) => [
         ...prev,
         `[INFO] Simulacao completa via WebSocket. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
-        "[INFO] Buscando resultados...",
+        "[INFO] Carregando resultados...",
       ]);
 
-      // Fetch results
-      if (simId) {
-        fetch(`/api/v1/solver/results/${simId}`)
-          .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-          .then((resultsData: SolverResults) => {
-            setResults(resultsData);
-            setSolverType(resultsData.solver_type ?? "");
-            // Persist to localStorage so detail page survives Vercel serverless instance loss
-            if (simId) {
-              persistResultsToLocalStorage(simId, resultsData, config);
+      if (!simId) return;
+
+      // Try to get results: first from status endpoint (includes _results inline),
+      // then fall back to separate results endpoint
+      fetch(`/api/v1/solver/status/${simId}`)
+        .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+        .then((statusData) => {
+          const resultsData: SolverResults | null = statusData._results ?? null;
+          if (resultsData) return resultsData;
+          // Fallback to results endpoint
+          return fetch(`/api/v1/solver/results/${simId}`)
+            .then((res) => (res.ok ? res.json() : Promise.reject(res.status)));
+        })
+        .then((resultsData: SolverResults) => {
+          setResults(resultsData);
+          setSolverType(resultsData.solver_type ?? "");
+          persistResultsToLocalStorage(simId, resultsData, config);
+          setLogLines((prev) => [
+            ...prev,
+            `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
+            `[INFO] Redirecionando para o painel de visualizacao...`,
+          ]);
+          setTimeout(() => {
+            if (typeof window !== "undefined") {
+              window.location.href = `/simulations/${simId}`;
             }
-            setLogLines((prev) => [
-              ...prev,
-              `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
-              `[INFO] Redirecionando para o painel de visualizacao...`,
-            ]);
-            setTimeout(() => {
-              if (typeof window !== "undefined") {
-                window.location.href = `/simulations/${simId}`;
-              }
-            }, 1500);
-          })
-          .catch((err) => {
-            setLogLines((prev) => [
-              ...prev,
-              `[ERROR] Falha ao buscar resultados: ${err}`,
-            ]);
-          });
-      }
-    }, [simId]),
+          }, 1500);
+        })
+        .catch((err) => {
+          setLogLines((prev) => [
+            ...prev,
+            `[ERROR] Falha ao buscar resultados: ${err}`,
+          ]);
+        });
+    }, [simId, config]),
     onError: useCallback((message: string) => {
       setLogLines((prev) => [...prev, `[WS ERROR] ${message}`]);
     }, []),
@@ -631,41 +637,42 @@ export default function SolverPage() {
           setLogLines((prev) => [
             ...prev,
             `[INFO] Simulacao completa. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
-            "[INFO] Buscando resultados...",
+            "[INFO] Carregando resultados...",
           ]);
 
-          // Fetch results
-          try {
-            const resResults = await fetch(`/api/v1/solver/results/${id}`);
-            if (resResults.ok) {
-              const resultsData: SolverResults = await resResults.json();
-              setResults(resultsData);
-              setSolverType(resultsData.solver_type ?? "");
-              // Persist to localStorage so detail page survives Vercel serverless instance loss
-              persistResultsToLocalStorage(id, resultsData, configRef.current);
-              setLogLines((prev) => [
-                ...prev,
-                `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
-                `[INFO] Solver: ${formatSolverType(resultsData.solver_type ?? "").label}`,
-                `[INFO] Vertices: ${Math.floor((resultsData.mesh?.vertices?.length ?? 0) / 3)} | Celulas: ${(resultsData.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
-                `[INFO] Redirecionando para o painel de visualizacao...`,
-              ]);
-              // Wait 1.5s for the user to see the log, then redirect to the full viewer
-              setTimeout(() => {
-                if (typeof window !== "undefined") {
-                  window.location.href = `/simulations/${id}`;
-                }
-              }, 1500);
-            } else {
-              setLogLines((prev) => [
-                ...prev,
-                `[ERROR] Falha ao buscar resultados: ${resResults.status}`,
-              ]);
-            }
-          } catch (err) {
+          // Use inline results from status response (avoids cross-instance 404)
+          // Fall back to separate fetch if _results not present
+          let resultsData: SolverResults | null = data._results ?? null;
+
+          if (!resultsData) {
+            try {
+              const resResults = await fetch(`/api/v1/solver/results/${id}`);
+              if (resResults.ok) {
+                resultsData = await resResults.json();
+              }
+            } catch { /* fallback failed */ }
+          }
+
+          if (resultsData) {
+            setResults(resultsData);
+            setSolverType(resultsData.solver_type ?? "");
+            persistResultsToLocalStorage(id, resultsData, configRef.current);
             setLogLines((prev) => [
               ...prev,
-              `[ERROR] Erro ao buscar resultados: ${err}`,
+              `[INFO] Resultados carregados: ${resultsData!.mesh?.time_steps?.length ?? 0} time steps`,
+              `[INFO] Solver: ${formatSolverType(resultsData!.solver_type ?? "").label}`,
+              `[INFO] Vertices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Celulas: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
+              `[INFO] Redirecionando para o painel de visualizacao...`,
+            ]);
+            setTimeout(() => {
+              if (typeof window !== "undefined") {
+                window.location.href = `/simulations/${id}`;
+              }
+            }, 1500);
+          } else {
+            setLogLines((prev) => [
+              ...prev,
+              `[ERROR] Falha ao buscar resultados`,
             ]);
           }
         } else if (data.status === "stopped") {

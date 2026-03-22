@@ -99,6 +99,9 @@ export async function GET(
       progress: 100,
       total_steps: totalSteps,
       step: totalSteps,
+      // Include full results inline so the client doesn't need a separate
+      // GET /solver/results/{id} call (which may hit a different serverless instance)
+      _results: results,
     });
   }
 
