@@ -30,6 +30,23 @@ const nextConfig: NextConfig = {
       '@modules': require('path').resolve(__dirname, 'src/modules'),
     };
 
+    // VTK.js compatibility: handle .glsl shader imports and worker files
+    config.module = config.module || {};
+    config.module.rules = config.module.rules || [];
+    config.module.rules.push({
+      test: /\.glsl$/i,
+      loader: 'raw-loader',
+    });
+
+    // Ensure vtk.js ESM modules resolve correctly
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        path: false,
+      };
+    }
+
     // -----------------------------------------------------------------
     // Module Federation Plugin (uncomment when deploying as remotes)
     // -----------------------------------------------------------------
