@@ -18,8 +18,16 @@ dependencies = [
     "celery[redis]>=5.4",
     "redis>=5.2",
     "minio>=7.2",
+    "h5py>=3.11",
+    "zarr>=2.18",
+    "dask[array]>=2024.8",
     "pyvista>=0.44",
-    "meshio",
+    "meshio>=5.3",
+    "trimesh>=4.4",
+    "msgpack>=1.0",
+    "pandas>=2.2",
+    "pyarrow>=17.0",
+    "scipy>=1.14",
     "structlog",
     "opentelemetry-api",
     "opentelemetry-sdk",
@@ -45,6 +53,9 @@ spatial = [
 ml = [
     "torch>=2.4",
     "prophet>=1.1",
+    "h5py>=3.11",
+    "shap>=0.45",
+    "lime>=0.2",
 ]
 mlops = [
     "mlflow>=2.16",
