@@ -193,6 +193,12 @@ def _register_routers(app: FastAPI) -> None:
         logger.warning("Failed to register users router", exc_info=True)
 
     try:
+        from src.api.routers import solver
+        app.include_router(solver.router, prefix=API_V1_PREFIX)
+    except Exception:
+        logger.warning("Failed to register solver router", exc_info=True)
+
+    try:
         from src.api.routers import websocket
         # WebSocket routes are mounted at root level (no API version prefix)
         app.include_router(websocket.router)
