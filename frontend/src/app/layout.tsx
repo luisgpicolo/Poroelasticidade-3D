@@ -4,6 +4,10 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { AppShell } from "@/components/layout/app-shell";
 
+// Import module stores to initialize cross-module event listeners
+import "@/modules/visualization-3d/store";
+import "@/modules/analytics-dashboard/store";
+
 export const metadata: Metadata = {
   title: "Poroelasticidade 3D",
   description:
