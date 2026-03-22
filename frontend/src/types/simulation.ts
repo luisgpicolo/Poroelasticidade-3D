@@ -13,7 +13,7 @@ export interface MaterialProperties {
 
 /** Boundary condition entry */
 export interface BoundaryCondition {
-  type: "displacement" | "pressure" | "traction" | "flux";
+  type: "displacement" | "pressure" | "traction" | "flux" | "roller";
   face: string;
   value: number | number[];
 }

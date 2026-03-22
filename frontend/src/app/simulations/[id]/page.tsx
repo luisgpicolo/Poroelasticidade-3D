@@ -799,7 +799,7 @@ export default function SimulationViewerPage() {
             Output Log
           </span>
           <PanelToggle
-            onClick={(e) => { e.stopPropagation(); setBottomPanelCollapsed(v => !v); }}
+            onClick={() => { setBottomPanelCollapsed(v => !v); }}
             title={bottomPanelCollapsed ? 'Expand log panel' : 'Collapse log panel'}
           >
             {bottomPanelCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

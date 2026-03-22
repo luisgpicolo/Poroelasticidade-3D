@@ -282,7 +282,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
   const { times, pressure } = data.time_series_data;
   const { fitted_values, forecast, forecast_times } = data.arima;
 
-  const chartData = times.map((t, i) => ({
+  const chartData: { time: number; actual: number | null; fitted: number | null; forecast?: number | null }[] = times.map((t, i) => ({
     time: t,
     actual: pressure[i],
     fitted: fitted_values[i] ?? null,
