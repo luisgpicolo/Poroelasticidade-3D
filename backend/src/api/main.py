@@ -7,7 +7,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from backend.src.api.routers import analytics, health, simulations, users, visualizations, websocket
 
@@ -134,14 +133,23 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
-    # --- CORS ---------------------------------------------------------------
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],  # Restrict in production via env var
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # --- Middleware (CORS, security headers, rate limiting, validation) ------
+    try:
+        from shared.middleware import register_middleware
+
+        register_middleware(app)
+        logger.info("All middleware registered (CORS, security, rate limiting, validation)")
+    except Exception:
+        logger.warning("Middleware registration failed; falling back to basic CORS", exc_info=True)
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["http://localhost:3000"],
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     # --- Routers ------------------------------------------------------------
     app.include_router(health.router, prefix=API_V1_PREFIX)

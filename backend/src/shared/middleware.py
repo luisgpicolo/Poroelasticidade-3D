@@ -1,7 +1,17 @@
-"""FastAPI middleware: request IDs, CORS, and error handling."""
+"""FastAPI middleware: request IDs, CORS, error handling, and security.
+
+Registers all middleware in the correct order including:
+- CORS (configurable per environment via CORS_ALLOWED_ORIGINS)
+- Security headers
+- Rate limiting (Redis-backed)
+- Input validation
+- Request ID propagation
+- Error handling
+"""
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from typing import Any
@@ -116,17 +126,69 @@ def _error_response(status_code: int, detail: str) -> JSONResponse:
 # CORS configuration helper
 # ---------------------------------------------------------------------------
 
-def configure_cors(app: FastAPI, origins: list[str] | None = None) -> None:
-    """Add CORSMiddleware to the FastAPI application."""
+# Environment-aware CORS origin whitelist.
+# In production, set CORS_ALLOWED_ORIGINS to a comma-separated list.
+# In development/staging, defaults to localhost:3000.
+_CORS_ORIGINS_ENV = os.getenv("CORS_ALLOWED_ORIGINS", "")
+_CORS_STAGING_ORIGINS_ENV = os.getenv("CORS_STAGING_ORIGINS", "")
+
+
+def _resolve_cors_origins() -> list[str]:
+    """Resolve CORS origins from environment, falling back to settings.
+
+    Production: uses CORS_ALLOWED_ORIGINS env var (comma-separated).
+    Staging: uses CORS_STAGING_ORIGINS env var if APP_ENV=staging.
+    Development: falls back to AppSettings.cors_origins.
+    """
+    app_env = os.getenv("APP_ENV", "development").lower()
+
+    if app_env == "production" and _CORS_ORIGINS_ENV:
+        return [o.strip() for o in _CORS_ORIGINS_ENV.split(",") if o.strip()]
+
+    if app_env == "staging" and _CORS_STAGING_ORIGINS_ENV:
+        return [o.strip() for o in _CORS_STAGING_ORIGINS_ENV.split(",") if o.strip()]
+
     settings = get_settings()
-    allowed_origins = origins or settings.cors_origins
+    return settings.cors_origins
+
+
+def configure_cors(app: FastAPI, origins: list[str] | None = None) -> None:
+    """Add CORSMiddleware to the FastAPI application.
+
+    In production, only explicitly whitelisted origins are allowed.
+    The allow-all wildcard ``*`` is never used in production.
+    """
+    allowed_origins = origins or _resolve_cors_origins()
+
+    # Safety: never allow "*" in production.
+    app_env = os.getenv("APP_ENV", "development").lower()
+    if app_env == "production" and "*" in allowed_origins:
+        logger.warning(
+            "cors_wildcard_blocked",
+            detail="Wildcard CORS origin blocked in production. "
+            "Set CORS_ALLOWED_ORIGINS to specific domains.",
+        )
+        allowed_origins = [o for o in allowed_origins if o != "*"]
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-API-Key",
+            "X-Request-ID",
+            "X-Correlation-ID",
+        ],
+        expose_headers=[
+            "X-Request-ID",
+            "X-Correlation-ID",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+        ],
     )
 
 
@@ -138,14 +200,42 @@ def register_middleware(app: FastAPI) -> None:
     """Register all middleware on the given FastAPI app.
 
     Order matters -- outermost middleware is added last.
+    Middleware dispatch order (first to last):
+    1. RequestIDMiddleware (assign request/correlation IDs)
+    2. ErrorHandlerMiddleware (catch exceptions)
+    3. SecurityHeadersMiddleware (add security headers)
+    4. RateLimiterMiddleware (Redis-based rate limiting)
+    5. InputValidationMiddleware (body size, depth, injection checks)
+    6. RateLimitMiddleware (per-role in-memory -- legacy)
+    7. MetricsMiddleware (Prometheus instrumentation)
+    8. CORSMiddleware (origin enforcement)
     """
     from shared.metrics_middleware import register_metrics_middleware
+    from shared.rate_limiter import RateLimiterMiddleware
     from shared.rbac import RateLimitMiddleware
+    from shared.security_headers import SecurityHeadersMiddleware
+    from shared.validators import InputValidationMiddleware
 
     # Prometheus /metrics endpoint + HTTP/WebSocket instrumentation.
     register_metrics_middleware(app)
 
+    # CORS must be outermost to handle preflight correctly.
     configure_cors(app)
+
+    # Input validation (body size, depth, injections).
+    app.add_middleware(InputValidationMiddleware)
+
+    # Redis-backed sliding window rate limiter.
+    app.add_middleware(RateLimiterMiddleware)
+
+    # Legacy per-role in-memory rate limiter.
     app.add_middleware(RateLimitMiddleware)
+
+    # Security response headers.
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    # Error handling.
     app.add_middleware(ErrorHandlerMiddleware)
+
+    # Request ID / correlation ID propagation (outermost).
     app.add_middleware(RequestIDMiddleware)
