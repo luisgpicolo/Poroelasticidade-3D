@@ -12,7 +12,7 @@ import { WebSocketProvider } from "@/components/providers/websocket-provider";
 import { NotificationToastContainer, useToasts } from "@/components/notification-toast";
 import { useNotifications } from "@/hooks/use-notifications";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { DeploymentModeProvider, DeploymentModeBanner } from "@/components/deployment-mode";
+import { DeploymentModeProvider } from "@/components/deployment-mode";
 
 /* ── Sidebar Context ── */
 
@@ -76,7 +76,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <DeploymentModeProvider>
         <WebSocketProvider>
           <SidebarContext.Provider value={{ isCollapsed, toggle }}>
-            <DeploymentModeBanner />
             <ErrorBoundary name="Page Content">
               {children}
             </ErrorBoundary>

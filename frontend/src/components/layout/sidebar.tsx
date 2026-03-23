@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useSidebar } from "@/app/providers";
+import { useDeploymentMode } from "@/components/deployment-mode";
 import type { LucideIcon } from "lucide-react";
 
 /* ── Navigation definition ── */
@@ -145,6 +146,9 @@ export function Sidebar() {
             );
           })}
         </nav>
+
+        {/* ── Deployment mode indicator ── */}
+        <DeploymentModeIndicator isCollapsed={isCollapsed} />
 
         {/* ── Bottom controls ── */}
         <div
@@ -354,6 +358,47 @@ function NavLink({
   }
 
   return linkContent;
+}
+
+/* ── Deployment mode indicator ── */
+
+function DeploymentModeIndicator({ isCollapsed }: { isCollapsed: boolean }) {
+  const { mode, setMode, solverLabel } = useDeploymentMode();
+  const isLocal = mode === "local";
+  const color = isLocal ? "#22c55e" : "#3b82f6";
+
+  return (
+    <button
+      onClick={() => setMode(isLocal ? "cloud" : "local")}
+      title={`Modo: ${isLocal ? "Local (Docker)" : "Cloud (Vercel)"}\nSolver: ${solverLabel}\nClique para alternar`}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: isCollapsed ? "6px 0" : "6px 12px",
+        justifyContent: isCollapsed ? "center" : "flex-start",
+        margin: "0 8px",
+        borderRadius: 6,
+        border: `1px solid ${color}33`,
+        background: `${color}0d`,
+        cursor: "pointer",
+        flexShrink: 0,
+        fontSize: 10,
+        fontFamily: "var(--font-mono, monospace)",
+        color,
+        fontWeight: 600,
+        letterSpacing: "0.03em",
+        transition: "all 150ms ease",
+      }}
+    >
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />
+      {!isCollapsed && (
+        <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {isLocal ? "LOCAL" : "CLOUD"} — {isLocal ? "FEniCSx" : "Analítico"}
+        </span>
+      )}
+    </button>
+  );
 }
 
 /* ── Hexagonal mesh logo ── */
