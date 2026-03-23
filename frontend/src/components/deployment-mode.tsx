@@ -30,12 +30,10 @@ const LS_KEY = "poro3d_deployment_mode";
 
 export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<DeploymentMode>("cloud");
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(LS_KEY);
     if (saved === "local" || saved === "cloud") setModeState(saved);
-    setMounted(true);
   }, []);
 
   const setMode = (m: DeploymentMode) => {
@@ -48,8 +46,6 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
     mode === "local"
       ? "FEniCSx (Docker)"
       : "Analítico (Terzaghi)";
-
-  if (!mounted) return null;
 
   return (
     <Ctx.Provider value={{ mode, setMode, backendUrl, solverLabel }}>
