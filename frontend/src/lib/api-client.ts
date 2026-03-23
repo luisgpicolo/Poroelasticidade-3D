@@ -165,12 +165,15 @@ function createAxiosClient(): AxiosInstance {
         config.headers.Authorization = `Bearer ${token}`;
       }
 
-      // In local mode, route solver-related requests to the Docker backend
+      // In local mode, route ONLY solver-related requests to the Docker backend.
+      // Simulation/mesh/probes routes stay on the Next.js frontend API.
       const mode = localStorage.getItem("poro3d_deployment_mode");
-      if (mode === "local") {
-        const backendUrl = "http://localhost:8000";
-        // Rewrite baseURL for requests that need the real FEniCSx solver
-        config.baseURL = `${backendUrl}/api/v1`;
+      if (mode === "local" && config.url) {
+        const solverPaths = ["/solver/", "/health"];
+        const isSolverRoute = solverPaths.some((p) => config.url!.includes(p));
+        if (isSolverRoute) {
+          config.baseURL = "http://localhost:8000/api/v1";
+        }
       }
     }
     return config;
