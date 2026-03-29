@@ -38,7 +38,11 @@ import { useDeploymentMode } from "@/components/deployment-mode";
 function getSolverBaseUrl(): string {
   if (typeof window === "undefined") return "";
   const mode = localStorage.getItem("poro3d_deployment_mode");
-  return mode === "local" ? "http://localhost:8000" : "";
+  if (mode === "local") return "http://localhost:8000";
+  // In cloud mode, use the backend URL from env (ngrok tunnel or AWS)
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+  if (backendUrl) return backendUrl;
+  return "";
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

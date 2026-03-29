@@ -140,7 +140,7 @@ class AppSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="APP_")
 
     debug: bool = False
-    cors_origins: list[str] = ["http://localhost:3000"]
+    cors_origins: list[str] = ["http://localhost:3000", "https://poroelasticidade-3d.vercel.app"]
 
     db: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()
