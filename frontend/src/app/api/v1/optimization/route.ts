@@ -18,7 +18,7 @@ export async function GET() {
   if (backendResp) {
     const raw = await backendResp.json();
     const bd = raw.data || raw;
-    if (bd?.pareto_front || bd?.all_trials) {
+    if ((bd?.pareto_front && bd.pareto_front.length > 0) || (bd?.all_trials && bd.all_trials.length > 0)) {
       const pareto = (bd.pareto_front || []).map((p: any, i: number) => ({
         displacement: p.displacement ?? 0,
         consolidation_time: p.consolidation_time ?? 0,

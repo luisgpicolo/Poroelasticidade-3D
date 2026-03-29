@@ -17,7 +17,11 @@ export async function GET() {
   const backendResp = await proxyToBackend("/api/v1/analytics/surrogates");
   if (backendResp) {
     const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
+    // Only use backend data if it has trained models
+    if (data.status === "completed" && data.models && Object.keys(data.models).length > 0) {
+      return NextResponse.json(data, { status: backendResp.status });
+    }
+    // Fall through to in-memory store if backend has no results
   }
 
   const data = surrogateStore.getResults();
