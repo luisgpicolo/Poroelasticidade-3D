@@ -11,10 +11,12 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-# Import your metadata here once models are defined
-# from src.shared.database import Base
-# target_metadata = Base.metadata
-target_metadata = None
+# Import Base and all ORM models so Alembic can auto-detect schema changes.
+from src.shared.database import Base
+from src.shared.event_store import DomainEventModel  # noqa: F401
+from src.simulation.adapters.postgres_repository import SimulationModel  # noqa: F401
+
+target_metadata = Base.metadata
 
 config = context.config
 
