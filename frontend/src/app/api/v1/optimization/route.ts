@@ -14,7 +14,7 @@ import { optimizationStore } from "./_optimization-store";
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/optimization");
+  const backendResp = await proxyToBackend("/api/v1/analytics/optimization/results");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });
@@ -45,7 +45,7 @@ export async function GET() {
 // ── POST: launch optimization ───────────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const backendResp = await proxyToBackend("/api/v1/analytics/optimization", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/optimization/run?n_trials=50&n_objectives=2", {
       method: "POST",
       body: "{}",
     });

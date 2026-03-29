@@ -44,7 +44,7 @@ export async function GET() {
 // ── POST: launch surrogate training ─────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates/train", {
       method: "POST",
       body: "{}",
     });
