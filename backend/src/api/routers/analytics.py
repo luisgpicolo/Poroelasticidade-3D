@@ -124,36 +124,61 @@ def _run_optimization_bg(
 # Surrogate model endpoints
 # ---------------------------------------------------------------------------
 
+_surrogate_state: dict[str, Any] = {"status": "idle", "results": None, "error": None}
+
+
+def _run_surrogate_training() -> None:
+    """Run surrogate model training in background using solver/surrogate_model.py."""
+    import subprocess, json, os
+    _surrogate_state["status"] = "running"
+    _surrogate_state["error"] = None
+    try:
+        result = subprocess.run(
+            ["python", "/app/solver/surrogate_model.py"],
+            capture_output=True, text=True, timeout=300,
+            cwd="/app/solver",
+        )
+        if result.returncode != 0:
+            _surrogate_state["status"] = "failed"
+            _surrogate_state["error"] = result.stderr[-500:] if result.stderr else "Unknown error"
+            return
+
+        results_file = "/app/solver/results/surrogate_results.json"
+        if os.path.exists(results_file):
+            with open(results_file) as f:
+                _surrogate_state["results"] = json.load(f)
+            _surrogate_state["status"] = "completed"
+        else:
+            _surrogate_state["status"] = "failed"
+            _surrogate_state["error"] = "Results file not generated"
+    except Exception as exc:
+        _surrogate_state["status"] = "failed"
+        _surrogate_state["error"] = str(exc)
+
+
 @router.post(
     "/surrogates/train",
-    response_model=SurrogateTrainResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start surrogate model training",
     dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
-async def train_surrogate(
-    payload: SurrogateTrainRequest,
-    service=Depends(_get_analytics_service),
-) -> SurrogateTrainResponse:
-    """Launch asynchronous training of a surrogate model."""
-    result = await service.train_surrogate(payload)
-    return result
+async def train_surrogate(background_tasks: BackgroundTasks):
+    """Launch surrogate model training (GP, MLP, RF) in background."""
+    if _surrogate_state["status"] == "running":
+        raise HTTPException(status_code=409, detail="Training already running")
+    background_tasks.add_task(_run_surrogate_training)
+    return {"status": "accepted", "message": "Training started"}
 
 
 @router.get(
     "/surrogates",
-    response_model=SurrogateListResponse,
-    summary="List surrogate models",
+    summary="List surrogate models / get training results",
 )
-async def list_surrogates(
-    offset: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
-    service=Depends(_get_analytics_service),
-    current_user: User = Depends(get_current_user),
-) -> SurrogateListResponse:
-    """Return a paginated list of surrogate models."""
-    items, total = await service.list_surrogates(offset=offset, limit=limit)
-    return SurrogateListResponse(items=items, total=total)
+async def list_surrogates(current_user: User = Depends(get_current_user)):
+    """Return surrogate model training results."""
+    if _surrogate_state["results"]:
+        return {"status": "completed", **_surrogate_state["results"]}
+    return {"status": _surrogate_state["status"], "error": _surrogate_state["error"], "models": {}}
 
 
 @router.post(
