@@ -18,33 +18,40 @@ export async function GET() {
   if (backendResp) {
     const raw = await backendResp.json();
     const bd = raw.data || raw;
-    if (bd?.pareto_front) {
-      // Transform backend format → frontend expected format
+    if (bd?.pareto_front || bd?.all_trials) {
       const pareto = (bd.pareto_front || []).map((p: any, i: number) => ({
         displacement: p.displacement ?? 0,
         consolidation_time: p.consolidation_time ?? 0,
         trial_number: p.trial_number ?? i,
         params: p.params ?? {},
       }));
-      const trials = (bd.convergence_history || bd.all_trials || []).map((t: any, i: number) => ({
-        trial: t.trial ?? t.trial_number ?? i,
-        displacement: t.displacement ?? t.values?.[0] ?? 0,
-        consolidation_time: t.consolidation_time ?? t.values?.[1] ?? 0,
+      // Use all_trials (has full data), not convergence_history
+      const trials = (bd.all_trials || []).map((t: any) => ({
+        trial: t.number ?? t.trial ?? 0,
+        displacement: t.displacement ?? 0,
+        consolidation_time: t.consolidation_time ?? 0,
         params: t.params ?? {},
+        state: t.state ?? "COMPLETE",
       }));
-      const history = trials.map((t: any) => ({
-        trial: t.trial,
-        best_displacement: t.displacement,
-      }));
-      const bestDisp = pareto.length ? pareto.reduce((a: any, b: any) => a.displacement < b.displacement ? a : b) : { params: {}, value: 0, trial_number: 0 };
-      const bestCons = pareto.length ? pareto.reduce((a: any, b: any) => a.consolidation_time > b.consolidation_time ? a : b) : { params: {}, value: 0, trial_number: 0 };
+      // Build convergence history (running best displacement)
+      let bestSoFar = Infinity;
+      const history = trials.map((t: any) => {
+        if (t.displacement > 0 && t.displacement < bestSoFar) bestSoFar = t.displacement;
+        return { trial: t.trial, best_displacement: bestSoFar === Infinity ? null : bestSoFar };
+      });
+      const bestDisp = pareto.length
+        ? pareto.reduce((a: any, b: any) => a.displacement < b.displacement ? a : b)
+        : trials.length ? trials.reduce((a: any, b: any) => (a.displacement > 0 && a.displacement < (b.displacement || Infinity)) ? a : b) : null;
+      const bestCons = pareto.length
+        ? pareto.reduce((a: any, b: any) => a.consolidation_time > b.consolidation_time ? a : b)
+        : trials.length ? trials.reduce((a: any, b: any) => a.consolidation_time > b.consolidation_time ? a : b) : null;
       return NextResponse.json({
         status: "ok", n_trials: bd.n_trials ?? trials.length,
         elapsed_seconds: bd.elapsed_seconds ?? 0,
         pareto_front: pareto, all_trials: trials,
         optimization_history: history,
-        best_min_displacement: { params: bestDisp.params, value: bestDisp.displacement, trial_number: bestDisp.trial_number },
-        best_max_consolidation: { params: bestCons.params, value: bestCons.consolidation_time, trial_number: bestCons.trial_number },
+        best_min_displacement: bestDisp ? { params: bestDisp.params, value: bestDisp.displacement, trial_number: bestDisp.trial_number ?? bestDisp.trial } : { params: {}, value: 0, trial_number: 0 },
+        best_max_consolidation: bestCons ? { params: bestCons.params, value: bestCons.consolidation_time, trial_number: bestCons.trial_number ?? bestCons.trial } : { params: {}, value: 0, trial_number: 0 },
         parameter_importance: bd.parameter_importance ?? {},
       });
     }

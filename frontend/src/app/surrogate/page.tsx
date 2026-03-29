@@ -109,12 +109,14 @@ const PARAM_CONFIG = [
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function fmt(v: number, digits = 4): string {
+function fmt(v: number | undefined | null, digits = 4): string {
+  if (v == null || isNaN(v)) return "--";
   if (Math.abs(v) < 0.001 || Math.abs(v) > 1e6) return v.toExponential(digits);
   return v.toFixed(digits);
 }
 
-function fmtSpeedup(v: number): string {
+function fmtSpeedup(v: number | undefined | null): string {
+  if (v == null || isNaN(v)) return "0";
   return v.toLocaleString("pt-BR");
 }
 
