@@ -14,37 +14,12 @@ from src.api.schemas.user import (
     TokenResponse,
     UserProfile,
 )
+from src.shared.rbac import get_current_user, require_role
+from src.user_management.domain.entities import Role, User
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["users"])
-
-
-# ---------------------------------------------------------------------------
-# RBAC helpers -- no-op fallback when RBAC module is not available
-# ---------------------------------------------------------------------------
-
-def _noop_dependency():
-    """No-op dependency used when RBAC is unavailable."""
-    return None
-
-
-def _get_authenticated_user():
-    """Return the get_current_user dependency, or a no-op fallback."""
-    try:
-        from src.shared.rbac import get_current_user
-        return get_current_user
-    except Exception:
-        return _noop_dependency
-
-
-def _require_role_safe(role: str):
-    """Return a role-check dependency, falling back to no-op."""
-    try:
-        from src.shared.rbac import require_role
-        return require_role(role)
-    except Exception:
-        return _noop_dependency
 
 
 # ---------------------------------------------------------------------------
@@ -120,15 +95,10 @@ async def register(
     response_model=UserProfile,
     summary="Get current user",
 )
-async def get_current_user(
-    user: Any = Depends(_get_authenticated_user()),
+async def get_me(
+    user: User = Depends(get_current_user),
 ) -> Any:
     """Return the profile of the currently authenticated user."""
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-        )
     return UserProfile(
         id=user.id,
         email=user.email,
@@ -141,7 +111,7 @@ async def get_current_user(
 @router.get(
     "/users",
     summary="List all users",
-    dependencies=[Depends(_require_role_safe("Admin"))],
+    dependencies=[Depends(require_role(Role.ADMIN))],
 )
 async def list_users(
     offset: int = Query(0, ge=0),
@@ -161,14 +131,9 @@ async def list_users(
 async def list_projects(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    user: Any = Depends(_get_authenticated_user()),
+    user: User = Depends(get_current_user),
     service=Depends(_get_user_service),
 ) -> ProjectListResponse:
     """Return a paginated list of projects belonging to the current user."""
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-        )
     items, total = await service.list_projects(user_id=user.id, offset=offset, limit=limit)
     return ProjectListResponse(items=items, total=total)

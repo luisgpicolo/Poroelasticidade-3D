@@ -1,11 +1,19 @@
-"""Visualization application service."""
+"""Visualization application service.
+
+Orchestrates visualization use-cases and listens for cross-context events
+(e.g. ``SimulationCompleted``) to auto-generate visualization data.
+"""
 
 from __future__ import annotations
 
+import logging
+import uuid
 from typing import Any, Dict, List
 
-from visualization.domain.entities import ExportFormat, SceneConfig
-from visualization.domain.ports import SnapshotStoragePort, VTKExportPort
+from src.visualization.domain.entities import ExportFormat, SceneConfig
+from src.visualization.domain.ports import SnapshotStoragePort, VTKExportPort
+
+logger = logging.getLogger(__name__)
 
 
 class VisualizationService:
@@ -122,3 +130,40 @@ class VisualizationService:
             "field_name": field_name,
             "field_values": field_data.tolist() if field_data is not None else [],
         }
+
+    # -- Cross-context event handling ----------------------------------------
+
+    def handle_simulation_completed(self, simulation_id: str) -> None:
+        """React to a SimulationCompleted event from the Simulation context.
+
+        Generates a thumbnail snapshot and prepares streaming data so that
+        the front-end can display results immediately.
+
+        Args:
+            simulation_id: String UUID of the completed simulation.
+        """
+        logger.info(
+            "Handling SimulationCompleted for simulation %s: "
+            "generating thumbnail and streaming data",
+            simulation_id,
+        )
+
+        try:
+            self.generate_snapshot(simulation_id)
+            logger.info("Thumbnail generated for simulation %s", simulation_id)
+        except Exception:
+            logger.warning(
+                "Thumbnail generation failed for simulation %s",
+                simulation_id,
+                exc_info=True,
+            )
+
+        try:
+            self.prepare_streaming_data(simulation_id, step=0, field_name="displacement")
+            logger.info("Streaming data prepared for simulation %s", simulation_id)
+        except Exception:
+            logger.warning(
+                "Streaming data preparation failed for simulation %s",
+                simulation_id,
+                exc_info=True,
+            )

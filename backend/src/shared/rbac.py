@@ -32,6 +32,27 @@ logger = logging.getLogger(__name__)
 _security = HTTPBearer(auto_error=False)
 
 
+def _is_keycloak_enabled() -> bool:
+    """Return True if Keycloak authentication is enabled in settings."""
+    try:
+        return get_settings().keycloak.enabled
+    except Exception:
+        return False
+
+
+def _dev_user() -> User:
+    """Return a synthetic Admin user for development when Keycloak is disabled."""
+    return User(
+        id=uuid.UUID("00000000-0000-0000-0000-000000000000"),
+        username="dev-user",
+        email="dev@localhost",
+        full_name="Development User",
+        hashed_password="disabled",
+        role=Role.ADMIN,
+        is_active=True,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Keycloak adapter singleton
 # ---------------------------------------------------------------------------
@@ -96,7 +117,16 @@ async def get_current_user(
 
     Returns the ``User`` domain entity associated with the token.
     Raises HTTP 401 if the token is missing, invalid, or expired.
+
+    When Keycloak is disabled (``KEYCLOAK_ENABLED=false``) or unreachable,
+    a synthetic Admin user is returned so the application remains usable in
+    development environments.
     """
+    if not _is_keycloak_enabled():
+        user = _dev_user()
+        request.state.current_user = user
+        return user
+
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -114,6 +144,12 @@ async def get_current_user(
             detail=str(exc),
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+    except Exception as exc:
+        # Keycloak unreachable -- fall back to dev mode.
+        logger.warning(
+            "Keycloak unreachable, falling back to dev user: %s", exc,
+        )
+        user = _dev_user()
 
     # Attach user to request state for downstream middleware / handlers.
     request.state.current_user = user
@@ -127,6 +163,9 @@ async def get_current_user_claims(
 
     Useful when you need claims but not the full User entity.
     """
+    if not _is_keycloak_enabled():
+        return {"sub": "00000000-0000-0000-0000-000000000000", "realm_access": {"roles": ["Admin"]}}
+
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -159,12 +198,14 @@ def require_role(role: str | Role) -> Callable:
 
     Usage::
 
-        @router.delete("/users/{id}", dependencies=[Depends(require_role("Admin"))])
+        @router.delete("/users/{id}", dependencies=[Depends(require_role(Role.ADMIN))])
         async def delete_user(...): ...
     """
     target = Role(role) if isinstance(role, str) else role
 
     async def _check(user: User = Depends(get_current_user)) -> User:
+        if not _is_keycloak_enabled():
+            return user
         if user.role != target:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -180,12 +221,14 @@ def require_any_role(roles: list[str | Role]) -> Callable:
 
     Usage::
 
-        @router.post("/simulations", dependencies=[Depends(require_any_role(["Admin", "Engineer"]))])
+        @router.post("/simulations", dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))])
         async def create_sim(...): ...
     """
     targets = {Role(r) if isinstance(r, str) else r for r in roles}
 
     async def _check(user: User = Depends(get_current_user)) -> User:
+        if not _is_keycloak_enabled():
+            return user
         if user.role not in targets:
             allowed = ", ".join(sorted(r.value for r in targets))
             raise HTTPException(

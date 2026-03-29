@@ -119,7 +119,7 @@ class WebSocketMetricsMiddleware:
 
 def register_metrics_middleware(app: FastAPI) -> None:
     """Wire up all metrics middleware and the ``/metrics`` endpoint."""
-    from shared.metrics import metrics_endpoint
+    from src.shared.metrics import metrics_endpoint
 
     # Add the /metrics scrape endpoint.
     app.add_api_route("/metrics", metrics_endpoint, methods=["GET"], include_in_schema=False)

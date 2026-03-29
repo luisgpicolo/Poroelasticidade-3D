@@ -13,6 +13,8 @@ from src.api.schemas.visualization import (
     FieldListResponse,
     ThumbnailResponse,
 )
+from src.shared.rbac import get_current_user
+from src.user_management.domain.entities import User
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,7 @@ async def export_vtu(
     step: int | None = Query(None, ge=0),
     compression: bool = Query(True),
     service=Depends(_get_viz_service),
+    current_user: User = Depends(get_current_user),
 ) -> ExportResponse:
     """Generate a VTK Unstructured Grid (.vtu) file for visualization in ParaView.
 
@@ -79,6 +82,7 @@ async def export_gltf(
     step: int | None = Query(None, ge=0),
     compression: bool = Query(True),
     service=Depends(_get_viz_service),
+    current_user: User = Depends(get_current_user),
 ) -> ExportResponse:
     """Generate a glTF 2.0 file for web-based 3D visualization.
 
@@ -104,6 +108,7 @@ async def export_gltf(
 async def get_thumbnail(
     simulation_id: UUID,
     service=Depends(_get_viz_service),
+    current_user: User = Depends(get_current_user),
 ) -> ThumbnailResponse:
     """Return a pre-rendered thumbnail image of the simulation mesh/results."""
     result = await service.get_thumbnail(simulation_id)
@@ -120,6 +125,7 @@ async def get_thumbnail(
 async def list_fields(
     simulation_id: UUID,
     service=Depends(_get_viz_service),
+    current_user: User = Depends(get_current_user),
 ) -> FieldListResponse:
     """List all scalar, vector, and tensor fields available in the results."""
     result = await service.list_fields(simulation_id)

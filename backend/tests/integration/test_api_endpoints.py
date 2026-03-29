@@ -21,7 +21,7 @@ class TestHealthEndpoint:
 
     @pytest.fixture()
     async def client(self) -> AsyncClient:
-        from backend.src.api.main import app
+        from src.api.main import app
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
@@ -42,7 +42,7 @@ class TestSimulationsEndpoints:
 
     @pytest.fixture()
     async def client(self) -> AsyncClient:
-        from backend.src.api.main import app
+        from src.api.main import app
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
@@ -119,7 +119,7 @@ class TestAPISchemaValidation:
     """Test that API schemas validate correctly (no server needed)."""
 
     def test_simulation_create_schema_valid(self):
-        from backend.src.api.schemas.simulation import SimulationCreate, MaterialProperties, MeshConfig, TimeConfig
+        from src.api.schemas.simulation import SimulationCreate, MaterialProperties, MeshConfig, TimeConfig
 
         payload = SimulationCreate(
             name="Test Sim",
@@ -144,7 +144,7 @@ class TestAPISchemaValidation:
 
     def test_simulation_create_rejects_empty_name(self):
         from pydantic import ValidationError
-        from backend.src.api.schemas.simulation import SimulationCreate, MaterialProperties, MeshConfig, TimeConfig
+        from src.api.schemas.simulation import SimulationCreate, MaterialProperties, MeshConfig, TimeConfig
 
         with pytest.raises(ValidationError):
             SimulationCreate(
@@ -168,7 +168,7 @@ class TestAPISchemaValidation:
 
     def test_material_rejects_negative_youngs_modulus(self):
         from pydantic import ValidationError
-        from backend.src.api.schemas.simulation import MaterialProperties
+        from src.api.schemas.simulation import MaterialProperties
 
         with pytest.raises(ValidationError):
             MaterialProperties(
@@ -181,7 +181,7 @@ class TestAPISchemaValidation:
 
     def test_material_rejects_invalid_poisson(self):
         from pydantic import ValidationError
-        from backend.src.api.schemas.simulation import MaterialProperties
+        from src.api.schemas.simulation import MaterialProperties
 
         with pytest.raises(ValidationError):
             MaterialProperties(
@@ -193,7 +193,7 @@ class TestAPISchemaValidation:
             )
 
     def test_simulation_status_enum_values(self):
-        from backend.src.api.schemas.simulation import SimulationStatus
+        from src.api.schemas.simulation import SimulationStatus
 
         assert SimulationStatus.DRAFT == "draft"
         assert SimulationStatus.RUNNING == "running"

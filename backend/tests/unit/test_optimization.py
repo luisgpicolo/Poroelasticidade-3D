@@ -3,10 +3,22 @@
 from __future__ import annotations
 
 import math
+import sys
 
 import pytest
 
-from solver.optimization import terzaghi_metrics, suggest_params, PARAM_RANGES, LOG_SCALE_PARAMS
+# solver.optimization calls sys.exit(1) when optuna is not installed,
+# so we must guard the import to avoid crashing test collection.
+try:
+    from solver.optimization import terzaghi_metrics, suggest_params, PARAM_RANGES, LOG_SCALE_PARAMS
+    _HAS_OPTIMIZATION = True
+except (ImportError, SystemExit):
+    _HAS_OPTIMIZATION = False
+
+pytestmark = pytest.mark.skipif(
+    not _HAS_OPTIMIZATION,
+    reason="solver.optimization not importable (optuna or other dependency missing)",
+)
 
 
 class TestTerzaghiOptimizationMetrics:

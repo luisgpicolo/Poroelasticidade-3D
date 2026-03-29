@@ -59,6 +59,45 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except Exception:
         logger.warning("Redis Pub/Sub connection skipped", exc_info=True)
 
+    # --- Event Bus + CQRS Projections ----------------------------------------
+    try:
+        from src.shared.database import create_session_factory
+        from src.shared.event_bus import EventBus
+        from src.shared.cqrs import SimulationReadModel
+        from src.shared.cache import get_redis
+
+        session_factory = create_session_factory()
+        redis_client = get_redis()
+
+        event_bus = EventBus(redis_client=redis_client)
+
+        # Register CQRS read model projections
+        read_model = SimulationReadModel(session_factory)
+        read_model.register(event_bus)
+
+        # Store on app state so routers/services can access if needed
+        app.state.event_bus = event_bus
+        app.state.read_model = read_model
+
+        logger.info("EventBus initialised with CQRS projections")
+    except Exception:
+        logger.warning("EventBus / CQRS setup skipped", exc_info=True)
+
+    # --- Cross-context event handler wiring ---------------------------------
+    try:
+        from src.shared.bootstrap import register_cross_context_handlers
+
+        bus = getattr(app.state, "event_bus", None)
+        if bus is not None:
+            register_cross_context_handlers(bus)
+            logger.info("Cross-context event handlers registered on EventBus")
+        else:
+            logger.warning(
+                "Cross-context handler registration skipped: no EventBus on app.state"
+            )
+    except Exception:
+        logger.warning("Cross-context event handler wiring failed", exc_info=True)
+
     # --- OpenTelemetry ------------------------------------------------------
     try:
         _setup_telemetry(app)
@@ -69,6 +108,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Shutdown -----------------------------------------------------------
     logger.info("Shutting down Poroelasticidade 3D API...")
+
+    try:
+        from src.shared.telemetry import shutdown_telemetry
+
+        shutdown_telemetry()
+        logger.info("OpenTelemetry shut down")
+    except Exception:
+        pass
 
     try:
         from src.shared.pubsub import close_pubsub_redis
@@ -100,12 +147,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 # ---------------------------------------------------------------------------
 
 def _setup_telemetry(app: FastAPI) -> None:
-    """Instrument the FastAPI app with OpenTelemetry if the SDK is installed."""
-    try:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # type: ignore[import-untyped]
+    """Initialise OpenTelemetry providers and instrument the FastAPI app.
 
-        FastAPIInstrumentor.instrument_app(app)
-        logger.info("OpenTelemetry instrumentation enabled")
+    Delegates to ``src.shared.telemetry.init_telemetry`` which configures
+    TracerProvider, MeterProvider, and LoggerProvider with OTLP exporters
+    pointed at the OpenTelemetry Collector.
+    """
+    try:
+        from src.shared.telemetry import init_telemetry
+
+        init_telemetry(app)
     except ImportError:
         logger.debug("OpenTelemetry SDK not installed; skipping instrumentation")
 

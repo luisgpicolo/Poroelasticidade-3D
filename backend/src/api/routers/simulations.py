@@ -19,6 +19,8 @@ from src.api.schemas.simulation import (
     SimulationSummary,
     TimeStepResult,
 )
+from src.shared.rbac import get_current_user, require_any_role
+from src.user_management.domain.entities import Role, User
 
 logger = logging.getLogger(__name__)
 
@@ -26,48 +28,7 @@ router = APIRouter(prefix="/simulations", tags=["simulations"])
 
 
 # ---------------------------------------------------------------------------
-# RBAC helpers -- imported lazily so the router can load even when
-# Keycloak / DB dependencies are unavailable.
-# ---------------------------------------------------------------------------
-
-def _get_current_user_or_none():
-    """Return the current user dependency, or None if RBAC is unavailable."""
-    try:
-        from src.shared.rbac import get_current_user
-        return get_current_user
-    except Exception:
-        return None
-
-
-def _require_any_role_or_noop(roles: list[str]):
-    """Return a dependency that checks roles, or a no-op if RBAC is unavailable."""
-    try:
-        from src.shared.rbac import require_any_role
-        return Depends(require_any_role(roles))
-    except Exception:
-        return Depends(lambda: None)
-
-
-def _require_role_or_noop(role: str):
-    """Return a dependency that checks a single role, or a no-op."""
-    try:
-        from src.shared.rbac import require_role
-        return Depends(require_role(role))
-    except Exception:
-        return Depends(lambda: None)
-
-
-def _filter_by_ownership_safe(items: Any, current_user: Any) -> Any:
-    """Filter items by ownership if the RBAC module is available."""
-    try:
-        from src.shared.rbac import filter_by_ownership
-        return filter_by_ownership(items, current_user)
-    except Exception:
-        return items
-
-
-# ---------------------------------------------------------------------------
-# Dependencies (placeholder stubs resolved at runtime)
+# Dependencies
 # ---------------------------------------------------------------------------
 
 async def _get_simulation_service():  # noqa: ANN202
@@ -94,6 +55,7 @@ async def _get_simulation_service():  # noqa: ANN202
     response_model=SimulationDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new simulation",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def create_simulation(
     payload: SimulationCreate,
@@ -116,6 +78,7 @@ async def list_simulations(
     sort_by: str = Query("created_at"),
     ascending: bool = Query(False),
     service=Depends(_get_simulation_service),
+    current_user: User = Depends(get_current_user),
 ) -> SimulationListResponse:
     """Return a paginated list of simulations, optionally filtered by status."""
     items, total = await service.list(
@@ -137,6 +100,7 @@ async def list_simulations(
     "/{simulation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a simulation",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def delete_simulation(
     simulation_id: UUID,
@@ -158,6 +122,7 @@ async def delete_simulation(
 async def get_simulation(
     simulation_id: UUID,
     service=Depends(_get_simulation_service),
+    current_user: User = Depends(get_current_user),
 ) -> SimulationDetail:
     """Retrieve full details for a single simulation."""
     sim = await service.get(simulation_id)
@@ -170,6 +135,7 @@ async def get_simulation(
     "/{simulation_id}/run",
     response_model=SimulationRunResponse,
     summary="Start simulation execution",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def run_simulation(
     simulation_id: UUID,
@@ -186,6 +152,7 @@ async def run_simulation(
     "/{simulation_id}/cancel",
     response_model=SimulationCancelResponse,
     summary="Cancel a running simulation",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def cancel_simulation(
     simulation_id: UUID,
@@ -206,6 +173,7 @@ async def cancel_simulation(
 async def get_results(
     simulation_id: UUID,
     service=Depends(_get_simulation_service),
+    current_user: User = Depends(get_current_user),
 ) -> SimulationResults:
     """Retrieve aggregated results across all completed time steps."""
     results = await service.get_results(simulation_id)
@@ -223,6 +191,7 @@ async def get_step_result(
     simulation_id: UUID,
     step: int,
     service=Depends(_get_simulation_service),
+    current_user: User = Depends(get_current_user),
 ) -> TimeStepResult:
     """Retrieve results for a single time step."""
     result = await service.get_step_result(simulation_id, step)

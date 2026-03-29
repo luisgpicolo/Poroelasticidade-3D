@@ -22,10 +22,13 @@ try:
 except ImportError:
     HAS_FENICSX = False
 
-pytestmark = [
-    pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis not installed"),
-    pytest.mark.skipif(not HAS_FENICSX, reason="FEniCSx not installed"),
-]
+if not HAS_HYPOTHESIS or not HAS_FENICSX:
+    _reason = []
+    if not HAS_HYPOTHESIS:
+        _reason.append("hypothesis not installed")
+    if not HAS_FENICSX:
+        _reason.append("FEniCSx not installed")
+    pytest.skip("; ".join(_reason), allow_module_level=True)
 
 
 # Strategies for mesh dimensions and element counts

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from visualization.domain.entities import ExportFormat, SceneConfig
+from src.visualization.domain.entities import ExportFormat, SceneConfig
 
 
 class VTKExportPort(Protocol):

@@ -78,6 +78,7 @@ class KeycloakSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="KEYCLOAK_")
 
+    enabled: bool = True
     server_url: str = "http://localhost:8080"
     realm: str = "poroelasticidade"
     client_id: str = "backend-api"

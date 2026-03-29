@@ -19,28 +19,12 @@ from src.api.schemas.analytics import (
     SurrogateTrainRequest,
     SurrogateTrainResponse,
 )
+from src.shared.rbac import get_current_user, require_any_role
+from src.user_management.domain.entities import Role, User
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
-
-
-# ---------------------------------------------------------------------------
-# RBAC helpers -- no-op fallback when the RBAC module is not available
-# ---------------------------------------------------------------------------
-
-def _noop_dependency():
-    """No-op dependency used when RBAC is unavailable."""
-    return None
-
-
-def _require_any_role_safe(roles: list[str]):
-    """Return a role-check dependency, falling back to no-op."""
-    try:
-        from src.shared.rbac import require_any_role
-        return require_any_role(roles)
-    except Exception:
-        return _noop_dependency
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +52,7 @@ async def _get_analytics_service():  # noqa: ANN202
     response_model=SurrogateTrainResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start surrogate model training",
-    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
+    dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
 async def train_surrogate(
     payload: SurrogateTrainRequest,
@@ -88,6 +72,7 @@ async def list_surrogates(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     service=Depends(_get_analytics_service),
+    current_user: User = Depends(get_current_user),
 ) -> SurrogateListResponse:
     """Return a paginated list of surrogate models."""
     items, total = await service.list_surrogates(offset=offset, limit=limit)
@@ -98,7 +83,7 @@ async def list_surrogates(
     "/surrogates/{surrogate_id}/predict",
     response_model=PredictionResponse,
     summary="Run surrogate prediction",
-    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
+    dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
 async def predict(
     surrogate_id: UUID,
@@ -121,7 +106,7 @@ async def predict(
     response_model=SensitivityResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run sensitivity analysis",
-    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
+    dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
 async def run_sensitivity(
     payload: SensitivityRequest,
@@ -141,7 +126,7 @@ async def run_sensitivity(
     response_model=OptimizationResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Run multi-objective optimization",
-    dependencies=[Depends(_require_any_role_safe(["Admin", "Engineer"]))],
+    dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
 async def run_optimization(
     payload: OptimizationRequest,
@@ -160,6 +145,7 @@ async def run_optimization(
 async def get_pareto_front(
     optimization_id: UUID,
     service=Depends(_get_analytics_service),
+    current_user: User = Depends(get_current_user),
 ) -> ParetoFrontResponse:
     """Retrieve the Pareto-optimal solution set for a completed optimization."""
     result = await service.get_pareto_front(optimization_id)

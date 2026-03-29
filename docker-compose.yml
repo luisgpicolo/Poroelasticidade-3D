@@ -30,9 +30,11 @@ services:
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
-      # Observability
+      # Observability — OTelSettings uses OTEL_ prefix
+      OTEL_EXPORTER_ENDPOINT: http://otel-collector:4317
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_ENABLED: "false"
+      OTEL_SERVICE_NAME: poroelasticidade-3d
+      OTEL_ENABLED: "true"
       # MLflow
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
@@ -52,6 +54,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 10s
@@ -85,9 +89,11 @@ services:
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
-      # Observability
+      # Observability — OTelSettings uses OTEL_ prefix
+      OTEL_EXPORTER_ENDPOINT: http://otel-collector:4317
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_ENABLED: "false"
+      OTEL_SERVICE_NAME: poroelasticidade-3d-worker
+      OTEL_ENABLED: "true"
       # MLflow
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000

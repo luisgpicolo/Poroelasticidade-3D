@@ -214,40 +214,30 @@ def run_simulation_task(self, simulation_id: str) -> dict:
         mesh_repo = MinIOMeshRepository(client=minio_client)
         results_storage = MinIOResultsStorage(client=minio_client)
 
-        # TODO: Replace with actual SimulationRepositoryPort adapter (e.g., PostgreSQL)
-        # For now, we use an in-memory stub that will be replaced when
-        # the persistence adapter is implemented.
-        from src.simulation.domain.entities import Simulation, SimulationStatus
+        # PostgreSQL simulation repository
+        from src.shared.database import create_session_factory
+        from src.simulation.adapters.postgres_repository import PostgresSimulationRepository
+        from src.shared.event_store import EventStore
+        from src.shared.event_bus import EventBus
 
-        class _InMemorySimulationRepo:
-            """Temporary in-memory simulation repository for task execution."""
+        session_factory = create_session_factory()
+        sim_repo = PostgresSimulationRepository(session_factory)
 
-            def __init__(self) -> None:
-                self._store: dict[uuid.UUID, Simulation] = {}
+        # Event sourcing infrastructure
+        event_store = EventStore(session_factory)
 
-            async def save(self, simulation: Simulation) -> None:
-                self._store[simulation.id] = simulation
+        import redis.asyncio as aioredis
 
-            async def get(self, simulation_id: uuid.UUID) -> Simulation | None:
-                return self._store.get(simulation_id)
-
-            async def list_all(self) -> list[Simulation]:
-                return list(self._store.values())
-
-            async def update_status(
-                self, simulation_id: uuid.UUID, status: SimulationStatus
-            ) -> None:
-                sim = self._store.get(simulation_id)
-                if sim:
-                    sim.status = status
-
-        sim_repo = _InMemorySimulationRepo()
+        async_redis = aioredis.from_url(REDIS_URL, decode_responses=True)
+        event_bus = EventBus(redis_client=async_redis)
 
         service = SimulationService(
             solver=solver,
             mesh_repository=mesh_repo,
             results_storage=results_storage,
             simulation_repository=sim_repo,
+            event_store=event_store,
+            event_bus=event_bus,
         )
 
         command = RunSimulationCommand(simulation_id=sim_uuid)
@@ -314,3 +304,11 @@ def run_simulation_task(self, simulation_id: str) -> dict:
 
     finally:
         redis_client.close()
+
+        # Close the async Redis client used by EventBus
+        try:
+            loop = asyncio.new_event_loop()
+            loop.run_until_complete(async_redis.close())
+            loop.close()
+        except Exception:
+            pass

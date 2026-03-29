@@ -18,8 +18,8 @@ try:
 except ImportError:
     HAS_HYPOTHESIS = False
 
-pytestmark = pytest.mark.skipif(not HAS_HYPOTHESIS, reason="hypothesis not installed")
-
+if not HAS_HYPOTHESIS:
+    pytest.skip("hypothesis not installed", allow_module_level=True)
 
 # -- Strategies for valid material parameter ranges --
 

@@ -14,8 +14,11 @@ import time as _time
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
+
+from src.shared.rbac import get_current_user, require_any_role
+from src.user_management.domain.entities import Role, User
 
 logger = logging.getLogger(__name__)
 
@@ -262,7 +265,10 @@ def _run_analytical_fallback(sim_id: str, config: SolverConfig, params: dict, t_
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.post("/run")
+@router.post(
+    "/run",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
+)
 async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
     """Start a solver run. Returns immediately with a simulation_id."""
     sim_id = f"fem-{int(_time.time() * 1000)}"
@@ -282,7 +288,7 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
 
 
 @router.get("/status/{sim_id}")
-async def solver_status(sim_id: str):
+async def solver_status(sim_id: str, current_user: User = Depends(get_current_user)):
     """Poll solver progress."""
     state = _solver_state.get(sim_id)
     if not state:
@@ -299,7 +305,7 @@ async def solver_status(sim_id: str):
 
 
 @router.get("/results/{sim_id}")
-async def solver_results(sim_id: str):
+async def solver_results(sim_id: str, current_user: User = Depends(get_current_user)):
     """Get full solver results."""
     state = _solver_state.get(sim_id)
     if not state or not state.get("results"):
@@ -307,7 +313,10 @@ async def solver_results(sim_id: str):
     return state["results"]
 
 
-@router.post("/stop")
+@router.post(
+    "/stop",
+    dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
+)
 async def stop_solver(sim_id: str = ""):
     """Request solver stop (best-effort)."""
     return {"simulation_id": sim_id, "status": "stop_requested"}
