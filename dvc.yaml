@@ -1,24 +1,22 @@
 stages:
   generate-training-data:
-    cmd: python backend/solver/surrogate_model.py --generate-data
+    cmd: python backend/solver/generate_lhs_dataset.py
     deps:
-      - backend/solver/surrogate_model.py
-      - backend/solver/biot_solver.py
+      - backend/solver/generate_lhs_dataset.py
     params:
       - training_data.n_samples
       - training_data.sampling_method
       - training_data.random_seed
       - training_data.parameter_ranges
+      - training_data.log_scale_params
       - training_data.fem
     outs:
+      - data/training/training_data.h5
       - data/training/features.npy
       - data/training/targets_displacement.npy
       - data/training/targets_pressure.npy
       - data/training/targets_consolidation.npy
       - data/training/metadata.json
-    plots:
-      - data/training/parameter_distributions.png:
-          cache: false
 
   train-surrogate:
     cmd: python -m backend.src.analytics.pipeline.run train

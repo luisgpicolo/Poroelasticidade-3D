@@ -1,58 +1,15 @@
 """Dagster asset for Bayesian optimization.
 
-Runs multi-objective Bayesian optimization using Optuna to find
-optimal reservoir parameters on a Pareto front, using the trained
-surrogate model (or Terzaghi analytical solution) as the objective.
+Runs multi-objective Bayesian optimization via the OptunaOptimizer adapter
+to find optimal reservoir parameters on a Pareto front.
 """
 
 from __future__ import annotations
 
-import math
 import time
 from typing import Any
 
 import dagster
-import numpy as np
-
-
-def _terzaghi_metrics(
-    k: float, E: float, alpha: float, phi: float, nu: float,
-    P0: float = 1e6, H: float = 1.0, mu_f: float = 1e-3,
-    total_time: float = 10.0, n_fourier: int = 20,
-) -> tuple[float, float, float]:
-    """Terzaghi analytical consolidation metrics."""
-    G = E / (2.0 * (1.0 + nu))
-    K_dr = E / (3.0 * (1.0 - 2.0 * nu))
-    K_f, K_s = 2.2e9, 36.0e9
-    M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s)
-    S_e = alpha ** 2 / K_dr + 1.0 / M_biot
-    cv = k / (mu_f * S_e)
-    mv = 1.0 / (K_dr + 4.0 * G / 3.0)
-    Ms = [(2 * n + 1) * math.pi / 2.0 for n in range(n_fourier)]
-    T_final = cv * total_time / (H * H) if H > 0 else 0.0
-    U_final = 1.0 - sum(2.0 / (M ** 2) * math.exp(-M ** 2 * T_final) for M in Ms)
-    max_disp = mv * P0 * H * U_final
-    max_pres = 0.0
-    for zN in [i / 20.0 for i in range(21)]:
-        p_val = sum(
-            (2.0 / M) * math.sin(M * zN) * math.exp(-M ** 2 * T_final) for M in Ms
-        ) * P0
-        if abs(p_val) > abs(max_pres):
-            max_pres = abs(p_val)
-    t_low, t_high = 0.0, total_time * 100
-    t90 = t_high
-    for _ in range(80):
-        t_mid = 0.5 * (t_low + t_high)
-        T_mid = cv * t_mid / (H * H) if H > 0 else 0.0
-        U_mid = 1.0 - sum(2.0 / (M ** 2) * math.exp(-M ** 2 * T_mid) for M in Ms)
-        if U_mid < 0.9:
-            t_low = t_mid
-        else:
-            t_high = t_mid
-            t90 = t_mid
-    if cv < 1e-30:
-        t90 = float("inf")
-    return float(max_disp), float(max_pres), float(t90)
 
 
 @dagster.asset(
@@ -60,7 +17,7 @@ def _terzaghi_metrics(
     description=(
         "Run multi-objective Bayesian optimization to find optimal "
         "reservoir parameters (minimize displacement, maximize "
-        "consolidation time) using Optuna TPE sampler."
+        "consolidation time) using Optuna TPE/NSGA-II sampler."
     ),
     compute_kind="optuna",
 )
@@ -71,69 +28,56 @@ def bayesian_optimization_results(
 ) -> dagster.Output[dict[str, Any]]:
     """Run multi-objective Bayesian optimization.
 
+    Delegates to ``OptunaOptimizer`` which uses NSGA-II for multi-objective
+    and TPE for single-objective optimization.
+
     Objectives:
     - Minimize max_displacement (subsidence minimization)
     - Maximize consolidation_time (stability maximization)
 
-    Uses Optuna's TPESampler for efficient exploration of the
-    5-dimensional parameter space. Results are logged to MLflow
-    and the Pareto front is returned.
+    Results are logged to MLflow and the Pareto front is returned.
     """
-    import optuna
-    from optuna.samplers import TPESampler
-
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    from src.analytics.adapters.optuna_optimizer import OptunaOptimizer
 
     n_trials = 200
-    context.log.info("Starting multi-objective optimization with %d trials", n_trials)
-
-    def objective(trial: optuna.Trial) -> tuple[float, float]:
-        k = trial.suggest_float("log_permeability", -16, -12)
-        E = trial.suggest_float("log_young_modulus", 8, np.log10(50e9))
-        alpha = trial.suggest_float("biot_coefficient", 0.3, 1.0)
-        phi = trial.suggest_float("porosity", 0.05, 0.45)
-        nu = trial.suggest_float("poisson_ratio", 0.1, 0.35)
-
-        d, p, t = _terzaghi_metrics(10**k, 10**E, alpha, phi, nu)
-
-        if not np.isfinite(d) or not np.isfinite(t):
-            return float("inf"), 0.0
-
-        return d, -t  # minimize displacement, minimize -consolidation_time
+    n_objectives = 2
+    context.log.info(
+        "Starting Optuna optimization via adapter (%d trials, %d objectives)",
+        n_trials,
+        n_objectives,
+    )
 
     t_start = time.perf_counter()
 
-    study = optuna.create_study(
-        directions=["minimize", "minimize"],
-        sampler=TPESampler(seed=42, multivariate=True),
-        study_name="poroelastic-multi-objective",
+    optimizer = OptunaOptimizer()
+    raw_result = optimizer.optimize(
+        n_trials=n_trials,
+        n_objectives=n_objectives,
     )
-    study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
 
     elapsed = time.perf_counter() - t_start
 
-    # Extract Pareto front
-    pareto_trials = study.best_trials
-    pareto_front = []
-    for trial in pareto_trials:
-        pareto_front.append({
-            "params": trial.params,
-            "displacement": trial.values[0],
-            "consolidation_time": -trial.values[1],
-            "trial_number": trial.number,
-        })
+    pareto_front = raw_result.get("pareto_front", [])
+    n_pareto = len(pareto_front)
 
-    # Single-objective best results
-    best_displacement = min(pareto_front, key=lambda x: x["displacement"])
-    best_consolidation = max(pareto_front, key=lambda x: x["consolidation_time"])
+    # Extract best solutions
+    best_displacement = (
+        min(pareto_front, key=lambda x: x["displacement"]) if pareto_front else {}
+    )
+    best_consolidation = (
+        max(pareto_front, key=lambda x: x.get("consolidation_time", 0))
+        if pareto_front
+        else {}
+    )
 
     results = {
         "n_trials": n_trials,
-        "n_pareto_solutions": len(pareto_front),
+        "n_pareto_solutions": n_pareto,
         "pareto_front": pareto_front,
         "best_displacement": best_displacement,
         "best_consolidation": best_consolidation,
         "optimization_time_seconds": round(elapsed, 2),
+        "parameter_importance": raw_result.get("parameter_importance", {}),
     }
 
     # Log to MLflow
@@ -144,34 +88,38 @@ def bayesian_optimization_results(
     ) as run:
         run.log_params({
             "n_trials": n_trials,
-            "sampler": "TPE",
-            "n_objectives": 2,
+            "sampler": "NSGA-II",
+            "n_objectives": n_objectives,
         })
-        run.log_metrics({
-            "n_pareto_solutions": len(pareto_front),
-            "best_displacement": best_displacement["displacement"],
-            "best_consolidation_time": best_consolidation["consolidation_time"],
+        metrics: dict[str, float] = {
+            "n_pareto_solutions": float(n_pareto),
             "optimization_time_seconds": round(elapsed, 2),
-        })
+        }
+        if best_displacement:
+            metrics["best_displacement"] = best_displacement.get("displacement", 0.0)
+        if best_consolidation:
+            metrics["best_consolidation_time"] = best_consolidation.get(
+                "consolidation_time", 0.0
+            )
+        run.log_metrics(metrics)
 
     context.log.info(
         "Optimization complete: %d Pareto solutions in %.2fs",
-        len(pareto_front),
+        n_pareto,
         elapsed,
     )
-    context.log.info(
-        "  Best displacement: %.6e (k=%.2e, E=%.2e)",
-        best_displacement["displacement"],
-        10 ** best_displacement["params"]["log_permeability"],
-        10 ** best_displacement["params"]["log_young_modulus"],
-    )
+    if best_displacement:
+        context.log.info(
+            "  Best displacement: %.6e",
+            best_displacement.get("displacement", 0.0),
+        )
 
     return dagster.Output(
         results,
         metadata={
-            "n_pareto_solutions": dagster.MetadataValue.int(len(pareto_front)),
+            "n_pareto_solutions": dagster.MetadataValue.int(n_pareto),
             "best_displacement": dagster.MetadataValue.float(
-                best_displacement["displacement"]
+                best_displacement.get("displacement", 0.0) if best_displacement else 0.0
             ),
             "optimization_time_seconds": dagster.MetadataValue.float(elapsed),
         },

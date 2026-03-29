@@ -224,3 +224,89 @@ class ParetoFrontResponse(BaseModel):
     optimization_id: UUID
     points: list[ParetoPoint]
     hypervolume: float | None = None
+
+
+# ---------------------------------------------------------------------------
+# Explainability (SHAP / LIME)
+# ---------------------------------------------------------------------------
+
+class SHAPRequest(BaseModel):
+    """Request body for KernelSHAP analysis."""
+
+    parameter_vectors: list[list[float]] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "List of parameter vectors to explain.  Each vector has 5 entries: "
+            "[permeability, young_modulus, biot_coefficient, porosity, poisson_ratio]"
+        ),
+    )
+    n_samples: int = Field(100, ge=10, description="Number of KernelSHAP coalition samples")
+    model_dir: str | None = Field(None, description="Override surrogate model directory")
+
+
+class SHAPResponse(BaseModel):
+    """Response with SHAP values and feature importance."""
+
+    feature_names: list[str]
+    target_names: list[str]
+    shap_values: dict[str, list[list[float]]]
+    feature_importance: dict[str, dict[str, float]]
+    expected_values: list[float]
+
+
+class LIMERequest(BaseModel):
+    """Request body for a single-instance LIME explanation."""
+
+    parameter_vector: list[float] = Field(
+        ...,
+        min_length=5,
+        max_length=5,
+        description="Single parameter vector (5 entries)",
+    )
+    target_idx: int = Field(0, ge=0, description="Output target index to explain")
+    num_features: int = Field(5, ge=1)
+    num_samples: int = Field(500, ge=50)
+    model_dir: str | None = Field(None, description="Override surrogate model directory")
+
+
+class FeatureWeight(BaseModel):
+    """A single feature's LIME weight."""
+
+    feature: str
+    weight: float
+
+
+class LIMEResponse(BaseModel):
+    """Response with LIME local explanation."""
+
+    target: str
+    local_prediction: float | None = None
+    intercept: float | None = None
+    feature_weights: list[FeatureWeight]
+    r2_score: float | None = None
+
+
+# ---------------------------------------------------------------------------
+# Uncertainty quantification
+# ---------------------------------------------------------------------------
+
+class UncertaintyRequest(BaseModel):
+    """Request body for uncertainty estimation."""
+
+    parameter_vectors: list[list[float]] = Field(
+        ...,
+        min_length=1,
+        description="Parameter vectors (each 5 entries)",
+    )
+    model_dir: str | None = Field(None, description="Override model directory")
+    n_mc: int = Field(50, ge=1, description="MC-Dropout forward passes (FNO only)")
+
+
+class UncertaintyResponse(BaseModel):
+    """Response with predictions and uncertainty estimates."""
+
+    feature_names: list[str]
+    target_names: list[str]
+    predictions: dict[str, list[float]]
+    uncertainty: dict[str, list[float]]

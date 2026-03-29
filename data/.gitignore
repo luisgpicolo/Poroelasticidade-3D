@@ -1,10 +1,11 @@
 # DVC-tracked data -- do not commit raw data to git
 # These files are managed by DVC and stored in MinIO/S3
 
-# Training data
+# Training data (DVC-tracked)
 /training/*.npy
 /training/*.h5
 /training/*.hdf5
+/training/metadata.json
 
 # Model artifacts
 /models/gaussian_process/

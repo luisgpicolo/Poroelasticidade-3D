@@ -3,26 +3,26 @@
 
 # -- Training data generation -------------------------------------------------
 training_data:
-  n_samples: 200
+  n_samples: 500
   sampling_method: lhs  # lhs | sobol | random
   random_seed: 42
   parameter_ranges:
-    permeability: [1.0e-16, 1.0e-12]       # m^2 (log scale)
-    young_modulus: [1.0e+8, 5.0e+10]        # Pa  (log scale)
-    biot_coefficient: [0.3, 1.0]            # dimensionless
-    porosity: [0.05, 0.45]                  # dimensionless
-    poisson_ratio: [0.1, 0.35]             # dimensionless
+    permeability: [1.0e-15, 1.0e-12]       # m^2 (log scale)
+    young_modulus: [1.0e+9, 5.0e+10]        # Pa  (log scale)
+    poisson_ratio: [0.1, 0.4]              # dimensionless
+    biot_coefficient: [0.5, 1.0]            # dimensionless
+    porosity: [0.05, 0.4]                  # dimensionless
   log_scale_params:
     - permeability
     - young_modulus
-  # FEM simulation settings for each sample
+  # Terzaghi analytical solver settings for each sample
   fem:
     loading_pressure: 1.0e+6    # Pa
     domain_height: 1.0          # m
     fluid_viscosity: 1.0e-3     # Pa.s
     total_time: 10.0            # s
-    num_time_steps: 10
-    n_fourier_terms: 20
+    num_time_steps: 50
+    n_fourier_terms: 40
 
 # -- Surrogate model training -------------------------------------------------
 surrogate:

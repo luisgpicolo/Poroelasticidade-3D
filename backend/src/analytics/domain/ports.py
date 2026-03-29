@@ -147,6 +147,82 @@ class SensitivityAnalysisPort(Protocol):
         ...
 
 
+class ExplainabilityPort(Protocol):
+    """Port for model-agnostic explainability (SHAP, LIME)."""
+
+    def compute_shap(
+        self,
+        X_explain: npt.NDArray[np.float64],
+        n_samples: int = 100,
+        background: npt.NDArray[np.float64] | None = None,
+    ) -> dict[str, Any]:
+        """Compute SHAP values for a batch of input vectors.
+
+        Args:
+            X_explain: (n, d) parameter vectors.
+            n_samples: KernelSHAP coalition samples.
+            background: Optional background dataset.
+
+        Returns:
+            Dictionary with shap_values, feature_importance, etc.
+        """
+        ...
+
+    def compute_lime(
+        self,
+        x_instance: npt.NDArray[np.float64],
+        target_idx: int = 0,
+        num_features: int = 5,
+        num_samples: int = 500,
+        background: npt.NDArray[np.float64] | None = None,
+    ) -> dict[str, Any]:
+        """Compute a LIME explanation for a single instance.
+
+        Args:
+            x_instance: (d,) parameter vector.
+            target_idx: Output target index to explain.
+            num_features: Number of features in explanation.
+            num_samples: LIME perturbation samples.
+            background: Training data for statistics.
+
+        Returns:
+            Dictionary with feature_weights, local_prediction, etc.
+        """
+        ...
+
+    def generate_shap_plots(
+        self,
+        X_explain: npt.NDArray[np.float64],
+        output_dir: str,
+        n_samples: int = 100,
+        background: npt.NDArray[np.float64] | None = None,
+    ) -> list[str]:
+        """Generate SHAP visualisation plots.
+
+        Returns:
+            List of file paths to generated images.
+        """
+        ...
+
+
+class UncertaintyPort(Protocol):
+    """Port for uncertainty quantification on surrogate predictions."""
+
+    def predict_with_uncertainty(
+        self,
+        X: npt.NDArray[np.float64],
+    ) -> dict[str, Any]:
+        """Return predictions together with uncertainty estimates.
+
+        Args:
+            X: (n, d) input array.
+
+        Returns:
+            Dictionary with predictions and uncertainty per target.
+        """
+        ...
+
+
 class ModelRegistryPort(Protocol):
     """Port for ML model versioning and lifecycle management."""
 
