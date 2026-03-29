@@ -181,6 +181,7 @@ def configure_cors(app: FastAPI, origins: list[str] | None = None) -> None:
             "X-API-Key",
             "X-Request-ID",
             "X-Correlation-ID",
+            "ngrok-skip-browser-warning",
         ],
         expose_headers=[
             "X-Request-ID",
