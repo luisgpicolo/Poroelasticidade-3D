@@ -27,6 +27,7 @@ RUN apt-get update && \
 
 COPY --from=builder /install /usr/local
 COPY src/ ./src/
+COPY solver/ ./solver/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./alembic.ini
 

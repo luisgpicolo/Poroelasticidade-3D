@@ -37,6 +37,10 @@ dependencies = [
     "python-jose[cryptography]",
     "passlib[bcrypt]",
     "httpx",
+    "SALib>=1.5",
+    "scikit-learn>=1.5",
+    "optuna>=3.6",
+    "joblib>=1.4",
 ]
 
 [project.optional-dependencies]
