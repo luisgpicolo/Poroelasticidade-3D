@@ -210,6 +210,12 @@ class SobolSensitivityAdapter:
             "started_at": started_at,
             "parameters": list(problem["names"]),
             "outputs": outputs,
+            "raw_data": {
+                "parameter_sets": [[round(float(v), 8) for v in row] for row in param_values[:200].tolist()],
+                "max_displacement": [round(float(v), 8) for v in Y_disp[:200].tolist()],
+                "max_pressure": [round(float(v), 4) for v in Y_pres[:200].tolist()],
+                "consolidation_time": [round(float(v), 4) for v in Y_t90[:200].tolist()],
+            },
         }
 
         # Persist to disk

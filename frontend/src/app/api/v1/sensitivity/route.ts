@@ -16,8 +16,66 @@ import { sensitivityStore } from "./_sensitivity-store";
 export async function GET() {
   const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity/results");
   if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
+    const raw = await backendResp.json();
+    // Transform backend SALib format → frontend expected format
+    const backendData = raw.data || raw;
+    if (backendData?.outputs && backendData?.parameters) {
+      const paramNames: string[] = backendData.parameters;
+      const outputNames = Object.keys(backendData.outputs);
+      // Build per-parameter objects (average S1/ST across outputs)
+      const parameters = paramNames.map((name: string, idx: number) => {
+        let s1Sum = 0, stSum = 0, s1ConfSum = 0, stConfSum = 0, count = 0;
+        for (const oName of outputNames) {
+          const o = backendData.outputs[oName];
+          s1Sum += o.S1?.[idx] ?? 0;
+          stSum += o.ST?.[idx] ?? 0;
+          s1ConfSum += o.S1_conf?.[idx] ?? 0;
+          stConfSum += o.ST_conf?.[idx] ?? 0;
+          count++;
+        }
+        return {
+          name, S1: s1Sum / count, ST: stSum / count,
+          S1_conf: s1ConfSum / count, ST_conf: stConfSum / count,
+        };
+      });
+      // Build output_influence
+      const output_influence = outputNames.map((output: string) => {
+        const o = backendData.outputs[output];
+        return {
+          output,
+          parameters: Object.fromEntries(
+            paramNames.map((name: string, idx: number) => [name, o.S1?.[idx] ?? 0])
+          ),
+        };
+      });
+      // Build scatter_data from raw_data or generate representative points
+      const scatter_data: Record<string, Record<string, {x: number; y: number}[]>> = {};
+      if (backendData.raw_data?.parameter_sets) {
+        const sets = backendData.raw_data.parameter_sets;
+        const targets: Record<string, number[]> = {
+          max_displacement: backendData.raw_data.max_displacement || [],
+          max_pressure: backendData.raw_data.max_pressure || [],
+          consolidation_time: backendData.raw_data.consolidation_time || [],
+        };
+        for (let pi = 0; pi < paramNames.length; pi++) {
+          scatter_data[paramNames[pi]] = {};
+          for (const oName of Object.keys(targets)) {
+            scatter_data[paramNames[pi]][oName] = sets.slice(0, 100).map((s: number[], i: number) => ({
+              x: s[pi], y: targets[oName]?.[i] ?? 0,
+            }));
+          }
+        }
+      }
+      const sorted = [...parameters].sort((a, b) => b.S1 - a.S1);
+      return NextResponse.json({
+        status: "ok", parameters, output_influence,
+        num_simulations: backendData.n_evaluations ?? 0,
+        sampling_method: "Saltelli (Sobol)",
+        most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null,
+        scatter_data,
+      });
+    }
+    return NextResponse.json(raw, { status: backendResp.status });
   }
 
   const data = sensitivityStore.getResults();

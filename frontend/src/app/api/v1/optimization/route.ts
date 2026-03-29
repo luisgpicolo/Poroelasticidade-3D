@@ -16,8 +16,39 @@ import { optimizationStore } from "./_optimization-store";
 export async function GET() {
   const backendResp = await proxyToBackend("/api/v1/analytics/optimization/results");
   if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
+    const raw = await backendResp.json();
+    const bd = raw.data || raw;
+    if (bd?.pareto_front) {
+      // Transform backend format → frontend expected format
+      const pareto = (bd.pareto_front || []).map((p: any, i: number) => ({
+        displacement: p.displacement ?? 0,
+        consolidation_time: p.consolidation_time ?? 0,
+        trial_number: p.trial_number ?? i,
+        params: p.params ?? {},
+      }));
+      const trials = (bd.convergence_history || bd.all_trials || []).map((t: any, i: number) => ({
+        trial: t.trial ?? t.trial_number ?? i,
+        displacement: t.displacement ?? t.values?.[0] ?? 0,
+        consolidation_time: t.consolidation_time ?? t.values?.[1] ?? 0,
+        params: t.params ?? {},
+      }));
+      const history = trials.map((t: any) => ({
+        trial: t.trial,
+        best_displacement: t.displacement,
+      }));
+      const bestDisp = pareto.length ? pareto.reduce((a: any, b: any) => a.displacement < b.displacement ? a : b) : { params: {}, value: 0, trial_number: 0 };
+      const bestCons = pareto.length ? pareto.reduce((a: any, b: any) => a.consolidation_time > b.consolidation_time ? a : b) : { params: {}, value: 0, trial_number: 0 };
+      return NextResponse.json({
+        status: "ok", n_trials: bd.n_trials ?? trials.length,
+        elapsed_seconds: bd.elapsed_seconds ?? 0,
+        pareto_front: pareto, all_trials: trials,
+        optimization_history: history,
+        best_min_displacement: { params: bestDisp.params, value: bestDisp.displacement, trial_number: bestDisp.trial_number },
+        best_max_consolidation: { params: bestCons.params, value: bestCons.consolidation_time, trial_number: bestCons.trial_number },
+        parameter_importance: bd.parameter_importance ?? {},
+      });
+    }
+    return NextResponse.json(raw, { status: backendResp.status });
   }
 
   const data = optimizationStore.getResults();
