@@ -32,14 +32,24 @@ router = APIRouter(prefix="/simulations", tags=["simulations"])
 # ---------------------------------------------------------------------------
 
 async def _get_simulation_service():  # noqa: ANN202
-    """Return the simulation service instance.
-
-    Wired up at application startup via dependency overrides.
-    """
+    """Return the simulation service instance with PostgreSQL repository."""
     try:
-        from src.simulation.service import SimulationService  # type: ignore[import-untyped]
-        return SimulationService()
+        from src.shared.database import create_session_factory
+        from src.simulation.adapters.postgres_repository import PostgresSimulationRepository
+        from src.simulation.application.services import SimulationService
+
+        session_factory = create_session_factory()
+        sim_repo = PostgresSimulationRepository(session_factory)
+
+        # Minimal service with just the repository (solver/storage not needed for CRUD)
+        return SimulationService(
+            solver=None,
+            mesh_repository=None,
+            results_storage=None,
+            simulation_repository=sim_repo,
+        )
     except Exception:
+        logger.exception("Failed to create simulation service")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Simulation service is not available",

@@ -183,7 +183,33 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
+        swagger_ui_parameters={"tryItOutEnabled": True},
     )
+
+    # Serve Swagger UI assets locally (avoids CDN blocks from Brave/ad-blockers)
+    from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
+    from fastapi.responses import HTMLResponse
+
+    @app.get("/api/docs", include_in_schema=False)
+    async def custom_swagger_ui() -> HTMLResponse:
+        return get_swagger_ui_html(
+            openapi_url="/api/openapi.json",
+            title="Poroelasticidade 3D API",
+            swagger_js_url="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js",
+            swagger_css_url="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css",
+        )
+
+    @app.get("/api/redoc", include_in_schema=False)
+    async def custom_redoc() -> HTMLResponse:
+        return get_redoc_html(
+            openapi_url="/api/openapi.json",
+            title="Poroelasticidade 3D API",
+            redoc_js_url="https://unpkg.com/redoc@2/bundles/redoc.standalone.js",
+        )
+
+    # --- GZip compression for large responses (solver results can be 10+ MB) ---
+    from starlette.middleware.gzip import GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     # --- Middleware (CORS, security headers, rate limiting, validation) ------
     try:

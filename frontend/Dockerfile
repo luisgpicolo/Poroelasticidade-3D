@@ -14,7 +14,7 @@ RUN \
     elif [ -f yarn.lock ]; then \
         yarn install --frozen-lockfile; \
     elif [ -f package-lock.json ]; then \
-        npm ci; \
+        npm install; \
     else \
         npm install; \
     fi
@@ -50,9 +50,9 @@ RUN addgroup --system --gid 1001 nextjs && \
     adduser --system --uid 1001 nextjs
 
 # Copy standalone output and static assets
-COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nextjs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nextjs /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public/
 
 USER nextjs
 

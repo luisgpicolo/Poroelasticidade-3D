@@ -45,7 +45,7 @@ def _dev_user() -> User:
     return User(
         id=uuid.UUID("00000000-0000-0000-0000-000000000000"),
         username="dev-user",
-        email="dev@localhost",
+        email="dev@localhost.dev",
         full_name="Development User",
         hashed_password="disabled",
         role=Role.ADMIN,

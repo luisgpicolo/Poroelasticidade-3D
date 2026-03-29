@@ -15,6 +15,7 @@ const __dirname = path.dirname(__filename);
  * enable the @module-federation/nextjs-mf plugin below.
  */
 const nextConfig: NextConfig = {
+  output: 'standalone',
   eslint: {
     ignoreDuringBuilds: true,
   },

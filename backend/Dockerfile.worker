@@ -6,20 +6,46 @@ FROM dolfinx/dolfinx:v0.9.0
 
 WORKDIR /app
 
-# Install project Python dependencies (dolfinx image already has pip and numpy)
-COPY pyproject.toml ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir . && \
-    rm -rf /root/.cache/pip
+ENV VIRTUAL_ENV=/dolfinx-env
+ENV PATH="/dolfinx-env/bin:$PATH"
 
+# Add DOLFINx system packages to virtualenv so import dolfinx works
+RUN echo "/usr/local/dolfinx-real/lib/python3.12/dist-packages" \
+    > /dolfinx-env/lib/python3.12/site-packages/dolfinx-real.pth && \
+    python -c "import dolfinx; print(f'DOLFINx {dolfinx.__version__} verified')"
+
+# Install dependencies INSIDE the dolfinx virtualenv
+RUN pip install --no-cache-dir \
+        celery[redis]>=5.4 \
+        redis>=5.2 \
+        minio>=7.2 \
+        pydantic>=2.10 \
+        "pydantic[email]" \
+        pydantic-settings>=2.7 \
+        sqlalchemy[asyncio]>=2.0 \
+        asyncpg \
+        structlog \
+        httpx \
+        msgpack \
+        h5py \
+        python-jose[cryptography]
+
+# Verify dolfinx still works after pip install
+RUN python -c "import dolfinx; print(f'DOLFINx {dolfinx.__version__} still OK after pip install')"
+
+# Copy source code
 COPY src/ ./src/
+COPY solver/ ./solver/
 
-# Create symlink so "backend.src" imports resolve (code uses both "src." and "backend.src.")
+# Create symlink so "backend.src" imports resolve
 RUN ln -s /app /app/backend
 
-# Non-root user (dolfinx image ships with 'fenics' user)
-RUN chown -R fenics:fenics /app
-USER fenics
+# Non-root user with home directory (PETSc/MPI needs writable home)
+RUN groupadd -r appuser 2>/dev/null || true && \
+    useradd -r -g appuser -m appuser 2>/dev/null || true && \
+    chown -R appuser:appuser /app
+
+USER appuser
 
 ENV PYTHONPATH=/app
 

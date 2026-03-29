@@ -71,11 +71,12 @@ async def readiness() -> Any:
 
     # --- Database -----------------------------------------------------------
     try:
+        from sqlalchemy import text
         from src.shared.database import get_pool  # type: ignore[import-untyped]
 
-        pool = get_pool()
-        async with pool.acquire() as conn:
-            await conn.fetchval("SELECT 1")
+        engine = await get_pool()
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
         services["db"] = "ok"
     except Exception:
         logger.warning("Readiness: database check failed", exc_info=True)
@@ -94,9 +95,16 @@ async def readiness() -> Any:
 
     # --- MinIO --------------------------------------------------------------
     try:
-        from src.shared.storage import get_minio_client  # type: ignore[import-untyped]
+        from minio import Minio
+        from src.shared.config import get_settings
 
-        client = get_minio_client()
+        settings = get_settings()
+        client = Minio(
+            endpoint=settings.minio.endpoint,
+            access_key=settings.minio.access_key,
+            secret_key=settings.minio.secret_key,
+            secure=settings.minio.secure,
+        )
         client.list_buckets()
         services["minio"] = "ok"
     except Exception:

@@ -340,7 +340,7 @@ function persistResultsToLocalStorage(
     const simulation = {
       id: simId,
       name: `FEM Solver — ${cfg.elementType.toUpperCase()}`,
-      description: `Solver run: ${resultsData.solver_type ?? "analytical"} | ${cfg.elementType}`,
+      description: `Solver run: ${resultsData.solver_type || "fenicsx_biot"} | ${cfg.elementType}`,
       status: "completed" as const,
       progress: 100,
       current_step: resultsData.mesh?.time_steps?.length ?? cfg.timeSteps,
@@ -363,7 +363,7 @@ function persistResultsToLocalStorage(
         time_steps: cfg.timeSteps,
         total_time: cfg.totalTime,
         convergence_tolerance: cfg.tolerance,
-        solver_type: resultsData.solver_type ?? "analytical_terzaghi",
+        solver_type: resultsData.solver_type || "fenicsx_biot",
         mesh_elements: Math.round(
           (cfg.length / cfg.elementSize) *
           (cfg.width / cfg.elementSize) *
@@ -648,12 +648,16 @@ export default function SolverPage() {
             "[INFO] Carregando resultados...",
           ]);
 
-          // Use inline results from status response (avoids cross-instance 404)
-          // Fall back to separate fetch if _results not present
+          // Capture solver_type from status (always available, even if results are large)
+          const confirmedSolverType = data.solver_type || solverType || "unknown";
+          setSolverType(confirmedSolverType);
+
+          // Fetch results from separate endpoint
           let resultsData: SolverResults | null = data._results ?? null;
 
           if (!resultsData) {
             try {
+              setLogLines((prev) => [...prev, "[INFO] Baixando resultados do servidor..."]);
               const resResults = await fetch(`${getSolverBaseUrl()}/api/v1/solver/results/${id}`);
               if (resResults.ok) {
                 resultsData = await resResults.json();
@@ -661,9 +665,14 @@ export default function SolverPage() {
             } catch { /* fallback failed */ }
           }
 
+          // Ensure solver_type from status is preserved in results
+          if (resultsData && !resultsData.solver_type) {
+            resultsData.solver_type = confirmedSolverType;
+          }
+
           if (resultsData) {
             setResults(resultsData);
-            setSolverType(resultsData.solver_type ?? "");
+            setSolverType(resultsData.solver_type ?? confirmedSolverType);
             persistResultsToLocalStorage(id, resultsData, configRef.current);
             setLogLines((prev) => [
               ...prev,

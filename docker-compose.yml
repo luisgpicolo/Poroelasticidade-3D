@@ -45,6 +45,7 @@ services:
       KEYCLOAK_REALM: poroelasticidade
       KEYCLOAK_CLIENT_ID: backend-api
       KEYCLOAK_CLIENT_SECRET: backend-api-secret-change-in-production
+      KEYCLOAK_ENABLED: ${KEYCLOAK_ENABLED:-false}
       # Python
       PYTHONPATH: /app
     depends_on:

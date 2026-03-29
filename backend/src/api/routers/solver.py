@@ -1,18 +1,23 @@
-"""Direct solver endpoint for the frontend FEniCSx Solver page.
+"""Solver endpoint dispatching to Celery worker (FEniCSx) with Redis progress.
 
-Accepts configuration from the frontend and runs the BiotSolver (or
-analytical fallback) synchronously, returning progress updates and
-final results.  This bridges the gap between the frontend's
-``/api/v1/solver/run`` calls and the backend's hexagonal architecture.
+Flow:
+  1. POST /solver/run → dispatches Celery task to worker container (has DOLFINx)
+  2. Worker runs BiotSolver, writes progress/results to Redis
+  3. GET /solver/status/{id} → reads progress from Redis
+  4. GET /solver/results/{id} → reads results from Redis
+  5. If Celery dispatch fails → falls back to inline analytical Terzaghi
 """
 
 from __future__ import annotations
 
-import asyncio
+import json
 import logging
+import math
+import os
 import time as _time
 from typing import Any
-from uuid import uuid4
+
+import redis
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
@@ -24,12 +29,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/solver", tags=["solver"])
 
-# ── In-memory progress/results store (per-process) ───────────────────────────
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
+# In-memory fallback for analytical solver (same process)
 _solver_state: dict[str, dict[str, Any]] = {}
 
 
-# ── Request / Response schemas ───────────────────────────────────────────────
+# ── Schemas ─────────────────────────────────────────────────────────────────
 
 class SolverConfig(BaseModel):
     geometry: dict = Field(default_factory=lambda: {"length": 1.0, "width": 1.0, "height": 1.0})
@@ -39,17 +45,60 @@ class SolverConfig(BaseModel):
     element_type: str = "tet4"
 
 
-# ── Background solver task ───────────────────────────────────────────────────
+# ── Redis helpers ───────────────────────────────────────────────────────────
+
+def _redis_client() -> redis.Redis:
+    return redis.Redis.from_url(REDIS_URL, decode_responses=True)
+
+
+def _write_progress(sim_id: str, data: dict) -> None:
+    try:
+        r = _redis_client()
+        r.set(f"solver:{sim_id}:progress", json.dumps(data, default=str), ex=3600)
+        r.close()
+    except Exception:
+        pass
+
+
+def _write_results(sim_id: str, data: dict) -> None:
+    try:
+        r = _redis_client()
+        r.set(f"solver:{sim_id}:results", json.dumps(data, default=str), ex=7200)
+        r.close()
+    except Exception:
+        pass
+
+
+def _read_progress(sim_id: str) -> dict | None:
+    try:
+        r = _redis_client()
+        val = r.get(f"solver:{sim_id}:progress")
+        r.close()
+        return json.loads(val) if val else None
+    except Exception:
+        return None
+
+
+def _read_results(sim_id: str) -> dict | None:
+    try:
+        r = _redis_client()
+        val = r.get(f"solver:{sim_id}:results")
+        r.close()
+        return json.loads(val) if val else None
+    except Exception:
+        return None
+
+
+# ── Analytical fallback (runs inline in backend) ───────────────────────────
 
 class _MaterialParams:
-    """Simple container for material properties (no FEniCSx dependency)."""
     def __init__(self, E=14.4e9, nu=0.2, k=190e-15, alpha=0.79, phi=0.21, mu_f=1e-3):
         self.E, self.nu, self.k = E, nu, k
         self.alpha, self.phi, self.mu_f = alpha, phi, mu_f
 
 
-def _run_solver(sim_id: str, config: SolverConfig) -> None:
-    """Run the solver in the background, updating _solver_state with progress."""
+def _run_analytical_fallback(sim_id: str, config: SolverConfig) -> None:
+    """Terzaghi analytical solution — runs in backend process."""
     t_start = _time.time()
 
     mat_dict = config.material
@@ -64,109 +113,13 @@ def _run_solver(sim_id: str, config: SolverConfig) -> None:
     dt = total_time / max(num_steps, 1)
     P0 = config.load_magnitude
 
-    material = _MaterialParams(
-        E=mat_dict.get("young_modulus", 14.4e9),
-        nu=mat_dict.get("poisson_ratio", 0.2),
-        k=mat_dict.get("permeability", 190e-15),
-        alpha=mat_dict.get("biot_coefficient", 0.79),
-        phi=mat_dict.get("porosity", 0.21),
-        mu_f=mat_dict.get("fluid_viscosity", 1e-3),
-    )
+    E = mat_dict.get("young_modulus", 14.4e9)
+    nu = mat_dict.get("poisson_ratio", 0.2)
+    k = mat_dict.get("permeability", 190e-15)
+    alpha = mat_dict.get("biot_coefficient", 0.79)
+    phi = mat_dict.get("porosity", 0.21)
+    mu_f = mat_dict.get("fluid_viscosity", 1e-3)
 
-    params = {
-        "material": material,
-        "geometry": {"lx": Lx, "ly": Ly, "lz": Lz},
-        "time": {"T": total_time, "num_steps": num_steps, "dt": dt},
-        "loading": {"P0": P0},
-    }
-
-    try:
-        # Try FEniCSx first
-        from solver.material import PoroelasticMaterial
-        from solver.biot_solver import BiotSolver
-
-        n_per_side = {"tet4": 5, "tet10": 4, "hex8": 5, "hex27": 4}.get(config.element_type, 5)
-        fenicsx_material = PoroelasticMaterial(
-            E=material.E, nu=material.nu, k=material.k,
-            alpha=material.alpha, phi=material.phi, mu_f=material.mu_f,
-        )
-        biot_params = {
-            **params,
-            "material": fenicsx_material,
-            "mesh": {"element_type": config.element_type, "n_elements": n_per_side},
-        }
-
-        logger.info("Starting FEniCSx BiotSolver for %s", sim_id)
-        biot = BiotSolver(biot_params)
-        biot.create_mesh()
-        biot.setup_function_spaces()
-        biot.apply_boundary_conditions()
-        biot.assemble_system()
-
-        def on_step(step, t, u_array, p_array, info):
-            elapsed = _time.time() - t_start
-            _solver_state[sim_id]["progress"] = {
-                "status": "running",
-                "step": step,
-                "total_steps": num_steps,
-                "time": t,
-                "progress": round((step / num_steps) * 100, 1),
-                "elapsed": round(elapsed, 2),
-                "solver_type": "fenicsx_biot",
-                "element_type": config.element_type,
-            }
-
-        results = biot.solve(callback=on_step)
-        vertices = biot.domain.geometry.x.flatten().tolist() if biot.domain else []
-        n_pts = len(vertices) // 3
-        time_steps_arr = [round(i * dt, 8) for i in range(num_steps + 1)]
-
-        displacement_steps, pressure_steps, von_mises_steps = [], [], []
-        for res in results:
-            u = res.get("displacement", [0.0] * n_pts)
-            p = res.get("pressure", [0.0] * n_pts)
-            vm = res.get("von_mises", [0.0] * n_pts)
-            displacement_steps.append(list(u) if hasattr(u, '__iter__') else [u] * n_pts)
-            pressure_steps.append(list(p) if hasattr(p, '__iter__') else [p] * n_pts)
-            von_mises_steps.append(list(vm) if hasattr(vm, '__iter__') else [vm] * n_pts)
-
-        elapsed = round(_time.time() - t_start, 2)
-        _solver_state[sim_id]["results"] = {
-            "simulation_id": sim_id, "solver_type": "fenicsx_biot",
-            "element_type": config.element_type, "status": "completed",
-            "elapsed_seconds": elapsed,
-            "mesh": {"vertices": vertices, "cells": [], "time_steps": time_steps_arr,
-                     "fields": {"displacement": displacement_steps, "pressure": pressure_steps, "von_mises": von_mises_steps}},
-            "parameters": {"E": material.E, "nu": material.nu, "k": material.k, "alpha": material.alpha,
-                           "phi": material.phi, "mu_f": material.mu_f, "P0": P0, "H": Lz, "Lx": Lx, "Ly": Ly,
-                           "total_time": total_time, "num_steps": num_steps},
-        }
-        _solver_state[sim_id]["progress"]["status"] = "completed"
-        _solver_state[sim_id]["progress"]["progress"] = 100
-        logger.info("FEniCSx solver completed for %s in %.1fs", sim_id, elapsed)
-
-    except (ImportError, ModuleNotFoundError):
-        logger.warning("FEniCSx not available, using analytical Terzaghi fallback for %s", sim_id)
-        _run_analytical_fallback(sim_id, config, params, t_start)
-    except Exception as exc:
-        logger.exception("Solver failed for %s: %s", sim_id, exc)
-        _solver_state[sim_id]["progress"] = {"status": "error", "message": str(exc)}
-
-
-def _run_analytical_fallback(sim_id: str, config: SolverConfig, params: dict, t_start: float) -> None:
-    """Terzaghi analytical solution as fallback."""
-    import math
-
-    mat = params["material"]
-    geo = params["geometry"]
-    Lz = geo["lz"]
-    Lx = geo["lx"]
-    Ly = geo["ly"]
-    total_time = params["time"]["T"]
-    num_steps = params["time"]["num_steps"]
-    P0 = params["loading"]["P0"]
-
-    E, nu, k, alpha, phi, mu_f = mat.E, mat.nu, mat.k, mat.alpha, mat.phi, mat.mu_f
     G = E / (2.0 * (1.0 + nu))
     K_dr = E / (3.0 * (1.0 - 2.0 * nu))
     K_f, K_s = 2.2e9, 36.0e9
@@ -175,7 +128,6 @@ def _run_analytical_fallback(sim_id: str, config: SolverConfig, params: dict, t_
     cv = k / (mu_f * S_e)
     mv = 1.0 / (K_dr + (4.0 * G) / 3.0)
     H = Lz
-    dt = total_time / max(num_steps, 1)
 
     n_side = 5
     vertices = []
@@ -224,34 +176,22 @@ def _run_analytical_fallback(sim_id: str, config: SolverConfig, params: dict, t_
         pres_steps.append(p_arr)
         vm_steps.append(v_arr)
 
-        elapsed = round(_time.time() - t_start, 2)
-        _solver_state[sim_id]["progress"] = {
-            "status": "running",
-            "step": si,
-            "total_steps": num_steps,
-            "time": t,
-            "progress": round((si / num_steps) * 100, 1),
-            "elapsed": elapsed,
-            "solver_type": "analytical_terzaghi",
-            "element_type": config.element_type,
-        }
+        _write_progress(sim_id, {
+            "status": "running", "step": si, "total_steps": num_steps,
+            "time": t, "progress": round((si / num_steps) * 100, 1),
+            "elapsed": round(_time.time() - t_start, 2),
+            "solver_type": "analytical_terzaghi", "element_type": config.element_type,
+        })
 
     elapsed = round(_time.time() - t_start, 2)
-    _solver_state[sim_id]["results"] = {
-        "simulation_id": sim_id,
-        "solver_type": "analytical_terzaghi",
-        "element_type": config.element_type,
-        "status": "completed",
+    results = {
+        "simulation_id": sim_id, "solver_type": "analytical_terzaghi",
+        "element_type": config.element_type, "status": "completed",
         "elapsed_seconds": elapsed,
         "mesh": {
-            "vertices": vertices,
-            "cells": [],
+            "vertices": vertices, "cells": [],
             "time_steps": time_steps_arr,
-            "fields": {
-                "displacement": disp_steps,
-                "pressure": pres_steps,
-                "von_mises": vm_steps,
-            },
+            "fields": {"displacement": disp_steps, "pressure": pres_steps, "von_mises": vm_steps},
         },
         "parameters": {
             "E": E, "nu": nu, "k": k, "alpha": alpha, "phi": phi, "mu_f": mu_f,
@@ -259,58 +199,81 @@ def _run_analytical_fallback(sim_id: str, config: SolverConfig, params: dict, t_
             "total_time": total_time, "num_steps": num_steps,
         },
     }
-    _solver_state[sim_id]["progress"]["status"] = "completed"
-    _solver_state[sim_id]["progress"]["progress"] = 100
+    _write_progress(sim_id, {"status": "completed", "progress": 100,
+                             "solver_type": "analytical_terzaghi",
+                             "element_type": config.element_type})
+    _write_results(sim_id, results)
 
 
-# ── Endpoints ────────────────────────────────────────────────────────────────
+# ── Endpoints ───────────────────────────────────────────────────────────────
 
 @router.post(
     "/run",
     dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
-    """Start a solver run. Returns immediately with a simulation_id."""
+    """Start a solver run.
+
+    Dispatches to Celery worker (FEniCSx) if available.
+    Falls back to inline analytical Terzaghi if Celery fails.
+    """
     sim_id = f"fem-{int(_time.time() * 1000)}"
-    _solver_state[sim_id] = {
-        "progress": {
-            "status": "starting",
-            "step": 0,
-            "total_steps": config.solver.get("time_steps", 100),
-            "progress": 0,
-            "solver_type": "unknown",
+
+    _write_progress(sim_id, {
+        "status": "starting", "step": 0,
+        "total_steps": config.solver.get("time_steps", 100),
+        "progress": 0, "solver_type": "dispatching",
+        "element_type": config.element_type,
+    })
+
+    # Try Celery dispatch to worker (has FEniCSx)
+    try:
+        from src.simulation.adapters.celery_tasks import celery_app
+
+        task_payload = {
+            "sim_id": sim_id,
+            "geometry": config.geometry,
+            "material": config.material,
+            "solver": config.solver,
+            "load_magnitude": config.load_magnitude,
             "element_type": config.element_type,
-        },
-        "results": None,
-    }
-    background_tasks.add_task(_run_solver, sim_id, config)
-    return {"simulation_id": sim_id, "status": "running"}
+        }
+
+        celery_app.send_task(
+            "solver.run_fenicsx",
+            args=[task_payload],
+            queue="celery",
+        )
+
+        logger.info("Dispatched FEniCSx solver task to Celery worker for %s", sim_id)
+        return {"simulation_id": sim_id, "status": "running", "solver_type": "fenicsx_biot"}
+
+    except Exception:
+        logger.warning(
+            "Celery dispatch failed for %s, falling back to analytical",
+            sim_id, exc_info=True,
+        )
+        background_tasks.add_task(_run_analytical_fallback, sim_id, config)
+        return {"simulation_id": sim_id, "status": "running", "solver_type": "analytical_terzaghi"}
 
 
 @router.get("/status/{sim_id}")
 async def solver_status(sim_id: str, current_user: User = Depends(get_current_user)):
-    """Poll solver progress."""
-    state = _solver_state.get(sim_id)
-    if not state:
+    """Poll solver progress from Redis. Results fetched separately via /results/{id}."""
+    progress = _read_progress(sim_id)
+    if not progress:
         return {"simulation_id": sim_id, "status": "not_found"}
 
-    progress = state.get("progress", {})
-    response = {"simulation_id": sim_id, **progress}
-
-    # Include results inline when completed
-    if progress.get("status") == "completed" and state.get("results"):
-        response["_results"] = state["results"]
-
-    return response
+    return {"simulation_id": sim_id, **progress}
 
 
 @router.get("/results/{sim_id}")
 async def solver_results(sim_id: str, current_user: User = Depends(get_current_user)):
-    """Get full solver results."""
-    state = _solver_state.get(sim_id)
-    if not state or not state.get("results"):
+    """Get full solver results from Redis."""
+    results = _read_results(sim_id)
+    if not results:
         return {"simulation_id": sim_id, "status": "not_found", "error": "Results not ready"}
-    return state["results"]
+    return results
 
 
 @router.post(

@@ -312,3 +312,12 @@ def run_simulation_task(self, simulation_id: str) -> dict:
             loop.close()
         except Exception:
             pass
+
+
+# ---------------------------------------------------------------------------
+# Import additional Celery tasks so they are registered with this app
+# ---------------------------------------------------------------------------
+try:
+    import src.simulation.adapters.celery_solver_task  # noqa: F401
+except Exception:
+    pass
