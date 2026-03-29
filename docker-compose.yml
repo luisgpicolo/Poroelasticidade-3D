@@ -368,15 +368,18 @@ services:
       MLFLOW_BACKEND_STORE_URI: postgresql://${POSTGRES_USER:-poroelastic}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/mlflow
       MLFLOW_DEFAULT_ARTIFACT_ROOT: s3://mlflow-artifacts
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      MLFLOW_HOST: "0.0.0.0"
       AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
       AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
     command: >
+      bash -c "pip install psycopg2-binary boto3 --quiet &&
       mlflow server
         --host 0.0.0.0
         --port 5000
         --backend-store-uri postgresql://${POSTGRES_USER:-poroelastic}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/mlflow
         --default-artifact-root s3://mlflow-artifacts
         --serve-artifacts
+        --gunicorn-opts '--bind 0.0.0.0:5000'"
     depends_on:
       postgres:
         condition: service_healthy
@@ -413,9 +416,11 @@ services:
   dagster-webserver:
     build:
       context: ./backend
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dagster
     ports:
       - "3002:3000"
+    volumes:
+      - ./infra/docker/dagster/dagster.yaml:/opt/dagster/dagster_home/dagster.yaml:ro
     environment:
       DAGSTER_HOME: /opt/dagster/dagster_home
       DAGSTER_POSTGRES_HOST: dagster-postgres
@@ -438,7 +443,7 @@ services:
       dagster-webserver
         -h 0.0.0.0
         -p 3000
-        -m backend.src.analytics.pipeline.definitions
+        -m src.analytics.pipeline.definitions
     depends_on:
       dagster-postgres:
         condition: service_healthy
@@ -452,7 +457,9 @@ services:
   dagster-daemon:
     build:
       context: ./backend
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dagster
+    volumes:
+      - ./infra/docker/dagster/dagster.yaml:/opt/dagster/dagster_home/dagster.yaml:ro
     environment:
       DAGSTER_HOME: /opt/dagster/dagster_home
       DAGSTER_POSTGRES_HOST: dagster-postgres

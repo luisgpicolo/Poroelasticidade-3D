@@ -1,0 +1,37 @@
+# =============================================================================
+# Dagster webserver + daemon
+# =============================================================================
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libpq5 curl && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    dagster>=1.8 \
+    dagster-webserver>=1.8 \
+    dagster-postgres>=0.24 \
+    mlflow>=2.16 \
+    boto3 \
+    scikit-learn>=1.5 \
+    SALib>=1.5 \
+    optuna>=3.6 \
+    numpy \
+    scipy \
+    h5py \
+    psycopg2-binary
+
+COPY src/ ./src/
+COPY solver/ ./solver/
+
+RUN ln -s /app /app/backend
+
+RUN mkdir -p /opt/dagster/dagster_home
+
+ENV PYTHONPATH=/app
+ENV DAGSTER_HOME=/opt/dagster/dagster_home
+
+EXPOSE 3000
