@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Try backend proxy first ───────────────────────────────────────────
-    const backendResp = await proxyToBackend("/api/v1/surrogate/predict", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates/predict", {
       method: "POST",
       body: JSON.stringify(body),
     });

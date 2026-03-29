@@ -14,7 +14,7 @@ import { surrogateStore } from "./_surrogate-store";
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/surrogate");
+  const backendResp = await proxyToBackend("/api/v1/analytics/surrogates");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });
@@ -44,7 +44,7 @@ export async function GET() {
 // ── POST: launch surrogate training ─────────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const backendResp = await proxyToBackend("/api/v1/surrogate", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates", {
       method: "POST",
       body: "{}",
     });

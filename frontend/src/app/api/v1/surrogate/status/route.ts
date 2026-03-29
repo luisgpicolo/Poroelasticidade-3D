@@ -8,7 +8,7 @@ import { surrogateStore } from "../_surrogate-store";
  */
 
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/surrogate/status");
+  const backendResp = await proxyToBackend("/api/v1/analytics/surrogates/status");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });

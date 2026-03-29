@@ -8,7 +8,7 @@ import { sensitivityStore } from "../_sensitivity-store";
  */
 
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/sensitivity/status");
+  const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity/status");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });

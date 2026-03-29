@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
 
     // ── Try backend proxy first ───────────────────────────────────────────
-    const backendResp = await proxyToBackend("/api/v1/optimization/bayesian", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/optimization/bayesian", {
       method: "POST",
       body: JSON.stringify(body),
     });
@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   // ── Try backend proxy first ─────────────────────────────────────────────
-  const backendResp = await proxyToBackend("/api/v1/optimization/bayesian");
+  const backendResp = await proxyToBackend("/api/v1/analytics/optimization/bayesian");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });

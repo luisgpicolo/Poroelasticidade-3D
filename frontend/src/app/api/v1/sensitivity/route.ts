@@ -14,7 +14,7 @@ import { sensitivityStore } from "./_sensitivity-store";
 
 // ── GET: return cached results ──────────────────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/sensitivity");
+  const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity");
   if (backendResp) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });
@@ -43,7 +43,7 @@ export async function GET() {
 // ── POST: launch sensitivity analysis ───────────────────────────────────────
 export async function POST(_request: NextRequest) {
   try {
-    const backendResp = await proxyToBackend("/api/v1/sensitivity", {
+    const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity", {
       method: "POST",
       body: "{}",
     });
