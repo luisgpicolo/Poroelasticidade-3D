@@ -1,15 +1,13 @@
-"""Alembic environment configuration with async SQLAlchemy support."""
+"""Alembic environment configuration with sync psycopg2 support."""
 
 from __future__ import annotations
 
-import asyncio
 import os
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Import Base and all ORM models so Alembic can auto-detect schema changes.
 from src.shared.database import Base
@@ -29,8 +27,9 @@ _db_password = os.getenv("DB_PASSWORD", "changeme")
 _db_name = os.getenv("DB_NAME", "poroelastic3d")
 _default_url = f"postgresql://{_db_user}:{_db_password}@{_db_host}:{_db_port}/{_db_name}"
 url = os.getenv("DATABASE_URL", _default_url)
-# Strip async driver prefix if present (alembic uses sync connections)
-config.set_main_option("sqlalchemy.url", url.replace("+asyncpg", ""))
+# Strip async driver prefix if present (alembic uses sync psycopg2 connections)
+url = url.replace("+asyncpg", "")
+config.set_main_option("sqlalchemy.url", url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -61,23 +60,17 @@ def do_run_migrations(connection: Connection) -> None:
         context.run_migrations()
 
 
-async def run_async_migrations() -> None:
-    """Run migrations in 'online' mode with an async engine."""
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode with a sync engine (psycopg2)."""
+    connectable = create_engine(
+        config.get_main_option("sqlalchemy.url"),
         poolclass=pool.NullPool,
     )
 
-    async with connectable.connect() as connection:
-        await connection.run_sync(do_run_migrations)
+    with connectable.connect() as connection:
+        do_run_migrations(connection)
 
-    await connectable.dispose()
-
-
-def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
-    asyncio.run(run_async_migrations())
+    connectable.dispose()
 
 
 if context.is_offline_mode():
