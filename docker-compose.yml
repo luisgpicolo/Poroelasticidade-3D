@@ -12,7 +12,7 @@ services:
       - "8000:8000"
     working_dir: /app
     volumes:
-      - ./data/models:/app/data/models:ro
+      - ./data/models:/app/data/models
     env_file:
       - .env
     environment:

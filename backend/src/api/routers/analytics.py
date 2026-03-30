@@ -124,7 +124,49 @@ def _run_optimization_bg(
 # Surrogate model endpoints
 # ---------------------------------------------------------------------------
 
-_surrogate_state: dict[str, Any] = {"status": "idle", "results": None, "error": None}
+_SURROGATE_CACHE = "/app/data/models/surrogate_results.json"
+
+def _load_cached_results() -> dict | None:
+    """Load persisted surrogate results from disk if available."""
+    import json, os
+    if os.path.exists(_SURROGATE_CACHE):
+        try:
+            with open(_SURROGATE_CACHE) as f:
+                results = json.load(f)
+            # Also load FNO/PINN summaries
+            for name, path in [("fno_neural_operator", "/app/data/models/fno_training_summary.json"),
+                               ("pinn_physics_informed", "/app/data/models/pinn_training_summary.json")]:
+                if os.path.exists(path):
+                    try:
+                        with open(path) as f:
+                            summary = json.load(f)
+                        t = summary.get("test_metrics", {})
+                        inf_ms = summary.get("inference_time_ms", t.get("inference_ms_per_sample", 0.5))
+                        results["models"][name] = {
+                            "r2": {
+                                "max_displacement": t.get("r2_displacement", t.get("r2", 0)),
+                                "max_pressure": t.get("r2_pressure", 0),
+                                "consolidation_time": t.get("r2_stress", 0),
+                            },
+                            "mae": {"max_displacement": t.get("mae", 0), "max_pressure": 0, "consolidation_time": 0},
+                            "rmse": {"max_displacement": 0, "max_pressure": 0, "consolidation_time": 0},
+                            "training_time_seconds": summary.get("training", {}).get("total_time_s", 0),
+                            "inference_time_ms": round(inf_ms, 4),
+                            "speedup_vs_fem": int(10000 / max(inf_ms, 0.001)),
+                        }
+                    except Exception:
+                        pass
+            return results
+        except Exception:
+            pass
+    return None
+
+_cached = _load_cached_results()
+_surrogate_state: dict[str, Any] = {
+    "status": "completed" if _cached else "idle",
+    "results": _cached,
+    "error": None,
+}
 
 
 def _run_surrogate_training() -> None:
@@ -148,6 +190,10 @@ def _run_surrogate_training() -> None:
         if os.path.exists(results_file):
             with open(results_file) as f:
                 results = json.load(f)
+            # Also persist to mounted volume for next restart
+            os.makedirs("/app/data/models", exist_ok=True)
+            with open("/app/data/models/surrogate_results.json", "w") as f:
+                json.dump(results, f)
 
             # Include FNO results if checkpoint exists
             fno_summary = "/app/data/models/fno_training_summary.json"
