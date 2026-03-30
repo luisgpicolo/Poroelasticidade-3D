@@ -16,12 +16,16 @@ import { surrogateStore } from "./_surrogate-store";
 export async function GET() {
   const backendResp = await proxyToBackend("/api/v1/analytics/surrogates");
   if (backendResp) {
-    const data = await backendResp.json();
-    // Only use backend data if it has trained models
-    if (data.status === "completed" && data.models && Object.keys(data.models).length > 0) {
-      return NextResponse.json(data, { status: backendResp.status });
+    try {
+      const data = await backendResp.json();
+      // Use backend data if it has trained models (accept both "completed" and "ok")
+      const hasModels = data.models && Object.keys(data.models).length > 0;
+      if (hasModels) {
+        return NextResponse.json({ ...data, status: "ok" }, { status: 200 });
+      }
+    } catch {
+      // JSON parse failed — ngrok may have returned HTML
     }
-    // Fall through to in-memory store if backend has no results
   }
 
   const data = surrogateStore.getResults();
