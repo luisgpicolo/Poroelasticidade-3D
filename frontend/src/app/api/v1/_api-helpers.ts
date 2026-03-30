@@ -13,7 +13,7 @@
  * When null, routes should use in-memory stores instead of proxying.
  */
 export function getBackendUrl(): string | null {
-  return process.env.BACKEND_URL || null;
+  return process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || null;
 }
 
 /**
