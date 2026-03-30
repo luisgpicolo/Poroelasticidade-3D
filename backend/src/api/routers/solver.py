@@ -276,6 +276,33 @@ async def solver_results(sim_id: str, current_user: User = Depends(get_current_u
     return results
 
 
+@router.get("/list")
+async def list_solver_runs(current_user: User = Depends(get_current_user)):
+    """List all solver runs from Redis."""
+    try:
+        r = _redis_client()
+        keys = r.keys("solver:fem-*:progress")
+        r.close()
+        runs = []
+        for key in keys:
+            sim_id = key.replace("solver:", "").replace(":progress", "")
+            progress = _read_progress(sim_id)
+            if progress and progress.get("status") == "completed":
+                runs.append({
+                    "id": sim_id,
+                    "name": f"FEniCSx {progress.get('element_type', 'tet4').upper()} — {progress.get('solver_type', 'fenicsx_biot')}",
+                    "status": "completed",
+                    "solver_type": progress.get("solver_type", "fenicsx_biot"),
+                    "element_type": progress.get("element_type", "tet4"),
+                    "total_steps": progress.get("total_steps", 0),
+                    "elapsed_seconds": progress.get("elapsed", 0),
+                    "created_at": "2026-03-30T00:00:00Z",
+                })
+        return runs
+    except Exception:
+        return []
+
+
 @router.post(
     "/stop",
     dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],

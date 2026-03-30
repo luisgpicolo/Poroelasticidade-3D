@@ -11,8 +11,56 @@ const ELEMENT_TYPES = [
   { suffix: "hex27", label: "Hex27", fullName: "Hexaedro Lagrangiano (27 nós)",   nodes: 27, order: "Quadrático (Q2)", elements: 343 },
 ];
 
-/** GET /api/v1/simulations — list all simulations */
+export const dynamic = "force-dynamic";
+
+/** GET /api/v1/simulations — list all simulations (backend + local store) */
 export async function GET() {
+  // Try backend first
+  const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || null;
+  if (backendUrl) {
+    try {
+      const resp = await fetch(`${backendUrl}/api/v1/simulations/`, {
+        headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+        cache: "no-store",
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const backendItems = (data.items || []).map((s: Record<string, unknown>) => ({
+          ...s,
+          status: (s.status as string || "").toLowerCase(),
+        }));
+
+        // Also get completed FEniCSx solver runs from Redis
+        try {
+          const solverResp = await fetch(`${backendUrl}/api/v1/solver/list`, {
+            headers: { "ngrok-skip-browser-warning": "true" },
+            cache: "no-store",
+          });
+          if (solverResp.ok) {
+            const solverData = await solverResp.json();
+            if (Array.isArray(solverData)) {
+              backendItems.push(...solverData);
+            }
+          }
+        } catch { /* solver list not available */ }
+
+        // Merge with local store (demo sims as fallback)
+        const localSims = Array.from(store.values());
+        const allIds = new Set(backendItems.map((s: Record<string, unknown>) => s.id));
+        for (const local of localSims) {
+          if (!allIds.has(local.id)) backendItems.push(local);
+        }
+
+        return NextResponse.json(
+          backendItems.sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
+            new Date(b.created_at as string).getTime() - new Date(a.created_at as string).getTime()
+          )
+        );
+      }
+    } catch { /* fall through */ }
+  }
+
+  // Fallback to in-memory store
   const simulations = Array.from(store.values()).sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );

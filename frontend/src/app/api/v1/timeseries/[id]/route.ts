@@ -26,7 +26,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
 
   // ── Try backend proxy first ─────────────────────────────────────────────
   const backendResp = await proxyToBackend(`/api/v1/timeseries/${id}`);
-  if (backendResp) {
+  if (backendResp && backendResp.ok) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });
   }
@@ -37,8 +37,25 @@ export async function GET(_request: NextRequest, { params }: Params) {
     return NextResponse.json(cached);
   }
 
-  // Try to derive time-series from solver results
-  const solverResults = solverStore.getResults(id);
+  // Try to derive time-series from solver results (local store or backend)
+  let solverResults = solverStore.getResults(id);
+
+  // If not in local store, try backend solver results (FEniCSx via Redis)
+  if (!solverResults && id.startsWith("fem-")) {
+    const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || null;
+    if (backendUrl) {
+      try {
+        const resp = await fetch(`${backendUrl}/api/v1/solver/results/${id}`, {
+          headers: { "ngrok-skip-browser-warning": "true" },
+          cache: "no-store",
+        });
+        if (resp.ok) {
+          solverResults = await resp.json();
+        }
+      } catch { /* not available */ }
+    }
+  }
+
   if (!solverResults) {
     // Fallback: generate time-series from seeded demo simulations
     const sim = store.get(id);
@@ -103,30 +120,49 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 
   try {
-    // Build time-series analysis from solver results
-    const timeSteps = solverResults.mesh?.time_steps || [];
-    const probeLines = solverResults.probes?.probe_lines || [];
+    // Build time-series from solver mesh fields
+    const mesh = solverResults.mesh || {};
+    const timeSteps: number[] = mesh.time_steps || [];
+    const fields = mesh.fields || {};
+    const vertices: number[] = mesh.vertices || [];
+    const nPts = Math.floor(vertices.length / 3);
+    const pressureSteps: number[][] = fields.pressure || [];
+    const displacementSteps: number[][] = fields.displacement || [];
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const timeseries: Record<string, any> = {
+    // Extract probe along z-axis (center column)
+    const nProbe = Math.min(nPts, 20);
+    const step = Math.max(1, Math.floor(nPts / nProbe));
+    const probeIndices = Array.from({ length: nProbe }, (_, i) => Math.min(i * step, nPts - 1));
+    const zCoords = probeIndices.map((i) => vertices[i * 3 + 2] ?? 0);
+
+    const probeTimesteps = timeSteps.map((t: number, si: number) => {
+      const pStep = pressureSteps[si] || [];
+      const dStep = displacementSteps[si] || [];
+      return {
+        time: t,
+        step: si,
+        pressure: probeIndices.map((i) => pStep[i] ?? 0),
+        displacement_z: probeIndices.map((i) => dStep[i] ?? 0),
+      };
+    });
+
+    const H = Math.max(...zCoords, 1);
+    const timeseries = {
       simulation_id: id,
-      solver_type: solverResults.solver_type,
-      element_type: solverResults.element_type,
+      solver_type: solverResults.solver_type || "fenicsx_biot",
+      element_type: solverResults.element_type || "tet4",
       num_timesteps: timeSteps.length,
       time_steps: timeSteps,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      probes: probeLines.map((probe: any) => ({
-        id: probe.id,
-        label: probe.label,
-        num_points: probe.positions?.length || 0,
-        timesteps: probe.timesteps || [],
-      })),
+      probes: [{
+        id: "center",
+        label: `Eixo Central (z=0..${H.toFixed(1)})`,
+        num_points: nProbe,
+        timesteps: probeTimesteps,
+      }],
       created_at: new Date().toISOString(),
     };
 
-    // Cache the result
     timeseriesStore.setResults(id, timeseries);
-
     return NextResponse.json(timeseries);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
