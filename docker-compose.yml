@@ -11,6 +11,8 @@ services:
     ports:
       - "8000:8000"
     working_dir: /app
+    volumes:
+      - ./data/models:/app/data/models:ro
     env_file:
       - .env
     environment:
