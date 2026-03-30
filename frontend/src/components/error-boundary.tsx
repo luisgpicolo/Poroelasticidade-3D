@@ -122,13 +122,33 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             style={{
               fontSize: 13,
               color: "var(--text-tertiary, #606070)",
-              margin: "0 0 20px",
+              margin: "0 0 12px",
               lineHeight: 1.5,
               wordBreak: "break-word",
             }}
           >
             {error.message || "An unexpected error occurred."}
           </p>
+
+          <pre
+            style={{
+              fontSize: 10,
+              color: "#ff6b6b",
+              background: "rgba(255,0,0,0.05)",
+              border: "1px solid rgba(255,0,0,0.15)",
+              borderRadius: 6,
+              padding: 12,
+              margin: "0 0 16px",
+              textAlign: "left",
+              overflow: "auto",
+              maxHeight: 300,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-all",
+              userSelect: "all",
+            }}
+          >
+            {error.stack || "No stack trace available"}
+          </pre>
 
           <button
             onClick={this.handleReset}

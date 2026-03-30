@@ -27,17 +27,17 @@ export async function GET() {
       }));
       // Use all_trials (has full data), not convergence_history
       const trials = (bd.all_trials || []).map((t: any) => ({
-        trial: t.number ?? t.trial ?? 0,
-        displacement: t.displacement ?? 0,
-        consolidation_time: t.consolidation_time ?? 0,
+        number: t.number ?? t.trial ?? 0,
+        displacement: t.displacement ?? null,
+        consolidation_time: t.consolidation_time ?? null,
         params: t.params ?? {},
         state: t.state ?? "COMPLETE",
       }));
       // Build convergence history (running best displacement)
       let bestSoFar = Infinity;
       const history = trials.map((t: any) => {
-        if (t.displacement > 0 && t.displacement < bestSoFar) bestSoFar = t.displacement;
-        return { trial: t.trial, best_displacement: bestSoFar === Infinity ? null : bestSoFar };
+        if (t.displacement != null && t.displacement > 0 && t.displacement < bestSoFar) bestSoFar = t.displacement;
+        return { trial: t.number, best_displacement: bestSoFar === Infinity ? null : bestSoFar };
       });
       const bestDisp = pareto.length
         ? pareto.reduce((a: any, b: any) => a.displacement < b.displacement ? a : b)
