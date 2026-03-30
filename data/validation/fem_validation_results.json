@@ -1,0 +1,65 @@
+{
+  "terzaghi_1d": {
+    "benchmark": "Terzaghi_1D",
+    "sign_convention_note": "BiotSolver produces negative pore pressures under compressive loading (traction = -P0*e_z at z=0). The analytical Terzaghi solution uses positive pressure convention. FEM pressures were negated for comparison.",
+    "parameters": {
+      "E": 1000000000.0,
+      "nu": 0.25,
+      "k": 1e-14,
+      "alpha": 1.0,
+      "phi": 0.2,
+      "mu_f": 0.001,
+      "H": 1.0,
+      "P0": 1000000.0,
+      "T": 0.5,
+      "num_steps": 20,
+      "cv": 0.010565635005336178,
+      "p_init": 880469.583778015,
+      "Tv_final": 0.005282817502668089
+    },
+    "l2_relative_error": 0.01220754218116732,
+    "linf_relative_error": 0.03316196574980461,
+    "pass_2pct": true,
+    "wall_time_s": 0.6745571799983736,
+    "convergence": [
+      {
+        "nz": 4,
+        "l2_relative_error": 0.056371325771846406
+      },
+      {
+        "nz": 8,
+        "l2_relative_error": 0.01220754218116732
+      },
+      {
+        "nz": 16,
+        "l2_relative_error": 0.0022096985492973623
+      }
+    ]
+  },
+  "mandel_2d": {
+    "benchmark": "Mandel_2D",
+    "feasible": false,
+    "reason": "The Mandel problem requires plane-strain conditions with specific BCs: rigid frictionless plates on top/bottom with applied force, free-draining lateral faces, and impermeable top/bottom. The current BiotSolver hardcodes a different BC configuration (drained bottom, fixed top, roller laterals) in apply_boundary_conditions(). Implementing Mandel would require either (a) refactoring BiotSolver to accept configurable BCs, or (b) writing a separate solver. Additionally, the Mandel analytical solution involves transcendental equations for eigenvalues that depend on material parameters, making it significantly more complex than Terzaghi.",
+    "requirements_for_implementation": [
+      "Configurable boundary conditions in BiotSolver",
+      "2D plane-strain formulation (or thin 3D slab approximation)",
+      "Rigid plate BCs: uniform vertical displacement on top/bottom",
+      "Drained lateral faces (p=0 at x=+/-a)",
+      "Impermeable top/bottom (dp/dz=0)",
+      "Analytical eigenvalue solver for alpha_n: alpha_n*tan(alpha_n) = 1-nu/(nu_u-nu)"
+    ]
+  },
+  "cryer_3d": {
+    "benchmark": "Cryer_3D",
+    "feasible": false,
+    "reason": "The Cryer problem requires a sphere subjected to uniform external pressure with a drained outer surface. This requires: (1) a spherical mesh, which is incompatible with the box mesh in create_box_mesh(); (2) radially symmetric BCs with uniform pressure on the outer surface and drainage (p=0) on the outer surface; (3) the analytical solution is expressed in spherical Bessel functions. The current BiotSolver is designed exclusively for box geometries with specific face-based BCs (drained bottom, fixed top, roller laterals). A Cryer validation would need a completely different mesh and BC setup.",
+    "requirements_for_implementation": [
+      "Spherical mesh generation (Gmsh or similar)",
+      "Uniform pressure traction on outer sphere surface",
+      "Drained outer surface (p=0 at r=R)",
+      "Symmetry BCs if using 1/8 sphere",
+      "Analytical solution with spherical Bessel functions",
+      "Eigenvalue computation: tan(xi_n) = xi_n/(1 - xi_n^2 * C) where C depends on material"
+    ]
+  }
+}
