@@ -334,7 +334,7 @@ services:
       - poroelastic-net
 
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.0
     ports:
       - "3200:3200"
     volumes:
