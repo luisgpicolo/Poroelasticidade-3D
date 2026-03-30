@@ -205,7 +205,7 @@ export default function SurrogatePage() {
       const res = await fetch("/api/v1/surrogate");
       if (res.ok) {
         const data = await res.json();
-        if (data.status === "ok") {
+        if (data.status === "ok" || data.status === "completed") {
           // Ensure all required fields exist with safe defaults so the UI
           // never calls Object.keys / Object.entries on null / undefined.
           const safe: SurrogateResults = {
@@ -423,7 +423,7 @@ export default function SurrogatePage() {
                 }}
               >
                 <span>{progressMsg}</span>
-                <span style={{ fontFamily: mono }}>{progress.toFixed(1)}%</span>
+                <span style={{ fontFamily: mono }}>{(progress ?? 0).toFixed(1)}%</span>
               </div>
               <div
                 style={{
@@ -543,7 +543,7 @@ export default function SurrogatePage() {
                                 fontWeight: 600,
                               }}
                             >
-                              {avgR2.toFixed(4)}
+                              {(avgR2 ?? 0).toFixed(4)}
                             </td>
                             <td style={{ textAlign: "center", padding: "10px 4px" }}>
                               {fmt(avgMAE)}
@@ -651,7 +651,7 @@ export default function SurrogatePage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                {val.toFixed(3)}
+                                {(val ?? 0).toFixed(3)}
                               </span>
                             </div>
                           );
@@ -840,7 +840,7 @@ export default function SurrogatePage() {
                       >
                         <span>{cfg.label}</span>
                         <span style={{ fontFamily: mono, color: "var(--accent-primary)" }}>
-                          {cfg.log ? value.toExponential(2) : value.toFixed(3)} {cfg.unit}
+                          {cfg.log ? (value ?? 0).toExponential(2) : (value ?? 0).toFixed(3)} {cfg.unit}
                         </span>
                       </div>
                       <input
