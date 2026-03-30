@@ -39,9 +39,9 @@ function getSolverBaseUrl(): string {
   if (typeof window === "undefined") return "";
   const mode = localStorage.getItem("poro3d_deployment_mode");
   if (mode === "local") return "http://localhost:8000";
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
-  if (backendUrl) return backendUrl;
-  return "";
+  if (mode === "tunnel") return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+  // Cloud mode: try NEXT_PUBLIC_BACKEND_URL first, then empty (Next.js API routes)
+  return process.env.NEXT_PUBLIC_BACKEND_URL || "";
 }
 
 /** Fetch wrapper that adds ngrok-skip-browser-warning header for tunnel requests. */

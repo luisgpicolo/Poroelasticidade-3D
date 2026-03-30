@@ -5,7 +5,8 @@ LABEL description="Streamlit BI Dashboard for Poroelasticidade-3D simulation ana
 
 # System deps for PyVista (off-screen rendering)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1-mesa-glx \
+    libgl1-mesa-dri \
+    libegl1 \
     libglib2.0-0 \
     libsm6 \
     libxrender1 \

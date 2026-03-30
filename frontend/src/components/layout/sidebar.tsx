@@ -363,14 +363,13 @@ function NavLink({
 /* ── Deployment mode indicator ── */
 
 function DeploymentModeIndicator({ isCollapsed }: { isCollapsed: boolean }) {
-  const { mode, setMode, solverLabel } = useDeploymentMode();
-  const isLocal = mode === "local";
-  const color = isLocal ? "#22c55e" : "#3b82f6";
+  const { mode, solverLabel, routeLabel } = useDeploymentMode();
+  const color = mode === "cloud" ? "#f59e0b" : "#22c55e";
+  const isFEniCSx = mode !== "cloud";
 
   return (
-    <button
-      onClick={() => setMode(isLocal ? "cloud" : "local")}
-      title={`Modo: ${isLocal ? "Local (Docker)" : "Cloud (Vercel)"}\nSolver: ${solverLabel}\nClique para alternar`}
+    <div
+      title={`Solver: ${solverLabel}\nRota: ${routeLabel}`}
       style={{
         display: "flex",
         alignItems: "center",
@@ -381,23 +380,21 @@ function DeploymentModeIndicator({ isCollapsed }: { isCollapsed: boolean }) {
         borderRadius: 6,
         border: `1px solid ${color}33`,
         background: `${color}0d`,
-        cursor: "pointer",
         flexShrink: 0,
         fontSize: 10,
         fontFamily: "var(--font-mono, monospace)",
         color,
         fontWeight: 600,
         letterSpacing: "0.03em",
-        transition: "all 150ms ease",
       }}
     >
-      <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0, animation: isFEniCSx ? "none" : "pulse 2s infinite" }} />
       {!isCollapsed && (
         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {isLocal ? "LOCAL" : "CLOUD"} — {isLocal ? "FEniCSx" : "Analítico"}
+          {isFEniCSx ? "FEniCSx" : "Analitico"} — {mode === "local" ? "Docker" : mode === "tunnel" ? "Tunnel" : "Vercel"}
         </span>
       )}
-    </button>
+    </div>
   );
 }
 
