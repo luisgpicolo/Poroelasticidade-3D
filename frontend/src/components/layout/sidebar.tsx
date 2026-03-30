@@ -34,15 +34,14 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Simulations", href: "/simulations", icon: FlaskConical },
-  { label: "New Simulation", href: "/simulations/new", icon: Plus, accent: true },
+  { label: "Simulacoes", href: "/simulations", icon: FlaskConical },
+  { label: "Nova Simulacao", href: "/solver", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
-  { label: "Séries Temporais", href: "/timeseries", icon: LineChart, badge: "NEW" },
-  { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3, badge: "NEW" },
-  { label: "Experimentos", href: "/experiments", icon: Database, badge: "NEW" },
-  { label: "Otimização", href: "/optimization", icon: Target, badge: "NEW" },
-  { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit, badge: "NEW" },
-  { label: "FEniCSx Solver", href: "/solver", icon: Cpu, badge: "NEW" },
+  { label: "Series Temporais", href: "/timeseries", icon: LineChart },
+  { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3 },
+  { label: "Experimentos", href: "/experiments", icon: Database },
+  { label: "Otimizacao", href: "/optimization", icon: Target },
+  { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

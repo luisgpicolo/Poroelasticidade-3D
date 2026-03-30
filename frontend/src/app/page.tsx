@@ -30,7 +30,7 @@ export default function DashboardPage() {
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLTextAreaElement)
       ) {
-        router.push("/simulations/new");
+        router.push("/solver");
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -76,7 +76,7 @@ export default function DashboardPage() {
           </div>
 
           <Link
-            href="/simulations/new"
+            href="/solver"
             className="inline-flex items-center gap-2 font-medium"
             style={{
               backgroundColor: "var(--accent-primary)",
