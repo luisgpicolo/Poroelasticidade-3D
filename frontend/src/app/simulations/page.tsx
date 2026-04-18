@@ -76,6 +76,7 @@ export default function SimulationsPage() {
   );
   const { data: simulations, isLoading, error } = useSimulations();
   const deleteSimulation = useDeleteSimulation();
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   /* ---------- filter pill indicator refs ---------- */
   const pillContainerRef = useRef<HTMLDivElement>(null);
@@ -107,7 +108,14 @@ export default function SimulationsPage() {
   function handleDelete(e: React.MouseEvent, id: string) {
     e.preventDefault();
     e.stopPropagation();
-    deleteSimulation.mutate(id);
+    setDeleteTarget(id);
+  }
+
+  function confirmDelete() {
+    if (deleteTarget) {
+      deleteSimulation.mutate(deleteTarget);
+      setDeleteTarget(null);
+    }
   }
 
   /* ---------- render ---------- */
@@ -527,6 +535,72 @@ export default function SimulationsPage() {
               ? "Create your first simulation to get started."
               : `No simulations with status \u201c${activeFilter}\u201d.`}
           </p>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 50,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "var(--bg-overlay, rgba(0,0,0,0.7))",
+          }}
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              border: "1px solid var(--border-default)",
+              borderRadius: "var(--radius-lg, 12px)",
+              padding: "24px",
+              maxWidth: 400,
+              width: "90%",
+              boxShadow: "var(--shadow-lg, 0 8px 32px rgba(0,0,0,0.4))",
+            }}
+          >
+            <h3 style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 8px" }}>
+              Delete Simulation
+            </h3>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: "0 0 20px", lineHeight: 1.5 }}>
+              Are you sure you want to delete this simulation? This action cannot be undone.
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                onClick={() => setDeleteTarget(null)}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 6,
+                  border: "1px solid var(--border-default)",
+                  background: "transparent",
+                  color: "var(--text-secondary)",
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: "var(--status-error, #f87171)",
+                  color: "#fff",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

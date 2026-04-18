@@ -622,7 +622,7 @@ export default function OptimizationPage() {
               display: "flex",
               alignItems: "center",
               gap: 6,
-              color: "#ff4060",
+              color: "var(--status-error, #ff4060)",
               fontSize: 12,
             }}
           >
@@ -842,7 +842,7 @@ export default function OptimizationPage() {
             <BestSolutionCard
               title="Min Subsidencia"
               icon={TrendingDown}
-              iconColor="#00e68a"
+              iconColor="var(--status-success, #00e68a)"
               label="Deslocamento Maximo"
               value={results.best_min_displacement.value}
               params={results.best_min_displacement.params ?? {}}
@@ -963,7 +963,7 @@ export default function OptimizationPage() {
                     <Bar
                       dataKey="value"
                       name="Importancia"
-                      fill="#00e68a"
+                      fill="var(--status-success, #00e68a)"
                       radius={[0, 3, 3, 0]}
                     />
                   </BarChart>
@@ -1086,8 +1086,8 @@ export default function OptimizationPage() {
                           style={{
                             color:
                               t.state === "COMPLETE"
-                                ? "#00e68a"
-                                : "#ff4060",
+                                ? "var(--status-success, #00e68a)"
+                                : "var(--status-error, #ff4060)",
                             fontSize: 10,
                           }}
                         >
