@@ -1,0 +1,149 @@
+"use client";
+
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { DashboardCards } from "./dashboard-cards";
+import { RecentSimulations } from "./recent-simulations";
+import { SystemStatus } from "./system-status";
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+export default function DashboardPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (
+        e.key === "n" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        router.push("/solver");
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [router]);
+
+  return (
+    <div
+      className="h-full overflow-y-auto"
+      style={{ backgroundColor: "var(--bg-base)" }}
+    >
+      <div
+        className="w-full px-10 py-8"
+        style={{ maxWidth: "1400px" }}
+      >
+        {/* Header */}
+        <div
+          className="flex items-center justify-between mb-8"
+          style={{
+            animation: "slide-up 400ms ease both",
+          }}
+        >
+          <div>
+            <h1
+              className="font-semibold tracking-tight"
+              style={{
+                fontSize: "20px",
+                color: "var(--text-primary)",
+              }}
+            >
+              Dashboard
+            </h1>
+            <p
+              style={{
+                fontSize: "13px",
+                color: "var(--text-tertiary)",
+                fontFamily: "var(--font-mono)",
+                marginTop: "2px",
+              }}
+            >
+              {formatDate(new Date())}
+            </p>
+          </div>
+
+          <Link
+            href="/solver"
+            className="inline-flex items-center gap-2 font-medium"
+            style={{
+              backgroundColor: "var(--accent-primary)",
+              color: "var(--bg-base)",
+              borderRadius: "var(--radius-md)",
+              padding: "8px 16px",
+              fontSize: "13px",
+              transition: "background-color var(--transition-base)",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "var(--accent-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "var(--accent-primary)";
+            }}
+          >
+            <Plus size={15} strokeWidth={2} />
+            New Simulation
+            <kbd
+              style={{
+                fontSize: "11px",
+                fontFamily: "var(--font-mono)",
+                backgroundColor: "rgba(0, 0, 0, 0.2)",
+                borderRadius: "var(--radius-sm)",
+                padding: "1px 6px",
+                marginLeft: "4px",
+                opacity: 0.7,
+              }}
+            >
+              N
+            </kbd>
+          </Link>
+        </div>
+
+        {/* Metric Cards */}
+        <div
+          style={{
+            animation: "slide-up 400ms ease 60ms both",
+          }}
+        >
+          <DashboardCards />
+        </div>
+
+        {/* Content Grid */}
+        <div
+          className="grid gap-6"
+          style={{
+            marginTop: "24px",
+            gridTemplateColumns: "2fr 1fr",
+          }}
+        >
+          <div
+            style={{
+              animation: "slide-up 400ms ease 120ms both",
+            }}
+          >
+            <RecentSimulations />
+          </div>
+          <div
+            style={{
+              animation: "slide-up 400ms ease 180ms both",
+            }}
+          >
+            <SystemStatus />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

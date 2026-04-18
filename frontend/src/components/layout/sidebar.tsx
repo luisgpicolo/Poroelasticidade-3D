@@ -16,6 +16,7 @@ import {
   ChevronsRight,
   Database,
   Target,
+  BookOpen,
 } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useSidebar } from "@/app/providers";
@@ -33,7 +34,8 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard },
+  { label: "Guia da Plataforma", href: "/", icon: BookOpen },
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Simulacoes", href: "/simulations", icon: FlaskConical },
   { label: "Nova Simulacao", href: "/solver", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },

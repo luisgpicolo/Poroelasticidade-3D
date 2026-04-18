@@ -13,19 +13,19 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── Backgrounds — AMOLED true black with subtle gray lifts ── */
+  /* ── Backgrounds — AMOLED pure black, minimal lifts ── */
   --bg-base: #000000;
-  --bg-surface: #0a0a0a;
-  --bg-elevated: #111111;
-  --bg-hover: #161618;
-  --bg-active: #1a1a2e;
-  --bg-overlay: rgba(0, 0, 0, 0.85);
+  --bg-surface: #050506;
+  --bg-elevated: #0a0a0c;
+  --bg-hover: #0f0f13;
+  --bg-active: #12122a;
+  --bg-overlay: rgba(0, 0, 0, 0.92);
   --bg-viewport: #000000;
 
-  /* ── Borders — very subtle, nearly invisible on AMOLED ── */
-  --border-subtle: #141416;
-  --border-default: #1e1e24;
-  --border-strong: #2a2a36;
+  /* ── Borders — whisper-thin, just enough to separate elements ── */
+  --border-subtle: #0e0e12;
+  --border-default: #161620;
+  --border-strong: #1e1e2c;
   --border-focus: #6366f1;
 
   /* ── Text — high contrast against pure black, AAA compliant ── */
