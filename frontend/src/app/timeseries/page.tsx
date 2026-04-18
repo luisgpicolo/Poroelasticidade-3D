@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   LineChart,
   Line,
@@ -613,6 +614,7 @@ export default function TimeSeriesPage() {
   const [result, setResult] = useState<TimeSeriesResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expandedChart, setExpandedChart] = useState<string | null>(null);
 
   // Fetch simulation list
   useEffect(() => {
@@ -814,10 +816,180 @@ export default function TimeSeriesPage() {
               gap: 16,
             }}
           >
-            <PressureArimaChart data={result} />
-            <DisplacementChangePointChart data={result} />
-            <ExponentialDecayChart data={result} />
-            <LogLinearRegressionChart data={result} />
+            <Drilldown
+              expanded={expandedChart === "pressure-arima"}
+              onToggle={() => setExpandedChart(expandedChart === "pressure-arima" ? null : "pressure-arima")}
+              accentColor="var(--accent-primary)"
+              detail={
+                <DrilldownSection title="Forecast Details">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ARIMA/SARIMAX</span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Order: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.arima?.order ? `(${result.arima.order.join(",")})` : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>AIC: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.arima?.aic != null ? result.arima.aic.toFixed(2) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>BIC: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Forecast points: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.arima?.forecast?.length ?? 0}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Confidence: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>95% CI (default)</span>
+                    </div>
+                  </div>
+                  {result?.arima?.error && (
+                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.arima.error}</div>
+                  )}
+                </DrilldownSection>
+              }
+            >
+              <PressureArimaChart data={result} />
+            </Drilldown>
+
+            <Drilldown
+              expanded={expandedChart === "displacement-cp"}
+              onToggle={() => setExpandedChart(expandedChart === "displacement-cp" ? null : "displacement-cp")}
+              accentColor="var(--accent-primary)"
+              detail={
+                <DrilldownSection title="Change Point Analysis">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>PELT / Ruptures</span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Pressure CPs: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.change_points?.pressure?.length ?? 0}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Displacement CPs: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.change_points?.displacement?.length ?? 0}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Total time steps: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.time_series_data?.times?.length ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                </DrilldownSection>
+              }
+            >
+              <DisplacementChangePointChart data={result} />
+            </Drilldown>
+
+            <Drilldown
+              expanded={expandedChart === "exp-decay"}
+              onToggle={() => setExpandedChart(expandedChart === "exp-decay" ? null : "exp-decay")}
+              accentColor="var(--accent-primary)"
+              detail={
+                <DrilldownSection title="Exponential Decay Fit">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>p(t) = p0 * exp(-t/tau)</span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>R²: </span>
+                      <span style={{ color: r2Color(result?.exponential_fit?.r_squared), fontFamily: mono }}>
+                        {result?.exponential_fit?.r_squared != null ? result.exponential_fit.r_squared.toFixed(6) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>p0: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.exponential_fit?.p0 != null ? result.exponential_fit.p0.toExponential(3) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Tau: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.exponential_fit?.tau != null ? result.exponential_fit.tau.toFixed(4) + "s" : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>cv analytical: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.exponential_fit?.cv_analytical != null ? result.exponential_fit.cv_analytical.toExponential(2) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>cv fitted: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.exponential_fit?.cv_fitted != null ? result.exponential_fit.cv_fitted.toExponential(2) : "--"}
+                      </span>
+                    </div>
+                  </div>
+                  {result?.exponential_fit?.error && (
+                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.exponential_fit.error}</div>
+                  )}
+                </DrilldownSection>
+              }
+            >
+              <ExponentialDecayChart data={result} />
+            </Drilldown>
+
+            <Drilldown
+              expanded={expandedChart === "log-regression"}
+              onToggle={() => setExpandedChart(expandedChart === "log-regression" ? null : "log-regression")}
+              accentColor="var(--accent-primary)"
+              detail={
+                <DrilldownSection title="Log-Linear Regression">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ln(p) = slope * t + intercept</span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>R²: </span>
+                      <span style={{ color: r2Color(result?.regression?.r_squared), fontFamily: mono }}>
+                        {result?.regression?.r_squared != null ? result.regression.r_squared.toFixed(6) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Slope: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "--"}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: "var(--text-tertiary)" }}>Intercept: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
+                        {result?.regression?.intercept != null ? result.regression.intercept.toFixed(4) : "--"}
+                      </span>
+                    </div>
+                  </div>
+                  {result?.regression?.error && (
+                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.regression.error}</div>
+                  )}
+                </DrilldownSection>
+              }
+            >
+              <LogLinearRegressionChart data={result} />
+            </Drilldown>
           </div>
         </>
       )}

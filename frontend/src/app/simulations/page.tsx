@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Plus, FlaskConical, Trash2 } from "lucide-react";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { useSimulations, useDeleteSimulation } from "@/hooks/use-simulation";
 import type { SimulationStatus } from "@/types/simulation";
 
@@ -77,6 +78,7 @@ export default function SimulationsPage() {
   const { data: simulations, isLoading, error } = useSimulations();
   const deleteSimulation = useDeleteSimulation();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [expandedSim, setExpandedSim] = useState<string | null>(null);
 
   /* ---------- filter pill indicator refs ---------- */
   const pillContainerRef = useRef<HTMLDivElement>(null);
@@ -383,126 +385,250 @@ export default function SimulationsPage() {
           </div>
 
           {/* rows */}
-          {filtered.map((sim, idx) => (
-            <div
-              key={sim.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => router.push(`/simulations/${sim.id}`)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter")
-                  router.push(`/simulations/${sim.id}`);
-              }}
-              className="group"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                padding: "0 16px",
-                height: 44,
-                gap: 8,
-                borderBottom: "1px solid var(--border-subtle)",
-                cursor: "pointer",
-                transition: "background-color 150ms",
-                animation: `sim-slide-up 300ms ${idx * 40}ms both`,
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = "transparent";
-              }}
-            >
-              {/* Name */}
-              <span
-                style={{
-                  flex: "2.5",
-                  fontSize: 14,
-                  fontWeight: 500,
-                  color: "var(--text-primary)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {sim.name}
-              </span>
+          {filtered.map((sim, idx) => {
+            const statusAccent =
+              sim.status === "completed" ? "var(--status-success, #34d399)" :
+              sim.status === "running" ? "var(--status-running, #60a5fa)" :
+              sim.status === "failed" ? "var(--status-error, #f87171)" :
+              "var(--text-tertiary)";
 
-              {/* Status dot */}
-              <span
-                style={{
-                  flex: "0.8",
-                  display: "flex",
-                  alignItems: "center",
-                }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    backgroundColor: STATUS_DOT_COLORS[sim.status],
-                    flexShrink: 0,
-                  }}
-                />
-              </span>
+            const geoParams = sim.geometry_parameters ?? {};
+            const geoKeys = Object.keys(geoParams);
+            const geoDims = geoKeys.length === 3
+              ? `${Object.values(geoParams)[0]} x ${Object.values(geoParams)[1]} x ${Object.values(geoParams)[2]} m`
+              : formatGeometry(sim.geometry_type, sim.geometry_parameters);
 
-              {/* Geometry */}
-              <span
-                style={{
-                  flex: "1.5",
-                  fontSize: 13,
-                  color: "var(--text-tertiary)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {formatGeometry(sim.geometry_type, sim.geometry_parameters)}
-              </span>
+            return (
+              <Drilldown
+                key={sim.id}
+                expanded={expandedSim === sim.id}
+                onToggle={() => setExpandedSim(expandedSim === sim.id ? null : sim.id)}
+                accentColor={statusAccent}
+                detail={
+                  <>
+                    <DrilldownSection title="Configuração">
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>Geometria: </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.geometry_type} ({geoDims})
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>E (Young): </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>nu (Poisson): </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.material_properties?.poisson_ratio ?? "--"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>k (Permeability): </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.material_properties?.permeability?.toExponential(2) ?? "--"} m/s
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>Biot coeff: </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.material_properties?.biot_coefficient ?? "--"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "var(--text-tertiary)" }}>Porosity: </span>
+                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.material_properties?.porosity ?? "--"}
+                          </span>
+                        </div>
+                      </div>
+                    </DrilldownSection>
 
-              {/* Created */}
-              <span
-                style={{
-                  flex: "1.2",
-                  fontSize: 13,
-                  fontFamily: "var(--font-mono, monospace)",
-                  color: "var(--text-tertiary)",
-                }}
-              >
-                {relativeTime(sim.created_at)}
-              </span>
+                    <DrilldownSection title="Status">
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, marginBottom: 8 }}>
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: "50%",
+                            backgroundColor: STATUS_DOT_COLORS[sim.status],
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ color: "var(--text-primary)", textTransform: "capitalize", fontWeight: 500 }}>
+                          {sim.status}
+                        </span>
+                        {sim.error_message && (
+                          <span style={{ color: "var(--status-error, #f87171)", fontSize: 12 }}>
+                            — {sim.error_message}
+                          </span>
+                        )}
+                      </div>
+                      {sim.status === "running" && (
+                        <div style={{ marginTop: 4 }}>
+                          <div style={{
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: "rgba(255,255,255,0.08)",
+                            overflow: "hidden",
+                          }}>
+                            <div style={{
+                              height: "100%",
+                              width: `${(sim.progress ?? 0) * 100}%`,
+                              backgroundColor: "var(--status-running, #60a5fa)",
+                              borderRadius: 3,
+                              transition: "width 300ms ease",
+                            }} />
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 4, fontFamily: "var(--font-mono, monospace)" }}>
+                            {sim.current_step ?? 0} / {sim.total_steps ?? "?"} steps ({((sim.progress ?? 0) * 100).toFixed(0)}%)
+                          </div>
+                        </div>
+                      )}
+                    </DrilldownSection>
 
-              {/* Delete */}
-              <span style={{ flex: "0.4", display: "flex", justifyContent: "flex-end" }}>
-                <button
-                  onClick={(e) => handleDelete(e, sim.id)}
-                  title="Delete simulation"
+                    <div style={{ marginTop: 12 }}>
+                      <button
+                        onClick={() => router.push(`/simulations/${sim.id}`)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          padding: "8px 16px",
+                          borderRadius: 6,
+                          border: "1px solid var(--border-subtle)",
+                          background: "var(--bg-elevated)",
+                          color: "var(--text-primary)",
+                          fontSize: 13,
+                          fontWeight: 500,
+                          cursor: "pointer",
+                          transition: "background 150ms",
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-hover)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = "var(--bg-elevated)"; }}
+                      >
+                        Abrir Detalhes Completos &rarr;
+                      </button>
+                    </div>
+                  </>
+                }
+              >
+                <div
+                  className="group"
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    justifyContent: "center",
-                    padding: 4,
-                    border: "none",
-                    borderRadius: 4,
-                    background: "transparent",
-                    color: "var(--text-tertiary)",
+                    padding: "0 16px",
+                    height: 44,
+                    gap: 8,
+                    borderBottom: "1px solid var(--border-subtle)",
                     cursor: "pointer",
-                    opacity: 0,
-                    transition: "opacity 150ms, color 150ms",
+                    transition: "background-color 150ms",
+                    animation: `sim-slide-up 300ms ${idx * 40}ms both`,
                   }}
-                  className="group-hover:!opacity-100"
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.color = "var(--status-error, #f87171)";
+                    e.currentTarget.style.backgroundColor = "var(--bg-hover)";
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.color = "var(--text-tertiary)";
+                    e.currentTarget.style.backgroundColor = "transparent";
                   }}
                 >
-                  <Trash2 size={14} />
-                </button>
-              </span>
-            </div>
-          ))}
+                  {/* Name */}
+                  <span
+                    style={{
+                      flex: "2.5",
+                      fontSize: 14,
+                      fontWeight: 500,
+                      color: "var(--text-primary)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {sim.name}
+                  </span>
+
+                  {/* Status dot */}
+                  <span
+                    style={{
+                      flex: "0.8",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        backgroundColor: STATUS_DOT_COLORS[sim.status],
+                        flexShrink: 0,
+                      }}
+                    />
+                  </span>
+
+                  {/* Geometry */}
+                  <span
+                    style={{
+                      flex: "1.5",
+                      fontSize: 13,
+                      color: "var(--text-tertiary)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {formatGeometry(sim.geometry_type, sim.geometry_parameters)}
+                  </span>
+
+                  {/* Created */}
+                  <span
+                    style={{
+                      flex: "1.2",
+                      fontSize: 13,
+                      fontFamily: "var(--font-mono, monospace)",
+                      color: "var(--text-tertiary)",
+                    }}
+                  >
+                    {relativeTime(sim.created_at)}
+                  </span>
+
+                  {/* Delete */}
+                  <span style={{ flex: "0.4", display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      onClick={(e) => handleDelete(e, sim.id)}
+                      title="Delete simulation"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 4,
+                        border: "none",
+                        borderRadius: 4,
+                        background: "transparent",
+                        color: "var(--text-tertiary)",
+                        cursor: "pointer",
+                        opacity: 0,
+                        transition: "opacity 150ms, color 150ms",
+                      }}
+                      className="group-hover:!opacity-100"
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = "var(--status-error, #f87171)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = "var(--text-tertiary)";
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                </div>
+              </Drilldown>
+            );
+          })}
         </div>
       )}
 

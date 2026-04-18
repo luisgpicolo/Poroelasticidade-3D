@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   ScatterChart,
   Scatter,
@@ -178,6 +179,7 @@ function Badge({ children, color }: { children: React.ReactNode; color: string }
 /* ------------------------------------------------------------------ */
 
 export default function SurrogatePage() {
+  const [expandedModel, setExpandedModel] = useState<string | null>(null);
   const [results, setResults] = useState<SurrogateResults | null>(null);
   const [loading, setLoading] = useState(false);
   const [training, setTraining] = useState(false);
@@ -510,53 +512,183 @@ export default function SurrogatePage() {
                         const maeVals = Object.values(m.mae ?? {});
                         const avgMAE =
                           maeVals.length > 0 ? maeVals.reduce((a, b) => a + b, 0) / maeVals.length : 0;
+                        const rmseVals = Object.values(m.rmse ?? {});
+                        const avgRMSE =
+                          rmseVals.length > 0 ? rmseVals.reduce((a, b) => a + b, 0) / rmseVals.length : 0;
                         const isBest = name === results.best_model;
 
                         return (
-                          <tr
-                            key={name}
-                            style={{
-                              borderBottom: "1px solid var(--border-subtle)",
-                              background: isBest ? "var(--accent-primary)11" : undefined,
-                            }}
-                          >
-                            <td style={{ padding: "10px 8px", display: "flex", alignItems: "center", gap: 8 }}>
-                              <span
-                                style={{
-                                  width: 8,
-                                  height: 8,
-                                  borderRadius: "50%",
-                                  background: MODEL_COLORS[name] || "#888",
-                                  flexShrink: 0,
-                                }}
-                              />
-                              <span style={{ fontFamily: "inherit", fontWeight: isBest ? 700 : 400 }}>
-                                {MODEL_LABELS[name] || name}
-                              </span>
-                              {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
-                            </td>
-                            <td
-                              style={{
-                                textAlign: "center",
-                                padding: "10px 4px",
-                                color: r2Color(avgR2),
-                                fontWeight: 600,
-                              }}
-                            >
-                              {(avgR2 ?? 0).toFixed(4)}
-                            </td>
-                            <td style={{ textAlign: "center", padding: "10px 4px" }}>
-                              {fmt(avgMAE)}
-                            </td>
-                            <td
-                              style={{
-                                textAlign: "center",
-                                padding: "10px 4px",
-                                color: "var(--accent-primary)",
-                                fontWeight: 600,
-                              }}
-                            >
-                              {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
+                          <tr key={name} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                            <td colSpan={4} style={{ padding: 0 }}>
+                              <Drilldown
+                                expanded={expandedModel === name}
+                                onToggle={() => setExpandedModel(expandedModel === name ? null : name)}
+                                accentColor={MODEL_COLORS[name] || "var(--accent-primary)"}
+                                detail={
+                                  <DrilldownSection title="Metricas Detalhadas" accentColor={MODEL_COLORS[name]}>
+                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                                      {/* R2 per target */}
+                                      {Object.entries(m.r2 ?? {}).map(([target, val]) => (
+                                        <div
+                                          key={`r2-${target}`}
+                                          style={{
+                                            padding: "10px 12px",
+                                            borderRadius: 6,
+                                            background: "var(--bg-surface)",
+                                            border: "1px solid var(--border-subtle)",
+                                          }}
+                                        >
+                                          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                                            <span
+                                              style={{
+                                                width: 6,
+                                                height: 6,
+                                                borderRadius: "50%",
+                                                background: r2Color(val),
+                                                flexShrink: 0,
+                                              }}
+                                            />
+                                            <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                              R2 - {TARGET_LABELS[target]?.split(" ")[0] || target}
+                                            </span>
+                                          </div>
+                                          <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: r2Color(val) }}>
+                                            {(val ?? 0).toFixed(4)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                      {/* MAE */}
+                                      <div
+                                        style={{
+                                          padding: "10px 12px",
+                                          borderRadius: 6,
+                                          background: "var(--bg-surface)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                                          MAE (medio)
+                                        </div>
+                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                          {fmt(avgMAE)}
+                                        </span>
+                                      </div>
+                                      {/* RMSE */}
+                                      <div
+                                        style={{
+                                          padding: "10px 12px",
+                                          borderRadius: 6,
+                                          background: "var(--bg-surface)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                                          RMSE (medio)
+                                        </div>
+                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                          {fmt(avgRMSE)}
+                                        </span>
+                                      </div>
+                                      {/* Training Time */}
+                                      <div
+                                        style={{
+                                          padding: "10px 12px",
+                                          borderRadius: 6,
+                                          background: "var(--bg-surface)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                                          Tempo Treinamento
+                                        </div>
+                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                          {(m.training_time_seconds ?? 0).toFixed(2)}s
+                                        </span>
+                                      </div>
+                                      {/* Inference Time */}
+                                      <div
+                                        style={{
+                                          padding: "10px 12px",
+                                          borderRadius: 6,
+                                          background: "var(--bg-surface)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                                          Tempo Inferencia
+                                        </div>
+                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                          {(m.inference_time_ms ?? 0).toFixed(2)}ms
+                                        </span>
+                                      </div>
+                                      {/* Speedup */}
+                                      <div
+                                        style={{
+                                          padding: "10px 12px",
+                                          borderRadius: 6,
+                                          background: "var(--bg-surface)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }}
+                                      >
+                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                                          Speedup vs FEM
+                                        </div>
+                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--accent-primary)" }}>
+                                          {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </DrilldownSection>
+                                }
+                              >
+                                <div
+                                  style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "1fr 1fr 1fr 1fr",
+                                    alignItems: "center",
+                                    background: isBest ? "var(--accent-primary)11" : undefined,
+                                  }}
+                                >
+                                  <div style={{ padding: "10px 8px", display: "flex", alignItems: "center", gap: 8 }}>
+                                    <span
+                                      style={{
+                                        width: 8,
+                                        height: 8,
+                                        borderRadius: "50%",
+                                        background: MODEL_COLORS[name] || "#888",
+                                        flexShrink: 0,
+                                      }}
+                                    />
+                                    <span style={{ fontFamily: "inherit", fontWeight: isBest ? 700 : 400 }}>
+                                      {MODEL_LABELS[name] || name}
+                                    </span>
+                                    {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
+                                  </div>
+                                  <div
+                                    style={{
+                                      textAlign: "center",
+                                      padding: "10px 4px",
+                                      color: r2Color(avgR2),
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {(avgR2 ?? 0).toFixed(4)}
+                                  </div>
+                                  <div style={{ textAlign: "center", padding: "10px 4px" }}>
+                                    {fmt(avgMAE)}
+                                  </div>
+                                  <div
+                                    style={{
+                                      textAlign: "center",
+                                      padding: "10px 4px",
+                                      color: "var(--accent-primary)",
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
+                                  </div>
+                                </div>
+                              </Drilldown>
                             </td>
                           </tr>
                         );

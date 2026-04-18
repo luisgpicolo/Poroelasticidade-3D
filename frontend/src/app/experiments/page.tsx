@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   Database,
   RefreshCw,
@@ -87,7 +88,7 @@ export default function ExperimentsPage() {
   const [sortAsc, setSortAsc] = useState(false);
 
   // Expansion
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedExp, setExpandedId] = useState<string | null>(null);
   const [expandedDetail, setExpandedDetail] = useState<ExperimentDetail | null>(null);
 
   // Comparison selection
@@ -142,7 +143,7 @@ export default function ExperimentsPage() {
   /* ── Expand detail ── */
 
   const handleExpand = async (id: string) => {
-    if (expandedId === id) {
+    if (expandedExp === id) {
       setExpandedId(null);
       setExpandedDetail(null);
       return;
@@ -391,93 +392,144 @@ export default function ExperimentsPage() {
             )}
             {sorted.map((exp) => (
               <React.Fragment key={exp.id}>
-                <tr
-                  style={{
-                    background: selectedIds.has(exp.id) ? "rgba(59,130,246,0.08)" : "transparent",
-                    transition: "background 150ms",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!selectedIds.has(exp.id))
-                      (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.02)";
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!selectedIds.has(exp.id))
-                      (e.currentTarget as HTMLElement).style.background = "transparent";
-                  }}
-                >
-                  {/* Checkbox */}
-                  <td style={styles.td}>
-                    <button
-                      onClick={() => toggleSelect(exp.id)}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-tertiary)", padding: 0 }}
-                    >
-                      {selectedIds.has(exp.id) ? (
-                        <CheckSquare size={16} style={{ color: "#60a5fa" }} />
-                      ) : (
-                        <Square size={16} />
-                      )}
-                    </button>
-                  </td>
-                  {/* ID */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 11 }}>
-                    {exp.id.slice(0, 20)}...
-                  </td>
-                  {/* Name */}
-                  <td style={styles.td}>{exp.name}</td>
-                  {/* Tags */}
-                  <td style={styles.td}>
-                    {(exp.tags ?? []).map((tag) => (
-                      <span key={tag} style={{ ...styles.badge, ...(TAG_COLORS[tag] || { bg: "#333", fg: "#aaa" }), background: TAG_COLORS[tag]?.bg, color: TAG_COLORS[tag]?.fg }}>
-                        {tag.replace("_", " ")}
-                      </span>
-                    ))}
-                  </td>
-                  {/* Date */}
-                  <td style={{ ...styles.td, fontSize: 12 }}>
-                    {new Date(exp.created_at).toLocaleDateString("pt-BR")}{" "}
-                    <span style={{ color: "var(--text-tertiary)" }}>
-                      {new Date(exp.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </td>
-                  {/* Duration */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                    {exp.duration_s != null ? formatDuration(exp.duration_s) : "—"}
-                  </td>
-                  {/* Status */}
-                  <td style={styles.td}>
-                    <span
-                      style={{
-                        ...styles.badge,
-                        background: exp.status === "completed" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)",
-                        color: exp.status === "completed" ? "#4ade80" : "#f87171",
-                      }}
-                    >
-                      {exp.status}
-                    </span>
-                  </td>
-                  {/* Key metric */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                    {formatKeyMetric(exp.key_metric)}
-                  </td>
-                  {/* Expand */}
-                  <td style={styles.td}>
-                    <button
-                      onClick={() => handleExpand(exp.id)}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-tertiary)", padding: 0 }}
-                    >
-                      {expandedId === exp.id ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                    </button>
-                  </td>
-                </tr>
+                <Drilldown
+                  expanded={expandedExp === exp.id}
+                  onToggle={() => handleExpand(exp.id)}
+                  accentColor="var(--accent-primary)"
+                  detail={
+                    <>
+                      <DrilldownSection title="Hiperparâmetros">
+                        {expandedDetail ? (
+                          Object.keys(expandedDetail.params || {}).length > 0 ? (
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
+                              {Object.entries(expandedDetail.params || {}).map(([k, v]) => (
+                                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                                  <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
+                                  <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{JSON.stringify(v)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhum parâmetro registrado</span>
+                          )
+                        ) : (
+                          <div style={{ color: "var(--text-tertiary)", fontSize: 13 }}>
+                            <Loader2 size={14} style={{ animation: "spin 1s linear infinite", display: "inline", marginRight: 8 }} />
+                            Carregando...
+                          </div>
+                        )}
+                      </DrilldownSection>
 
-                {/* Expanded detail row */}
-                {expandedId === exp.id && (
-                  <tr>
-                    <td colSpan={9} style={{ padding: 0, borderTop: "none" }}>
-                      <ExpandedDetail detail={expandedDetail} />
+                      <DrilldownSection title="Métricas (R², MAE, RMSE, training_time)">
+                        {expandedDetail ? (
+                          Object.keys(expandedDetail.metrics || {}).length > 0 ? (
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
+                              {Object.entries(expandedDetail.metrics || {}).map(([k, v]) => (
+                                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                                  <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
+                                  <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>
+                                    {typeof v === "number" ? v.toFixed(6) : JSON.stringify(v)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhuma métrica registrada</span>
+                          )
+                        ) : (
+                          <div style={{ color: "var(--text-tertiary)", fontSize: 13 }}>
+                            <Loader2 size={14} style={{ animation: "spin 1s linear infinite", display: "inline", marginRight: 8 }} />
+                            Carregando...
+                          </div>
+                        )}
+                      </DrilldownSection>
+
+                      {expandedDetail && (expandedDetail.artifacts ?? []).length > 0 && (
+                        <DrilldownSection title="Artefatos">
+                          {(expandedDetail.artifacts ?? []).map((a, i) => (
+                            <div key={i} style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", padding: "2px 0" }}>
+                              {a}
+                            </div>
+                          ))}
+                        </DrilldownSection>
+                      )}
+                    </>
+                  }
+                >
+                  <tr
+                    style={{
+                      background: selectedIds.has(exp.id) ? "rgba(59,130,246,0.08)" : "transparent",
+                      transition: "background 150ms",
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!selectedIds.has(exp.id))
+                        (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.02)";
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!selectedIds.has(exp.id))
+                        (e.currentTarget as HTMLElement).style.background = "transparent";
+                    }}
+                  >
+                    {/* Checkbox */}
+                    <td style={styles.td} onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); toggleSelect(exp.id); }}
+                        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-tertiary)", padding: 0 }}
+                      >
+                        {selectedIds.has(exp.id) ? (
+                          <CheckSquare size={16} style={{ color: "#60a5fa" }} />
+                        ) : (
+                          <Square size={16} />
+                        )}
+                      </button>
+                    </td>
+                    {/* ID */}
+                    <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 11 }}>
+                      {exp.id.slice(0, 20)}...
+                    </td>
+                    {/* Name */}
+                    <td style={styles.td}>{exp.name}</td>
+                    {/* Tags */}
+                    <td style={styles.td}>
+                      {(exp.tags ?? []).map((tag) => (
+                        <span key={tag} style={{ ...styles.badge, ...(TAG_COLORS[tag] || { bg: "#333", fg: "#aaa" }), background: TAG_COLORS[tag]?.bg, color: TAG_COLORS[tag]?.fg }}>
+                          {tag.replace("_", " ")}
+                        </span>
+                      ))}
+                    </td>
+                    {/* Date */}
+                    <td style={{ ...styles.td, fontSize: 12 }}>
+                      {new Date(exp.created_at).toLocaleDateString("pt-BR")}{" "}
+                      <span style={{ color: "var(--text-tertiary)" }}>
+                        {new Date(exp.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </td>
+                    {/* Duration */}
+                    <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
+                      {exp.duration_s != null ? formatDuration(exp.duration_s) : "—"}
+                    </td>
+                    {/* Status */}
+                    <td style={styles.td}>
+                      <span
+                        style={{
+                          ...styles.badge,
+                          background: exp.status === "completed" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)",
+                          color: exp.status === "completed" ? "#4ade80" : "#f87171",
+                        }}
+                      >
+                        {exp.status}
+                      </span>
+                    </td>
+                    {/* Key metric */}
+                    <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
+                      {formatKeyMetric(exp.key_metric)}
+                    </td>
+                    {/* Expand indicator */}
+                    <td style={styles.td}>
+                      {expandedExp === exp.id ? <ChevronUp size={16} style={{ color: "var(--text-tertiary)" }} /> : <ChevronDown size={16} style={{ color: "var(--text-tertiary)" }} />}
                     </td>
                   </tr>
-                )}
+                </Drilldown>
               </React.Fragment>
             ))}
           </tbody>

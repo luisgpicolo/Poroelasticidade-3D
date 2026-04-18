@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   XAxis,
   YAxis,
@@ -209,6 +210,7 @@ function DarkTooltip({
 
 export default function AnalyticsPage() {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
+  const [expandedCard, setExpandedCard] = useState<string | null>(null);
 
   const { data: models, isLoading: modelsLoading } = useQuery<
     SurrogateModel[]
@@ -380,74 +382,97 @@ export default function AnalyticsPage() {
                     {models.map((model) => (
                       <tr
                         key={model.id}
-                        onClick={() => setSelectedModel(model.id)}
                         style={{
-                          height: 36,
                           borderBottom: "1px solid var(--border-subtle)",
-                          cursor: "pointer",
-                          transition: "background-color 0.15s",
                         }}
-                        onMouseEnter={(e) =>
-                          (e.currentTarget.style.backgroundColor =
-                            "var(--bg-hover)")
-                        }
-                        onMouseLeave={(e) =>
-                          (e.currentTarget.style.backgroundColor =
-                            "transparent")
-                        }
                       >
-                        <td
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 500,
-                            fontFamily: mono,
-                            color: "var(--text-primary)",
-                            padding: "0 12px",
-                          }}
-                        >
-                          {model.name}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: 13,
-                            fontFamily: mono,
-                            color: "var(--text-secondary)",
-                            padding: "0 12px",
-                          }}
-                        >
-                          {model.model_type}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: 13,
-                            fontFamily: mono,
-                            color: r2Color(model.r2_score),
-                            padding: "0 12px",
-                            fontWeight: 500,
-                          }}
-                        >
-                          {model.r2_score?.toFixed(4) ?? "--"}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: 13,
-                            fontFamily: mono,
-                            color: "var(--text-secondary)",
-                            padding: "0 12px",
-                          }}
-                        >
-                          {model.training_samples?.toLocaleString() ?? "--"}
-                        </td>
-                        <td
-                          style={{
-                            fontSize: 13,
-                            fontFamily: mono,
-                            color: "var(--text-tertiary)",
-                            padding: "0 12px",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {formatDate(model.created_at)}
+                        <td colSpan={5} style={{ padding: 0 }}>
+                          <Drilldown
+                            expanded={expandedCard === model.id}
+                            onToggle={() => {
+                              setExpandedCard(expandedCard === model.id ? null : model.id);
+                              setSelectedModel(model.id);
+                            }}
+                            accentColor={r2Color(model.r2_score)}
+                            detail={
+                              <DrilldownSection title="Detailed Metrics" accentColor={r2Color(model.r2_score)}>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                                  {/* R2 Score */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                                      <span style={{ width: 6, height: 6, borderRadius: "50%", background: r2Color(model.r2_score), flexShrink: 0 }} />
+                                      <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>R2 Score</span>
+                                    </div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: r2Color(model.r2_score) }}>
+                                      {model.r2_score?.toFixed(4) ?? "--"}
+                                    </span>
+                                  </div>
+                                  {/* MAE */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>MAE</div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                      {model.mae?.toFixed(6) ?? "--"}
+                                    </span>
+                                  </div>
+                                  {/* RMSE */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>RMSE</div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                      {model.rmse?.toFixed(6) ?? "--"}
+                                    </span>
+                                  </div>
+                                  {/* Training Samples */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Training Samples</div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                      {model.training_samples?.toLocaleString() ?? "--"}
+                                    </span>
+                                  </div>
+                                  {/* Input Parameters */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Input Params</div>
+                                    <span style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
+                                      {model.input_parameters?.join(", ") || "--"}
+                                    </span>
+                                  </div>
+                                  {/* Output Parameters */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Output Params</div>
+                                    <span style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
+                                      {model.output_parameters?.join(", ") || "--"}
+                                    </span>
+                                  </div>
+                                </div>
+                              </DrilldownSection>
+                            }
+                          >
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr",
+                                alignItems: "center",
+                                minHeight: 36,
+                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--bg-hover)")}
+                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+                            >
+                              <div style={{ fontSize: 13, fontWeight: 500, fontFamily: mono, color: "var(--text-primary)", padding: "0 12px" }}>
+                                {model.name}
+                              </div>
+                              <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-secondary)", padding: "0 12px" }}>
+                                {model.model_type}
+                              </div>
+                              <div style={{ fontSize: 13, fontFamily: mono, color: r2Color(model.r2_score), padding: "0 12px", fontWeight: 500 }}>
+                                {model.r2_score?.toFixed(4) ?? "--"}
+                              </div>
+                              <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-secondary)", padding: "0 12px" }}>
+                                {model.training_samples?.toLocaleString() ?? "--"}
+                              </div>
+                              <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-tertiary)", padding: "0 12px", whiteSpace: "nowrap" }}>
+                                {formatDate(model.created_at)}
+                              </div>
+                            </div>
+                          </Drilldown>
                         </td>
                       </tr>
                     ))}
@@ -563,145 +588,201 @@ export default function AnalyticsPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           {/* Sensitivity Analysis card */}
           <Card>
-            <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
-
-            {/* Model selector */}
-            <div style={{ position: "relative", marginBottom: 16 }}>
-              <select
-                value={selectedModel ?? ""}
-                onChange={(e) => setSelectedModel(e.target.value || null)}
-                style={{
-                  width: "100%",
-                  padding: "7px 32px 7px 10px",
-                  fontSize: 13,
-                  color: "var(--text-secondary)",
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: 6,
-                  appearance: "none",
-                  outline: "none",
-                  cursor: "pointer",
-                }}
-              >
-                <option value="">Select a model...</option>
-                {(models ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={14}
-                style={{
-                  position: "absolute",
-                  right: 10,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "var(--text-tertiary)",
-                  pointerEvents: "none",
-                }}
-              />
-            </div>
-
-            {/* Sensitivity bar chart */}
-            {sensData.length > 0 ? (
-              <div style={{ height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={sensData}
-                    layout="vertical"
-                    barCategoryGap="24%"
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                      horizontal={false}
-                    />
-                    <XAxis
-                      type="number"
-                      domain={[0, 1]}
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 11,
-                        fontFamily: mono,
+            <Drilldown
+              expanded={expandedCard === "sensitivity"}
+              onToggle={() => setExpandedCard(expandedCard === "sensitivity" ? null : "sensitivity")}
+              accentColor="var(--accent-primary)"
+              detail={
+                <DrilldownSection title="Sensitivity Details" accentColor="var(--accent-primary)">
+                  {/* Model selector */}
+                  <div style={{ position: "relative", marginBottom: 16 }} onClick={(e) => e.stopPropagation()}>
+                    <select
+                      value={selectedModel ?? ""}
+                      onChange={(e) => setSelectedModel(e.target.value || null)}
+                      style={{
+                        width: "100%",
+                        padding: "7px 32px 7px 10px",
+                        fontSize: 13,
+                        color: "var(--text-secondary)",
+                        backgroundColor: "var(--bg-elevated)",
+                        border: "1px solid var(--border-subtle)",
+                        borderRadius: 6,
+                        appearance: "none",
+                        outline: "none",
+                        cursor: "pointer",
                       }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{
-                        fill: "var(--text-secondary)",
-                        fontSize: 12,
-                        fontFamily: mono,
+                    >
+                      <option value="">Select a model...</option>
+                      {(models ?? []).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={14}
+                      style={{
+                        position: "absolute",
+                        right: 10,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        color: "var(--text-tertiary)",
+                        pointerEvents: "none",
                       }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
                     />
-                    <Tooltip
-                      content={<DarkTooltip />}
-                      cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                    />
-                    <Bar
-                      dataKey="total_effect_index"
-                      name="Total Effect"
-                      fill="var(--accent-primary)"
-                      fillOpacity={0.25}
-                      radius={[0, 4, 4, 0]}
-                    />
-                    <Bar
-                      dataKey="sensitivity_index"
-                      name="Sobol Index"
-                      fill="var(--accent-primary)"
-                      radius={[0, 4, 4, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <p
-                style={{
-                  fontSize: 13,
-                  color: "var(--text-tertiary)",
-                  textAlign: "center",
-                  padding: "32px 0",
-                }}
-              >
-                {selectedModel
-                  ? "Loading sensitivity data..."
-                  : "Select a model to view sensitivity indices."}
+                  </div>
+
+                  {/* Sensitivity bar chart */}
+                  {sensData.length > 0 ? (
+                    <div style={{ height: 260 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={sensData}
+                          layout="vertical"
+                          barCategoryGap="24%"
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="var(--border-subtle)"
+                            horizontal={false}
+                          />
+                          <XAxis
+                            type="number"
+                            domain={[0, 1]}
+                            tick={{
+                              fill: "var(--text-tertiary)",
+                              fontSize: 11,
+                              fontFamily: mono,
+                            }}
+                            axisLine={{ stroke: "var(--border-subtle)" }}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            type="category"
+                            dataKey="name"
+                            width={110}
+                            tick={{
+                              fill: "var(--text-secondary)",
+                              fontSize: 12,
+                              fontFamily: mono,
+                            }}
+                            axisLine={{ stroke: "var(--border-subtle)" }}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            content={<DarkTooltip />}
+                            cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                          />
+                          <Bar
+                            dataKey="total_effect_index"
+                            name="Total Effect"
+                            fill="var(--accent-primary)"
+                            fillOpacity={0.25}
+                            radius={[0, 4, 4, 0]}
+                          />
+                          <Bar
+                            dataKey="sensitivity_index"
+                            name="Sobol Index"
+                            fill="var(--accent-primary)"
+                            radius={[0, 4, 4, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <p
+                      style={{
+                        fontSize: 13,
+                        color: "var(--text-tertiary)",
+                        textAlign: "center",
+                        padding: "32px 0",
+                      }}
+                    >
+                      {selectedModel
+                        ? "Loading sensitivity data..."
+                        : "Select a model to view sensitivity indices."}
+                    </p>
+                  )}
+
+                  {/* Per-parameter details */}
+                  {sensData.length > 0 && (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}>
+                      {sensData.map((param) => (
+                        <div
+                          key={param.name}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 6,
+                            background: "var(--bg-surface)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                            {param.name}
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                            <span style={{ fontSize: 14, fontWeight: 600, fontFamily: mono, color: "var(--accent-primary)" }}>
+                              S={param.sensitivity_index?.toFixed(4) ?? "--"}
+                            </span>
+                            {param.total_effect_index !== undefined && (
+                              <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-tertiary)" }}>
+                                ST={param.total_effect_index.toFixed(4)}
+                              </span>
+                            )}
+                          </div>
+                          {param.confidence_interval && (
+                            <div style={{ fontSize: 10, fontFamily: mono, color: "var(--text-tertiary)", marginTop: 4 }}>
+                              CI: [{param.confidence_interval[0].toFixed(4)}, {param.confidence_interval[1].toFixed(4)}]
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </DrilldownSection>
+              }
+            >
+              <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
+              <p style={{ fontSize: 12, color: "var(--text-tertiary)", margin: 0 }}>
+                {sensData.length > 0
+                  ? `${sensData.length} parameters analyzed. Click to expand.`
+                  : "Click to select a model and view sensitivity indices."}
               </p>
-            )}
+            </Drilldown>
           </Card>
 
           {/* Quick Stats card */}
           <Card>
-            <CardTitle icon={Timer}>Quick Stats</CardTitle>
-            <div
-              style={{ display: "flex", flexDirection: "column", gap: 10 }}
+            <Drilldown
+              expanded={expandedCard === "quickstats"}
+              onToggle={() => setExpandedCard(expandedCard === "quickstats" ? null : "quickstats")}
+              accentColor="var(--status-success, #00e68a)"
+              detail={
+                <DrilldownSection title="Stats Breakdown" accentColor="var(--status-success, #00e68a)">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <MiniStat icon={Layers} label="Total Models" value={String(totalModels)} />
+                    <MiniStat
+                      icon={Trophy}
+                      label="Best R\u00B2"
+                      value={bestR2 !== undefined && bestR2 > 0 ? bestR2.toFixed(4) : "--"}
+                    />
+                    <MiniStat icon={Timer} label="Avg Time" value={avgTraining} />
+                    <MiniStat
+                      icon={BrainCircuit}
+                      label="Model Types"
+                      value={String(new Set((models ?? []).map((m) => m.model_type)).size)}
+                    />
+                  </div>
+                </DrilldownSection>
+              }
             >
-              <MiniStat
-                icon={Layers}
-                label="Total Models"
-                value={String(totalModels)}
-              />
-              <MiniStat
-                icon={Trophy}
-                label="Best R\u00B2"
-                value={
-                  bestR2 !== undefined && bestR2 > 0
-                    ? bestR2.toFixed(4)
-                    : "--"
-                }
-              />
-              <MiniStat
-                icon={Timer}
-                label="Avg Time"
-                value={avgTraining}
-              />
-            </div>
+              <CardTitle icon={Timer}>Quick Stats</CardTitle>
+              <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-secondary)" }}>
+                <span><strong>{totalModels}</strong> models</span>
+                <span>Best R2: <strong style={{ color: r2Color(bestR2) }}>{bestR2 > 0 ? bestR2.toFixed(4) : "--"}</strong></span>
+                <span>Avg: <strong>{avgTraining}</strong></span>
+              </div>
+            </Drilldown>
           </Card>
         </div>
       </div>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   BarChart,
   Bar,
@@ -74,6 +75,14 @@ const PARAM_COLORS: Record<string, string> = {
   biot_coefficient: "var(--status-success, #00e68a)",
   porosity: "var(--status-error, #ff6b6b)",
   poisson_ratio: "var(--text-tertiary, #888)",
+};
+
+const PARAM_DESCRIPTIONS: Record<string, string> = {
+  permeability: "Permeabilidade (k) -- controla a taxa de fluxo do fluido atraves do meio poroso. Valores maiores permitem drenagem mais rapida.",
+  young_modulus: "Modulo de Young (E) -- rigidez do material solido. Valores maiores resultam em menor deformacao sob carga.",
+  biot_coefficient: "Coeficiente de Biot (alpha) -- acoplamento entre pressao de poro e tensao efetiva. Controla quanto a pressao do fluido afeta a deformacao.",
+  porosity: "Porosidade (phi) -- fracao de volume de vazios no meio. Afeta armazenamento de fluido e compressibilidade do meio.",
+  poisson_ratio: "Coeficiente de Poisson (nu) -- razao entre deformacao lateral e axial. Controla a expansao transversal sob carga.",
 };
 
 /* ------------------------------------------------------------------ */
@@ -405,6 +414,7 @@ export default function SensitivityPage() {
   const [results, setResults] = useState<SobolResults | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [expandedParam, setExpandedParam] = useState<string | null>(null);
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -728,6 +738,141 @@ export default function SensitivityPage() {
                       />
                     </BarChart>
                   </ResponsiveContainer>
+                </div>
+              </Card>
+
+              {/* Parameter Drilldown List */}
+              <Card>
+                <CardTitle icon={BarChart3}>Detalhes por Parametro</CardTitle>
+                <p
+                  style={{
+                    fontSize: 11,
+                    color: "var(--text-tertiary)",
+                    margin: "-8px 0 12px",
+                  }}
+                >
+                  Clique em um parametro para ver indices, descricao e influencia por saida.
+                </p>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  {s1Data.map((param) => {
+                    const paramKey = param.name;
+                    return (
+                      <Drilldown
+                        key={paramKey}
+                        expanded={expandedParam === paramKey}
+                        onToggle={() =>
+                          setExpandedParam(expandedParam === paramKey ? null : paramKey)
+                        }
+                        accentColor="#f472b6"
+                        detail={
+                          <DrilldownSection title="Indices e Influencia" accentColor="#f472b6">
+                            {/* S1/ST table */}
+                            <table
+                              style={{
+                                width: "100%",
+                                borderCollapse: "collapse",
+                                fontSize: 11,
+                                fontFamily: mono,
+                                marginBottom: 12,
+                              }}
+                            >
+                              <thead>
+                                <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                                  <th style={{ textAlign: "left", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>Indice</th>
+                                  <th style={{ textAlign: "right", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>Valor</th>
+                                  <th style={{ textAlign: "right", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>IC (95%)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                                  <td style={{ padding: "6px 8px", color: "var(--text-secondary)" }}>S1 (1a Ordem)</td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "var(--text-primary)", fontWeight: 600 }}>{param.S1?.toFixed(4) ?? "--"}</td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "var(--text-tertiary)" }}>{param.S1_conf ? `+/- ${param.S1_conf.toFixed(4)}` : "--"}</td>
+                                </tr>
+                                <tr>
+                                  <td style={{ padding: "6px 8px", color: "var(--text-secondary)" }}>ST (Total)</td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "var(--text-primary)", fontWeight: 600 }}>{param.ST?.toFixed(4) ?? "--"}</td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "var(--text-tertiary)" }}>{param.ST_conf ? `+/- ${param.ST_conf.toFixed(4)}` : "--"}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+
+                            {/* Description */}
+                            <p style={{ fontSize: 11, color: "var(--text-secondary)", margin: "0 0 12px", lineHeight: 1.5 }}>
+                              {PARAM_DESCRIPTIONS[paramKey] ?? "Sem descricao disponivel."}
+                            </p>
+
+                            {/* Influence per output */}
+                            <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
+                              Influencia por Saida
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              {(results?.output_influence ?? []).map((oi) => {
+                                const val = oi.parameters?.[paramKey] ?? 0;
+                                const pct = (val * 100).toFixed(1);
+                                return (
+                                  <div key={oi.output} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-tertiary)", width: 110, flexShrink: 0 }}>
+                                      {OUTPUT_LABELS[oi.output] ?? oi.output}
+                                    </span>
+                                    <div style={{ flex: 1, height: 8, backgroundColor: "var(--bg-base)", borderRadius: 4, overflow: "hidden" }}>
+                                      <div
+                                        style={{
+                                          width: `${Math.min(100, val * 100)}%`,
+                                          height: "100%",
+                                          backgroundColor: "#f472b6",
+                                          borderRadius: 4,
+                                          transition: "width 0.3s ease",
+                                        }}
+                                      />
+                                    </div>
+                                    <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-secondary)", width: 48, textAlign: "right", flexShrink: 0 }}>
+                                      {pct}%
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </DrilldownSection>
+                        }
+                      >
+                        {/* Clickable summary row */}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 10,
+                            padding: "8px 10px",
+                            borderRadius: 6,
+                            backgroundColor: expandedParam === paramKey ? "rgba(244, 114, 182, 0.06)" : "transparent",
+                            transition: "background-color 0.15s",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: "50%",
+                              backgroundColor: PARAM_COLORS[paramKey] ?? "var(--text-tertiary)",
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span style={{ fontSize: 12, fontFamily: mono, color: "var(--text-primary)", fontWeight: 500, flex: 1 }}>
+                            {param.label ?? PARAM_LABELS[paramKey] ?? paramKey}
+                          </span>
+                          <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-tertiary)" }}>
+                            S1={param.S1?.toFixed(3) ?? "--"}
+                          </span>
+                          <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-tertiary)" }}>
+                            ST={param.ST?.toFixed(3) ?? "--"}
+                          </span>
+                          <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedParam === paramKey ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+                            &#9660;
+                          </span>
+                        </div>
+                      </Drilldown>
+                    );
+                  })}
                 </div>
               </Card>
             </div>

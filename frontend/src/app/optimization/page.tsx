@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
   ScatterChart,
   Scatter,
@@ -368,6 +369,7 @@ export default function OptimizationPage() {
   // Page index for trial table pagination
   const [trialPage, setTrialPage] = useState(0);
   const trialsPerPage = 20;
+  const [expandedTrial, setExpandedTrial] = useState<number | null>(null);
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -492,6 +494,9 @@ export default function OptimizationPage() {
       }))
       .sort((a, b) => b.value - a.value);
   };
+
+  // Best trial number for highlighting
+  const bestTrialNumber = results?.best_min_displacement?.trial_number ?? null;
 
   // Paginated trials
   const allTrials = Array.isArray(results?.all_trials) ? results.all_trials : [];
@@ -1046,56 +1051,164 @@ export default function OptimizationPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedTrials.map((t) => (
-                    <tr
-                      key={t.number}
-                      style={{
-                        borderBottom: "1px solid var(--border-subtle)",
-                        backgroundColor:
-                          paretoSet.has(
-                            `${(t.displacement ?? 0).toFixed(8)}_${(t.consolidation_time ?? 0).toFixed(8)}`
-                          )
-                            ? "rgba(99, 102, 241, 0.08)"
-                            : "transparent",
-                      }}
-                    >
-                      <td style={tdStyle}>{t.number}</td>
-                      <td style={tdStyle}>
-                        {formatParam("permeability", t.params?.permeability ?? 0)}
-                      </td>
-                      <td style={tdStyle}>
-                        {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
-                      </td>
-                      <td style={tdStyle}>
-                        {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
-                      </td>
-                      <td style={tdStyle}>
-                        {t.params?.porosity?.toFixed(4) ?? "--"}
-                      </td>
-                      <td style={tdStyle}>
-                        {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
-                      </td>
-                      <td style={tdStyle}>
-                        {formatSci(t.displacement)}
-                      </td>
-                      <td style={tdStyle}>
-                        {formatSci(t.consolidation_time)}
-                      </td>
-                      <td style={tdStyle}>
-                        <span
+                  {paginatedTrials.map((t) => {
+                    const isPareto = paretoSet.has(
+                      `${(t.displacement ?? 0).toFixed(8)}_${(t.consolidation_time ?? 0).toFixed(8)}`
+                    );
+                    const isBest = t.number === bestTrialNumber;
+                    return (
+                      <React.Fragment key={t.number}>
+                        <tr
+                          onClick={() =>
+                            setExpandedTrial(expandedTrial === t.number ? null : t.number)
+                          }
                           style={{
-                            color:
-                              t.state === "COMPLETE"
-                                ? "var(--status-success, #00e68a)"
-                                : "var(--status-error, #ff4060)",
-                            fontSize: 10,
+                            borderBottom: expandedTrial === t.number ? "none" : "1px solid var(--border-subtle)",
+                            backgroundColor: isPareto
+                              ? "rgba(99, 102, 241, 0.08)"
+                              : "transparent",
+                            cursor: "pointer",
+                            borderLeft: expandedTrial === t.number ? "2px solid #fb923c" : "2px solid transparent",
+                            transition: "border-color 0.15s, background-color 0.15s",
                           }}
                         >
-                          {t.state === "COMPLETE" ? "OK" : "FAIL"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                          <td style={tdStyle}>{t.number}</td>
+                          <td style={tdStyle}>
+                            {formatParam("permeability", t.params?.permeability ?? 0)}
+                          </td>
+                          <td style={tdStyle}>
+                            {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
+                          </td>
+                          <td style={tdStyle}>
+                            {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
+                          </td>
+                          <td style={tdStyle}>
+                            {t.params?.porosity?.toFixed(4) ?? "--"}
+                          </td>
+                          <td style={tdStyle}>
+                            {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
+                          </td>
+                          <td style={tdStyle}>
+                            {formatSci(t.displacement)}
+                          </td>
+                          <td style={tdStyle}>
+                            {formatSci(t.consolidation_time)}
+                          </td>
+                          <td style={tdStyle}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              <span
+                                style={{
+                                  color:
+                                    t.state === "COMPLETE"
+                                      ? "var(--status-success, #00e68a)"
+                                      : "var(--status-error, #ff4060)",
+                                  fontSize: 10,
+                                }}
+                              >
+                                {t.state === "COMPLETE" ? "OK" : "FAIL"}
+                              </span>
+                              <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedTrial === t.number ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+                                &#9660;
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                        {expandedTrial === t.number && (
+                          <tr>
+                            <td colSpan={9} style={{ padding: 0, borderBottom: "1px solid var(--border-subtle)" }}>
+                              <div
+                                style={{
+                                  borderLeft: "1px solid rgba(251, 146, 60, 0.2)",
+                                  marginLeft: 2,
+                                  paddingLeft: 16,
+                                  paddingTop: 8,
+                                  paddingBottom: 12,
+                                  animation: "drilldown-in 200ms ease both",
+                                }}
+                              >
+                                <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="#fb923c">
+                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                                    {/* Left: Parameters */}
+                                    <div>
+                                      <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
+                                        Parametros
+                                      </div>
+                                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                        {Object.entries(t.params ?? {}).map(([k, v]) => (
+                                          <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, fontFamily: mono }}>
+                                            <span style={{ color: "var(--text-tertiary)" }}>{PARAM_LABELS[k] ?? k}</span>
+                                            <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>
+                                              {formatParam(k, typeof v === "number" ? v : 0)}
+                                              {PARAM_UNITS[k] ? ` ${PARAM_UNITS[k]}` : ""}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+
+                                    {/* Right: Objectives & Status */}
+                                    <div>
+                                      <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
+                                        Objetivos
+                                      </div>
+                                      <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontFamily: mono }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                          <span style={{ color: "var(--text-tertiary)" }}>Deslocamento Max</span>
+                                          <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.displacement)}</span>
+                                        </div>
+                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                          <span style={{ color: "var(--text-tertiary)" }}>T. Consolidacao</span>
+                                          <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.consolidation_time)}</span>
+                                        </div>
+                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                          <span style={{ color: "var(--text-tertiary)" }}>Estado</span>
+                                          <span style={{ color: t.state === "COMPLETE" ? "var(--status-success, #00e68a)" : "var(--status-error, #ff4060)", fontWeight: 500 }}>
+                                            {t.state}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      {/* Best / Pareto badges */}
+                                      <div style={{ marginTop: 10, display: "flex", gap: 6 }}>
+                                        {isBest && (
+                                          <span style={{
+                                            display: "inline-block",
+                                            fontSize: 10,
+                                            fontWeight: 600,
+                                            color: "#fb923c",
+                                            backgroundColor: "rgba(251, 146, 60, 0.12)",
+                                            border: "1px solid rgba(251, 146, 60, 0.3)",
+                                            borderRadius: 4,
+                                            padding: "2px 8px",
+                                          }}>
+                                            MELHOR TRIAL
+                                          </span>
+                                        )}
+                                        {isPareto && (
+                                          <span style={{
+                                            display: "inline-block",
+                                            fontSize: 10,
+                                            fontWeight: 600,
+                                            color: "var(--accent-primary, #6366f1)",
+                                            backgroundColor: "rgba(99, 102, 241, 0.12)",
+                                            border: "1px solid rgba(99, 102, 241, 0.3)",
+                                            borderRadius: 4,
+                                            padding: "2px 8px",
+                                          }}>
+                                            PARETO
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </DrilldownSection>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
