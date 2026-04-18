@@ -615,6 +615,7 @@ export default function TimeSeriesPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedChart, setExpandedChart] = useState<string | null>(null);
+  const [explainerOpen, setExplainerOpen] = useState(false);
 
   // Fetch simulation list
   useEffect(() => {
@@ -700,6 +701,38 @@ export default function TimeSeriesPage() {
           ARIMA forecasting, change-point detection, exponential decay fitting
           and log-linear regression on poroelastic simulation probe data.
         </p>
+      </div>
+
+      {/* Educational explainer */}
+      <div style={{ marginBottom: 20 }}>
+        <Drilldown
+          expanded={explainerOpen}
+          onToggle={() => setExplainerOpen(!explainerOpen)}
+          accentColor="var(--accent-primary)"
+          detail={
+            <>
+              <DrilldownSection title="O Conceito">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Durante uma simulacao poroelastica, campos como pressao e deslocamento evoluem ao longo do tempo. Series temporais capturam essa evolucao num ponto especifico da malha. Com dados historicos suficientes, podemos treinar modelos de previsao para antecipar o comportamento futuro — util para planejar intervencoes no reservatorio.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Modelos Usados">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  LSTM (Long Short-Term Memory): rede neural recorrente que &apos;lembra&apos; padroes de longo prazo na serie. Ideal para sequencias complexas. SARIMAX: modelo estatistico classico que captura sazonalidade e tendencias. Mais interpretavel que redes neurais.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Como Interpretar">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  A linha solida e o dado real (ou historico). A linha tracejada e a previsao. A area sombreada e o intervalo de confianca — quanto mais estreita, mais confiante o modelo esta. Se a previsao sai do intervalo frequentemente, o modelo precisa ser retreinado.
+                </p>
+              </DrilldownSection>
+            </>
+          }
+        >
+          <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
+            Como funcionam as previsoes de series temporais
+          </p>
+        </Drilldown>
       </div>
 
       {/* Simulation selector */}

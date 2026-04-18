@@ -211,6 +211,7 @@ function DarkTooltip({
 export default function AnalyticsPage() {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
+  const [explainerOpen, setExplainerOpen] = useState(false);
 
   const { data: models, isLoading: modelsLoading } = useQuery<
     SurrogateModel[]
@@ -285,6 +286,38 @@ export default function AnalyticsPage() {
           Train surrogate models, inspect performance, and run sensitivity
           analyses.
         </p>
+      </div>
+
+      {/* Educational explainer */}
+      <div style={{ marginBottom: 20 }}>
+        <Drilldown
+          expanded={explainerOpen}
+          onToggle={() => setExplainerOpen(!explainerOpen)}
+          accentColor="var(--accent-primary)"
+          detail={
+            <>
+              <DrilldownSection title="O que e esta pagina">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  O painel Analytics reune todos os modelos surrogate treinados, seus desempenhos, e resumos das analises de sensibilidade e otimizacao. E o &apos;centro de comando&apos; do pipeline de Data Science — aqui voce ve de uma vez se os modelos estao bons, quais parametros importam mais, e se a otimizacao encontrou solucoes viaveis.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Metricas Principais">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  R² (R-quadrado): varia de 0 a 1. Quanto mais proximo de 1, melhor o modelo explica os dados. Verde (&gt;= 0.95) = excelente, amarelo (&gt;= 0.90) = bom, vermelho (&lt; 0.90) = precisa melhorar. MAE (erro absoluto medio) e RMSE (raiz do erro quadratico medio) medem a magnitude do erro em unidades originais.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Speedup">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  O speedup compara o tempo de inferencia do modelo surrogate com o tempo do solver FEM. Um speedup de 10.000x significa que o modelo preve em 0.1ms o que o FEM leva 1 segundo para calcular. Isso viabiliza otimizacoes que requerem milhares de avaliacoes.
+                </p>
+              </DrilldownSection>
+            </>
+          }
+        >
+          <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
+            Visao geral dos modelos de Machine Learning e suas metricas
+          </p>
+        </Drilldown>
       </div>
 
       {/* Two-column layout: 60% / 40% */}

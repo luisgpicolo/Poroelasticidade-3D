@@ -370,6 +370,7 @@ export default function OptimizationPage() {
   const [trialPage, setTrialPage] = useState(0);
   const trialsPerPage = 20;
   const [expandedTrial, setExpandedTrial] = useState<number | null>(null);
+  const [expandedHelp, setExpandedHelp] = useState(false);
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -546,6 +547,53 @@ export default function OptimizationPage() {
           para encontrar parametros otimos do reservatorio. Objetivo 1: minimizar
           subsidencia. Objetivo 2: maximizar tempo de consolidacao.
         </p>
+      </div>
+
+      {/* Educational explainer */}
+      <div style={{ marginBottom: 20 }}>
+        <Drilldown
+          expanded={expandedHelp}
+          onToggle={() => setExpandedHelp(!expandedHelp)}
+          accentColor="var(--accent-primary, #6366f1)"
+          detail={
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Voce quer encontrar a combinacao perfeita de parametros que minimize o deslocamento do reservatorio ou o tempo de consolidacao. Testar TODAS as combinacoes possiveis levaria anos. A otimizacao bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o proximo ponto a testar de forma estrategica, convergindo para o otimo com muito menos tentativas.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Trials e Convergencia" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Cada trial e uma simulacao com parametros diferentes. O grafico de convergencia mostra como o melhor resultado vai melhorando a cada trial. No inicio os trials sao mais exploratorios (testando regioes desconhecidas), depois ficam mais focados (refinando a melhor regiao encontrada).
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Quando ha mais de um objetivo (ex: minimizar deslocamento E tempo), nao existe uma unica solucao perfeita — existe um conjunto de solucoes onde melhorar um objetivo piora o outro. Esse conjunto e a Frente de Pareto. Cada ponto na frente e &ldquo;otimo&rdquo; no sentido de que nenhuma outra solucao e melhor em TODOS os objetivos.
+                </p>
+              </DrilldownSection>
+            </div>
+          }
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 12px",
+              borderRadius: 6,
+              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              transition: "background-color 0.15s",
+            }}
+          >
+            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              O que e otimizacao bayesiana e como ler os resultados
+            </span>
+            <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
+              &#9660;
+            </span>
+          </div>
+        </Drilldown>
       </div>
 
       {/* Run Optimization */}

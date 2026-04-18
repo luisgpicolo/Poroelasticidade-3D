@@ -91,6 +91,9 @@ export default function ExperimentsPage() {
   const [expandedExp, setExpandedId] = useState<string | null>(null);
   const [expandedDetail, setExpandedDetail] = useState<ExperimentDetail | null>(null);
 
+  // Educational explainer
+  const [explainerOpen, setExplainerOpen] = useState(false);
+
   // Comparison selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [comparing, setComparing] = useState(false);
@@ -277,6 +280,38 @@ export default function ExperimentsPage() {
           )}
           {syncing ? "Sincronizando..." : "Sincronizar Resultados"}
         </button>
+      </div>
+
+      {/* Educational explainer */}
+      <div style={{ marginBottom: 20 }}>
+        <Drilldown
+          expanded={explainerOpen}
+          onToggle={() => setExplainerOpen(!explainerOpen)}
+          accentColor="var(--accent-primary)"
+          detail={
+            <>
+              <DrilldownSection title="O Conceito">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Cada experimento registra uma &apos;tentativa&apos; de treinar um modelo de ML. O MLflow rastreia automaticamente quais hiperparametros foram usados, quais metricas foram alcancadas, e quais artefatos (modelos treinados, scalers) foram gerados. Isso permite reproduzir qualquer resultado e comparar diferentes abordagens.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Hiperparametros vs Metricas">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Hiperparametros sao as &apos;configuracoes&apos; do modelo (ex: numero de camadas, taxa de aprendizado). Voce os define ANTES do treinamento. Metricas sao os &apos;resultados&apos; (ex: R², MAE). Voce os mede DEPOIS. O objetivo e encontrar os hiperparametros que maximizam as metricas.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Comparacao">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Ao selecionar dois ou mais experimentos, voce pode compara-los lado a lado. Procure por: qual teve melhor R²? Qual treinou mais rapido? Qual usa menos parametros (mais simples)? Um modelo mais simples com metricas parecidas e geralmente preferivel.
+                </p>
+              </DrilldownSection>
+            </>
+          }
+        >
+          <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
+            O que sao experimentos e como comparar modelos
+          </p>
+        </Drilldown>
       </div>
 
       {error && (

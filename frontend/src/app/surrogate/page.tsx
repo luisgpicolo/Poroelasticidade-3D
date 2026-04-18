@@ -180,6 +180,7 @@ function Badge({ children, color }: { children: React.ReactNode; color: string }
 
 export default function SurrogatePage() {
   const [expandedModel, setExpandedModel] = useState<string | null>(null);
+  const [expandedHelp, setExpandedHelp] = useState(false);
   const [results, setResults] = useState<SurrogateResults | null>(null);
   const [loading, setLoading] = useState(false);
   const [training, setTraining] = useState(false);
@@ -386,6 +387,53 @@ export default function SurrogatePage() {
             Treinamento e comparacao de modelos surrogate para substituir simulacoes FEM
           </p>
         </div>
+      </div>
+
+      {/* ── Educational explainer ── */}
+      <div>
+        <Drilldown
+          expanded={expandedHelp}
+          onToggle={() => setExpandedHelp(!expandedHelp)}
+          accentColor="var(--accent-primary, #6366f1)"
+          detail={
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Uma simulacao FEM completa pode levar de minutos a horas. Modelos surrogate sao &ldquo;copias rapidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padroes: apos ver 100 exemplos de entrada&rarr;saida, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsao — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural classica, mais rapida para previsao. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaco de Fourier — aprende operadores entre funcoes. PINN (Physics-Informed Neural Network): rede neural que respeita as equacoes da fisica durante o treinamento.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  R2 (coeficiente de determinacao): quanto mais proximo de 1.0, melhor. Acima de 0.95 e excelente, acima de 0.90 e bom. MAE (erro absoluto medio): quanto menor, melhor. Speedup: quantas vezes mais rapido que o FEM original — valores acima de 1000x ja sao muito uteis.
+                </p>
+              </DrilldownSection>
+            </div>
+          }
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 12px",
+              borderRadius: 6,
+              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              transition: "background-color 0.15s",
+            }}
+          >
+            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              O que sao modelos surrogate e por que sao uteis
+            </span>
+            <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
+              &#9660;
+            </span>
+          </div>
+        </Drilldown>
       </div>
 
       {/* ── Training controls ── */}

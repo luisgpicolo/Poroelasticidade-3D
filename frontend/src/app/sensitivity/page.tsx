@@ -415,6 +415,7 @@ export default function SensitivityPage() {
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [expandedParam, setExpandedParam] = useState<string | null>(null);
+  const [expandedHelp, setExpandedHelp] = useState(false);
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -551,6 +552,53 @@ export default function SensitivityPage() {
           entrada na variancia das saidas do modelo. S1 mede o efeito direto e
           ST inclui interacoes com outros parametros.
         </p>
+      </div>
+
+      {/* Educational explainer */}
+      <div style={{ marginBottom: 20 }}>
+        <Drilldown
+          expanded={expandedHelp}
+          onToggle={() => setExpandedHelp(!expandedHelp)}
+          accentColor="var(--accent-primary, #6366f1)"
+          detail={
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Imagine que voce tem 5 botoes que controlam o resultado da simulacao (permeabilidade, rigidez, etc). A analise de sensibilidade responde: &ldquo;qual botao tem mais efeito?&rdquo; Se mexer na permeabilidade muda muito o resultado mas mexer no Poisson quase nao muda, entao a permeabilidade e o parametro mais &ldquo;sensivel&rdquo;.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Indices Sobol" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  S1 (first-order) mede o efeito direto de cada parametro isoladamente. ST (total-order) inclui tambem as interacoes com outros parametros. Se ST &gt;&gt; S1, significa que este parametro interage fortemente com outros — seus efeitos dependem do contexto.
+                </p>
+              </DrilldownSection>
+              <DrilldownSection title="Como Interpretar" accentColor="var(--accent-primary, #6366f1)">
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                  Barras maiores = parametro mais importante. Se S1(k) = 0.45 para pressao, significa que 45% da variacao na pressao e explicada pela permeabilidade sozinha. Parametros com ST &lt; 0.05 podem ser considerados nao-influentes — voce pode fixa-los sem perder precisao.
+                </p>
+              </DrilldownSection>
+            </div>
+          }
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 12px",
+              borderRadius: 6,
+              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              transition: "background-color 0.15s",
+            }}
+          >
+            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              O que e analise de sensibilidade e como interpretar os graficos
+            </span>
+            <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
+              &#9660;
+            </span>
+          </div>
+        </Drilldown>
       </div>
 
       {/* Run Analysis section */}

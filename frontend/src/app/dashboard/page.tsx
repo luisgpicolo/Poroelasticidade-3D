@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
-import { useEffect } from "react";
+import { Plus, Info, ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { DashboardCards } from "./dashboard-cards";
 import { RecentSimulations } from "./recent-simulations";
 import { SystemStatus } from "./system-status";
@@ -19,6 +20,7 @@ function formatDate(date: Date): string {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const [expandedInfo, setExpandedInfo] = useState<string | null>(null);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -109,6 +111,35 @@ export default function DashboardPage() {
               N
             </kbd>
           </Link>
+        </div>
+
+        {/* Welcome / Info Drilldown */}
+        <div style={{
+          backgroundColor: "var(--bg-surface)",
+          border: "1px solid var(--border-subtle)",
+          borderRadius: "var(--radius-lg)",
+          padding: "16px 20px",
+          marginBottom: 20,
+          animation: "slide-up 400ms ease 50ms both",
+        }}>
+          <Drilldown
+            expanded={expandedInfo === "welcome"}
+            onToggle={() => setExpandedInfo(expandedInfo === "welcome" ? null : "welcome")}
+            accentColor="var(--accent-primary)"
+            detail={
+              <DrilldownSection>
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
+                  O Dashboard mostra o panorama das suas simulacoes poroelasticas. Os cards acima contam quantas simulacoes voce rodou, quantas completaram com sucesso, e o tempo medio de execucao. Abaixo, a lista de simulacoes recentes permite acesso rapido aos resultados — clique em qualquer uma para ver detalhes. O status do sistema mostra se o backend (API + Redis + MinIO) esta online.
+                </p>
+              </DrilldownSection>
+            }
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Info size={14} style={{ color: "var(--accent-primary)" }} />
+              <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>Como interpretar este painel</span>
+              <ChevronDown size={14} style={{ color: "var(--text-tertiary)" }} />
+            </div>
+          </Drilldown>
         </div>
 
         {/* Metric Cards */}

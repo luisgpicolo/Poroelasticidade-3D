@@ -18,7 +18,10 @@ import {
   Zap,
   Database,
   Eye,
+  BookOpen,
+  HelpCircle,
 } from "lucide-react";
+import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Types
@@ -53,7 +56,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: FlaskConical,
     title: "Configurar",
     subtitle: "Parametros",
-    description: "Defina geometria do reservatorio, tipo de rocha, fluido, condicoes de contorno e parametros do solver.",
+    description: "Imagine que voce vai construir um modelo de um reservatorio de petroleo. Aqui voce define o 'cenario': qual o tamanho do bloco de rocha, que tipo de rocha e (arenito, calcario, folhelho), qual fluido esta nos poros (agua, oleo), e quanta pressao esta sendo aplicada. E como montar o tabuleiro antes de jogar.",
     href: "/solver",
     color: "var(--accent-primary)",
   },
@@ -62,7 +65,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Play,
     title: "Simular",
     subtitle: "FEM Solver",
-    description: "Execute o solver FEniCSx (FEM real) ou a solucao analitica de Terzaghi. Acompanhe o progresso em tempo real.",
+    description: "O solver resolve as equacoes de Biot — que descrevem como a rocha deforma e o fluido escoa ao mesmo tempo. Imagine apertar uma esponja molhada: a agua sai enquanto a esponja comprime. O FEniCSx faz esse calculo em 3D dividindo o bloco em milhares de pequenos pedacos (elementos finitos). Se o FEniCSx nao estiver disponivel, usamos a solucao analitica de Terzaghi (1D, mais simples mas exata).",
     href: "/solver",
     color: "var(--status-success)",
   },
@@ -71,7 +74,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Box,
     title: "Visualizar 3D",
     subtitle: "Three.js",
-    description: "Explore campos de deslocamento, pressao e tensao de von Mises no viewer 3D interativo com timeline.",
+    description: "Apos a simulacao, voce pode explorar os resultados em 3D: campos de cores mostram onde a pressao e maior (vermelho), onde o deslocamento e mais intenso, e onde as tensoes estao criticas. Use o mouse para rotacionar, zoom e pan. A timeline permite ver a evolucao ao longo do tempo — como a pressao dissipa e a rocha consolida.",
     href: "/simulations",
     color: "var(--status-running)",
   },
@@ -80,7 +83,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: BrainCircuit,
     title: "Surrogate",
     subtitle: "ML Models",
-    description: "Treine modelos GP, MLP, RF, FNO e PINN para predicoes 10.000x mais rapidas que o FEM.",
+    description: "Cada simulacao FEM pode levar minutos ou horas. Modelos surrogate sao 'atalhos inteligentes' — treinamos redes neurais e modelos estatisticos nos resultados do FEM, e eles conseguem prever o resultado de NOVAS configuracoes em milissegundos (10.000x mais rapido). E como ter um 'oraculo' que aprendeu o padrao.",
     href: "/surrogate",
     color: "var(--status-warning)",
   },
@@ -89,7 +92,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: BarChart3,
     title: "Sensibilidade",
     subtitle: "Sobol",
-    description: "Analise de sensibilidade global via indices Sobol para identificar parametros criticos.",
+    description: "Nem todos os parametros importam igualmente. A analise de sensibilidade responde: 'se eu mudar a permeabilidade em 10%, quanto o resultado muda?' Usamos indices Sobol que decompoe a variancia total em contribuicoes de cada parametro. Resultado: voce sabe exatamente onde focar seus esforcos.",
     href: "/sensitivity",
     color: "#f472b6",
   },
@@ -98,7 +101,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Target,
     title: "Otimizar",
     subtitle: "Bayesiana",
-    description: "Otimizacao multi-objetivo com Optuna (TPE, NSGA-II) e visualizacao de frentes de Pareto.",
+    description: "Dado que voce quer minimizar o deslocamento e o tempo de consolidacao, quais valores de E, k, nu, alpha e phi usar? A otimizacao bayesiana explora o espaco de parametros de forma inteligente (nao aleatoria), encontrando as melhores configuracoes com o menor numero de simulacoes possivel.",
     href: "/optimization",
     color: "#fb923c",
   },
@@ -415,6 +418,8 @@ function ArchitectureDiagram() {
 export default function GuidePage() {
   const [expandedStep, setExpandedStep] = useState<string | null>(null);
   const [archExpanded, setArchExpanded] = useState(false);
+  const [poroExpanded, setPoroExpanded] = useState(false);
+  const [glossaryTerm, setGlossaryTerm] = useState<string | null>(null);
 
   return (
     <div
@@ -554,6 +559,68 @@ export default function GuidePage() {
           </div>
         </section>
 
+        {/* ═══ O QUE E POROELASTICIDADE? ═══ */}
+        <section
+          style={{
+            marginTop: 16,
+            animation: "slide-up 500ms ease 80ms both",
+          }}
+        >
+          <Drilldown
+            expanded={poroExpanded}
+            onToggle={() => setPoroExpanded(!poroExpanded)}
+            accentColor="var(--accent-primary)"
+            detail={
+              <>
+                <DrilldownSection title="O Fenomeno" accentColor="var(--accent-primary)">
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                    Imagine uma esponja sendo comprimida debaixo d&apos;agua. A agua e forcada para fora enquanto a esponja deforma. Em reservatorios de petroleo, isso acontece com rochas porosas a quilometros de profundidade — quando extraimos fluido ou injetamos agua, a rocha deforma e isso pode causar subsidencia na superficie, afetar a integridade de pocos e mudar a produtividade.
+                  </p>
+                </DrilldownSection>
+                <DrilldownSection title="As Equacoes de Biot" accentColor="var(--status-running)">
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                    Maurice Biot (1941) formulou as equacoes que acoplam dois fenomenos: a deformacao mecanica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equacoes sao resolvidas simultaneamente — a pressao do fluido afeta a deformacao, e a deformacao afeta o fluxo.
+                  </p>
+                </DrilldownSection>
+                <DrilldownSection title="Por que Simular?" accentColor="var(--status-success)">
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                    Engenheiros de reservatorio precisam prever: quanto o terreno vai afundar? O poco vai se deformar? A producao vai cair? Simular em 3D com condicoes reais (heterogeneidade, multiplas camadas, diferentes fluidos) exige resolucao numerica — e isso que esta plataforma faz.
+                  </p>
+                </DrilldownSection>
+              </>
+            }
+          >
+            <div
+              style={{
+                padding: "20px 24px",
+                backgroundColor: "var(--bg-surface)",
+                border: "1px solid var(--border-subtle)",
+                borderRadius: "var(--radius-lg)",
+                display: "flex",
+                alignItems: "center",
+                gap: 14,
+                transition: "all var(--transition-base)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--border-default)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
+            >
+              <BookOpen size={20} style={{ color: "var(--accent-primary)", flexShrink: 0 }} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>
+                  O que e Poroelasticidade?
+                </div>
+                <div style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 2 }}>
+                  Entenda o fenomeno fisico que esta plataforma simula
+                </div>
+              </div>
+              {poroExpanded
+                ? <ChevronUp size={18} style={{ color: "var(--text-tertiary)", flexShrink: 0 }} />
+                : <ChevronDown size={18} style={{ color: "var(--text-tertiary)", flexShrink: 0 }} />
+              }
+            </div>
+          </Drilldown>
+        </section>
+
         {/* ═══ SECTION 2: USER FLOW ═══ */}
         <section
           style={{
@@ -684,6 +751,89 @@ export default function GuidePage() {
               </div>
             </div>
           )}
+        </section>
+
+        {/* ═══ GLOSSARIO RAPIDO ═══ */}
+        <section
+          style={{
+            marginTop: 32,
+            animation: "slide-up 500ms ease 250ms both",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+            <HelpCircle size={18} style={{ color: "var(--text-tertiary)" }} />
+            <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
+              Glossario Rapido
+            </h2>
+          </div>
+          <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 16 }}>
+            Termos-chave usados ao longo da plataforma. Clique para expandir.
+          </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, 1fr)",
+              gap: 8,
+            }}
+          >
+            {([
+              { id: "k", term: "Permeabilidade (k)", definition: "Quanto o fluido consegue fluir pela rocha. Arenito: alta. Folhelho: baixissima.", color: "var(--status-running)" },
+              { id: "E", term: "Modulo de Young (E)", definition: "Rigidez da rocha. Quanto maior, menos ela deforma sob carga.", color: "var(--status-success)" },
+              { id: "nu", term: "Coeficiente de Poisson (nu)", definition: "Quanto a rocha expande lateralmente quando comprimida verticalmente. Varia de 0 a 0.5.", color: "var(--accent-primary)" },
+              { id: "alpha", term: "Coeficiente de Biot (alpha)", definition: "Quanto a pressao de poro contribui para a tensao total. 1.0 = contribuicao maxima.", color: "var(--status-warning)" },
+              { id: "phi", term: "Porosidade (phi)", definition: "Fracao do volume da rocha ocupada por poros. Arenito tipico: 20%.", color: "#f472b6" },
+              { id: "consolidacao", term: "Consolidacao", definition: "Processo pelo qual a pressao de poro dissipa ao longo do tempo e a carga e transferida para o esqueleto solido.", color: "#fb923c" },
+              { id: "vonmises", term: "Von Mises", definition: "Medida de tensao equivalente usada para avaliar se a rocha pode falhar.", color: "var(--status-error)" },
+            ]).map((item) => (
+              <Drilldown
+                key={item.id}
+                expanded={glossaryTerm === item.id}
+                onToggle={() => setGlossaryTerm(glossaryTerm === item.id ? null : item.id)}
+                accentColor={item.color}
+                detail={
+                  <div style={{
+                    fontSize: 13,
+                    color: "var(--text-secondary)",
+                    lineHeight: 1.6,
+                    padding: "4px 0",
+                  }}>
+                    {item.definition}
+                  </div>
+                }
+              >
+                <div
+                  style={{
+                    padding: "12px 16px",
+                    backgroundColor: "var(--bg-surface)",
+                    border: `1px solid ${glossaryTerm === item.id ? item.color + "44" : "var(--border-subtle)"}`,
+                    borderRadius: "var(--radius-md)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    transition: "all var(--transition-base)",
+                  }}
+                >
+                  <span style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: glossaryTerm === item.id ? item.color : "var(--text-primary)",
+                    fontFamily: "var(--font-mono)",
+                  }}>
+                    {item.term}
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    style={{
+                      color: "var(--text-tertiary)",
+                      transform: glossaryTerm === item.id ? "rotate(180deg)" : "rotate(0deg)",
+                      transition: "transform 200ms ease",
+                    }}
+                  />
+                </div>
+              </Drilldown>
+            ))}
+          </div>
         </section>
 
         {/* ═══ SECTION 4: PLATFORM MODULES ═══ */}

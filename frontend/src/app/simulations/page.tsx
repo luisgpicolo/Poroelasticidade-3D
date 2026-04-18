@@ -182,6 +182,24 @@ export default function SimulationsPage() {
         </Link>
       </div>
 
+      {/* ---- Help drilldown ---- */}
+      <div style={{ marginTop: 12, marginBottom: 4 }}>
+        <Drilldown
+          expanded={expandedSim === "__help"}
+          onToggle={() => setExpandedSim(expandedSim === "__help" ? null : "__help")}
+          accentColor="var(--accent-primary)"
+          detail={
+            <DrilldownSection>
+              <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
+                Cada simulacao representa uma execucao do solver poroelastico com parametros especificos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Completed</strong> significa que o solver terminou com sucesso e os resultados estao disponiveis para visualizacao 3D. <strong style={{ color: "var(--status-running)" }}>Running</strong> significa que o solver esta processando — voce pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Failed</strong> indica um erro (parametros invalidos, timeout, etc). Clique em qualquer simulacao para ver detalhes e expandir a configuracao.
+              </p>
+            </DrilldownSection>
+          }
+        >
+          <span style={{ fontSize: 12, color: "var(--text-tertiary)", cursor: "pointer" }}>Clique em uma simulacao para explorar seus detalhes</span>
+        </Drilldown>
+      </div>
+
       {/* ---- Filter pills ---- */}
       <div
         ref={pillContainerRef}
@@ -413,37 +431,60 @@ export default function SimulationsPage() {
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.geometry_type} ({geoDims})
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Dimensoes do bloco de rocha simulado (comprimento x largura x altura)
+                          </div>
                         </div>
                         <div>
                           <span style={{ color: "var(--text-tertiary)" }}>E (Young): </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Rigidez da rocha — quanto maior, mais resistente a deformacao
+                          </div>
                         </div>
                         <div>
                           <span style={{ color: "var(--text-tertiary)" }}>nu (Poisson): </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.poisson_ratio ?? "--"}
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Expansao lateral quando comprimida (0 = nenhuma, 0.5 = incompressivel)
+                          </div>
                         </div>
                         <div>
                           <span style={{ color: "var(--text-tertiary)" }}>k (Permeability): </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.permeability?.toExponential(2) ?? "--"} m/s
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Facilidade com que o fluido percola pela rocha
+                          </div>
                         </div>
                         <div>
                           <span style={{ color: "var(--text-tertiary)" }}>Biot coeff: </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.biot_coefficient ?? "--"}
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Acoplamento entre pressao de poro e tensao mecanica (0 a 1)
+                          </div>
                         </div>
                         <div>
                           <span style={{ color: "var(--text-tertiary)" }}>Porosity: </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.porosity ?? "--"}
                           </span>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                            Fracao de vazios na rocha (0 = solido puro, 1 = totalmente poroso)
+                          </div>
                         </div>
+                      </div>
+                      <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 6, backgroundColor: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
+                        <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
+                          E = rigidez da rocha, nu = expansao lateral, k = permeabilidade
+                        </span>
                       </div>
                     </DrilldownSection>
 
