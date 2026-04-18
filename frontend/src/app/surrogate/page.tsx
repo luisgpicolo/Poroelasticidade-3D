@@ -86,9 +86,9 @@ const MODEL_LABELS: Record<string, string> = {
 };
 
 const MODEL_COLORS: Record<string, string> = {
-  gaussian_process: "#6366f1",
-  mlp_neural_network: "#f59e0b",
-  random_forest: "#10b981",
+  gaussian_process: "var(--accent-primary, #6366f1)",
+  mlp_neural_network: "var(--status-warning, #f59e0b)",
+  random_forest: "var(--status-success, #10b981)",
 };
 
 const TARGET_LABELS: Record<string, string> = {
@@ -121,9 +121,9 @@ function fmtSpeedup(v: number | undefined | null): string {
 }
 
 function r2Color(score: number): string {
-  if (score >= 0.95) return "#00e68a";
-  if (score >= 0.9) return "#f0c040";
-  return "#ff4060";
+  if (score >= 0.95) return "var(--status-success, #00e68a)";
+  if (score >= 0.9) return "var(--status-warning, #f0c040)";
+  return "var(--status-error, #ff4060)";
 }
 
 /* ------------------------------------------------------------------ */
@@ -447,14 +447,14 @@ export default function SurrogatePage() {
           )}
 
           {results && !training && (
-            <Badge color="#00e68a">
+            <Badge color="var(--status-success, #00e68a)">
               <Trophy size={12} />
               Treinamento concluido
             </Badge>
           )}
         </div>
         {error && (
-          <p style={{ color: "#ff4060", fontSize: 13, marginTop: 8 }}>{error}</p>
+          <p style={{ color: "var(--status-error, #ff4060)", fontSize: 13, marginTop: 8 }}>{error}</p>
         )}
       </Card>
 
@@ -533,7 +533,7 @@ export default function SurrogatePage() {
                               <span style={{ fontFamily: "inherit", fontWeight: isBest ? 700 : 400 }}>
                                 {MODEL_LABELS[name] || name}
                               </span>
-                              {isBest && <Badge color="#00e68a">Best</Badge>}
+                              {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
                             </td>
                             <td
                               style={{
@@ -934,7 +934,7 @@ export default function SurrogatePage() {
                             <span style={{ fontSize: 13, fontWeight: 600 }}>
                               {MODEL_LABELS[modelName] || modelName}
                             </span>
-                            {isBest && <Badge color="#00e68a">Best</Badge>}
+                            {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
                           </div>
 
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -976,7 +976,7 @@ export default function SurrogatePage() {
                                     <span style={{ color: "var(--text-tertiary)" }}>
                                       {TARGET_LABELS[k]?.split(" ")[0] || k}
                                     </span>
-                                    <span style={{ fontFamily: mono, color: "#f0c040" }}>
+                                    <span style={{ fontFamily: mono, color: "var(--status-warning, #f0c040)" }}>
                                       +/- {fmt(v)}
                                     </span>
                                   </div>
@@ -1004,14 +1004,14 @@ export default function SurrogatePage() {
                       <div style={{ display: "flex", justifyContent: "center", gap: 24, alignItems: "baseline" }}>
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Surrogate</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "#00e68a" }}>
+                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-success, #00e68a)" }}>
                             {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
                           </div>
                         </div>
                         <div style={{ fontSize: 16, color: "var(--text-tertiary)" }}>vs</div>
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>FEM</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "#ff4060" }}>
+                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-error, #ff4060)" }}>
                             10s
                           </div>
                         </div>

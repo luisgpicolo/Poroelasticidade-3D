@@ -17,7 +17,7 @@ const __dirname = path.dirname(__filename);
 const nextConfig: NextConfig = {
   output: 'standalone',
   eslint: {
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: false,
   },
   typescript: {
     // Build will still fail on type errors in page/layout/route files,

@@ -30,9 +30,9 @@ import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 
 function r2Color(score: number | undefined): string {
   if (score === undefined) return "var(--text-tertiary)";
-  if (score >= 0.95) return "#00e68a";
-  if (score >= 0.9) return "#f0c040";
-  return "#ff4060";
+  if (score >= 0.95) return "var(--status-success, #00e68a)";
+  if (score >= 0.9) return "var(--status-warning, #f0c040)";
+  return "var(--status-error, #ff4060)";
 }
 
 function formatDate(iso: string) {

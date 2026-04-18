@@ -340,3 +340,55 @@ export const apiClient = {
     return data;
   },
 };
+
+/* ── Solver client (fetch-based, for solver/page.tsx) ──────────────────── */
+
+export const solverClient = {
+  /** Returns the base URL for solver API calls based on deployment mode */
+  getBaseUrl(): string {
+    if (typeof window === "undefined") return "";
+    const mode = localStorage.getItem("poro3d_deployment_mode");
+    if (mode === "local") return "http://localhost:8000";
+    if (mode === "tunnel") return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+    return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+  },
+
+  /** Fetch wrapper that adds ngrok-skip-browser-warning header and auth token */
+  fetch(url: string, init?: RequestInit): Promise<Response> {
+    const headers = new Headers(init?.headers);
+    headers.set("ngrok-skip-browser-warning", "true");
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("auth_token");
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+    }
+    return fetch(url, { ...init, headers });
+  },
+
+  /** Start a solver run */
+  async run(config: Record<string, unknown>): Promise<Response> {
+    return this.fetch(`${this.getBaseUrl()}/api/v1/solver/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    });
+  },
+
+  /** Get simulation status */
+  async status(simId: string): Promise<Response> {
+    return this.fetch(`${this.getBaseUrl()}/api/v1/solver/status/${simId}`);
+  },
+
+  /** Get simulation results */
+  async results(simId: string): Promise<Response> {
+    return this.fetch(`${this.getBaseUrl()}/api/v1/solver/results/${simId}`);
+  },
+
+  /** Stop the current solver run */
+  async stop(): Promise<Response> {
+    return this.fetch(`${this.getBaseUrl()}/api/v1/solver/stop`, {
+      method: "POST",
+    });
+  },
+};

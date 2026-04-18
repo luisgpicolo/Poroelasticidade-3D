@@ -1,11 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Design System — Linear-quality dark theme
+   Design System — AMOLED Dark Theme
    Poroelasticidade-3D
-   ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── Font imports (MUST precede Tailwind) ── */
-@import url("https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
+   True black (#000000) base for OLED/AMOLED displays.
+   Pixels are fully off = zero power draw on dark areas.
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 @import "tailwindcss";
 
@@ -14,45 +13,46 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── Backgrounds — blue-tinted cool grays, 7 levels ── */
-  --bg-base: #09090b;
-  --bg-surface: #0f0f14;
-  --bg-elevated: #16161e;
-  --bg-hover: #1c1c27;
-  --bg-active: #24243a;
-  --bg-overlay: rgba(0, 0, 0, 0.7);
-  --bg-viewport: #0a0a0e;
+  /* ── Backgrounds — AMOLED true black with subtle gray lifts ── */
+  --bg-base: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-elevated: #111111;
+  --bg-hover: #161618;
+  --bg-active: #1a1a2e;
+  --bg-overlay: rgba(0, 0, 0, 0.85);
+  --bg-viewport: #000000;
 
-  /* ── Borders — subtle blue tint ── */
-  --border-subtle: #1a1a28;
-  --border-default: #25253a;
-  --border-strong: #35354a;
-  --border-focus: #5b5bd6;
+  /* ── Borders — very subtle, nearly invisible on AMOLED ── */
+  --border-subtle: #141416;
+  --border-default: #1e1e24;
+  --border-strong: #2a2a36;
+  --border-focus: #6366f1;
 
-  /* ── Text — high contrast, AAA compliant ── */
-  --text-primary: #f5f5f7;
-  --text-secondary: #c8c8d4;
-  --text-tertiary: #8888a0;
-  --text-disabled: #55556a;
-  --text-link: #8b8bf5;
+  /* ── Text — high contrast against pure black, AAA compliant ── */
+  --text-primary: #f0f0f2;
+  --text-secondary: #b0b0c0;
+  --text-tertiary: #707088;
+  --text-disabled: #404054;
+  --text-link: #818cf8;
 
-  /* ── Accent — indigo / violet ── */
-  --accent-primary: #5b5bd6;
-  --accent-hover: #6e6ee0;
-  --accent-pressed: #4a4ac4;
-  --accent-subtle: rgba(91, 91, 214, 0.12);
-  --accent-glow: rgba(91, 91, 214, 0.25);
+  /* ── Accent — indigo / violet (slightly brighter for AMOLED contrast) ── */
+  --accent-primary: #6366f1;
+  --accent-hover: #7c7ff7;
+  --accent-pressed: #5558e6;
+  --accent-subtle: rgba(99, 102, 241, 0.10);
+  --accent-glow: rgba(99, 102, 241, 0.20);
 
-  /* ── Status ── */
-  --status-success: #30a46c;
-  --status-warning: #f5a623;
-  --status-error: #e5484d;
-  --status-running: #8b5cf6;
-  --status-queued: #5c5c6e;
+  /* ── Status — vivid on pure black ── */
+  --status-success: #34d399;
+  --status-warning: #fbbf24;
+  --status-error: #f87171;
+  --status-running: #a78bfa;
+  --status-queued: #52525e;
+  --status-pending: #a78bfa;
 
   /* ── Fonts ── */
-  --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  --font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  --font-mono: var(--font-mono, 'Fira Code', 'Cascadia Code', monospace);
 
   /* ── Spacing scale ── */
   --space-1: 4px;
@@ -70,11 +70,11 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
 
-  /* ── Shadows ── */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 0 1px var(--accent-primary), 0 0 20px var(--accent-glow);
+  /* ── Shadows — deeper for AMOLED, glow-based since black has no shadow ── */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.8);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8);
+  --shadow-glow: 0 0 0 1px var(--accent-primary), 0 0 24px var(--accent-glow);
 
   /* ── Transitions ── */
   --transition-fast: 100ms ease;
