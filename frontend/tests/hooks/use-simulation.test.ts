@@ -1,26 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-
-// Use vi.hoisted so these are available when vi.mock factory runs (hoisted to top)
-const { useQuerySpy, useMutationSpy, useQueryClientSpy } = vi.hoisted(() => ({
-  useQuerySpy: vi.fn().mockReturnValue({
-    data: undefined,
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
-  useMutationSpy: vi.fn().mockReturnValue({
-    mutate: vi.fn(),
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-  }),
-  useQueryClientSpy: vi.fn().mockReturnValue({
-    invalidateQueries: vi.fn(),
-    setQueryData: vi.fn(),
-  }),
-}));
+import { renderHook, waitFor } from "@testing-library/react";
+import React from "react";
 
 // Mock the api-client module
 vi.mock("@/lib/api-client", () => ({
@@ -31,17 +11,30 @@ vi.mock("@/lib/api-client", () => ({
     runSimulation: vi.fn(),
     deleteSimulation: vi.fn(),
   },
-  lsSaveSimulations: vi.fn(),
 }));
 
-// Mock @tanstack/react-query using the spies
-vi.mock("@tanstack/react-query", async () => {
-  const actual = await vi.importActual("@tanstack/react-query");
+// Mock @tanstack/react-query
+vi.mock("@tanstack/react-query", () => {
+  const actual = vi.importActual("@tanstack/react-query");
   return {
     ...actual,
-    useQuery: useQuerySpy,
-    useMutation: useMutationSpy,
-    useQueryClient: useQueryClientSpy,
+    useQuery: vi.fn().mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useMutation: vi.fn().mockReturnValue({
+      mutate: vi.fn(),
+      mutateAsync: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
+    useQueryClient: vi.fn().mockReturnValue({
+      invalidateQueries: vi.fn(),
+    }),
   };
 });
 
@@ -56,25 +49,12 @@ import {
 describe("useSimulations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useQuerySpy.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    useMutationSpy.mockReturnValue({
-      mutate: vi.fn(),
-      mutateAsync: vi.fn(),
-      isPending: false,
-      isError: false,
-      error: null,
-    });
   });
 
   it("calls useQuery with correct key", () => {
+    const { useQuery } = require("@tanstack/react-query");
     useSimulations();
-    expect(useQuerySpy).toHaveBeenCalledWith(
+    expect(useQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         queryKey: ["simulations"],
       })
@@ -92,18 +72,12 @@ describe("useSimulations", () => {
 describe("useSimulation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useQuerySpy.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
   });
 
   it("calls useQuery with simulation ID", () => {
+    const { useQuery } = require("@tanstack/react-query");
     useSimulation("sim-123");
-    expect(useQuerySpy).toHaveBeenCalledWith(
+    expect(useQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         queryKey: ["simulations", "sim-123"],
         enabled: true,
@@ -112,8 +86,9 @@ describe("useSimulation", () => {
   });
 
   it("is disabled when id is undefined", () => {
+    const { useQuery } = require("@tanstack/react-query");
     useSimulation(undefined);
-    expect(useQuerySpy).toHaveBeenCalledWith(
+    expect(useQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         enabled: false,
       })
@@ -121,8 +96,9 @@ describe("useSimulation", () => {
   });
 
   it("returns data when available", () => {
+    const { useQuery } = require("@tanstack/react-query");
     const mockSim = { id: "sim-123", name: "Test", status: "completed" };
-    useQuerySpy.mockReturnValueOnce({
+    (useQuery as ReturnType<typeof vi.fn>).mockReturnValueOnce({
       data: mockSim,
       isLoading: false,
       isError: false,
@@ -134,20 +110,10 @@ describe("useSimulation", () => {
 });
 
 describe("useCreateSimulation", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    useMutationSpy.mockReturnValue({
-      mutate: vi.fn(),
-      mutateAsync: vi.fn(),
-      isPending: false,
-      isError: false,
-      error: null,
-    });
-  });
-
   it("calls useMutation", () => {
+    const { useMutation } = require("@tanstack/react-query");
     useCreateSimulation();
-    expect(useMutationSpy).toHaveBeenCalled();
+    expect(useMutation).toHaveBeenCalled();
   });
 
   it("returns mutation functions", () => {
@@ -158,37 +124,17 @@ describe("useCreateSimulation", () => {
 });
 
 describe("useRunSimulation", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    useMutationSpy.mockReturnValue({
-      mutate: vi.fn(),
-      mutateAsync: vi.fn(),
-      isPending: false,
-      isError: false,
-      error: null,
-    });
-  });
-
   it("calls useMutation", () => {
+    const { useMutation } = require("@tanstack/react-query");
     useRunSimulation();
-    expect(useMutationSpy).toHaveBeenCalled();
+    expect(useMutation).toHaveBeenCalled();
   });
 });
 
 describe("useDeleteSimulation", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    useMutationSpy.mockReturnValue({
-      mutate: vi.fn(),
-      mutateAsync: vi.fn(),
-      isPending: false,
-      isError: false,
-      error: null,
-    });
-  });
-
   it("calls useMutation", () => {
+    const { useMutation } = require("@tanstack/react-query");
     useDeleteSimulation();
-    expect(useMutationSpy).toHaveBeenCalled();
+    expect(useMutation).toHaveBeenCalled();
   });
 });

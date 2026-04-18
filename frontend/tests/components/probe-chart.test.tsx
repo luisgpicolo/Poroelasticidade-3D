@@ -72,8 +72,7 @@ describe("ProbeLineChart", () => {
 
   it("renders the chart container", () => {
     render(<ProbeLineChart {...defaultProps} />);
-    const containers = screen.getAllByTestId("responsive-container");
-    expect(containers.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("responsive-container")).toBeTruthy();
   });
 
   it("renders chart lines for timesteps", () => {
@@ -103,8 +102,7 @@ describe("ProbeLineChart", () => {
   it("defaults to displacement_z field", () => {
     render(<ProbeLineChart {...defaultProps} />);
     // The component should render without errors with default field
-    const charts = screen.getAllByTestId("line-chart");
-    expect(charts.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("line-chart")).toBeTruthy();
   });
 
   it("handles activeField prop for syncing with viewport", () => {
@@ -115,8 +113,7 @@ describe("ProbeLineChart", () => {
       />
     );
     // Should not crash when a mesh-style field is passed
-    const charts = screen.getAllByTestId("line-chart");
-    expect(charts.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("line-chart")).toBeTruthy();
   });
 
   it("handles array probe data", () => {
@@ -126,8 +123,7 @@ describe("ProbeLineChart", () => {
         currentStepIndex={0}
       />
     );
-    const containers = screen.getAllByTestId("responsive-container");
-    expect(containers.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("responsive-container")).toBeTruthy();
   });
 
   it("renders convergence chart when enough timesteps", () => {
@@ -141,7 +137,7 @@ describe("ProbeLineChart", () => {
   it("shows legend with time labels", () => {
     render(<ProbeLineChart {...defaultProps} />);
     // Legend should contain time labels like "t=0.5000s"
-    const containers = screen.getAllByTestId("responsive-container");
-    expect(containers.length).toBeGreaterThanOrEqual(1);
+    const container = screen.getByTestId("responsive-container");
+    expect(container).toBeTruthy();
   });
 });

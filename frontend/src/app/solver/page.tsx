@@ -33,9 +33,23 @@ import { useSimulationProgress } from "@/hooks/use-simulation-progress";
 import { ConnectionStatus } from "@/components/connection-status";
 import type { ProgressPayload } from "@/types/websocket";
 import { useDeploymentMode } from "@/components/deployment-mode";
-import type { SimConfig, SimStatus, StatusResponse, SolverResults, BatchRun } from "@/types/solver";
-import { ELEMENT_TYPES } from "@/types/solver";
-import { solverClient } from "@/lib/api-client";
+
+/** Returns the base URL for solver API calls based on deployment mode */
+function getSolverBaseUrl(): string {
+  if (typeof window === "undefined") return "";
+  const mode = localStorage.getItem("poro3d_deployment_mode");
+  if (mode === "local") return "http://localhost:8000";
+  if (mode === "tunnel") return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+  // Cloud mode: try NEXT_PUBLIC_BACKEND_URL first, then empty (Next.js API routes)
+  return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+}
+
+/** Fetch wrapper that adds ngrok-skip-browser-warning header for tunnel requests. */
+function solverFetch(url: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set("ngrok-skip-browser-warning", "true");
+  return fetch(url, { ...init, headers });
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dynamic imports (SSR disabled)
@@ -78,6 +92,123 @@ const ProbeLineChart = dynamic(
       }),
   { ssr: false, loading: () => <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando grafico...</div> }
 );
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Types
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+interface SimConfig {
+  // Geometry
+  length: number;
+  width: number;
+  height: number;
+  // Material & Fluid
+  rockId: string;
+  fluidId: string;
+  // Element type
+  elementType: string;
+  // Solver
+  timeSteps: number;
+  totalTime: number;
+  tolerance: number;
+  elementSize: number;
+  // Boundary conditions
+  loadMagnitude: number;
+}
+
+type SimStatus = "idle" | "running" | "completed" | "error";
+
+interface StatusResponse {
+  simulation_id: string;
+  status: string;
+  solver_type?: string;
+  element_type?: string;
+  progress?: number;
+  step?: number;
+  total_steps?: number;
+  time?: number;
+  elapsed?: number;
+  message?: string;
+  error?: string;
+  _results?: SolverResults;
+}
+
+interface SolverResults {
+  simulation_id: string;
+  solver_type: string;
+  element_type: string;
+  status: string;
+  elapsed_seconds: number;
+  mesh: {
+    vertices: number[];
+    cells: number[];
+    time_steps: number[];
+    fields: {
+      displacement: number[][];
+      pressure: number[][];
+      von_mises: number[][];
+    };
+  };
+  probes: {
+    probe_lines: Array<{
+      id: string;
+      label: string;
+      positions: number[];
+      timesteps: Array<{
+        time: number;
+        step: number;
+        displacement_z: number[];
+        pressure: number[];
+        von_mises: number[];
+      }>;
+    }>;
+  };
+  parameters: {
+    E: number;
+    nu: number;
+    k: number;
+    alpha: number;
+    phi: number;
+    mu_f: number;
+    P0: number;
+    cv: number;
+    H: number;
+    total_time: number;
+    num_steps: number;
+  };
+}
+
+interface BatchRun {
+  elementType: string;
+  label: string;
+  status: SimStatus;
+  simId?: string;
+  progress: number;
+  results?: SolverResults;
+}
+
+const ELEMENT_TYPES = [
+  {
+    id: "tet4",
+    label: "Tet4 (P1)",
+    description: "Linear tetrahedron -- 4 nodes, fast but less accurate",
+  },
+  {
+    id: "tet10",
+    label: "Tet10 (P2)",
+    description: "Quadratic tetrahedron -- 10 nodes, good balance",
+  },
+  {
+    id: "hex8",
+    label: "Hex8 (Q1)",
+    description: "Trilinear hexahedron -- 8 nodes, structured meshes",
+  },
+  {
+    id: "hex27",
+    label: "Hex27 (Q2)",
+    description: "Triquadratic hexahedron -- 27 nodes, highest accuracy",
+  },
+] as const;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Inline style helpers (CSS vars only -- matches design system)
@@ -435,13 +566,13 @@ export default function SolverPage() {
 
       // Try to get results: first from status endpoint (includes _results inline),
       // then fall back to separate results endpoint
-      solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${simId}`)
+      solverFetch(`${getSolverBaseUrl()}/api/v1/solver/status/${simId}`)
         .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
         .then((statusData) => {
           const resultsData: SolverResults | null = statusData._results ?? null;
           if (resultsData) return resultsData;
           // Fallback to results endpoint
-          return solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${simId}`)
+          return solverFetch(`${getSolverBaseUrl()}/api/v1/solver/results/${simId}`)
             .then((res) => (res.ok ? res.json() : Promise.reject(res.status)));
         })
         .then((resultsData: SolverResults) => {
@@ -483,7 +614,7 @@ export default function SolverPage() {
 
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${id}`);
+        const res = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/status/${id}`);
         if (!res.ok) return;
         const data: StatusResponse = await res.json();
 
@@ -537,7 +668,7 @@ export default function SolverPage() {
           if (!resultsData) {
             try {
               setLogLines((prev) => [...prev, "[INFO] Baixando resultados do servidor..."]);
-              const resResults = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${id}`);
+              const resResults = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/results/${id}`);
               if (resResults.ok) {
                 resultsData = await resResults.json();
               }
@@ -630,7 +761,7 @@ export default function SolverPage() {
       ]);
 
       try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/run`, {
+        const res = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiConfig),
@@ -702,7 +833,7 @@ export default function SolverPage() {
       ]);
 
       try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/run`, {
+        const res = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiConfig),
@@ -729,7 +860,7 @@ export default function SolverPage() {
         await new Promise<void>((resolve) => {
           const poll = setInterval(async () => {
             try {
-              const statusRes = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${batchSimId}`);
+              const statusRes = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/status/${batchSimId}`);
               if (!statusRes.ok) return;
               const statusData: StatusResponse = await statusRes.json();
 
@@ -745,7 +876,7 @@ export default function SolverPage() {
                 clearInterval(poll);
                 // Fetch results
                 try {
-                  const resResults = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${batchSimId}`);
+                  const resResults = await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/results/${batchSimId}`);
                   if (resResults.ok) {
                     const resultsData: SolverResults = await resResults.json();
                     setBatchRuns((prev) =>
@@ -1272,7 +1403,7 @@ export default function SolverPage() {
               <button
                 onClick={async () => {
                   try {
-                    await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/stop`, {
+                    await solverFetch(`${getSolverBaseUrl()}/api/v1/solver/stop`, {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ simulation_id: simId }),
@@ -1726,7 +1857,7 @@ export default function SolverPage() {
                     style={{
                       maxHeight: "240px",
                       overflowY: "auto",
-                      background: "var(--bg-viewport)",
+                      background: "#0a0a0e",
                       border: "1px solid var(--border-subtle)",
                       borderRadius: "var(--radius-md)",
                       padding: "12px",

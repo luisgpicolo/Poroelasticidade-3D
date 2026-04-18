@@ -71,8 +71,8 @@ const OUTPUT_LABELS: Record<string, string> = {
 const PARAM_COLORS: Record<string, string> = {
   permeability: "var(--accent-primary, #6366f1)",
   young_modulus: "var(--warning, #f0c040)",
-  biot_coefficient: "var(--status-success, #00e68a)",
-  porosity: "var(--status-error, #ff6b6b)",
+  biot_coefficient: "#00e68a",
+  porosity: "#ff6b6b",
   poisson_ratio: "var(--text-tertiary, #888)",
 };
 
@@ -620,7 +620,7 @@ export default function SensitivityPage() {
               display: "flex",
               alignItems: "center",
               gap: 6,
-              color: "var(--status-error, #ff4060)",
+              color: "#ff4060",
               fontSize: 12,
             }}
           >
