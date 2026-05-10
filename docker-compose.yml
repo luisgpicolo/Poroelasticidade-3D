@@ -491,6 +491,30 @@ services:
     networks:
       - poroelastic-net
 
+  # ---------------------------------------------------------------------------
+  # ngrok tunnel — exposes the backend over HTTPS so the Vercel-hosted frontend
+  # can reach this Docker stack. Requires NGROK_AUTHTOKEN in .env. The public
+  # URL is random on each start with the free plan; check `docker compose logs
+  # ngrok` or http://localhost:4040 to get the current URL, then update
+  # NEXT_PUBLIC_BACKEND_URL on Vercel.
+  # ---------------------------------------------------------------------------
+  ngrok:
+    image: ngrok/ngrok:latest
+    command:
+      - "http"
+      - "backend:8000"
+      - "--log=stdout"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      - "4040:4040"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - poroelastic-net
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   minio-data:
