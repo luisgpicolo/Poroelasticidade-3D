@@ -291,8 +291,8 @@ function FlowArrow({ index }: { index: number }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        paddingBottom: 60,
-        animation: `fade-in 400ms ease ${index * 80 + 40}ms both`,
+        height: 72,
+        animation: `slide-up 400ms ease ${index * 80}ms both`,
       }}
     >
       <svg width="32" height="20" viewBox="0 0 32 20" fill="none">
