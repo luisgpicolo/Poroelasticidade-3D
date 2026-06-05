@@ -10,6 +10,7 @@ import {
   BarChart3,
   ChevronDown,
   Info,
+  AlertTriangle,
   ArrowDown,
   Lock,
   Minus,
@@ -36,6 +37,7 @@ import { useDeploymentMode } from "@/components/deployment-mode";
 import type { SimConfig, SimStatus, StatusResponse, SolverResults, BatchRun } from "@/types/solver";
 import { ELEMENT_TYPES } from "@/types/solver";
 import { solverClient } from "@/lib/api-client";
+import { computeTerzaghiAnalytical, type TerzaghiProgress } from "@/lib/terzaghi-solver";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dynamic imports (SSR disabled)
@@ -347,6 +349,12 @@ export default function SolverPage() {
   const [viewerStepIndex, setViewerStepIndex] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Analytical fallback — when the Docker/FEniCSx API is offline we solve the
+  // simulation in-browser (Terzaghi 1D) instead of throwing "Failed to fetch".
+  const { mode: deploymentMode } = useDeploymentMode();
+  const [analyticalMode, setAnalyticalMode] = useState(false);
+  const analyticalStopRef = useRef(false);
+
   // Batch run state
   const [batchRuns, setBatchRuns] = useState<BatchRun[]>([]);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
@@ -600,6 +608,74 @@ export default function SolverPage() {
     }, 1000);
   }, []);
 
+  /* ── In-browser analytical fallback (Docker/API offline) ── */
+  const runAnalyticalInBrowser = useCallback(
+    async (cfgToUse: SimConfig, id: string) => {
+      setAnalyticalMode(true);
+      analyticalStopRef.current = false;
+      setStatus("running");
+      setSolverType("analytical_terzaghi");
+      setLogLines((prev) => [
+        ...prev,
+        "",
+        "[AVISO] API FEM indisponivel — os servicos Docker estao desligados.",
+        "[AVISO] Resolvendo esta simulacao ANALITICAMENTE (Terzaghi 1D) no navegador.",
+        `[INFO] Solver: ${formatSolverType("analytical_terzaghi").label}`,
+        "[INFO] Calculando...",
+      ]);
+
+      try {
+        const resultsData = await computeTerzaghiAnalytical(buildApiConfig(cfgToUse), {
+          simId: id,
+          shouldStop: () => analyticalStopRef.current,
+          onProgress: (p: TerzaghiProgress) => {
+            setProgress(p.progress);
+            setCurrentStep(p.step);
+            setTotalSteps(p.total_steps);
+            setElapsed(p.elapsed);
+          },
+        });
+
+        // User aborted mid-run via the Stop button.
+        if (analyticalStopRef.current) {
+          setStatus("idle");
+          setProgress(0);
+          setSimId(null);
+          setLogLines((prev) => [
+            ...prev,
+            "[INFO] Simulacao analitica abortada pelo usuario.",
+            "[INFO] Pronto para nova configuracao.",
+          ]);
+          return;
+        }
+
+        setStatus("completed");
+        setProgress(100);
+        setSolverType(resultsData.solver_type);
+        setResults(resultsData);
+        persistResultsToLocalStorage(id, resultsData, cfgToUse);
+        setLogLines((prev) => [
+          ...prev,
+          `[INFO] Simulacao analitica completa. Tempo: ${resultsData.elapsed_seconds.toFixed(2)}s`,
+          `[INFO] Resultados: ${resultsData.mesh.time_steps.length} time steps | ${Math.floor(
+            resultsData.mesh.vertices.length / 3,
+          )} vertices`,
+          "[INFO] Redirecionando para o painel de visualizacao...",
+        ]);
+        setTimeout(() => {
+          if (typeof window !== "undefined") {
+            window.location.href = `/simulations/${id}`;
+          }
+        }, 1500);
+      } catch (err) {
+        setStatus("error");
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+        setLogLines((prev) => [...prev, `[ERROR] Falha no solver analitico: ${err}`]);
+      }
+    },
+    [],
+  );
+
   /* ── Run single simulation ── */
   const handleRun = useCallback(
     async (overrideElementType?: string) => {
@@ -629,25 +705,41 @@ export default function SolverPage() {
         "[INFO] Enviando para o solver...",
       ]);
 
+      const base = solverClient.getBaseUrl();
+
+      // No backend configured at all → solve in-browser immediately.
+      if (!base) {
+        const id = `fem-${Date.now()}`;
+        setSimId(id);
+        await runAnalyticalInBrowser(cfgToUse, id);
+        return id;
+      }
+
       try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/run`, {
+        const res = await solverClient.fetch(`${base}/api/v1/solver/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiConfig),
+          signal: AbortSignal.timeout(10000),
         });
 
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({ error: "Erro de rede" }));
-          setStatus("error");
-          setErrorMsg(errData.error || `HTTP ${res.status}`);
+        // Only a well-formed response from OUR API counts as "backend online".
+        // A dead ngrok tunnel returns an HTML 404; a gateway returns 502/503 —
+        // none carry a simulation_id, so we fall back to the analytical solver.
+        const data = res.ok ? await res.json().catch(() => null) : null;
+
+        if (!data || !data.simulation_id) {
+          const id = `fem-${Date.now()}`;
+          setSimId(id);
           setLogLines((prev) => [
             ...prev,
-            `[ERROR] Falha ao iniciar: ${errData.error || res.status}`,
+            `[AVISO] A API FEM nao respondeu corretamente (HTTP ${res.status}).`,
           ]);
-          return null;
+          await runAnalyticalInBrowser(cfgToUse, id);
+          return id;
         }
 
-        const data = await res.json();
+        setAnalyticalMode(false); // real FEniCSx backend is online
         const id = data.simulation_id;
         setSimId(id);
         setLogLines((prev) => [
@@ -659,16 +751,21 @@ export default function SolverPage() {
         startPolling(id);
         return id;
       } catch (err) {
-        setStatus("error");
-        setErrorMsg(String(err));
+        // Network error / timeout → the Docker API is unreachable. Solve the
+        // simulation analytically in the browser instead of failing.
+        const id = `fem-${Date.now()}`;
+        setSimId(id);
         setLogLines((prev) => [
           ...prev,
-          `[ERROR] ${err}`,
+          `[AVISO] Nao foi possivel conectar a API: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
         ]);
-        return null;
+        await runAnalyticalInBrowser(cfgToUse, id);
+        return id;
       }
     },
-    [config, selectedRock, selectedFluid, startPolling]
+    [config, selectedRock, selectedFluid, startPolling, runAnalyticalInBrowser]
   );
 
   /* ── Run all 4 element types sequentially ── */
@@ -701,100 +798,115 @@ export default function SolverPage() {
         `━━━ Batch ${i + 1}/4: ${et} ━━━`,
       ]);
 
-      try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/run`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(apiConfig),
-        });
+      const base = solverClient.getBaseUrl();
+      let backendOk = false;
 
-        if (!res.ok) {
-          setBatchRuns((prev) =>
-            prev.map((r, idx) =>
-              idx === i ? { ...r, status: "error" } : r
-            )
-          );
-          continue;
-        }
+      if (base) {
+        try {
+          const res = await solverClient.fetch(`${base}/api/v1/solver/run`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(apiConfig),
+            signal: AbortSignal.timeout(10000),
+          });
+          const data = res.ok ? await res.json().catch(() => null) : null;
 
-        const data = await res.json();
-        const batchSimId = data.simulation_id;
-        setBatchRuns((prev) =>
-          prev.map((r, idx) =>
-            idx === i ? { ...r, simId: batchSimId } : r
-          )
-        );
+          if (data && data.simulation_id) {
+            backendOk = true;
+            const batchSimId = data.simulation_id;
+            setBatchRuns((prev) =>
+              prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r))
+            );
 
-        // Poll until completed
-        await new Promise<void>((resolve) => {
-          const poll = setInterval(async () => {
-            try {
-              const statusRes = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${batchSimId}`);
-              if (!statusRes.ok) return;
-              const statusData: StatusResponse = await statusRes.json();
-
-              setBatchRuns((prev) =>
-                prev.map((r, idx) =>
-                  idx === i
-                    ? { ...r, progress: statusData.progress ?? 0 }
-                    : r
-                )
-              );
-
-              if (statusData.status === "completed") {
-                clearInterval(poll);
-                // Fetch results
+            // Poll until completed
+            await new Promise<void>((resolve) => {
+              const poll = setInterval(async () => {
                 try {
-                  const resResults = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${batchSimId}`);
-                  if (resResults.ok) {
-                    const resultsData: SolverResults = await resResults.json();
-                    setBatchRuns((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i
-                          ? {
-                              ...r,
-                              status: "completed",
-                              progress: 100,
-                              results: resultsData,
-                            }
-                          : r
-                      )
-                    );
-                  } else {
-                    setBatchRuns((prev) =>
-                      prev.map((r, idx) =>
-                        idx === i ? { ...r, status: "completed", progress: 100 } : r
-                      )
-                    );
-                  }
-                } catch {
+                  const statusRes = await solverClient.fetch(`${base}/api/v1/solver/status/${batchSimId}`);
+                  if (!statusRes.ok) return;
+                  const statusData: StatusResponse = await statusRes.json();
+
                   setBatchRuns((prev) =>
                     prev.map((r, idx) =>
-                      idx === i ? { ...r, status: "completed", progress: 100 } : r
+                      idx === i ? { ...r, progress: statusData.progress ?? 0 } : r
                     )
                   );
+
+                  if (statusData.status === "completed") {
+                    clearInterval(poll);
+                    try {
+                      const resResults = await solverClient.fetch(`${base}/api/v1/solver/results/${batchSimId}`);
+                      if (resResults.ok) {
+                        const resultsData: SolverResults = await resResults.json();
+                        setBatchRuns((prev) =>
+                          prev.map((r, idx) =>
+                            idx === i
+                              ? { ...r, status: "completed", progress: 100, results: resultsData }
+                              : r
+                          )
+                        );
+                      } else {
+                        setBatchRuns((prev) =>
+                          prev.map((r, idx) =>
+                            idx === i ? { ...r, status: "completed", progress: 100 } : r
+                          )
+                        );
+                      }
+                    } catch {
+                      setBatchRuns((prev) =>
+                        prev.map((r, idx) =>
+                          idx === i ? { ...r, status: "completed", progress: 100 } : r
+                        )
+                      );
+                    }
+                    resolve();
+                  } else if (statusData.status === "error") {
+                    clearInterval(poll);
+                    setBatchRuns((prev) =>
+                      prev.map((r, idx) =>
+                        idx === i ? { ...r, status: "error" } : r
+                      )
+                    );
+                    resolve();
+                  }
+                } catch {
+                  // keep polling
                 }
-                resolve();
-              } else if (statusData.status === "error") {
-                clearInterval(poll);
-                setBatchRuns((prev) =>
-                  prev.map((r, idx) =>
-                    idx === i ? { ...r, status: "error" } : r
-                  )
-                );
-                resolve();
-              }
-            } catch {
-              // keep polling
-            }
-          }, 1000);
-        });
-      } catch {
+              }, 1000);
+            });
+          }
+        } catch {
+          backendOk = false;
+        }
+      }
+
+      // Backend offline → solve this element analytically in the browser.
+      if (!backendOk) {
+        setAnalyticalMode(true);
+        const batchSimId = `fem-${Date.now()}-${et}`;
         setBatchRuns((prev) =>
-          prev.map((r, idx) =>
-            idx === i ? { ...r, status: "error" } : r
-          )
+          prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r))
         );
+        try {
+          const resultsData = await computeTerzaghiAnalytical(buildApiConfig(cfgToUse), {
+            simId: batchSimId,
+            onProgress: (p) =>
+              setBatchRuns((prev) =>
+                prev.map((r, idx) => (idx === i ? { ...r, progress: p.progress } : r))
+              ),
+          });
+          setBatchRuns((prev) =>
+            prev.map((r, idx) =>
+              idx === i
+                ? { ...r, status: "completed", progress: 100, results: resultsData }
+                : r
+            )
+          );
+        } catch {
+          setBatchRuns((prev) =>
+            prev.map((r, idx) => (idx === i ? { ...r, status: "error" } : r))
+          );
+        }
       }
     }
 
@@ -1232,6 +1344,38 @@ export default function SolverPage() {
               </p>
             </div>
 
+            {/* ── Analytical-mode notice (Docker/API offline) ── */}
+            {(analyticalMode || deploymentMode === "cloud") && (
+              <div
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  padding: "12px 14px",
+                  marginBottom: "12px",
+                  borderRadius: "var(--radius-lg)",
+                  background: "rgba(245,158,11,0.10)",
+                  border: "1px solid var(--status-warning)",
+                  color: "var(--text-secondary)",
+                  fontSize: "12.5px",
+                  lineHeight: 1.5,
+                }}
+              >
+                <AlertTriangle
+                  size={18}
+                  style={{ color: "var(--status-warning)", flexShrink: 0, marginTop: "1px" }}
+                />
+                <div>
+                  <strong style={{ color: "var(--status-warning)" }}>
+                    API offline — servicos Docker desligados.
+                  </strong>{" "}
+                  As simulacoes serao resolvidas{" "}
+                  <strong>analiticamente</strong> (solucao de Terzaghi 1D) direto no
+                  seu navegador. Os resultados sao uma aproximacao 1D — para o solver
+                  FEM 3D completo (FEniCSx), inicie os servicos Docker.
+                </div>
+              </div>
+            )}
+
             {/* ── Run Button ── */}
             <button
               onClick={() => handleRun()}
@@ -1271,6 +1415,12 @@ export default function SolverPage() {
             {status === "running" && simId && (
               <button
                 onClick={async () => {
+                  // Analytical (in-browser) run → just flip the cancel flag.
+                  if (analyticalMode) {
+                    analyticalStopRef.current = true;
+                    setLogLines((prev) => [...prev, "[INFO] Parando solver analitico..."]);
+                    return;
+                  }
                   try {
                     await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/stop`, {
                       method: "POST",
