@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { apiClient } from "@/lib/api-client";
@@ -22,6 +22,18 @@ interface MeshData {
     [fieldName: string]: number[][];
   };
 }
+
+/** Axis-aligned bounding box of the mesh (world units). */
+interface Bounds {
+  center: [number, number, number];
+  size: [number, number, number];
+  min: [number, number, number];
+  max: [number, number, number];
+  radius: number;
+}
+
+/** Minimal shape of the OrbitControls instance we touch. */
+type ControlsLike = { target: THREE.Vector3; update: () => void } | null;
 
 /** Map a 0-1 value to a blue->cyan->green->yellow->red rainbow color */
 function scalarToColor(t: number): [number, number, number] {
@@ -57,10 +69,12 @@ function SimulationMesh({
   meshData,
   activeField,
   currentStepIndex,
+  showWireframe,
 }: {
   meshData: MeshData;
   activeField: string;
   currentStepIndex: number;
+  showWireframe: boolean;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
 
@@ -96,12 +110,69 @@ function SimulationMesh({
     return geo;
   }, [meshData.vertices, meshData.cells]);
 
-  // Dispose geometry on unmount or when it changes
+  // Element-edge overlay so users can see the FE mesh. We build it from the
+  // cells rather than THREE.WireframeGeometry: for each surface triangle we
+  // drop the LONGEST edge (which is the quad's triangulation diagonal — the
+  // hypotenuse is always longer than either leg) and keep the others. This
+  // yields clean element (quad) edges instead of a noisy triangulated look.
+  const wireframe = useMemo(() => {
+    const verts = meshData.vertices ?? [];
+    const cells = meshData.cells ?? [];
+
+    const dist2 = (i: number, j: number) => {
+      const dx = verts[i * 3] - verts[j * 3];
+      const dy = verts[i * 3 + 1] - verts[j * 3 + 1];
+      const dz = verts[i * 3 + 2] - verts[j * 3 + 2];
+      return dx * dx + dy * dy + dz * dz;
+    };
+
+    const edgeSet = new Set<string>();
+    const addEdge = (i: number, j: number) => {
+      edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
+    };
+
+    let ptr = 0;
+    while (ptr < cells.length) {
+      const n = cells[ptr];
+      if (typeof n !== "number" || n <= 0) break;
+      if (n === 3) {
+        const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3];
+        const eAB = dist2(a, b), eBC = dist2(b, c), eCA = dist2(c, a);
+        const longest = Math.max(eAB, eBC, eCA);
+        if (eAB < longest) addEdge(a, b);
+        if (eBC < longest) addEdge(b, c);
+        if (eCA < longest) addEdge(c, a);
+      } else if (n === 4) {
+        const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3], d = cells[ptr + 4];
+        addEdge(a, b); addEdge(b, c); addEdge(c, d); addEdge(d, a);
+      }
+      ptr += n + 1;
+    }
+
+    const positions: number[] = [];
+    for (const key of edgeSet) {
+      const us = key.indexOf("_");
+      const a = Number(key.slice(0, us));
+      const b = Number(key.slice(us + 1));
+      positions.push(verts[a * 3], verts[a * 3 + 1], verts[a * 3 + 2]);
+      positions.push(verts[b * 3], verts[b * 3 + 1], verts[b * 3 + 2]);
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute(
+      "position",
+      new THREE.BufferAttribute(new Float32Array(positions), 3),
+    );
+    return g;
+  }, [meshData.vertices, meshData.cells]);
+
+  // Dispose geometries on unmount or when they change
   useEffect(() => {
     return () => {
       geometry.dispose();
+      wireframe.dispose();
     };
-  }, [geometry]);
+  }, [geometry, wireframe]);
 
   // Compute GLOBAL min/max across ALL timesteps for the active field (fixed color scale)
   const globalRange = useMemo(() => {
@@ -143,9 +214,22 @@ function SimulationMesh({
   }, [geometry, meshData.fields, activeField, currentStepIndex, globalRange]);
 
   return (
-    <mesh ref={meshRef} geometry={geometry}>
-      <meshStandardMaterial vertexColors side={THREE.DoubleSide} />
-    </mesh>
+    <group>
+      <mesh ref={meshRef} geometry={geometry}>
+        <meshStandardMaterial
+          vertexColors
+          side={THREE.DoubleSide}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+        />
+      </mesh>
+      {showWireframe && (
+        <lineSegments geometry={wireframe}>
+          <lineBasicMaterial color="#c8ccda" transparent opacity={0.35} />
+        </lineSegments>
+      )}
+    </group>
   );
 }
 
@@ -392,6 +476,71 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
   );
 }
 
+/**
+ * Frames the camera on the mesh bounding box and keeps the near/far clipping
+ * planes adapted to the camera distance every frame. This fixes large
+ * geometries getting clipped ("disappearing") when zooming in or out: the
+ * frustum always brackets the geometry instead of using fixed 0.1/1000 planes.
+ */
+function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const controls = useThree((s) => s.controls) as unknown as ControlsLike;
+
+  // Frame the geometry whenever the mesh changes or the user clicks "Enquadrar".
+  useEffect(() => {
+    if (!bounds) return;
+    const { center, radius } = bounds;
+    const r = Math.max(radius, 1e-3);
+
+    const fov = (camera.fov * Math.PI) / 180;
+    const dist = (r / Math.sin(fov / 2)) * 1.2;
+
+    // Isometric-ish viewing direction (world is z-up).
+    const dir = new THREE.Vector3(1, -1, 0.75).normalize();
+    camera.position.set(
+      center[0] + dir.x * dist,
+      center[1] + dir.y * dist,
+      center[2] + dir.z * dist,
+    );
+    camera.near = Math.max(r * 0.01, dist - r * 2);
+    camera.far = dist + r * 4;
+    camera.updateProjectionMatrix();
+
+    if (controls) {
+      controls.target.set(center[0], center[1], center[2]);
+      controls.update();
+    } else {
+      camera.lookAt(center[0], center[1], center[2]);
+    }
+  }, [bounds, fitKey, camera, controls]);
+
+  // Keep near/far bracketing the geometry on every zoom so nothing is clipped.
+  useFrame(() => {
+    if (!bounds) return;
+    const r = Math.max(bounds.radius, 1e-3);
+    const tx = controls?.target.x ?? bounds.center[0];
+    const ty = controls?.target.y ?? bounds.center[1];
+    const tz = controls?.target.z ?? bounds.center[2];
+    const d = Math.hypot(
+      camera.position.x - tx,
+      camera.position.y - ty,
+      camera.position.z - tz,
+    );
+    const near = Math.max(r * 0.001, d - r * 2.5);
+    const far = d + r * 2.5;
+    if (
+      Math.abs(camera.near - near) > near * 0.05 ||
+      Math.abs(camera.far - far) > far * 0.05
+    ) {
+      camera.near = near;
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
+  });
+
+  return null;
+}
+
 export function VtkViewer({
   simulationId,
   activeField: externalField,
@@ -404,6 +553,8 @@ export function VtkViewer({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [internalStep, setInternalStep] = useState(0);
+  const [showWireframe, setShowWireframe] = useState(true);
+  const [fitKey, setFitKey] = useState(0);
 
   // Use external props if provided, otherwise use internal state
   const activeField = externalField ?? internalField;
@@ -451,6 +602,32 @@ export function VtkViewer({
   const availableFields = meshData ? Object.keys(meshData.fields) : [];
   const vertexCount = meshData ? Math.floor(meshData.vertices.length / 3) : 0;
 
+  // Bounding box of the mesh — frames the camera and sizes the grid/axes so
+  // large geometries stay fully in view (no clipping) and centred.
+  const bounds = useMemo<Bounds | null>(() => {
+    const verts = meshData?.vertices;
+    if (!verts || verts.length === 0) return null;
+    let xMin = Infinity, yMin = Infinity, zMin = Infinity;
+    let xMax = -Infinity, yMax = -Infinity, zMax = -Infinity;
+    for (let i = 0; i < verts.length; i += 3) {
+      const x = verts[i], y = verts[i + 1], z = verts[i + 2];
+      if (x < xMin) xMin = x;
+      if (x > xMax) xMax = x;
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+      if (z < zMin) zMin = z;
+      if (z > zMax) zMax = z;
+    }
+    const size: [number, number, number] = [xMax - xMin, yMax - yMin, zMax - zMin];
+    const center: [number, number, number] = [
+      (xMin + xMax) / 2,
+      (yMin + yMax) / 2,
+      (zMin + zMax) / 2,
+    ];
+    const radius = Math.max(Math.hypot(size[0], size[1], size[2]) / 2, 1e-3);
+    return { center, size, min: [xMin, yMin, zMin], max: [xMax, yMax, zMax], radius };
+  }, [meshData]);
+
   // Count cells
   const cellCount = useMemo(() => {
     if (!meshData) return 0;
@@ -492,7 +669,7 @@ export function VtkViewer({
       {/* Three.js Canvas */}
       {meshData && (meshData.vertices?.length ?? 0) > 0 && (
         <Canvas
-          camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
+          camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1], near: 0.01, far: 5000 }}
           style={{ background: "var(--bg-viewport, #0a0a0e)" }}
         >
           <ambientLight intensity={0.5} />
@@ -502,15 +679,86 @@ export function VtkViewer({
             meshData={meshData}
             activeField={activeField}
             currentStepIndex={currentStepIndex}
+            showWireframe={showWireframe}
           />
           <BoundaryConditionOverlay meshData={meshData} />
-          <OrbitControls enableDamping dampingFactor={0.1} />
-          <gridHelper
-            args={[4, 10, "#15151f", "#1a1a28"]}
-            rotation={[Math.PI / 2, 0, 0]}
+          <CameraRig bounds={bounds} fitKey={fitKey} />
+          <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
+          {bounds && (
+            <gridHelper
+              args={[
+                Math.max(bounds.size[0], bounds.size[1], 1e-3) * 2.5,
+                12,
+                "#15151f",
+                "#1a1a28",
+              ]}
+              position={[bounds.center[0], bounds.center[1], bounds.min[2]]}
+              rotation={[Math.PI / 2, 0, 0]}
+            />
+          )}
+          <axesHelper
+            args={[
+              bounds
+                ? Math.max(bounds.size[0], bounds.size[1], bounds.size[2]) * 0.6
+                : 2,
+            ]}
           />
-          <axesHelper args={[2]} />
         </Canvas>
+      )}
+
+      {/* View controls (top-left): mesh wireframe toggle + re-fit camera */}
+      {meshData && (
+        <div
+          style={{
+            position: "absolute",
+            top: 12,
+            left: 12,
+            display: "flex",
+            gap: 6,
+          }}
+        >
+          <button
+            onClick={() => setShowWireframe((v) => !v)}
+            title="Mostrar/ocultar a malha de elementos finitos"
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--border-subtle, #1e1e2e)",
+              borderRadius: 6,
+              cursor: "pointer",
+              transition: "all 150ms ease",
+              background: showWireframe
+                ? "var(--bg-active, #24243a)"
+                : "var(--bg-elevated, #1a1a24)",
+              color: showWireframe
+                ? "var(--text-primary, #ededef)"
+                : "var(--text-tertiary, #555)",
+              borderLeft: showWireframe
+                ? "2px solid var(--accent-primary, #5b5bd6)"
+                : "2px solid transparent",
+            }}
+          >
+            Malha
+          </button>
+          <button
+            onClick={() => setFitKey((k) => k + 1)}
+            title="Reenquadrar a câmera na geometria"
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--border-subtle, #1e1e2e)",
+              borderRadius: 6,
+              cursor: "pointer",
+              transition: "all 150ms ease",
+              background: "var(--bg-elevated, #1a1a24)",
+              color: "var(--text-secondary, #a1a1aa)",
+            }}
+          >
+            Enquadrar
+          </button>
+        </div>
       )}
 
       {/* Loading overlay */}
