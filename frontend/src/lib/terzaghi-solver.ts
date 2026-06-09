@@ -96,15 +96,22 @@ export async function computeTerzaghiAnalytical(
   const P0 = config.load_magnitude ?? 1e6;
   const elementType = config.element_type ?? "tet4";
 
-  // ── Derived parameters ────────────────────────────────────────────────
-  const G = E / (2.0 * (1.0 + nu));
-  const K_dr = E / (3.0 * (1.0 - 2.0 * nu));
-  const K_f = 2.2e9;
-  const K_s = 36.0e9;
-  const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s);
-  const S_e = (alpha * alpha) / K_dr + 1.0 / M_biot;
-  const cv = k / (mu_f * S_e);
-  const mv = 1.0 / (K_dr + (4.0 * G) / 3.0);
+  // ── Derived poroelastic parameters — confined (uniaxial-strain) Biot ──
+  // The FEM solves laterally-confined consolidation (roller + sealed sides),
+  // so the response is EXACTLY 1-D in z. These are the exact constants for
+  // that problem (cf. Cheng, "Poroelasticity"; Verruijt).
+  const G = E / (2.0 * (1.0 + nu)); // shear modulus
+  const lambda = (E * nu) / ((1.0 + nu) * (1.0 - 2.0 * nu)); // Lamé lambda
+  const K_v = lambda + 2.0 * G; // constrained (oedometric) modulus = K_dr + 4G/3
+  const K_f = 2.2e9; // fluid bulk modulus (water)
+  const K_s = 36.0e9; // solid grain bulk modulus (quartz)
+  const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s); // Biot modulus
+  // Uniaxial-strain storage + consolidation coefficient.
+  const storage = (alpha * alpha) / K_v + 1.0 / M_biot;
+  const cv = k / (mu_f * storage);
+  // Loading efficiency: instantaneous (undrained) excess pore pressure = gamma*P0.
+  const gamma = (alpha * M_biot) / (K_v + alpha * alpha * M_biot);
+  const p0 = gamma * P0;
   const H = Lz;
 
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
@@ -220,6 +227,25 @@ export async function computeTerzaghiAnalytical(
     Ms.push(((2 * nn + 1) * Math.PI) / 2.0);
   }
 
+  // Closed-form fields at a point (depth zNorm = z/H, dimensionless time T).
+  // Uniform in x,y by construction — matches the confined FEM problem.
+  //   p   = p0 * Σ (2/Mn) sin(Mn z/H) e^{-Mn^2 T}                  (drained at z=0)
+  //   u_z = [ P0 H (1 - z/H) - α p0 H Σ (2/Mn^2) cos(Mn z/H) e^{-Mn^2 T} ] / K_v
+  //   σvm = (2G/K_v) |α p - P0|   (von Mises of effective stress, uniaxial strain)
+  const terzaghiPoint = (zNorm: number, T: number) => {
+    let pSeries = 0.0;
+    let uSeries = 0.0;
+    for (const M of Ms) {
+      const expTerm = Math.exp(-(M * M) * T);
+      pSeries += (2.0 / M) * Math.sin(M * zNorm) * expTerm;
+      uSeries += (2.0 / (M * M)) * Math.cos(M * zNorm) * expTerm;
+    }
+    const p = Math.max(0, p0 * pSeries);
+    const uz = (P0 * H * (1.0 - zNorm) - alpha * p0 * H * uSeries) / K_v;
+    const vmv = ((2.0 * G) / K_v) * Math.abs(alpha * p - P0);
+    return { p, uz, vmv };
+  };
+
   const displacementSteps: number[][] = [];
   const pressureSteps: number[][] = [];
   const vonMisesSteps: number[][] = [];
@@ -241,69 +267,33 @@ export async function computeTerzaghiAnalytical(
     const t = timeSteps[si];
     const T = H > 0 ? (cv * t) / (H * H) : 0.0;
 
-    // Consolidation ratio
-    let U = 1.0;
-    for (const M of Ms) {
-      U -= (2.0 / (M * M)) * Math.exp(-(M * M) * T);
-    }
-
-    // Per-vertex fields
+    // Per-node fields — uniform in x,y (confined consolidation is 1-D in z).
     const disp: number[] = [];
     const pres: number[] = [];
     const vm: number[] = [];
 
     for (let pi = 0; pi < numPoints; pi++) {
-      const z = vertices[pi * 3 + 2];
-      const zNorm = H > 0 ? z / H : 0.0;
-
-      let pVal = 0.0;
-      let dpdz = 0.0;
-      for (const M of Ms) {
-        const expTerm = Math.exp(-(M * M) * T);
-        pVal += (2.0 / M) * Math.sin(M * zNorm) * expTerm;
-        dpdz += (2.0 / H) * Math.cos(M * zNorm) * expTerm;
-      }
-      pVal *= P0;
-      dpdz *= P0;
-
-      const maxSettlement = mv * P0 * H;
-      const u_z = maxSettlement * (1.0 - zNorm) * U;
-
-      const vmVal =
-        Math.abs(dpdz) * 0.5 +
-        2e5 * U * (1.0 - zNorm) * (1.0 - 0.5 * (1.0 - zNorm));
-
-      disp.push(parseFloat(u_z.toFixed(10)));
-      pres.push(parseFloat(pVal.toFixed(4)));
-      vm.push(parseFloat(vmVal.toFixed(4)));
+      const zNorm = H > 0 ? vertices[pi * 3 + 2] / H : 0.0;
+      const r = terzaghiPoint(zNorm, T);
+      disp.push(parseFloat(r.uz.toFixed(10)));
+      pres.push(parseFloat(r.p.toFixed(4)));
+      vm.push(parseFloat(r.vmv.toFixed(4)));
     }
 
     displacementSteps.push(disp);
     pressureSteps.push(pres);
     vonMisesSteps.push(vm);
 
-    // Probe line at centre of column
+    // Probe line through the depth (x,y at the column centre)
     const probeDisp: number[] = [];
     const probePres: number[] = [];
     const probeVm: number[] = [];
     for (const z of zProbe) {
       const zN = H > 0 ? z / H : 0.0;
-      let pv = 0.0;
-      let dp = 0.0;
-      for (const M of Ms) {
-        const expTerm = Math.exp(-(M * M) * T);
-        pv += (2.0 / M) * Math.sin(M * zN) * expTerm;
-        dp += (2.0 / H) * Math.cos(M * zN) * expTerm;
-      }
-      pv *= P0;
-      dp *= P0;
-      const uz = mv * P0 * H * (1.0 - zN) * U;
-      const vmv =
-        Math.abs(dp) * 0.5 + 2e5 * U * (1.0 - zN) * (1.0 - 0.5 * (1.0 - zN));
-
-      probeDisp.push(parseFloat(uz.toFixed(10)));
-      probePres.push(parseFloat(pv.toFixed(4)));
-      probeVm.push(parseFloat(vmv.toFixed(4)));
+      const r = terzaghiPoint(zN, T);
+      probeDisp.push(parseFloat(r.uz.toFixed(10)));
+      probePres.push(parseFloat(r.p.toFixed(4)));
+      probeVm.push(parseFloat(r.vmv.toFixed(4)));
     }
 
     probeTimesteps.push({
