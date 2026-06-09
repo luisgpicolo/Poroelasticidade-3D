@@ -102,6 +102,13 @@ export async function GET(_request: Request, context: RouteContext) {
   const geo = simulation.geometry_parameters ?? { length: 1, width: 1, height: 1 };
   const mat = simulation.material_properties ?? {};
   const solver = simulation.solver_settings ?? {};
+  // The element type comes from the user's selection (stored on the
+  // simulation). It MUST be honoured so hex/tet render correctly — never
+  // hardcode it (that made every run look like hex boxes).
+  const elementType =
+    (solver as { element_type?: string }).element_type ?? "hex8";
+  const loadMagnitude =
+    (solver as { load_magnitude?: number }).load_magnitude ?? 1e6;
 
   const result = await computeTerzaghiAnalytical({
     geometry: {
@@ -121,8 +128,8 @@ export async function GET(_request: Request, context: RouteContext) {
       total_time: solver.total_time,
       time_steps: solver.time_steps,
     },
-    load_magnitude: 1e6,
-    element_type: "hex8",
+    load_magnitude: loadMagnitude,
+    element_type: elementType,
   });
 
   return NextResponse.json(result.mesh);

@@ -245,6 +245,10 @@ function persistResultsToLocalStorage(
         total_time: cfg.totalTime,
         convergence_tolerance: cfg.tolerance,
         solver_type: resultsData.solver_type || "fenicsx_biot",
+        // Persist the element type + load so the mesh API route can regenerate
+        // the SAME element type if the localStorage cache is ever missed.
+        element_type: cfg.elementType,
+        load_magnitude: cfg.loadMagnitude,
         mesh_elements: Math.round(
           (cfg.length / cfg.elementSize) *
           (cfg.width / cfg.elementSize) *
@@ -265,13 +269,30 @@ function persistResultsToLocalStorage(
       _savedAt: Date.now(), // TTL reference
     };
 
-    // Build mesh payload (same shape as GET /simulations/[id]/mesh)
+    // Build mesh payload (same shape as GET /simulations/[id]/mesh).
+    // Downsample the per-node time series so the payload stays within the
+    // localStorage quota. A 1000-step run otherwise overflows it, the persist
+    // fails silently, and the viewer falls back to the API route — which is why
+    // the geometry/element type appeared wrong. Geometry + edges are kept full.
+    const allSteps = resultsData.mesh?.time_steps ?? [];
+    const MAX_VIZ_STEPS = 60;
+    const stride = Math.max(1, Math.ceil(allSteps.length / MAX_VIZ_STEPS));
+    const keep: number[] = [];
+    for (let i = 0; i < allSteps.length; i += stride) keep.push(i);
+    if (allSteps.length > 0 && keep[keep.length - 1] !== allSteps.length - 1) {
+      keep.push(allSteps.length - 1);
+    }
+    const srcFields = (resultsData.mesh?.fields ?? {}) as Record<string, number[][]>;
+    const dsFields: Record<string, number[][]> = {};
+    for (const name of Object.keys(srcFields)) {
+      dsFields[name] = keep.map((i) => srcFields[name][i]);
+    }
     const mesh = {
       vertices: resultsData.mesh?.vertices ?? [],
       cells: resultsData.mesh?.cells ?? [],
       edges: resultsData.mesh?.edges ?? [],
-      time_steps: resultsData.mesh?.time_steps ?? [],
-      fields: resultsData.mesh?.fields ?? {},
+      time_steps: keep.map((i) => allSteps[i]),
+      fields: dsFields,
       _savedAt: Date.now(),
     };
 
