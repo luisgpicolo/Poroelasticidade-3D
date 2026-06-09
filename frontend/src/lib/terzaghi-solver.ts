@@ -107,17 +107,16 @@ export async function computeTerzaghiAnalytical(
   const mv = 1.0 / (K_dr + (4.0 * G) / 3.0);
   const H = Lz;
 
-  // ── Grid resolution per element type ──────────────────────────────────
-  const nPerSideMap: Record<string, number> = {
-    tet4: 5,
-    tet10: 4,
-    hex8: 5,
-    hex27: 4,
-  };
-  const n = nPerSideMap[elementType] ?? 5;
-  const nx = n,
-    ny = n,
-    nz = n;
+  // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
+  //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
+  //    Linear elements (tet4/hex8) use a finer mesh than quadratic ones.
+  const baseDiv = elementType === "hex27" || elementType === "tet10" ? 5 : 8;
+  const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
+  const divFor = (d: number) =>
+    Math.max(2, Math.min(baseDiv, Math.round((baseDiv * d) / maxDim)));
+  const nx = divFor(Lx),
+    ny = divFor(Ly),
+    nz = divFor(Lz);
 
   // ── Generate vertices ─────────────────────────────────────────────────
   const vertices: number[] = [];
@@ -164,6 +163,47 @@ export async function computeTerzaghiAnalytical(
         }
       }
     }
+  }
+
+  // ── Element edges for the wireframe overlay ─────────────────────────────
+  // Built from the surface triangles so the wireframe reflects the element
+  // type: HEX elements show clean quad edges (drop each triangle's longest
+  // edge — the quad's triangulation diagonal); TET elements keep every edge
+  // (triangular faces). This is what makes hex vs tet actually look different.
+  const isTet = elementType.startsWith("tet");
+  const edgeSet = new Set<string>();
+  const addEdge = (i: number, j: number) =>
+    edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
+  const edgeLen2 = (i: number, j: number) => {
+    const dx = vertices[i * 3] - vertices[j * 3];
+    const dy = vertices[i * 3 + 1] - vertices[j * 3 + 1];
+    const dz = vertices[i * 3 + 2] - vertices[j * 3 + 2];
+    return dx * dx + dy * dy + dz * dz;
+  };
+  for (let p = 0; p < cells.length; ) {
+    const cn = cells[p];
+    if (cn !== 3) {
+      p += cn + 1;
+      continue;
+    }
+    const a = cells[p + 1], b = cells[p + 2], c = cells[p + 3];
+    if (isTet) {
+      addEdge(a, b);
+      addEdge(b, c);
+      addEdge(c, a);
+    } else {
+      const eAB = edgeLen2(a, b), eBC = edgeLen2(b, c), eCA = edgeLen2(c, a);
+      const longest = Math.max(eAB, eBC, eCA);
+      if (eAB < longest) addEdge(a, b);
+      if (eBC < longest) addEdge(b, c);
+      if (eCA < longest) addEdge(c, a);
+    }
+    p += cn + 1;
+  }
+  const edges: number[] = [];
+  for (const key of edgeSet) {
+    const u = key.indexOf("_");
+    edges.push(Number(key.slice(0, u)), Number(key.slice(u + 1)));
   }
 
   // ── Time stepping ─────────────────────────────────────────────────────
@@ -305,6 +345,7 @@ export async function computeTerzaghiAnalytical(
     mesh: {
       vertices,
       cells,
+      edges,
       time_steps: timeSteps,
       fields: {
         displacement: displacementSteps,

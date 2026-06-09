@@ -25,6 +25,15 @@ interface LsEntry<T> {
   ts: number; // Date.now() when saved
 }
 
+/** Mesh payload shape returned by getSimulationMesh / the mesh API route. */
+interface MeshPayload {
+  vertices: number[];
+  cells: number[];
+  edges?: number[];
+  time_steps: number[];
+  fields: Record<string, number[][]>;
+}
+
 function lsAvailable(): boolean {
   try {
     return typeof window !== "undefined" && !!window.localStorage;
@@ -120,6 +129,26 @@ function lsRemoveSimulation(id: string): void {
     localStorage.setItem(LS_LIST_KEY, JSON.stringify(filtered));
   } catch {
     // ignore
+  }
+}
+
+/** Load the client-computed mesh saved by the solver page (or null). */
+function lsLoadMesh(id: string): MeshPayload | null {
+  if (!lsAvailable()) return null;
+  try {
+    const raw = localStorage.getItem(`poro3d_mesh_${id}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const md = (parsed.data ?? parsed) as MeshPayload & { _savedAt?: number };
+    if (!md || !Array.isArray(md.vertices) || md.vertices.length === 0) return null;
+    const savedAt = (parsed._savedAt ?? md._savedAt ?? 0) as number;
+    if (savedAt && Date.now() - savedAt > LS_TTL_MS) {
+      localStorage.removeItem(`poro3d_mesh_${id}`);
+      return null;
+    }
+    return md;
+  } catch {
+    return null;
   }
 }
 
@@ -288,15 +317,14 @@ export const apiClient = {
   },
 
   // ── Mesh / Results ─────────────────────────────────────────────────
-  getSimulationMesh: async (
-    id: string
-  ): Promise<{
-    vertices: number[];
-    cells: number[];
-    time_steps: number[];
-    fields: Record<string, number[][]>;
-  }> => {
-    const { data } = await http.get(`/simulations/${id}/mesh`);
+  getSimulationMesh: async (id: string): Promise<MeshPayload> => {
+    // Prefer the client-computed mesh saved by the solver page: it has the
+    // correct geometry, elements and edges. The Next.js route falls back to a
+    // 1x1x1 cube when its in-memory store is empty (common on Vercel
+    // serverless), so hitting it first would show the wrong geometry.
+    const cached = lsLoadMesh(id);
+    if (cached) return cached;
+    const { data } = await http.get<MeshPayload>(`/simulations/${id}/mesh`);
     return data;
   },
 

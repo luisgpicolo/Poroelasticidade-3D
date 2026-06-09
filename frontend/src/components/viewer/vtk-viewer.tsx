@@ -17,6 +17,8 @@ interface VtkViewerProps {
 interface MeshData {
   vertices: number[];
   cells: number[];
+  /** Flat vertex-index pairs [a0,b0, a1,b1, ...] for the element-edge wireframe. */
+  edges?: number[];
   time_steps: number[];
   fields: {
     [fieldName: string]: number[][];
@@ -110,52 +112,57 @@ function SimulationMesh({
     return geo;
   }, [meshData.vertices, meshData.cells]);
 
-  // Element-edge overlay so users can see the FE mesh. We build it from the
-  // cells rather than THREE.WireframeGeometry: for each surface triangle we
-  // drop the LONGEST edge (which is the quad's triangulation diagonal — the
-  // hypotenuse is always longer than either leg) and keep the others. This
-  // yields clean element (quad) edges instead of a noisy triangulated look.
+  // Element-edge overlay so users can see the FE mesh. Prefer the explicit
+  // edges emitted by the generator (they reflect the element type — hex shows
+  // quad edges, tet shows triangular faces). Otherwise derive clean quad edges
+  // from the surface triangles by dropping each triangle's longest edge (the
+  // quad's triangulation diagonal — the hypotenuse is always the longest).
   const wireframe = useMemo(() => {
     const verts = meshData.vertices ?? [];
-    const cells = meshData.cells ?? [];
-
-    const dist2 = (i: number, j: number) => {
-      const dx = verts[i * 3] - verts[j * 3];
-      const dy = verts[i * 3 + 1] - verts[j * 3 + 1];
-      const dz = verts[i * 3 + 2] - verts[j * 3 + 2];
-      return dx * dx + dy * dy + dz * dz;
-    };
-
-    const edgeSet = new Set<string>();
-    const addEdge = (i: number, j: number) => {
-      edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
-    };
-
-    let ptr = 0;
-    while (ptr < cells.length) {
-      const n = cells[ptr];
-      if (typeof n !== "number" || n <= 0) break;
-      if (n === 3) {
-        const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3];
-        const eAB = dist2(a, b), eBC = dist2(b, c), eCA = dist2(c, a);
-        const longest = Math.max(eAB, eBC, eCA);
-        if (eAB < longest) addEdge(a, b);
-        if (eBC < longest) addEdge(b, c);
-        if (eCA < longest) addEdge(c, a);
-      } else if (n === 4) {
-        const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3], d = cells[ptr + 4];
-        addEdge(a, b); addEdge(b, c); addEdge(c, d); addEdge(d, a);
-      }
-      ptr += n + 1;
-    }
-
     const positions: number[] = [];
-    for (const key of edgeSet) {
-      const us = key.indexOf("_");
-      const a = Number(key.slice(0, us));
-      const b = Number(key.slice(us + 1));
+    const pushEdge = (a: number, b: number) => {
       positions.push(verts[a * 3], verts[a * 3 + 1], verts[a * 3 + 2]);
       positions.push(verts[b * 3], verts[b * 3 + 1], verts[b * 3 + 2]);
+    };
+
+    const explicit = meshData.edges;
+    if (explicit && explicit.length >= 2) {
+      for (let e = 0; e + 1 < explicit.length; e += 2) {
+        pushEdge(explicit[e], explicit[e + 1]);
+      }
+    } else {
+      const cells = meshData.cells ?? [];
+      const dist2 = (i: number, j: number) => {
+        const dx = verts[i * 3] - verts[j * 3];
+        const dy = verts[i * 3 + 1] - verts[j * 3 + 1];
+        const dz = verts[i * 3 + 2] - verts[j * 3 + 2];
+        return dx * dx + dy * dy + dz * dz;
+      };
+      const edgeSet = new Set<string>();
+      const addEdge = (i: number, j: number) =>
+        edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
+
+      let ptr = 0;
+      while (ptr < cells.length) {
+        const n = cells[ptr];
+        if (typeof n !== "number" || n <= 0) break;
+        if (n === 3) {
+          const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3];
+          const eAB = dist2(a, b), eBC = dist2(b, c), eCA = dist2(c, a);
+          const longest = Math.max(eAB, eBC, eCA);
+          if (eAB < longest) addEdge(a, b);
+          if (eBC < longest) addEdge(b, c);
+          if (eCA < longest) addEdge(c, a);
+        } else if (n === 4) {
+          const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3], d = cells[ptr + 4];
+          addEdge(a, b); addEdge(b, c); addEdge(c, d); addEdge(d, a);
+        }
+        ptr += n + 1;
+      }
+      for (const key of edgeSet) {
+        const us = key.indexOf("_");
+        pushEdge(Number(key.slice(0, us)), Number(key.slice(us + 1)));
+      }
     }
 
     const g = new THREE.BufferGeometry();
@@ -164,7 +171,7 @@ function SimulationMesh({
       new THREE.BufferAttribute(new Float32Array(positions), 3),
     );
     return g;
-  }, [meshData.vertices, meshData.cells]);
+  }, [meshData.vertices, meshData.cells, meshData.edges]);
 
   // Dispose geometries on unmount or when they change
   useEffect(() => {

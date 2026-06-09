@@ -269,6 +269,7 @@ function persistResultsToLocalStorage(
     const mesh = {
       vertices: resultsData.mesh?.vertices ?? [],
       cells: resultsData.mesh?.cells ?? [],
+      edges: resultsData.mesh?.edges ?? [],
       time_steps: resultsData.mesh?.time_steps ?? [],
       fields: resultsData.mesh?.fields ?? {},
       _savedAt: Date.now(),

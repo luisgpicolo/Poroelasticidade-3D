@@ -43,6 +43,8 @@ export interface SolverResults {
   mesh: {
     vertices: number[];
     cells: number[];
+    /** Flat vertex-index pairs [a0,b0, a1,b1, ...] for the element-edge wireframe. */
+    edges?: number[];
     time_steps: number[];
     fields: {
       displacement: number[][];

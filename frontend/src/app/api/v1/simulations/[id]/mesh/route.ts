@@ -72,6 +72,7 @@ export async function GET(_request: Request, context: RouteContext) {
       return NextResponse.json({
         vertices: mesh.vertices || [],
         cells: mesh.cells || [],
+        edges: mesh.edges || [],
         time_steps: mesh.time_steps || [],
         fields: mesh.fields || {},
       });
