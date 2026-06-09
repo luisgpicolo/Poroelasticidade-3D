@@ -222,18 +222,26 @@ function SimulationMesh({
 
   return (
     <group>
+      {/* When the mesh overlay is on, fade the surface to an x-ray so the
+          internal element edges (hex boxes / tetrahedra) become visible.
+          `key` forces a fresh material so the transparency change takes
+          effect cleanly when toggling. */}
       <mesh ref={meshRef} geometry={geometry}>
         <meshStandardMaterial
+          key={showWireframe ? "xray" : "solid"}
           vertexColors
           side={THREE.DoubleSide}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
+          transparent={showWireframe}
+          opacity={showWireframe ? 0.25 : 1}
+          depthWrite={!showWireframe}
         />
       </mesh>
       {showWireframe && (
         <lineSegments geometry={wireframe}>
-          <lineBasicMaterial color="#c8ccda" transparent opacity={0.35} />
+          <lineBasicMaterial color="#ced4ea" transparent opacity={0.55} />
         </lineSegments>
       )}
     </group>

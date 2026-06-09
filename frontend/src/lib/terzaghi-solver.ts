@@ -172,41 +172,56 @@ export async function computeTerzaghiAnalytical(
     }
   }
 
-  // ── Element edges for the wireframe overlay ─────────────────────────────
-  // Built from the surface triangles so the wireframe reflects the element
-  // type: HEX elements show clean quad edges (drop each triangle's longest
-  // edge — the quad's triangulation diagonal); TET elements keep every edge
-  // (triangular faces). This is what makes hex vs tet actually look different.
+  // ── Element edges for the wireframe overlay (VOLUMETRIC) ────────────────
+  // Build genuine volumetric finite elements so the overlay reflects the
+  // selected type and shows the real 3-D structure (the viewer fades the
+  // surface to an x-ray while the overlay is on, so internal edges are seen):
+  //   HEX (hex8/hex27) → the 12 edges of each hexahedral cell.
+  //   TET (tet4/tet10) → split each cell into 6 tetrahedra (Freudenthal) and
+  //                      take their edges (including face/body diagonals).
   const isTet = elementType.startsWith("tet");
   const edgeSet = new Set<string>();
   const addEdge = (i: number, j: number) =>
     edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
-  const edgeLen2 = (i: number, j: number) => {
-    const dx = vertices[i * 3] - vertices[j * 3];
-    const dy = vertices[i * 3 + 1] - vertices[j * 3 + 1];
-    const dz = vertices[i * 3 + 2] - vertices[j * 3 + 2];
-    return dx * dx + dy * dy + dz * dz;
-  };
-  for (let p = 0; p < cells.length; ) {
-    const cn = cells[p];
-    if (cn !== 3) {
-      p += cn + 1;
-      continue;
+
+  // Local hex corner order: 0:(0,0,0) 1:(1,0,0) 2:(1,1,0) 3:(0,1,0)
+  //                         4:(0,0,1) 5:(1,0,1) 6:(1,1,1) 7:(0,1,1)
+  const HEX_EDGES = [
+    [0, 1], [1, 2], [2, 3], [3, 0], // bottom face
+    [4, 5], [5, 6], [6, 7], [7, 4], // top face
+    [0, 4], [1, 5], [2, 6], [3, 7], // verticals
+  ];
+  // 6-tetrahedra Freudenthal split of a hex (all share the 0-6 body diagonal).
+  const TET_SPLIT = [
+    [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6],
+    [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6],
+  ];
+  const TET_EDGES = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+
+  for (let iz = 0; iz < nz; iz++) {
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const corner = [
+          idx(ix, iy, iz),
+          idx(ix + 1, iy, iz),
+          idx(ix + 1, iy + 1, iz),
+          idx(ix, iy + 1, iz),
+          idx(ix, iy, iz + 1),
+          idx(ix + 1, iy, iz + 1),
+          idx(ix + 1, iy + 1, iz + 1),
+          idx(ix, iy + 1, iz + 1),
+        ];
+        if (isTet) {
+          for (const tet of TET_SPLIT) {
+            for (const [a, b] of TET_EDGES) addEdge(corner[tet[a]], corner[tet[b]]);
+          }
+        } else {
+          for (const [a, b] of HEX_EDGES) addEdge(corner[a], corner[b]);
+        }
+      }
     }
-    const a = cells[p + 1], b = cells[p + 2], c = cells[p + 3];
-    if (isTet) {
-      addEdge(a, b);
-      addEdge(b, c);
-      addEdge(c, a);
-    } else {
-      const eAB = edgeLen2(a, b), eBC = edgeLen2(b, c), eCA = edgeLen2(c, a);
-      const longest = Math.max(eAB, eBC, eCA);
-      if (eAB < longest) addEdge(a, b);
-      if (eBC < longest) addEdge(b, c);
-      if (eCA < longest) addEdge(c, a);
-    }
-    p += cn + 1;
   }
+
   const edges: number[] = [];
   for (const key of edgeSet) {
     const u = key.indexOf("_");
