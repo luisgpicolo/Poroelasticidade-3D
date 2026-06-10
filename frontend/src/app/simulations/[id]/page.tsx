@@ -758,7 +758,7 @@ export default function SimulationViewerPage() {
               <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f5f5f7)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <span>⏱ {simulation.solver_settings?.total_time}s</span>
                 <span>📐 {simulation.solver_settings?.time_steps} steps</span>
-                <span>🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elementos</span>
+                <span title="Malha-alvo configurada (derivada do tamanho de elemento). O visualizador 3D mostra uma malha representativa — não é possível renderizar todos os elementos, e a solução analítica é 1-D na profundidade (uniforme em x,y).">🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo)</span>
                 <span>📏 tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
             </details>

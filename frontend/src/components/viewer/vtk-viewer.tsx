@@ -72,11 +72,13 @@ function SimulationMesh({
   activeField,
   currentStepIndex,
   showWireframe,
+  showXray,
 }: {
   meshData: MeshData;
   activeField: string;
   currentStepIndex: number;
   showWireframe: boolean;
+  showXray: boolean;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
 
@@ -222,21 +224,21 @@ function SimulationMesh({
 
   return (
     <group>
-      {/* When the mesh overlay is on, fade the surface to an x-ray so the
-          internal element edges (hex boxes / tetrahedra) become visible.
-          `key` forces a fresh material so the transparency change takes
-          effect cleanly when toggling. */}
+      {/* X-ray mode (the "Raio-X" toggle) fades the surface to translucent so
+          the internal element edges (hex boxes / tetrahedra) become visible.
+          Off by default → solid surface. `key` forces a fresh material so the
+          transparency change takes effect cleanly when toggling. */}
       <mesh ref={meshRef} geometry={geometry}>
         <meshStandardMaterial
-          key={showWireframe ? "xray" : "solid"}
+          key={showXray ? "xray" : "solid"}
           vertexColors
           side={THREE.DoubleSide}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
-          transparent={showWireframe}
-          opacity={showWireframe ? 0.25 : 1}
-          depthWrite={!showWireframe}
+          transparent={showXray}
+          opacity={showXray ? 0.25 : 1}
+          depthWrite={!showXray}
         />
       </mesh>
       {showWireframe && (
@@ -569,6 +571,7 @@ export function VtkViewer({
   const [error, setError] = useState<string | null>(null);
   const [internalStep, setInternalStep] = useState(0);
   const [showWireframe, setShowWireframe] = useState(true);
+  const [showXray, setShowXray] = useState(false);
   const [fitKey, setFitKey] = useState(0);
 
   // Use external props if provided, otherwise use internal state
@@ -695,6 +698,7 @@ export function VtkViewer({
             activeField={activeField}
             currentStepIndex={currentStepIndex}
             showWireframe={showWireframe}
+            showXray={showXray}
           />
           <BoundaryConditionOverlay meshData={meshData} />
           <CameraRig bounds={bounds} fitKey={fitKey} />
@@ -755,6 +759,30 @@ export function VtkViewer({
             }}
           >
             Malha
+          </button>
+          <button
+            onClick={() => setShowXray((v) => !v)}
+            title="Raio-X: deixa a superfície translúcida para ver os elementos por dentro"
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--border-subtle, #1e1e2e)",
+              borderRadius: 6,
+              cursor: "pointer",
+              transition: "all 150ms ease",
+              background: showXray
+                ? "var(--bg-active, #24243a)"
+                : "var(--bg-elevated, #1a1a24)",
+              color: showXray
+                ? "var(--text-primary, #ededef)"
+                : "var(--text-tertiary, #555)",
+              borderLeft: showXray
+                ? "2px solid var(--accent-primary, #5b5bd6)"
+                : "2px solid transparent",
+            }}
+          >
+            Raio-X
           </button>
           <button
             onClick={() => setFitKey((k) => k + 1)}
@@ -888,9 +916,10 @@ export function VtkViewer({
             userSelect: "none",
           }}
         >
-          <div>{vertexCount.toLocaleString()} vertices</div>
-          <div>{cellCount.toLocaleString()} cells</div>
-          <div>{(meshData.time_steps?.length ?? 0)} steps</div>
+          <div style={{ fontWeight: 600, opacity: 0.85 }}>malha de visualização</div>
+          <div>{vertexCount.toLocaleString()} vértices</div>
+          <div>{cellCount.toLocaleString()} faces</div>
+          <div>{(meshData.time_steps?.length ?? 0)} frames</div>
         </div>
       )}
 
