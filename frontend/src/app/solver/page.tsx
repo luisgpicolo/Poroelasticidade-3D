@@ -228,6 +228,85 @@ function buildApiConfig(cfg: SimConfig) {
   };
 }
 
+/* ── localStorage housekeeping ─────────────────────────────────────────────
+ * Old runs accumulate sim/mesh/probe blobs (meshes are MBs each) until the
+ * ~5-10 MB origin quota is hit; then setItem throws and the silent catch made
+ * new runs "disappear" (detail page → "Simulation not found"). We prune
+ * expired fem-* entries before persisting and, if a write still hits the
+ * quota, evict the oldest fem-* entries (LRU) and retry. Demo entries
+ * (poro3d_sim_demo-*) are never touched.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+const LS_RUN_KEY = /^poro3d_(sim|mesh|probes)_fem-/;
+const LS_RUN_TTL_MS = 24 * 60 * 60 * 1000;
+
+function lsEntryTimestamp(raw: string | null): number {
+  if (!raw) return 0;
+  try {
+    const o = JSON.parse(raw);
+    return o?._savedAt ?? o?.ts ?? 0;
+  } catch {
+    return 0; // unparseable → treat as ancient
+  }
+}
+
+/** Remove fem-* entries older than the TTL and prune the id index. */
+function pruneExpiredRuns(): void {
+  try {
+    const now = Date.now();
+    const doomed: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && LS_RUN_KEY.test(k)) {
+        if (now - lsEntryTimestamp(localStorage.getItem(k)) > LS_RUN_TTL_MS) {
+          doomed.push(k);
+        }
+      }
+    }
+    doomed.forEach((k) => localStorage.removeItem(k));
+    const ids: string[] = JSON.parse(localStorage.getItem("poro3d_sim_ids") ?? "[]");
+    const alive = ids.filter(
+      (id) => !id.startsWith("fem-") || localStorage.getItem(`poro3d_sim_${id}`) !== null,
+    );
+    if (alive.length !== ids.length) {
+      localStorage.setItem("poro3d_sim_ids", JSON.stringify(alive));
+    }
+  } catch {
+    /* best effort */
+  }
+}
+
+/** Evict the single oldest fem-* entry (not belonging to `exceptId`). */
+function evictOldestRun(exceptId: string): boolean {
+  let oldestKey: string | null = null;
+  let oldestTs = Infinity;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !LS_RUN_KEY.test(k) || k.includes(exceptId)) continue;
+    const ts = lsEntryTimestamp(localStorage.getItem(k));
+    if (ts < oldestTs) {
+      oldestTs = ts;
+      oldestKey = k;
+    }
+  }
+  if (!oldestKey) return false;
+  localStorage.removeItem(oldestKey);
+  return true;
+}
+
+/** setItem that survives QuotaExceeded by evicting old runs and retrying. */
+function lsSetWithEviction(key: string, value: string, exceptId: string): boolean {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      if (!evictOldestRun(exceptId)) return false;
+    }
+  }
+  return false;
+}
+
 /**
  * Persist solver results to localStorage so the simulation detail page can
  * read them even when Vercel serves the GET from a different serverless
@@ -240,6 +319,10 @@ function persistResultsToLocalStorage(
 ) {
   if (typeof window === "undefined") return;
   try {
+    // Free quota from expired runs BEFORE writing — accumulated old meshes
+    // were exhausting localStorage and silently dropping new runs.
+    pruneExpiredRuns();
+
     const now = new Date().toISOString();
 
     // Build a Simulation-shaped object so the detail page can render it
@@ -328,8 +411,27 @@ function persistResultsToLocalStorage(
       _savedAt: Date.now(),
     };
 
-    localStorage.setItem(`poro3d_sim_${simId}`, JSON.stringify(simulation));
-    localStorage.setItem(`poro3d_mesh_${simId}`, JSON.stringify(mesh));
+    // The sim object is small and is what the detail page NEEDS to render
+    // (the mesh can be regenerated server-side from it) — write it first,
+    // evicting old runs if the quota is still tight.
+    const simSaved = lsSetWithEviction(
+      `poro3d_sim_${simId}`,
+      JSON.stringify(simulation),
+      simId,
+    );
+    if (!simSaved) {
+      console.error(`[Solver] localStorage full — could not persist sim ${simId}`);
+    }
+    const meshSaved = lsSetWithEviction(
+      `poro3d_mesh_${simId}`,
+      JSON.stringify(mesh),
+      simId,
+    );
+    if (!meshSaved) {
+      console.warn(
+        `[Solver] localStorage full — mesh for ${simId} not cached (will regenerate from the API route)`,
+      );
+    }
 
     // Track ID in the global sim list so getSimulations() can find it
     const ids: string[] = JSON.parse(localStorage.getItem("poro3d_sim_ids") ?? "[]");
@@ -340,9 +442,10 @@ function persistResultsToLocalStorage(
 
     // Also save probes if available
     if (resultsData.probes) {
-      localStorage.setItem(
+      lsSetWithEviction(
         `poro3d_probes_${simId}`,
         JSON.stringify({ ...resultsData.probes, _savedAt: Date.now() }),
+        simId,
       );
     }
 
