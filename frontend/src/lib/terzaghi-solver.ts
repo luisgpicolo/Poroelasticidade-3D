@@ -19,12 +19,31 @@ import type { SolverResults } from "@/types/solver";
 
 export const ANALYTICAL_SOLVER_TYPE = "analytical_terzaghi" as const;
 
+/**
+ * Structural-geometry parameters for real-reservoir presets. Instead of a flat
+ * box, the mesh gets a geologically-shaped top surface (anticline/dome with
+ * secondary undulations) and laterally-varying thickness (flank thinning /
+ * pinch-out), like a Petrel/Eclipse structural grid. Deterministic (seeded).
+ */
+export interface ReservoirStructure {
+  /** Structural relief of the top surface: crest height above the flanks (m). */
+  relief_m?: number;
+  /** Amplitude of secondary geological undulations on the surfaces (m). */
+  undulation_m?: number;
+  /** 0..1 — how much the reservoir thins towards the flanks (0 = uniform). */
+  flank_thinning?: number;
+  /** Seed for the deterministic undulation phases. */
+  seed?: number;
+}
+
 export interface TerzaghiConfig {
   geometry?: {
     length?: number;
     width?: number;
     height?: number;
   };
+  /** Optional structural geometry (real-reservoir presets). Omit → flat box. */
+  structure?: ReservoirStructure;
   material?: {
     young_modulus?: number;
     poisson_ratio?: number;
@@ -114,23 +133,88 @@ export async function computeTerzaghiAnalytical(
   const p0 = gamma * P0;
   const H = Lz;
 
+  // ── Structural geometry (real-reservoir presets) ──────────────────────
+  const structure = config.structure;
+  const hasStructure =
+    !!structure &&
+    ((structure.relief_m ?? 0) > 0 ||
+      (structure.undulation_m ?? 0) > 0 ||
+      (structure.flank_thinning ?? 0) > 0);
+
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
   //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
   //    Linear elements (tet4/hex8) use a finer mesh than quadratic ones.
+  //    Structural grids need more lateral cells to show the curvature.
   const baseDiv = elementType === "hex27" || elementType === "tet10" ? 5 : 8;
+  const lateralCap = hasStructure
+    ? elementType === "hex27" || elementType === "tet10"
+      ? 12
+      : 16
+    : baseDiv;
+  const lateralMin = hasStructure ? 6 : 2;
   const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
-  const divFor = (d: number) =>
-    Math.max(2, Math.min(baseDiv, Math.round((baseDiv * d) / maxDim)));
-  const nx = divFor(Lx),
-    ny = divFor(Ly),
-    nz = divFor(Lz);
+  const latFor = (d: number) =>
+    Math.max(lateralMin, Math.min(lateralCap, Math.round((lateralCap * d) / maxDim)));
+  const nx = latFor(Lx);
+  const ny = latFor(Ly);
+  const nz = Math.max(
+    hasStructure ? 3 : 2,
+    Math.min(baseDiv, Math.round((baseDiv * Lz) / maxDim)),
+  );
 
-  // ── Generate vertices ─────────────────────────────────────────────────
+  // ── Per-column surfaces: top horizon + local thickness ─────────────────
+  // dome(u,v): 4-way structural closure (anticline; naturally elongated when
+  // Lx >> Ly). Seeded sine modes add geological undulations that fade towards
+  // the flanks. Thickness thins from the crest (H) to the flanks (pinch-out).
+  // For each (x,y) column: zTop = relief*dome + und*modes, zBot = zTop - Hloc.
+  const nCols = (nx + 1) * (ny + 1);
+  const colH = new Float64Array(nCols).fill(H);
+  const colZBot = new Float64Array(nCols); // zeros for the flat box
+  if (hasStructure) {
+    const relief = structure?.relief_m ?? 0;
+    const und = structure?.undulation_m ?? 0;
+    const thinning = Math.min(0.8, Math.max(0, structure?.flank_thinning ?? 0));
+    const seed = structure?.seed ?? 1;
+    // Deterministic pseudo-random phases from the seed (no Math.random).
+    const phase = (n: number) => {
+      const x = Math.sin(seed * 374761.393 + n * 668265.263) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const p1 = phase(1), p2 = phase(2), p3 = phase(3), p4 = phase(4);
+
+    const zTopArr = new Float64Array(nCols);
+    let minBot = Infinity;
+    for (let iy = 0; iy <= ny; iy++) {
+      for (let ix = 0; ix <= nx; ix++) {
+        const c = iy * (nx + 1) + ix;
+        const u = ix / nx;
+        const v = iy / ny;
+        const dome = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+        const undul =
+          0.6 * Math.sin(2 * Math.PI * (1.7 * u + p1)) * Math.cos(2 * Math.PI * (1.3 * v + p2)) +
+          0.4 * Math.sin(2 * Math.PI * (2.9 * u + p3)) * Math.sin(2 * Math.PI * (2.3 * v + p4));
+        const zTop = relief * dome + und * undul * (0.3 + 0.7 * dome);
+        const Hl = Math.max(H * 0.15, H * (1 - thinning * (1 - dome)));
+        zTopArr[c] = zTop;
+        colH[c] = Hl;
+        if (zTop - Hl < minBot) minBot = zTop - Hl;
+      }
+    }
+    // Shift everything so the deepest base sits at z = 0.
+    for (let c = 0; c < nCols; c++) colZBot[c] = zTopArr[c] - colH[c] - minBot;
+  }
+
+  // ── Generate vertices (per-column vertical interpolation base→top) ─────
   const vertices: number[] = [];
   for (let iz = 0; iz <= nz; iz++) {
     for (let iy = 0; iy <= ny; iy++) {
       for (let ix = 0; ix <= nx; ix++) {
-        vertices.push((ix / nx) * Lx, (iy / ny) * Ly, (iz / nz) * Lz);
+        const c = iy * (nx + 1) + ix;
+        vertices.push(
+          (ix / nx) * Lx,
+          (iy / ny) * Ly,
+          colZBot[c] + (iz / nz) * colH[c],
+        );
       }
     }
   }
@@ -242,12 +326,16 @@ export async function computeTerzaghiAnalytical(
     Ms.push(((2 * nn + 1) * Math.PI) / 2.0);
   }
 
-  // Closed-form fields at a point (depth zNorm = z/H, dimensionless time T).
-  // Uniform in x,y by construction — matches the confined FEM problem.
-  //   p   = p0 * Σ (2/Mn) sin(Mn z/H) e^{-Mn^2 T}                  (drained at z=0)
-  //   u_z = [ P0 H (1 - z/H) - α p0 H Σ (2/Mn^2) cos(Mn z/H) e^{-Mn^2 T} ] / K_v
+  // Closed-form fields at a point of a column with local thickness Hcol
+  // (depth zNorm = (z - zBot)/Hcol, dimensionless time T = cv t / Hcol²).
+  //   p   = p0 * Σ (2/Mn) sin(Mn zN) e^{-Mn^2 T}                   (drained base)
+  //   u_z = [ P0 Hcol (1 - zN) - α p0 Hcol Σ (2/Mn^2) cos(Mn zN) e^{-Mn^2 T} ] / K_v
   //   σvm = (2G/K_v) |α p - P0|   (von Mises of effective stress, uniaxial strain)
-  const terzaghiPoint = (zNorm: number, T: number) => {
+  // Flat box → every column identical (exactly the confined FEM problem).
+  // Structural preset → 1-D consolidation PER COLUMN (industry-standard
+  // compaction proxy): thin flanks drain faster than the thick crest, so the
+  // lateral variation you see is physical, not cosmetic.
+  const terzaghiPoint = (zNorm: number, T: number, Hcol: number) => {
     let pSeries = 0.0;
     let uSeries = 0.0;
     for (const M of Ms) {
@@ -256,7 +344,7 @@ export async function computeTerzaghiAnalytical(
       uSeries += (2.0 / (M * M)) * Math.cos(M * zNorm) * expTerm;
     }
     const p = Math.max(0, p0 * pSeries);
-    const uz = (P0 * H * (1.0 - zNorm) - alpha * p0 * H * uSeries) / K_v;
+    const uz = (P0 * Hcol * (1.0 - zNorm) - alpha * p0 * Hcol * uSeries) / K_v;
     const vmv = ((2.0 * G) / K_v) * Math.abs(alpha * p - P0);
     return { p, uz, vmv };
   };
@@ -265,11 +353,15 @@ export async function computeTerzaghiAnalytical(
   const pressureSteps: number[][] = [];
   const vonMisesSteps: number[][] = [];
 
-  // Probe data
+  // Probe data — vertical line through the central column (crest for
+  // structural presets), spanning that column's local base→top.
+  const centreCol = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
+  const probeH = colH[centreCol];
+  const probeZBot = colZBot[centreCol];
   const nProbe = 50;
   const zProbe: number[] = [];
   for (let i = 0; i < nProbe; i++) {
-    zProbe.push((i / (nProbe - 1)) * Lz);
+    zProbe.push(probeZBot + (i / (nProbe - 1)) * probeH);
   }
   const probeTimesteps: SolverResults["probes"]["probe_lines"][number]["timesteps"] = [];
 
@@ -280,16 +372,19 @@ export async function computeTerzaghiAnalytical(
     }
 
     const t = timeSteps[si];
-    const T = H > 0 ? (cv * t) / (H * H) : 0.0;
 
-    // Per-node fields — uniform in x,y (confined consolidation is 1-D in z).
+    // Per-node fields — evaluated per column (flat box: all columns equal).
     const disp: number[] = [];
     const pres: number[] = [];
     const vm: number[] = [];
+    const layerSize = (ny + 1) * (nx + 1);
 
     for (let pi = 0; pi < numPoints; pi++) {
-      const zNorm = H > 0 ? vertices[pi * 3 + 2] / H : 0.0;
-      const r = terzaghiPoint(zNorm, T);
+      const c = pi % layerSize;
+      const Hl = colH[c];
+      const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - colZBot[c]) / Hl : 0.0;
+      const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
+      const r = terzaghiPoint(zNorm, Tl, Hl);
       disp.push(parseFloat(r.uz.toFixed(10)));
       pres.push(parseFloat(r.p.toFixed(4)));
       vm.push(parseFloat(r.vmv.toFixed(4)));
@@ -299,13 +394,14 @@ export async function computeTerzaghiAnalytical(
     pressureSteps.push(pres);
     vonMisesSteps.push(vm);
 
-    // Probe line through the depth (x,y at the column centre)
+    // Probe line through the depth (central column / crest)
     const probeDisp: number[] = [];
     const probePres: number[] = [];
     const probeVm: number[] = [];
+    const probeT = probeH > 0 ? (cv * t) / (probeH * probeH) : 0.0;
     for (const z of zProbe) {
-      const zN = H > 0 ? z / H : 0.0;
-      const r = terzaghiPoint(zN, T);
+      const zN = probeH > 0 ? (z - probeZBot) / probeH : 0.0;
+      const r = terzaghiPoint(zN, probeT, probeH);
       probeDisp.push(parseFloat(r.uz.toFixed(10)));
       probePres.push(parseFloat(r.p.toFixed(4)));
       probeVm.push(parseFloat(r.vmv.toFixed(4)));

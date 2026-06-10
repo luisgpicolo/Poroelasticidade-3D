@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
 import { solverStore } from "@/app/api/v1/solver/_solver-store";
-import { computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import { computeTerzaghiAnalytical, type ReservoirStructure } from "@/lib/terzaghi-solver";
 import type { Simulation } from "@/types/simulation";
 
 interface RouteContext {
@@ -110,12 +110,17 @@ export async function GET(_request: Request, context: RouteContext) {
   const loadMagnitude =
     (solver as { load_magnitude?: number }).load_magnitude ?? 1e6;
 
+  // Real-reservoir presets persist their structural shape on the simulation;
+  // pass it through so the regenerated mesh matches the original geometry.
+  const structure = (geo as { structure?: ReservoirStructure }).structure;
+
   const result = await computeTerzaghiAnalytical({
     geometry: {
       length: geo.length ?? geo.outer_radius ?? 1,
       width: geo.width ?? 1,
       height: geo.height ?? 1,
     },
+    ...(structure ? { structure } : {}),
     material: {
       young_modulus: mat.young_modulus,
       poisson_ratio: mat.poisson_ratio,

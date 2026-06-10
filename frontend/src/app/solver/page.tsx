@@ -197,12 +197,18 @@ function resolveMaterial(cfg: SimConfig) {
 
 function buildApiConfig(cfg: SimConfig) {
   const m = resolveMaterial(cfg);
+  const reservoir = cfg.reservoirId
+    ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
+    : undefined;
   return {
     geometry: {
       length: cfg.length,
       width: cfg.width,
       height: cfg.height,
     },
+    // Real-reservoir presets carry a structural shape (anticline/dome) so the
+    // mesh is a geological geometry, not a flat box.
+    ...(reservoir ? { structure: reservoir.structure } : {}),
     material: {
       young_modulus: m.young_modulus,
       poisson_ratio: m.poisson_ratio,
@@ -250,6 +256,15 @@ function persistResultsToLocalStorage(
         length: cfg.length,
         width: cfg.width,
         height: cfg.height,
+        // Keep the structural shape so the mesh route can regenerate the same
+        // geological geometry if the localStorage mesh cache is ever missed.
+        ...(cfg.reservoirId
+          ? {
+              reservoir_id: cfg.reservoirId,
+              structure: RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
+                ?.structure,
+            }
+          : {}),
       },
       material_properties: resolveMaterial(cfg),
       solver_settings: {

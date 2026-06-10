@@ -10,6 +10,8 @@
 //
 // All values in SI units (m, Pa, m^2, Pa.s).
 
+import type { ReservoirStructure } from "@/lib/terzaghi-solver";
+
 export interface ReservoirSource {
   title: string;
   url: string;
@@ -30,6 +32,10 @@ export interface ReservoirExample {
   color_hex: string;
   /** Box idealization of the field, meters. */
   geometry: { length: number; width: number; height: number };
+  /** Structural shape (anticline relief, undulations, flank thinning) so the
+   *  3D view shows a geological geometry instead of a flat slab. Relief values
+   *  anchored on documented closures where available. */
+  structure: ReservoirStructure;
   /** Material / poroelastic properties, SI. */
   material: {
     young_modulus: number; // Pa
@@ -60,6 +66,7 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Gás natural (~81% metano)",
     color_hex: "#6aa84f",
     geometry: { length: 30000, width: 30000, height: 200 },
+    structure: { relief_m: 150, undulation_m: 50, flank_thinning: 0.35, seed: 11 },
     material: {
       young_modulus: 10e9,
       poisson_ratio: 0.2,
@@ -94,6 +101,8 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Óleo leve (~36 API)",
     color_hex: "#e8dcc8",
     geometry: { length: 11200, width: 5400, height: 305 },
+    // Vertical closure ~244 m documented (Wikipedia/Sodir) — salt-induced dome.
+    structure: { relief_m: 244, undulation_m: 35, flank_thinning: 0.5, seed: 22 },
     material: {
       young_modulus: 1.5e9,
       poisson_ratio: 0.25,
@@ -128,6 +137,8 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Óleo leve-médio (28-30 API), alto CO2",
     color_hex: "#2a9d8f",
     geometry: { length: 50000, width: 32000, height: 250 },
+    // Microbial carbonate buildups → stronger local undulation (mounds).
+    structure: { relief_m: 300, undulation_m: 90, flank_thinning: 0.45, seed: 33 },
     material: {
       young_modulus: 30e9,
       poisson_ratio: 0.22,
@@ -162,6 +173,8 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Óleo leve (~33-34 API, Arabian Light)",
     color_hex: "#e9c46a",
     geometry: { length: 280000, width: 25000, height: 75 },
+    // Elongated N-S anticline (~400 ft oil column → relief of a few hundred m).
+    structure: { relief_m: 350, undulation_m: 60, flank_thinning: 0.4, seed: 44 },
     material: {
       young_modulus: 40e9,
       poisson_ratio: 0.28,
@@ -196,6 +209,8 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Óleo leve-médio (~27.6 API) com capa de gás",
     color_hex: "#5b8fb9",
     geometry: { length: 52000, width: 19000, height: 110 },
+    // Gently dipping truncated anticline.
+    structure: { relief_m: 200, undulation_m: 50, flank_thinning: 0.35, seed: 55 },
     material: {
       young_modulus: 15e9,
       poisson_ratio: 0.25,
@@ -230,6 +245,8 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     fluidType: "Óleo leve (37 API)",
     color_hex: "#c2855b",
     geometry: { length: 15500, width: 5800, height: 90 },
+    // 4-way dip closure; max oil column ~155 m documented.
+    structure: { relief_m: 155, undulation_m: 45, flank_thinning: 0.4, seed: 66 },
     material: {
       young_modulus: 3e9,
       poisson_ratio: 0.25,
