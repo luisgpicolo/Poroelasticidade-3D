@@ -363,7 +363,39 @@ export default function SimulationTree({
   const bc = simulation.boundary_conditions;
   const geom = simulation.geometry_parameters;
 
-  const geomEntries = geom ? Object.entries(geom) : [];
+  // Scalars only — nested objects (e.g. the reservoir structural shape) would
+  // stringify as "[object Object]"; the structure gets its own formatted leaf.
+  const geomEntries = geom
+    ? Object.entries(geom).filter(
+        ([, v]) => typeof v === 'number' || typeof v === 'string',
+      )
+    : [];
+
+  const structureRaw = geom
+    ? (geom as unknown as Record<string, unknown>).structure
+    : undefined;
+  const structure =
+    structureRaw && typeof structureRaw === 'object'
+      ? (structureRaw as {
+          relief_m?: number;
+          undulation_m?: number;
+          flank_thinning?: number;
+          heightmap?: { credit?: string };
+        })
+      : undefined;
+  const structureSummary = structure
+    ? structure.heightmap
+      ? `geometria real — ${structure.heightmap.credit ?? 'grid publicado'}`
+      : [
+          structure.relief_m != null ? `relevo ${structure.relief_m} m` : null,
+          structure.undulation_m != null ? `ondul. ${structure.undulation_m} m` : null,
+          structure.flank_thinning != null
+            ? `afin. ${Math.round(structure.flank_thinning * 100)}%`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+    : undefined;
   const dispBCs = bc?.displacement ?? [];
   const presBCs = bc?.pressure ?? [];
   const allBCs = [...dispBCs, ...presBCs];
@@ -374,10 +406,13 @@ export default function SimulationTree({
     { key: 'von_mises', label: 'Von Mises' },
   ];
 
-  /* Geometry children: type + dynamic params */
+  /* Geometry children: type + dynamic params (+ formatted structure) */
   const geomChildren = [
     { label: 'Type', value: cap(simulation.geometry_type) },
     ...geomEntries.map(([k, v]) => ({ label: cap(k), value: fmt(v) })),
+    ...(structureSummary
+      ? [{ label: 'Structure', value: structureSummary }]
+      : []),
   ];
 
   /* Boundary children */

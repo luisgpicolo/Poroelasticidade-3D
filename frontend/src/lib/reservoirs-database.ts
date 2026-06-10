@@ -12,6 +12,33 @@
 
 import type { ReservoirStructure } from "@/lib/terzaghi-solver";
 
+// REAL structural geometry baked from published reservoir grids/maps
+// (scripts/bake_reservoir_grid.py and scripts/bake_groningen_csv.py).
+// Each JSON holds node grids of top elevation + thickness and the field's
+// real active outline, decimated from the original corner-point/CSV data.
+import groningenGrid from "@/lib/reservoir-grids/groningen.json";
+import norneGrid from "@/lib/reservoir-grids/norne.json";
+import volveGrid from "@/lib/reservoir-grids/volve.json";
+import namoradoGrid from "@/lib/reservoir-grids/namorado.json";
+import johansenGrid from "@/lib/reservoir-grids/johansen.json";
+
+/** Adapt a baked grid JSON to the solver's heightmap structure. */
+function realStructure(g: {
+  top: number[][];
+  thickness: number[][];
+  active?: number[][];
+  credit: string;
+}): ReservoirStructure {
+  return {
+    heightmap: {
+      top: g.top,
+      thickness: g.thickness,
+      active: g.active,
+      credit: g.credit,
+    },
+  };
+}
+
 export interface ReservoirSource {
   title: string;
   url: string;
@@ -65,8 +92,10 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     reservoirPressure_pa: 35e6,
     fluidType: "Gás natural (~81% metano)",
     color_hex: "#6aa84f",
-    geometry: { length: 30000, width: 30000, height: 200 },
-    structure: { relief_m: 150, undulation_m: 50, flank_thinning: 0.35, seed: 11 },
+    // REAL geometry: NAM/TNO Top Rotliegend depth + reservoir thickness +
+    // field outline (Zenodo 17232638, CC BY 4.0), baked to a 39x51 map.
+    geometry: { length: 35800, width: 46300, height: 219 },
+    structure: realStructure(groningenGrid),
     material: {
       young_modulus: 10e9,
       poisson_ratio: 0.2,
@@ -80,8 +109,9 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
     poroelasticRelevance:
       "Caso clássico mundial de poroelasticidade: a produção reduziu a pressão de poros de ~35 para ~7-9.5 MPa em ~55 anos, aumentando a tensão efetiva e compactando o arenito — gerando subsidência e sismicidade induzida. Referência para simuladores de consolidação de Biot.",
     dataConfidence:
-      "Geometria, profundidade, pressão, porosidade e permeabilidade de fontes (NLOG/NS Energy/Wikipedia; 200 mD = 1.97e-13 m²). E=10 GPa é caso-base (faixa 3-22 GPa; estático de laboratório ~4-6 GPa). Biot 0.9 e viscosidade 2e-5 são típicos da litologia/fluido.",
+      "GEOMETRIA REAL: topo Rotliegend, espessura do modelo de reservatório da NAM e contorno do campo (TNO/Zenodo 17232638, CC BY 4.0), reamostrados para um mapa 39×51 (scripts/bake_groningen_csv.py). Profundidade, pressão, porosidade e permeabilidade de fontes (NLOG/NS Energy; 200 mD = 1.97e-13 m²). E=10 GPa é caso-base (faixa 3-22 GPa; estático de laboratório ~4-6 GPa). Biot 0.9 e viscosidade 2e-5 são típicos da litologia/fluido.",
     sources: [
+      { title: "TNO — Groningen seismic source model input data (Zenodo 17232638, CC BY 4.0)", url: "https://zenodo.org/records/17232638" },
       { title: "Geology of the Groningen field — Netherlands Journal of Geosciences", url: "https://www.cambridge.org/core/journals/netherlands-journal-of-geosciences/article/geology-of-the-groningen-field-an-overview/9947C006B646623624ADF30D3C6C8CC5" },
       { title: "Groningen gasfield — NLOG (regulador holandês)", url: "https://www.nlog.nl/en/groningen-gasfield" },
       { title: "Pijnenburg et al. (2019) — Inelastic Deformation of the Slochteren Sandstone, JGR", url: "https://agupubs.onlinelibrary.wiley.com/doi/abs/10.1029/2019JB017366" },
@@ -265,6 +295,148 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
       { title: "Forties Oil Field — Wikipedia", url: "https://en.wikipedia.org/wiki/Forties_Oil_Field" },
       { title: "The Forties Field, UK North Sea — Geological Society, London, Memoirs", url: "https://www.lyellcollection.org/doi/abs/10.1144/m52-2017-41" },
       { title: "Forties Field, North Sea — AAPG Bulletin", url: "https://pubs.geoscienceworld.org/aapg/aapgbull/article/58/3/396/104219/Forties-Field-North-Sea1" },
+    ],
+  },
+
+  /* ── Campos com GEOMETRIA REAL baixada de modelos públicos ───────────── */
+
+  {
+    id: "norne",
+    name: "Norne (geometria real)",
+    country: "Noruega",
+    basin: "Mar da Noruega (Nordland II)",
+    operator: "Equinor",
+    discoveryYear: "1992",
+    reservoirType: "Arenitos jurássicos (Garn/Ile/Tofte/Tilje, Fm. Fangst/Båt)",
+    lithology: "sandstone",
+    depth_m: 2650,
+    reservoirPressure_pa: 27.3e6,
+    fluidType: "Óleo (~32.7 API) com capa de gás",
+    color_hex: "#d35f5f",
+    geometry: { length: 12500, width: 15300, height: 208 },
+    structure: realStructure(norneGrid),
+    material: {
+      young_modulus: 8e9,
+      poisson_ratio: 0.25,
+      permeability: 3.95e-13,
+      biot_coefficient: 0.85,
+      porosity: 0.25,
+      fluid_viscosity: 1.2e-3,
+    },
+    description:
+      "Campo real do Mar da Noruega cujo modelo de simulação completo foi liberado publicamente (benchmark Norne/OPM). A geometria exibida é o grid corner-point REAL do campo (46×112×22, ~45 mil células ativas), reamostrado para um mapa estrutural 22×51.",
+    poroelasticRelevance:
+      "Arenitos jurássicos produzindo desde 1997 com injeção de água/gás. O modelo público torna o Norne o caso de referência mundial para validação de simuladores — aqui a estrutura real (horst inclinado com flancos falhados) mostra a consolidação variando com a espessura local.",
+    dataConfidence:
+      "GEOMETRIA REAL: corner-point COORD/ZCORN do benchmark público (OPM opm-data, ODbL 1.0), assada por scripts/bake_reservoir_grid.py — footprint 12.5×15.3 km, espessura média 208 m, contorno ativo 44%. Propriedades de material/fluido representativas da litologia (E, ν, Biot não publicados como medições de campo); pressão inicial ~27.3 MPa citada na literatura do benchmark.",
+    sources: [
+      { title: "OPM opm-data — Norne (grid corner-point real, ODbL 1.0)", url: "https://github.com/OPM/opm-data" },
+      { title: "OPM opm-tests — Norne (cópia mantida + variantes)", url: "https://github.com/OPM/opm-tests" },
+      { title: "Norne oil field — Wikipedia (contexto do campo)", url: "https://en.wikipedia.org/wiki/Norne_oil_field" },
+    ],
+  },
+  {
+    id: "volve",
+    name: "Volve (geometria real)",
+    country: "Noruega",
+    basin: "Mar do Norte (graben de Åsta, perto de Sleipner)",
+    operator: "Equinor (2008-2016, descomissionado)",
+    discoveryYear: "1993",
+    reservoirType: "Arenito jurássico (Fm. Hugin)",
+    lithology: "sandstone",
+    depth_m: 3000,
+    reservoirPressure_pa: 34e6,
+    fluidType: "Óleo (~29 API)",
+    color_hex: "#7b6db0",
+    geometry: { length: 5400, width: 5000, height: 108 },
+    structure: realStructure(volveGrid),
+    material: {
+      young_modulus: 12e9,
+      poisson_ratio: 0.22,
+      permeability: 7.9e-13,
+      biot_coefficient: 0.85,
+      porosity: 0.2,
+      fluid_viscosity: 1.1e-3,
+    },
+    description:
+      "O primeiro conjunto de dados completo de um campo real liberado abertamente pela Equinor (2018). A geometria exibida é o grid de simulação REAL (108×100×63, ~509 mil células ativas), reamostrado para um mapa 51×47 — um pequeno campo falhado em forma de cunha a ~2750-3120 m.",
+    poroelasticRelevance:
+      "Reservatório Hugin com forte compartimentação por falhas e produção 2008-2016 com injeção de água. O dataset aberto (incl. todo o histórico) o tornou o campo-laboratório da indústria para ciência de dados e geomecânica.",
+    dataConfidence:
+      "GEOMETRIA REAL: corner-point do modelo Eclipse do dataset aberto Volve (Equinor Open Data Licence — atribuição: Equinor + ex-parceiros; sem revenda), via espelho público Volve2OPM, assada por scripts/bake_reservoir_grid.py — 5.4×5.0 km, espessura média 108 m (máx 436 m), contorno ativo 36%. Propriedades de material representativas da litologia; pressão inicial ~34 MPa é estimativa de literatura.",
+    sources: [
+      { title: "Equinor — Volve data sharing (dataset aberto oficial)", url: "https://www.equinor.com/energy/volve-data-sharing" },
+      { title: "Volve2OPM — modelo Eclipse do Volve para OPM (espelho público)", url: "https://github.com/dabiged/Volve2OPM" },
+      { title: "Equinor — Termos da licença Volve (PDF)", url: "https://www.equinor.com/content/dam/statoil/documents/what-we-do/Equinor-HRS-Terms-and-conditions-for-licence-to-data-Volve.pdf" },
+    ],
+  },
+  {
+    id: "namorado-unisim",
+    name: "Namorado / UNISIM-I (geometria real)",
+    country: "Brasil",
+    basin: "Bacia de Campos",
+    operator: "Petrobras (Campo Escola ANP)",
+    discoveryYear: "1975",
+    reservoirType: "Arenito turbidítico albiano (Arenito Namorado, Gp. Macaé)",
+    lithology: "sandstone",
+    depth_m: 3100,
+    reservoirPressure_pa: 31e6,
+    fluidType: "Óleo (~28 API)",
+    color_hex: "#3aa17e",
+    geometry: { length: 8100, width: 5800, height: 137 },
+    structure: realStructure(namoradoGrid),
+    material: {
+      young_modulus: 12e9,
+      poisson_ratio: 0.25,
+      permeability: 3.95e-13,
+      biot_coefficient: 0.85,
+      porosity: 0.23,
+      fluid_viscosity: 1e-3,
+    },
+    description:
+      "Campo pioneiro do pós-sal da Bacia de Campos (dados públicos via ANP Campo Escola). A geometria exibida é a do modelo UNISIM-I-H da UNICAMP (81×58×20, ~37 mil células ativas), construído a partir dos horizontes sísmicos e 56 poços REAIS do Namorado, reamostrada para um mapa 51×37.",
+    poroelasticRelevance:
+      "Turbiditos albianos a ~3000-3400 m com rede de 195 falhas mapeadas. Caso brasileiro de referência: a estrutura real (mergulho para SE com calhas deposicionais) controla a espessura local e, portanto, o tempo de consolidação coluna a coluna.",
+    dataConfidence:
+      "GEOMETRIA REAL: corner-point do UNISIM-I-H (UNICAMP/CEPETRO, ODbL 1.0), cuja estrutura (horizontes/falhas/poços) vem do dataset público REAL do Namorado (ANP); propriedades petrofísicas do benchmark são geoestatísticas. Assada por scripts/bake_reservoir_grid.py — 8.1×5.8 km, espessura média 137 m, contorno ativo 50%. Material/fluido representativos da litologia; pressão ~31 MPa ≈ hidrostática na profundidade (estimativa). Citar Avansi & Schiozer (2015).",
+    sources: [
+      { title: "UNISIM-I-H — UNICAMP/CEPETRO (download público, ODbL)", url: "https://www.unisim.cepetro.unicamp.br/benchmarks/en/unisim-i/unisim-i-h" },
+      { title: "UNISIM-I — visão geral (base: campo de Namorado real)", url: "https://www.unisim.cepetro.unicamp.br/benchmarks/en/unisim-i/overview" },
+      { title: "UNISIM-I-D — descrição do caso (PDF, UNICAMP)", url: "https://www.unisim.cepetro.unicamp.br/benchmarks/files/UNISIM-I-D.pdf" },
+    ],
+  },
+  {
+    id: "johansen",
+    name: "Johansen (geometria real, CO2)",
+    country: "Noruega",
+    basin: "Mar do Norte (offshore SW da Noruega, sob Troll)",
+    operator: "— (formação salina; estudo MatMoRA/SINTEF p/ armazenamento de CO2)",
+    discoveryYear: "—",
+    reservoirType: "Arenito jurássico inferior (Fm. Johansen) — aquífero salino",
+    lithology: "sandstone",
+    depth_m: 3100,
+    reservoirPressure_pa: 31.31e6,
+    fluidType: "Água salina (armazenamento de CO2; T=94 °C)",
+    color_hex: "#4a90d9",
+    geometry: { length: 53900, width: 54200, height: 368 },
+    structure: realStructure(johansenGrid),
+    material: {
+      young_modulus: 10e9,
+      poisson_ratio: 0.25,
+      permeability: 4.9e-13,
+      biot_coefficient: 0.85,
+      porosity: 0.22,
+      fluid_viscosity: 4e-4,
+    },
+    description:
+      "Formação REAL candidata a armazenamento geológico de CO2 na margem norueguesa, com dataset público (SINTEF/MatMoRA). A geometria exibida é o grid NPD5 REAL (100×100×11), reamostrado para um mapa 51×51 — uma lâmina arenosa gigante (54×54 km) mergulhante, com ~1190 m de relevo estrutural.",
+    poroelasticRelevance:
+      "Caso inverso ao de produção: a INJEÇÃO de CO2 aumenta a pressão de poros, reduzindo a tensão efetiva (risco de reativação de falhas e soerguimento). Pressão inicial 313.1 bar a 3100 m e T=94 °C documentadas no dataset — excelente para estudar o acoplamento poroelástico em escala regional.",
+    dataConfidence:
+      "GEOMETRIA REAL: corner-point NPD5 do dataset público Johansen (SINTEF/MatMoRA, ODbL 1.0), assada por scripts/bake_reservoir_grid.py — 53.9×54.2 km, espessura média 368 m, contorno ativo 81%. Pressão inicial (313.1 bar @ 3100 m) e temperatura (94 °C) são DADOS do dataset; E, ν e Biot representativos de arenito; permeabilidade ~500 mD na faixa publicada do modelo.",
+    sources: [
+      { title: "SINTEF/MatMoRA — Johansen dataset (download público, ODbL)", url: "https://www.sintef.no/projectweb/matmora/downloads/johansen/" },
+      { title: "Eigestad et al. (2009) — Geological modeling and simulation of CO2 injection in the Johansen formation", url: "https://www.sintef.no/globalassets/upload/ikt/9011/simoslo/matmora/papers/johansen_final_ver1.pdf" },
     ],
   },
 ];

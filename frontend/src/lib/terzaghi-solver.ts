@@ -20,12 +20,34 @@ import type { SolverResults } from "@/types/solver";
 export const ANALYTICAL_SOLVER_TYPE = "analytical_terzaghi" as const;
 
 /**
+ * Real structural geometry sampled ("baked") from a published reservoir grid
+ * (Eclipse corner-point COORD/ZCORN → per-column maps). Gives the mesh the
+ * field's MEASURED top-surface relief, thickness and irregular outline.
+ * Node-based grids are row-major: grid[j][i] with i→x (length), j→y (width).
+ */
+export interface ReservoirHeightmap {
+  /** Top-surface structural elevation (m, higher = structurally shallower). */
+  top: number[][];
+  /** Local gross thickness (m), same node grid as `top`. */
+  thickness: number[][];
+  /** Cell-based active mask (1 = reservoir present) — the real field outline.
+   *  Dimensions are (rows-1)×(cols-1) of `top`. Omit → fully active. */
+  active?: number[][];
+  /** Dataset attribution shown in the UI (name + license). */
+  credit?: string;
+}
+
+/**
  * Structural-geometry parameters for real-reservoir presets. Instead of a flat
- * box, the mesh gets a geologically-shaped top surface (anticline/dome with
- * secondary undulations) and laterally-varying thickness (flank thinning /
- * pinch-out), like a Petrel/Eclipse structural grid. Deterministic (seeded).
+ * box, the mesh gets a geologically-shaped top surface and laterally-varying
+ * thickness, like a Petrel/Eclipse structural grid. Two modes:
+ *  - `heightmap`: REAL geometry baked from a published grid (preferred);
+ *  - otherwise: deterministic procedural anticline (relief/undulation/thinning)
+ *    used as a representative shape when no public grid exists for the field.
  */
 export interface ReservoirStructure {
+  /** Real baked geometry — when present, overrides the procedural shape. */
+  heightmap?: ReservoirHeightmap;
   /** Structural relief of the top surface: crest height above the flanks (m). */
   relief_m?: number;
   /** Amplitude of secondary geological undulations on the surfaces (m). */
@@ -135,22 +157,36 @@ export async function computeTerzaghiAnalytical(
 
   // ── Structural geometry (real-reservoir presets) ──────────────────────
   const structure = config.structure;
+  const heightmap =
+    structure?.heightmap &&
+    Array.isArray(structure.heightmap.top) &&
+    structure.heightmap.top.length >= 2 &&
+    Array.isArray(structure.heightmap.thickness)
+      ? structure.heightmap
+      : undefined;
   const hasStructure =
-    !!structure &&
-    ((structure.relief_m ?? 0) > 0 ||
-      (structure.undulation_m ?? 0) > 0 ||
-      (structure.flank_thinning ?? 0) > 0);
+    !!heightmap ||
+    (!!structure &&
+      ((structure.relief_m ?? 0) > 0 ||
+        (structure.undulation_m ?? 0) > 0 ||
+        (structure.flank_thinning ?? 0) > 0));
 
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
   //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
   //    Linear elements (tet4/hex8) use a finer mesh than quadratic ones.
-  //    Structural grids need more lateral cells to show the curvature.
-  const baseDiv = elementType === "hex27" || elementType === "tet10" ? 5 : 8;
-  const lateralCap = hasStructure
-    ? elementType === "hex27" || elementType === "tet10"
-      ? 12
-      : 16
-    : baseDiv;
+  //    Structural grids need more lateral cells to show the curvature; real
+  //    heightmaps a bit more still (they carry measured detail + an outline).
+  const isQuadratic = elementType === "hex27" || elementType === "tet10";
+  const baseDiv = isQuadratic ? 5 : 8;
+  const lateralCap = heightmap
+    ? isQuadratic
+      ? 20
+      : 26
+    : hasStructure
+      ? isQuadratic
+        ? 12
+        : 16
+      : baseDiv;
   const lateralMin = hasStructure ? 6 : 2;
   const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
   const latFor = (d: number) =>
@@ -162,6 +198,38 @@ export async function computeTerzaghiAnalytical(
     Math.min(baseDiv, Math.round((baseDiv * Lz) / maxDim)),
   );
 
+  // ── Bilinear sampler over a node-based map grid (u,v in [0,1]) ─────────
+  const sampleMap = (grid: number[][], u: number, v: number): number => {
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const x = u * (cols - 1);
+    const y = v * (rows - 1);
+    const i0 = Math.min(cols - 2, Math.max(0, Math.floor(x)));
+    const j0 = Math.min(rows - 2, Math.max(0, Math.floor(y)));
+    const fx = Math.min(1, Math.max(0, x - i0));
+    const fy = Math.min(1, Math.max(0, y - j0));
+    return (
+      grid[j0][i0] * (1 - fx) * (1 - fy) +
+      grid[j0][i0 + 1] * fx * (1 - fy) +
+      grid[j0 + 1][i0] * (1 - fx) * fy +
+      grid[j0 + 1][i0 + 1] * fx * fy
+    );
+  };
+
+  // ── Active-cell mask (real field outline). Render cell (ix,iy) is active
+  //    when the nearest cell of the heightmap's mask is active. Out-of-range
+  //    or no mask → active (flat box / procedural presets are fully active).
+  const hmActive = heightmap?.active;
+  const cellActive = (ix: number, iy: number): boolean => {
+    if (ix < 0 || iy < 0 || ix >= nx || iy >= ny) return false;
+    if (!hmActive || hmActive.length === 0) return true;
+    const rows = hmActive.length;
+    const cols = hmActive[0].length;
+    const i = Math.min(cols - 1, Math.floor(((ix + 0.5) / nx) * cols));
+    const j = Math.min(rows - 1, Math.floor(((iy + 0.5) / ny) * rows));
+    return hmActive[j][i] > 0;
+  };
+
   // ── Per-column surfaces: top horizon + local thickness ─────────────────
   // dome(u,v): 4-way structural closure (anticline; naturally elongated when
   // Lx >> Ly). Seeded sine modes add geological undulations that fade towards
@@ -170,7 +238,27 @@ export async function computeTerzaghiAnalytical(
   const nCols = (nx + 1) * (ny + 1);
   const colH = new Float64Array(nCols).fill(H);
   const colZBot = new Float64Array(nCols); // zeros for the flat box
-  if (hasStructure) {
+  if (heightmap) {
+    // REAL geometry: per-column top elevation + thickness sampled from the
+    // baked grid of a published reservoir model (corner-point COORD/ZCORN).
+    const minThick = Math.max(0.5, H * 0.02);
+    let minBot = Infinity;
+    const zTopArr = new Float64Array(nCols);
+    for (let iy = 0; iy <= ny; iy++) {
+      for (let ix = 0; ix <= nx; ix++) {
+        const c = iy * (nx + 1) + ix;
+        const u = ix / nx;
+        const v = iy / ny;
+        const zTop = sampleMap(heightmap.top, u, v);
+        const Hl = Math.max(minThick, sampleMap(heightmap.thickness, u, v));
+        zTopArr[c] = zTop;
+        colH[c] = Hl;
+        if (zTop - Hl < minBot) minBot = zTop - Hl;
+      }
+    }
+    // Shift so the deepest base sits at z = 0.
+    for (let c = 0; c < nCols; c++) colZBot[c] = zTopArr[c] - colH[c] - minBot;
+  } else if (hasStructure) {
     const relief = structure?.relief_m ?? 0;
     const und = structure?.undulation_m ?? 0;
     const thinning = Math.min(0.8, Math.max(0, structure?.flank_thinning ?? 0));
@@ -225,9 +313,13 @@ export async function computeTerzaghiAnalytical(
   const idx = (ix: number, iy: number, iz: number) =>
     iz * (ny + 1) * (nx + 1) + iy * (nx + 1) + ix;
 
+  // Faces are emitted only for ACTIVE cells; side walls appear wherever the
+  // lateral neighbour is inactive or out of bounds — so a heightmap's active
+  // mask carves the field's real irregular outline out of the box.
   for (let iz = 0; iz < nz; iz++) {
     for (let iy = 0; iy < ny; iy++) {
       for (let ix = 0; ix < nx; ix++) {
+        if (!cellActive(ix, iy)) continue;
         if (iz === 0) {
           cells.push(3, idx(ix, iy, 0), idx(ix + 1, iy, 0), idx(ix + 1, iy + 1, 0));
           cells.push(3, idx(ix, iy, 0), idx(ix + 1, iy + 1, 0), idx(ix, iy + 1, 0));
@@ -236,21 +328,21 @@ export async function computeTerzaghiAnalytical(
           cells.push(3, idx(ix, iy, nz), idx(ix + 1, iy + 1, nz), idx(ix + 1, iy, nz));
           cells.push(3, idx(ix, iy, nz), idx(ix, iy + 1, nz), idx(ix + 1, iy + 1, nz));
         }
-        if (iy === 0) {
-          cells.push(3, idx(ix, 0, iz), idx(ix + 1, 0, iz), idx(ix + 1, 0, iz + 1));
-          cells.push(3, idx(ix, 0, iz), idx(ix + 1, 0, iz + 1), idx(ix, 0, iz + 1));
+        if (!cellActive(ix, iy - 1)) {
+          cells.push(3, idx(ix, iy, iz), idx(ix + 1, iy, iz), idx(ix + 1, iy, iz + 1));
+          cells.push(3, idx(ix, iy, iz), idx(ix + 1, iy, iz + 1), idx(ix, iy, iz + 1));
         }
-        if (iy === ny - 1) {
-          cells.push(3, idx(ix, ny, iz), idx(ix + 1, ny, iz + 1), idx(ix + 1, ny, iz));
-          cells.push(3, idx(ix, ny, iz), idx(ix, ny, iz + 1), idx(ix + 1, ny, iz + 1));
+        if (!cellActive(ix, iy + 1)) {
+          cells.push(3, idx(ix, iy + 1, iz), idx(ix + 1, iy + 1, iz + 1), idx(ix + 1, iy + 1, iz));
+          cells.push(3, idx(ix, iy + 1, iz), idx(ix, iy + 1, iz + 1), idx(ix + 1, iy + 1, iz + 1));
         }
-        if (ix === 0) {
-          cells.push(3, idx(0, iy, iz), idx(0, iy + 1, iz + 1), idx(0, iy + 1, iz));
-          cells.push(3, idx(0, iy, iz), idx(0, iy, iz + 1), idx(0, iy + 1, iz + 1));
+        if (!cellActive(ix - 1, iy)) {
+          cells.push(3, idx(ix, iy, iz), idx(ix, iy + 1, iz + 1), idx(ix, iy + 1, iz));
+          cells.push(3, idx(ix, iy, iz), idx(ix, iy, iz + 1), idx(ix, iy + 1, iz + 1));
         }
-        if (ix === nx - 1) {
-          cells.push(3, idx(nx, iy, iz), idx(nx, iy + 1, iz), idx(nx, iy + 1, iz + 1));
-          cells.push(3, idx(nx, iy, iz), idx(nx, iy + 1, iz + 1), idx(nx, iy, iz + 1));
+        if (!cellActive(ix + 1, iy)) {
+          cells.push(3, idx(ix + 1, iy, iz), idx(ix + 1, iy + 1, iz), idx(ix + 1, iy + 1, iz + 1));
+          cells.push(3, idx(ix + 1, iy, iz), idx(ix + 1, iy + 1, iz + 1), idx(ix + 1, iy, iz + 1));
         }
       }
     }
@@ -285,6 +377,7 @@ export async function computeTerzaghiAnalytical(
   for (let iz = 0; iz < nz; iz++) {
     for (let iy = 0; iy < ny; iy++) {
       for (let ix = 0; ix < nx; ix++) {
+        if (!cellActive(ix, iy)) continue;
         const corner = [
           idx(ix, iy, iz),
           idx(ix + 1, iy, iz),
@@ -354,8 +447,30 @@ export async function computeTerzaghiAnalytical(
   const vonMisesSteps: number[][] = [];
 
   // Probe data — vertical line through the central column (crest for
-  // structural presets), spanning that column's local base→top.
-  const centreCol = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
+  // structural presets), spanning that column's local base→top. With an
+  // active mask, snap to the active-cell centroid so the probe never sits
+  // in a carved-out (inactive) part of the field.
+  let centreCol = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
+  if (hmActive) {
+    let sx = 0, sy = 0, na = 0;
+    for (let iy = 0; iy < ny; iy++)
+      for (let ix = 0; ix < nx; ix++)
+        if (cellActive(ix, iy)) { sx += ix + 0.5; sy += iy + 0.5; na++; }
+    if (na > 0) {
+      const pcx = sx / na;
+      const pcy = sy / na;
+      let best = Infinity, bx = Math.floor(pcx), by = Math.floor(pcy);
+      for (let iy = 0; iy < ny; iy++)
+        for (let ix = 0; ix < nx; ix++)
+          if (cellActive(ix, iy)) {
+            const d = (ix + 0.5 - pcx) ** 2 + (iy + 0.5 - pcy) ** 2;
+            if (d < best) { best = d; bx = ix; by = iy; }
+          }
+      centreCol = by * (nx + 1) + bx;
+    }
+  }
+  const probeXm = ((centreCol % (nx + 1)) / nx) * Lx;
+  const probeYm = (Math.floor(centreCol / (nx + 1)) / ny) * Ly;
   const probeH = colH[centreCol];
   const probeZBot = colZBot[centreCol];
   const nProbe = 50;
@@ -458,7 +573,7 @@ export async function computeTerzaghiAnalytical(
       probe_lines: [
         {
           id: "center",
-          label: `Centro (x=${Lx / 2}, y=${Ly / 2})`,
+          label: `Centro (x=${probeXm.toFixed(0)}, y=${probeYm.toFixed(0)})`,
           positions: zProbe,
           timesteps: probeTimesteps,
         },

@@ -302,7 +302,12 @@ function persistResultsToLocalStorage(
     // fails silently, and the viewer falls back to the API route — which is why
     // the geometry/element type appeared wrong. Geometry + edges are kept full.
     const allSteps = resultsData.mesh?.time_steps ?? [];
-    const MAX_VIZ_STEPS = 60;
+    // Frame budget adapts to mesh size: ~220k field samples total (×3 fields)
+    // ≈ 2 MB JSON — real-geometry (heightmap) meshes have ~10× more nodes than
+    // flat boxes, so they keep fewer animation frames instead of overflowing
+    // the quota (which would silently drop the persist).
+    const nodeCount = Math.max(1, Math.floor((resultsData.mesh?.vertices?.length ?? 0) / 3));
+    const MAX_VIZ_STEPS = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodeCount))));
     const stride = Math.max(1, Math.ceil(allSteps.length / MAX_VIZ_STEPS));
     const keep: number[] = [];
     for (let i = 0; i < allSteps.length; i += stride) keep.push(i);
