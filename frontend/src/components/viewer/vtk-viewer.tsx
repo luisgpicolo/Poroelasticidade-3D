@@ -573,6 +573,12 @@ export function VtkViewer({
   const [showWireframe, setShowWireframe] = useState(true);
   const [showXray, setShowXray] = useState(false);
   const [fitKey, setFitKey] = useState(0);
+  // Vertical (Z) exaggeration — visualization only, physics untouched. Real
+  // reservoirs are km-wide but only tens-to-hundreds of m thick (150:1 for
+  // Groningen), so at true scale they render as a paper-thin sheet. Industry
+  // tools (Petrel, CMG) solve this with vertical exaggeration; we do the same.
+  const Z_SCALE_STEPS = [1, 5, 10, 20] as const;
+  const [zScale, setZScale] = useState<number>(1);
 
   // Use external props if provided, otherwise use internal state
   const activeField = externalField ?? internalField;
@@ -646,6 +652,33 @@ export function VtkViewer({
     return { center, size, min: [xMin, yMin, zMin], max: [xMax, yMax, zMax], radius };
   }, [meshData]);
 
+  // Auto-pick a sensible initial Z exaggeration for very flat geometries
+  // (real reservoir slabs). The user can still cycle it manually.
+  useEffect(() => {
+    if (!bounds) return;
+    const flatness =
+      Math.max(bounds.size[0], bounds.size[1]) / Math.max(bounds.size[2], 1e-9);
+    setZScale(flatness >= 50 ? 20 : flatness >= 20 ? 10 : flatness >= 8 ? 5 : 1);
+  }, [bounds]);
+
+  // Bounds of the Z-exaggerated scene — what the camera/grid actually frame.
+  const scaledBounds = useMemo<Bounds | null>(() => {
+    if (!bounds) return null;
+    if (zScale === 1) return bounds;
+    const size: [number, number, number] = [
+      bounds.size[0],
+      bounds.size[1],
+      bounds.size[2] * zScale,
+    ];
+    return {
+      center: [bounds.center[0], bounds.center[1], bounds.center[2] * zScale],
+      size,
+      min: [bounds.min[0], bounds.min[1], bounds.min[2] * zScale],
+      max: [bounds.max[0], bounds.max[1], bounds.max[2] * zScale],
+      radius: Math.max(Math.hypot(size[0], size[1], size[2]) / 2, 1e-3),
+    };
+  }, [bounds, zScale]);
+
   // Count cells
   const cellCount = useMemo(() => {
     if (!meshData) return 0;
@@ -693,32 +726,36 @@ export function VtkViewer({
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1} />
           <directionalLight position={[-3, -3, 2]} intensity={0.3} />
-          <SimulationMesh
-            meshData={meshData}
-            activeField={activeField}
-            currentStepIndex={currentStepIndex}
-            showWireframe={showWireframe}
-            showXray={showXray}
-          />
-          <BoundaryConditionOverlay meshData={meshData} />
-          <CameraRig bounds={bounds} fitKey={fitKey} />
+          {/* Z exaggeration applies to the whole scene (mesh + BC overlay) —
+              visualization only; field values and physics are untouched. */}
+          <group scale={[1, 1, zScale]}>
+            <SimulationMesh
+              meshData={meshData}
+              activeField={activeField}
+              currentStepIndex={currentStepIndex}
+              showWireframe={showWireframe}
+              showXray={showXray}
+            />
+            <BoundaryConditionOverlay meshData={meshData} />
+          </group>
+          <CameraRig bounds={scaledBounds} fitKey={fitKey} />
           <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
-          {bounds && (
+          {scaledBounds && (
             <gridHelper
               args={[
-                Math.max(bounds.size[0], bounds.size[1], 1e-3) * 2.5,
+                Math.max(scaledBounds.size[0], scaledBounds.size[1], 1e-3) * 2.5,
                 12,
                 "#15151f",
                 "#1a1a28",
               ]}
-              position={[bounds.center[0], bounds.center[1], bounds.min[2]]}
+              position={[scaledBounds.center[0], scaledBounds.center[1], scaledBounds.min[2]]}
               rotation={[Math.PI / 2, 0, 0]}
             />
           )}
           <axesHelper
             args={[
-              bounds
-                ? Math.max(bounds.size[0], bounds.size[1], bounds.size[2]) * 0.6
+              scaledBounds
+                ? Math.max(scaledBounds.size[0], scaledBounds.size[1], scaledBounds.size[2]) * 0.6
                 : 2,
             ]}
           />
@@ -783,6 +820,35 @@ export function VtkViewer({
             }}
           >
             Raio-X
+          </button>
+          <button
+            onClick={() =>
+              setZScale((v) => {
+                const i = Z_SCALE_STEPS.indexOf(v as (typeof Z_SCALE_STEPS)[number]);
+                return Z_SCALE_STEPS[(i + 1) % Z_SCALE_STEPS.length];
+              })
+            }
+            title="Exagero vertical (apenas visual): reservatorios reais sao muito mais largos do que espessos; multiplicar Z facilita ver a estrutura. Nao altera a fisica."
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--border-subtle, #1e1e2e)",
+              borderRadius: 6,
+              cursor: "pointer",
+              transition: "all 150ms ease",
+              background: zScale > 1
+                ? "var(--bg-active, #24243a)"
+                : "var(--bg-elevated, #1a1a24)",
+              color: zScale > 1
+                ? "var(--text-primary, #ededef)"
+                : "var(--text-tertiary, #555)",
+              borderLeft: zScale > 1
+                ? "2px solid var(--accent-primary, #5b5bd6)"
+                : "2px solid transparent",
+            }}
+          >
+            Z ×{zScale}
           </button>
           <button
             onClick={() => setFitKey((k) => k + 1)}
@@ -920,6 +986,11 @@ export function VtkViewer({
           <div>{vertexCount.toLocaleString()} vértices</div>
           <div>{cellCount.toLocaleString()} faces</div>
           <div>{(meshData.time_steps?.length ?? 0)} frames</div>
+          {zScale > 1 && (
+            <div style={{ color: "var(--status-warning, #f5a623)", opacity: 0.9 }}>
+              exagero Z ×{zScale} (visual)
+            </div>
+          )}
         </div>
       )}
 
