@@ -15,6 +15,9 @@ export interface SimConfig {
   elementSize: number;
   // Boundary conditions
   loadMagnitude: number;
+  // Optional: id of a real-reservoir preset (reservoirs-database). When set,
+  // material/fluid come from the reservoir instead of rockId/fluidId.
+  reservoirId?: string;
 }
 
 export type SimStatus = "idle" | "running" | "completed" | "error";

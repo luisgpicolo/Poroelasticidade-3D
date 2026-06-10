@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
+import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import {
   LineChart,
   Line,
@@ -173,9 +174,29 @@ function estimateTime(cfg: SimConfig): string {
   return `${hours} hora${hours > 1 ? "s" : ""}`;
 }
 
-function buildApiConfig(cfg: SimConfig) {
+/** Resolve the effective material/fluid for a run: a selected real-reservoir
+ *  preset overrides the rock/fluid dropdowns; otherwise use rock + fluid. */
+function resolveMaterial(cfg: SimConfig) {
+  const reservoir = cfg.reservoirId
+    ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
+    : undefined;
+  if (reservoir) {
+    return { ...reservoir.material };
+  }
   const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
   const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
+  return {
+    young_modulus: rock?.properties.youngs_modulus.value ?? 14.4e9,
+    poisson_ratio: rock?.properties.poissons_ratio.value ?? 0.2,
+    permeability: rock?.properties.permeability.value ?? 1e-13,
+    biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
+    porosity: rock?.properties.porosity.value ?? 0.2,
+    fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+  };
+}
+
+function buildApiConfig(cfg: SimConfig) {
+  const m = resolveMaterial(cfg);
   return {
     geometry: {
       length: cfg.length,
@@ -183,12 +204,12 @@ function buildApiConfig(cfg: SimConfig) {
       height: cfg.height,
     },
     material: {
-      young_modulus: rock?.properties.youngs_modulus.value ?? 14.4e9,
-      poisson_ratio: rock?.properties.poissons_ratio.value ?? 0.2,
-      permeability: rock?.properties.permeability.value ?? 1e-13,
-      biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
-      porosity: rock?.properties.porosity.value ?? 0.2,
-      fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+      young_modulus: m.young_modulus,
+      poisson_ratio: m.poisson_ratio,
+      permeability: m.permeability,
+      biot_coefficient: m.biot_coefficient,
+      porosity: m.porosity,
+      fluid_viscosity: m.fluid_viscosity,
     },
     element_type: cfg.elementType,
     solver: {
@@ -213,8 +234,6 @@ function persistResultsToLocalStorage(
 ) {
   if (typeof window === "undefined") return;
   try {
-    const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
-    const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
     const now = new Date().toISOString();
 
     // Build a Simulation-shaped object so the detail page can render it
@@ -232,14 +251,7 @@ function persistResultsToLocalStorage(
         width: cfg.width,
         height: cfg.height,
       },
-      material_properties: {
-        young_modulus: rock?.properties.youngs_modulus.value ?? 14.4e9,
-        poisson_ratio: rock?.properties.poissons_ratio.value ?? 0.2,
-        permeability: rock?.properties.permeability.value ?? 1e-13,
-        biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
-        porosity: rock?.properties.porosity.value ?? 0.2,
-        fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
-      },
+      material_properties: resolveMaterial(cfg),
       solver_settings: {
         time_steps: cfg.timeSteps,
         total_time: cfg.totalTime,
@@ -506,6 +518,29 @@ export default function SolverPage() {
 
   const selectedRock = ROCK_TYPES.find((r) => r.id === config.rockId);
   const selectedFluid = FLUID_TYPES.find((f) => f.id === config.fluidId);
+  const selectedReservoir = config.reservoirId
+    ? RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId)
+    : undefined;
+
+  // Selecting a real-reservoir preset fills the geometry and switches material
+  // to that reservoir; "" (Personalizado) returns to manual rock/fluid mode.
+  const selectReservoir = (id: string) => {
+    if (!id) {
+      setConfig((prev) => ({ ...prev, reservoirId: undefined }));
+      return;
+    }
+    const r = RESERVOIR_EXAMPLES.find((x) => x.id === id);
+    if (!r) return;
+    setConfig((prev) => ({
+      ...prev,
+      reservoirId: id,
+      length: r.geometry.length,
+      width: r.geometry.width,
+      height: r.geometry.height,
+      // sane element size for km-scale fields (~10 cells through the thickness)
+      elementSize: Math.max(1, Math.round(r.geometry.height / 10)),
+    }));
+  };
 
   /* ── Poll status ── */
   const startPolling = useCallback((id: string) => {
@@ -1001,6 +1036,82 @@ export default function SolverPage() {
                 Configuracao da Simulacao
               </h2>
 
+              {/* Real reservoir preset */}
+              <p
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: "var(--text-secondary)",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  margin: "0 0 12px 0",
+                }}
+              >
+                Reservatorio (exemplo real)
+              </p>
+              <div style={{ position: "relative" }}>
+                <select
+                  value={config.reservoirId ?? ""}
+                  onChange={(e) => selectReservoir(e.target.value)}
+                  style={s.select}
+                >
+                  <option value="">Personalizado (definir manualmente)</option>
+                  {RESERVOIR_EXAMPLES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.country})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    position: "absolute",
+                    right: "12px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "var(--text-tertiary)",
+                    pointerEvents: "none",
+                  }}
+                />
+              </div>
+              {selectedReservoir && (
+                <div
+                  style={{
+                    marginTop: "8px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    background: "var(--bg-elevated, #1a1a24)",
+                    border: "1px solid var(--border-subtle, #1e1e2e)",
+                    fontSize: "11.5px",
+                    lineHeight: 1.5,
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <div>{selectedReservoir.description}</div>
+                  <div style={{ marginTop: 6, color: "var(--text-tertiary)" }}>
+                    {selectedReservoir.reservoirType} ·{" "}
+                    {selectedReservoir.depth_m.toLocaleString()} m ·{" "}
+                    {selectedReservoir.fluidType}
+                  </div>
+                  {selectedReservoir.sources[0] && (
+                    <a
+                      href={selectedReservoir.sources[0].url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-block",
+                        marginTop: 6,
+                        color: "var(--accent-primary, #5b5bd6)",
+                      }}
+                    >
+                      Fonte: {selectedReservoir.sources[0].title}
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <hr style={s.divider} />
+
               {/* Geometry */}
               <p
                 style={{
@@ -1053,7 +1164,8 @@ export default function SolverPage() {
                 <select
                   value={config.rockId}
                   onChange={(e) => update("rockId", e.target.value)}
-                  style={s.select}
+                  disabled={!!selectedReservoir}
+                  style={{ ...s.select, opacity: selectedReservoir ? 0.5 : 1 }}
                 >
                   {ROCK_TYPES.map((rock) => (
                     <option key={rock.id} value={rock.id}>
@@ -1073,14 +1185,23 @@ export default function SolverPage() {
                   }}
                 />
               </div>
-              {selectedRock && (
+              {selectedReservoir ? (
+                <div style={{ ...s.hint, marginTop: "8px" }}>
+                  Definido pelo reservatorio: E ={" "}
+                  {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | v ={" "}
+                  {selectedReservoir.material.poisson_ratio} | k ={" "}
+                  {selectedReservoir.material.permeability.toExponential(1)} m2 | alpha ={" "}
+                  {selectedReservoir.material.biot_coefficient} | phi ={" "}
+                  {selectedReservoir.material.porosity}
+                </div>
+              ) : selectedRock ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
                   E = {(selectedRock.properties.youngs_modulus.value / 1e9).toFixed(1)} GPa | v ={" "}
                   {selectedRock.properties.poissons_ratio.value} | k ={" "}
                   {selectedRock.properties.permeability.value.toExponential(1)} m2 | alpha ={" "}
                   {selectedRock.properties.biot_coefficient.value}
                 </div>
-              )}
+              ) : null}
 
               <div style={{ height: "16px" }} />
 
@@ -1101,7 +1222,8 @@ export default function SolverPage() {
                 <select
                   value={config.fluidId}
                   onChange={(e) => update("fluidId", e.target.value)}
-                  style={s.select}
+                  disabled={!!selectedReservoir}
+                  style={{ ...s.select, opacity: selectedReservoir ? 0.5 : 1 }}
                 >
                   {FLUID_TYPES.map((fluid) => (
                     <option key={fluid.id} value={fluid.id}>
@@ -1121,13 +1243,18 @@ export default function SolverPage() {
                   }}
                 />
               </div>
-              {selectedFluid && (
+              {selectedReservoir ? (
+                <div style={{ ...s.hint, marginTop: "8px" }}>
+                  Fluido: {selectedReservoir.fluidType} | mu ={" "}
+                  {selectedReservoir.material.fluid_viscosity.toExponential(1)} Pa.s
+                </div>
+              ) : selectedFluid ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
                   mu = {selectedFluid.properties.viscosity.value.toExponential(1)} Pa.s | rho ={" "}
                   {selectedFluid.properties.density.value} kg/m3 | K_f ={" "}
                   {(selectedFluid.properties.bulk_modulus.value / 1e9).toFixed(1)} GPa
                 </div>
-              )}
+              ) : null}
 
               <hr style={s.divider} />
 
