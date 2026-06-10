@@ -713,24 +713,24 @@ export default function TimeSeriesPage() {
             <>
               <DrilldownSection title="O Conceito">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Durante uma simulacao poroelastica, campos como pressao e deslocamento evoluem ao longo do tempo. Series temporais capturam essa evolucao num ponto especifico da malha. Com dados historicos suficientes, podemos treinar modelos de previsao para antecipar o comportamento futuro — util para planejar intervencoes no reservatorio.
+                  Durante uma simulação poroelástica, campos como pressão e deslocamento evoluem ao longo do tempo. Series temporais capturam essa evolução num ponto especifico da malha. Com dados historicos suficientes, podemos treinar modelos de previsão para antecipar o comportamento futuro — útil para planejar intervencoes no reservatório.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Modelos Usados">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  LSTM (Long Short-Term Memory): rede neural recorrente que &apos;lembra&apos; padroes de longo prazo na serie. Ideal para sequencias complexas. SARIMAX: modelo estatistico classico que captura sazonalidade e tendencias. Mais interpretavel que redes neurais.
+                  LSTM (Long Short-Term Memory): rede neural recorrente que &apos;lembra&apos; padrões de longo prazo na série. Ideal para sequências complexas. SARIMAX: modelo estatístico clássico que captura sazonalidade e tendências. Mais interpretável que redes neurais.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Como Interpretar">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  A linha solida e o dado real (ou historico). A linha tracejada e a previsao. A area sombreada e o intervalo de confianca — quanto mais estreita, mais confiante o modelo esta. Se a previsao sai do intervalo frequentemente, o modelo precisa ser retreinado.
+                  A linha sólida é o dado real (ou histórico). A linha tracejada é a previsão. A área sombreada é o intervalo de confiança — quanto mais estreita, mais confiante o modelo está. Se a previsão sai do intervalo frequentemente, o modelo precisa ser retreinado.
                 </p>
               </DrilldownSection>
             </>
           }
         >
           <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
-            Como funcionam as previsoes de series temporais
+            Como funcionam as previsões de séries temporais
           </p>
         </Drilldown>
       </div>

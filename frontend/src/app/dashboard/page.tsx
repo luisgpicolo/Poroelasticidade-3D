@@ -129,7 +129,7 @@ export default function DashboardPage() {
             detail={
               <DrilldownSection>
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                  O Dashboard mostra o panorama das suas simulacoes poroelasticas. Os cards acima contam quantas simulacoes voce rodou, quantas completaram com sucesso, e o tempo medio de execucao. Abaixo, a lista de simulacoes recentes permite acesso rapido aos resultados — clique em qualquer uma para ver detalhes. O status do sistema mostra se o backend (API + Redis + MinIO) esta online.
+                  O Dashboard mostra o panorama das suas simulações poroelásticas. Os cards acima contam quantas simulações você rodou, quantas completaram com sucesso, e o tempo médio de execução. Abaixo, a lista de simulações recentes permite acesso rápido aos resultados — clique em qualquer uma para ver detalhes. O status do sistema mostra se o backend (API + Redis + MinIO) está online.
                 </p>
               </DrilldownSection>
             }

@@ -191,12 +191,12 @@ export default function SimulationsPage() {
           detail={
             <DrilldownSection>
               <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                Cada simulacao representa uma execucao do solver poroelastico com parametros especificos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Completed</strong> significa que o solver terminou com sucesso e os resultados estao disponiveis para visualizacao 3D. <strong style={{ color: "var(--status-running)" }}>Running</strong> significa que o solver esta processando — voce pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Failed</strong> indica um erro (parametros invalidos, timeout, etc). Clique em qualquer simulacao para ver detalhes e expandir a configuracao.
+                Cada simulação representa uma execução do solver poroelástico com parâmetros especificos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Completed</strong> significa que o solver terminou com sucesso e os resultados estão disponiveis para visualização 3D. <strong style={{ color: "var(--status-running)" }}>Running</strong> significa que o solver esta processando — você pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Failed</strong> indica um erro (parâmetros invalidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
               </p>
             </DrilldownSection>
           }
         >
-          <span style={{ fontSize: 12, color: "var(--text-tertiary)", cursor: "pointer" }}>Clique em uma simulacao para explorar seus detalhes</span>
+          <span style={{ fontSize: 12, color: "var(--text-tertiary)", cursor: "pointer" }}>Clique em uma simulação para explorar seus detalhes</span>
         </Drilldown>
       </div>
 
@@ -441,7 +441,7 @@ export default function SimulationsPage() {
                             {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Rigidez da rocha — quanto maior, mais resistente a deformacao
+                            Rigidez da rocha — quanto maior, mais resistente a deformação
                           </div>
                         </div>
                         <div>
@@ -468,7 +468,7 @@ export default function SimulationsPage() {
                             {sim.material_properties?.biot_coefficient ?? "--"}
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Acoplamento entre pressao de poro e tensao mecanica (0 a 1)
+                            Acoplamento entre pressão de poro e tensão mecânica (0 a 1)
                           </div>
                         </div>
                         <div>
@@ -477,7 +477,7 @@ export default function SimulationsPage() {
                             {sim.material_properties?.porosity ?? "--"}
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Fracao de vazios na rocha (0 = solido puro, 1 = totalmente poroso)
+                            Fracao de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)
                           </div>
                         </div>
                       </div>

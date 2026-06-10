@@ -55,7 +55,7 @@ const VtkViewer = dynamic(
         return {
           default: () => (
             <div style={{ height: 400, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--status-error)", fontSize: 13, padding: 20, textAlign: "center" as const }}>
-              Falha ao carregar o visualizador 3D. Verifique se as dependencias estao instaladas.
+              Falha ao carregar o visualizador 3D. Verifique se as dependencias estão instaladas.
             </div>
           ),
         };
@@ -74,12 +74,12 @@ const ProbeLineChart = dynamic(
         return {
           default: () => (
             <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--status-error)", fontSize: 13, padding: 20, textAlign: "center" as const }}>
-              Falha ao carregar o grafico de probe.
+              Falha ao carregar o gráfico de probe.
             </div>
           ),
         };
       }),
-  { ssr: false, loading: () => <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando grafico...</div> }
+  { ssr: false, loading: () => <div style={{ height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)" }}>Carregando gráfico...</div> }
 );
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -468,7 +468,7 @@ function persistResultsToLocalStorage(
 
 function formatSolverType(type: string): { label: string; color: string } {
   if (type === "analytical_terzaghi" || type?.includes("terzaghi") || type?.includes("analytical")) {
-    return { label: "Solucao Analitica (Terzaghi)", color: "var(--status-warning)" };
+    return { label: "Solução Analítica (Terzaghi)", color: "var(--status-warning)" };
   }
   if (type?.includes("fenicsx") || type?.includes("fem") || type?.includes("FEM")) {
     return { label: "FEM Real (FEniCSx)", color: "var(--status-success)" };
@@ -518,7 +518,7 @@ export default function SolverPage() {
 
   const [logLines, setLogLines] = useState<string[]>([
     "# Poroelastic Solver v1.0",
-    "# Aguardando configuracao...",
+    "# Aguardando configuração...",
   ]);
   const logRef = useRef<HTMLDivElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -592,7 +592,7 @@ export default function SolverPage() {
       setProgress(100);
       setLogLines((prev) => [
         ...prev,
-        `[INFO] Simulacao completa via WebSocket. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
+        `[INFO] Simulação completa via WebSocket. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
         "[INFO] Carregando resultados...",
       ]);
 
@@ -616,7 +616,7 @@ export default function SolverPage() {
           setLogLines((prev) => [
             ...prev,
             `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
-            `[INFO] Redirecionando para o painel de visualizacao...`,
+            `[INFO] Redirecionando para o painel de visualização...`,
           ]);
           setTimeout(() => {
             if (typeof window !== "undefined") {
@@ -711,7 +711,7 @@ export default function SolverPage() {
           setProgress(100);
           setLogLines((prev) => [
             ...prev,
-            `[INFO] Simulacao completa. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
+            `[INFO] Simulação completa. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
             "[INFO] Carregando resultados...",
           ]);
 
@@ -745,8 +745,8 @@ export default function SolverPage() {
               ...prev,
               `[INFO] Resultados carregados: ${resultsData!.mesh?.time_steps?.length ?? 0} time steps`,
               `[INFO] Solver: ${formatSolverType(resultsData!.solver_type ?? "").label}`,
-              `[INFO] Vertices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Celulas: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
-              `[INFO] Redirecionando para o painel de visualizacao...`,
+              `[INFO] Vértices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Células: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
+              `[INFO] Redirecionando para o painel de visualização...`,
             ]);
             setTimeout(() => {
               if (typeof window !== "undefined") {
@@ -768,9 +768,9 @@ export default function SolverPage() {
           setSimId(null);
           setLogLines((prev) => [
             ...prev,
-            `[INFO] Simulacao PARADA pelo usuario no step ${data.step ?? '?'}/${data.total_steps ?? '?'}`,
+            `[INFO] Simulação PARADA pelo usuário no step ${data.step ?? '?'}/${data.total_steps ?? '?'}`,
             `[INFO] Tempo decorrido: ${(data.elapsed ?? 0).toFixed(1)}s`,
-            "[INFO] Pronto para nova configuracao.",
+            "[INFO] Pronto para nova configuração.",
           ]);
         } else if (data.status === "error") {
           if (pollingRef.current) clearInterval(pollingRef.current);
@@ -779,7 +779,7 @@ export default function SolverPage() {
           setErrorMsg(data.error || "Erro desconhecido");
           setLogLines((prev) => [
             ...prev,
-            `[ERROR] ${data.error || "Erro na simulacao"}`,
+            `[ERROR] ${data.error || "Erro na simulação"}`,
           ]);
         }
       } catch {
@@ -798,8 +798,8 @@ export default function SolverPage() {
       setLogLines((prev) => [
         ...prev,
         "",
-        "[AVISO] API FEM indisponivel — os servicos Docker estao desligados.",
-        "[AVISO] Resolvendo esta simulacao ANALITICAMENTE (Terzaghi 1D) no navegador.",
+        "[AVISO] API FEM indisponível — os serviços Docker estão desligados.",
+        "[AVISO] Resolvendo esta simulação ANALITICAMENTE (Terzaghi 1D) no navegador.",
         `[INFO] Solver: ${formatSolverType("analytical_terzaghi").label}`,
         "[INFO] Calculando...",
       ]);
@@ -823,8 +823,8 @@ export default function SolverPage() {
           setSimId(null);
           setLogLines((prev) => [
             ...prev,
-            "[INFO] Simulacao analitica abortada pelo usuario.",
-            "[INFO] Pronto para nova configuracao.",
+            "[INFO] Simulação analítica abortada pelo usuário.",
+            "[INFO] Pronto para nova configuração.",
           ]);
           return;
         }
@@ -836,11 +836,11 @@ export default function SolverPage() {
         persistResultsToLocalStorage(id, resultsData, cfgToUse);
         setLogLines((prev) => [
           ...prev,
-          `[INFO] Simulacao analitica completa. Tempo: ${resultsData.elapsed_seconds.toFixed(2)}s`,
+          `[INFO] Simulação analítica completa. Tempo: ${resultsData.elapsed_seconds.toFixed(2)}s`,
           `[INFO] Resultados: ${resultsData.mesh.time_steps.length} time steps | ${Math.floor(
             resultsData.mesh.vertices.length / 3,
           )} vertices`,
-          "[INFO] Redirecionando para o painel de visualizacao...",
+          "[INFO] Redirecionando para o painel de visualização...",
         ]);
         setTimeout(() => {
           if (typeof window !== "undefined") {
@@ -850,7 +850,7 @@ export default function SolverPage() {
       } catch (err) {
         setStatus("error");
         setErrorMsg(err instanceof Error ? err.message : String(err));
-        setLogLines((prev) => [...prev, `[ERROR] Falha no solver analitico: ${err}`]);
+        setLogLines((prev) => [...prev, `[ERROR] Falha no solver analítico: ${err}`]);
       }
     },
     [],
@@ -913,7 +913,7 @@ export default function SolverPage() {
           setSimId(id);
           setLogLines((prev) => [
             ...prev,
-            `[AVISO] A API FEM nao respondeu corretamente (HTTP ${res.status}).`,
+            `[AVISO] A API FEM não respondeu corretamente (HTTP ${res.status}).`,
           ]);
           await runAnalyticalInBrowser(cfgToUse, id);
           return id;
@@ -924,7 +924,7 @@ export default function SolverPage() {
         setSimId(id);
         setLogLines((prev) => [
           ...prev,
-          `[INFO] Simulacao iniciada: ${id}`,
+          `[INFO] Simulação iniciada: ${id}`,
           "[INFO] Polling status a cada 1s...",
         ]);
 
@@ -937,7 +937,7 @@ export default function SolverPage() {
         setSimId(id);
         setLogLines((prev) => [
           ...prev,
-          `[AVISO] Nao foi possivel conectar a API: ${
+          `[AVISO] Não foi possível conectar a API: ${
             err instanceof Error ? err.message : String(err)
           }`,
         ]);
@@ -1122,7 +1122,7 @@ export default function SolverPage() {
                 letterSpacing: "-0.01em",
               }}
             >
-              FEniCSx Solver — Simulacao Real
+              FEniCSx Solver — Simulação Real
             </h1>
           </div>
           <p
@@ -1134,8 +1134,8 @@ export default function SolverPage() {
               lineHeight: 1.6,
             }}
           >
-            Solver de elementos finitos real usando DOLFINx/FEniCSx. Fallback analitico
-            (Terzaghi) quando FEniCSx nao esta disponivel. Resultados em tempo real.
+            Solver de elementos finitos real usando DOLFINx/FEniCSx. Fallback analítico
+            (Terzaghi) quando FEniCSx não esta disponível. Resultados em tempo real.
           </p>
         </div>
 
@@ -1156,7 +1156,7 @@ export default function SolverPage() {
             <div style={s.card}>
               <h2 style={s.cardTitle}>
                 <Box size={16} style={{ color: "var(--text-tertiary)" }} />
-                Configuracao da Simulacao
+                Configuração da Simulação
               </h2>
 
               {/* Real reservoir preset */}
@@ -1170,7 +1170,7 @@ export default function SolverPage() {
                   margin: "0 0 12px 0",
                 }}
               >
-                Reservatorio (exemplo real)
+                Reservatório (exemplo real)
               </p>
               <div style={{ position: "relative" }}>
                 <select
@@ -1310,7 +1310,7 @@ export default function SolverPage() {
               </div>
               {selectedReservoir ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
-                  Definido pelo reservatorio: E ={" "}
+                  Definido pelo reservatório: E ={" "}
                   {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | v ={" "}
                   {selectedReservoir.material.poisson_ratio} | k ={" "}
                   {selectedReservoir.material.permeability.toExponential(1)} m2 | alpha ={" "}
@@ -1453,7 +1453,7 @@ export default function SolverPage() {
                   margin: "0 0 12px 0",
                 }}
               >
-                Parametros do Solver
+                Parâmetros do Solver
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
                 <div>
@@ -1482,7 +1482,7 @@ export default function SolverPage() {
                   />
                 </div>
                 <div>
-                  <label style={s.label}>Tolerancia</label>
+                  <label style={s.label}>Tolerância</label>
                   <input
                     type="number"
                     step="1e-9"
@@ -1508,7 +1508,7 @@ export default function SolverPage() {
                   onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
                 />
                 <p style={s.hint}>
-                  Valores menores geram malhas mais finas e tempos de calculo maiores.
+                  Valores menores geram malhas mais finas e tempos de cálculo maiores.
                   Recomendado: 0.25 - 1.0 m para geometrias de 1-10 m.
                 </p>
               </div>
@@ -1518,7 +1518,7 @@ export default function SolverPage() {
             <div style={s.card}>
               <h2 style={s.cardTitle}>
                 <Lock size={16} style={{ color: "var(--text-tertiary)" }} />
-                Condicoes de Contorno
+                Condições de Contorno
               </h2>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -1638,12 +1638,12 @@ export default function SolverPage() {
                 />
                 <div>
                   <strong style={{ color: "var(--status-warning)" }}>
-                    API offline — servicos Docker desligados.
+                    API offline — serviços Docker desligados.
                   </strong>{" "}
-                  As simulacoes serao resolvidas{" "}
-                  <strong>analiticamente</strong> (solucao de Terzaghi 1D) direto no
-                  seu navegador. Os resultados sao uma aproximacao 1D — para o solver
-                  FEM 3D completo (FEniCSx), inicie os servicos Docker.
+                  As simulações serão resolvidas{" "}
+                  <strong>analiticamente</strong> (solução de Terzaghi 1D) direto no
+                  seu navegador. Os resultados são uma aproximação 1D — para o solver
+                  FEM 3D completo (FEniCSx), inicie os serviços Docker.
                 </div>
               </div>
             )}
@@ -1680,7 +1680,7 @@ export default function SolverPage() {
               ) : (
                 <Play size={18} />
               )}
-              {status === "running" ? "Simulacao em andamento..." : "Executar Simulacao"}
+              {status === "running" ? "Simulação em andamento..." : "Executar Simulação"}
             </button>
 
             {/* ── Stop Button ── */}
@@ -1690,7 +1690,7 @@ export default function SolverPage() {
                   // Analytical (in-browser) run → just flip the cancel flag.
                   if (analyticalMode) {
                     analyticalStopRef.current = true;
-                    setLogLines((prev) => [...prev, "[INFO] Parando solver analitico..."]);
+                    setLogLines((prev) => [...prev, "[INFO] Parando solver analítico..."]);
                     return;
                   }
                   try {
@@ -1708,7 +1708,7 @@ export default function SolverPage() {
                       setProgress(0);
                       setSimId(null);
                       setResults(null);
-                      setLogLines((prev) => [...prev, "[INFO] Simulacao abortada. Pronto para nova configuracao."]);
+                      setLogLines((prev) => [...prev, "[INFO] Simulação abortada. Pronto para nova configuração."]);
                     }, 2000);
                   } catch {
                     setLogLines((prev) => [...prev, "[ERROR] Falha ao enviar sinal de parada"]);
@@ -1879,7 +1879,7 @@ export default function SolverPage() {
             >
               <Info size={14} style={{ color: "var(--status-warning)", flexShrink: 0 }} />
               <span style={{ fontSize: "12px", color: "var(--status-warning)", lineHeight: 1.5 }}>
-                Usa FEniCSx (se disponivel) ou fallback analitico Terzaghi. Tempo estimado: {estimateTime(config)}
+                Usa FEniCSx (se disponível) ou fallback analítico Terzaghi. Tempo estimado: {estimateTime(config)}
               </span>
             </div>
           </div>
@@ -1892,7 +1892,7 @@ export default function SolverPage() {
             <div style={s.card}>
               <h2 style={s.cardTitle}>
                 <Activity size={16} style={{ color: "var(--text-tertiary)" }} />
-                Status da Simulacao
+                Status da Simulação
                 {solverType && (
                   <span
                     style={{
@@ -1920,7 +1920,7 @@ export default function SolverPage() {
                     fontSize: "13px",
                   }}
                 >
-                  Aguardando configuracao...
+                  Aguardando configuração...
                 </div>
               )}
 
@@ -2058,7 +2058,7 @@ export default function SolverPage() {
                       >
                         {solverType
                           ? solverType.includes("terzaghi")
-                            ? "Analitico"
+                            ? "Analítico"
                             : "FEniCSx"
                           : "--"}
                       </div>
@@ -2191,7 +2191,7 @@ export default function SolverPage() {
                     fontSize: "13px",
                   }}
                 >
-                  {errorMsg || "Erro na simulacao. Verifique os logs acima."}
+                  {errorMsg || "Erro na simulação. Verifique os logs acima."}
                 </div>
               )}
             </div>
@@ -2201,7 +2201,7 @@ export default function SolverPage() {
               <div style={s.card}>
                 <h2 style={s.cardTitle}>
                   <Box size={16} style={{ color: "var(--text-tertiary)" }} />
-                  Visualizacao 3D
+                  Visualização 3D
                   <span
                     style={{
                       marginLeft: "auto",
@@ -2267,7 +2267,7 @@ export default function SolverPage() {
                         marginBottom: "8px",
                       }}
                     >
-                      Parametros Computados
+                      Parâmetros Computados
                     </div>
                     <div
                       style={{
@@ -2324,7 +2324,7 @@ export default function SolverPage() {
               <div style={s.card}>
                 <h2 style={s.cardTitle}>
                   <BarChart3 size={16} style={{ color: "var(--text-tertiary)" }} />
-                  Probe Line — Resultado vs Analitico
+                  Probe Line — Resultado vs Analítico
                 </h2>
 
                 <div style={{ height: "360px" }}>
@@ -2348,7 +2348,7 @@ export default function SolverPage() {
               <div style={s.card}>
                 <h2 style={s.cardTitle}>
                   <BarChart3 size={16} style={{ color: "var(--text-tertiary)" }} />
-                  Resultado vs Analitico
+                  Resultado vs Analítico
                 </h2>
                 <div
                   style={{
@@ -2358,7 +2358,7 @@ export default function SolverPage() {
                     fontSize: "13px",
                   }}
                 >
-                  Execute uma simulacao para visualizar os resultados 3D e probe charts.
+                  Execute uma simulação para visualizar os resultados 3D e probe charts.
                 </div>
               </div>
             )}

@@ -94,8 +94,8 @@ const MODEL_COLORS: Record<string, string> = {
 
 const TARGET_LABELS: Record<string, string> = {
   max_displacement: "Desl. Maximo (m)",
-  max_pressure: "Pressao Max. (Pa)",
-  consolidation_time: "T. Consolidacao (s)",
+  max_pressure: "Pressão Max. (Pa)",
+  consolidation_time: "T. Consolidação (s)",
 };
 
 const PARAM_CONFIG = [
@@ -384,7 +384,7 @@ export default function SurrogatePage() {
             Modelo Surrogate (Machine Learning)
           </h1>
           <p style={{ fontSize: 13, color: "var(--text-tertiary)", margin: "4px 0 0" }}>
-            Treinamento e comparacao de modelos surrogate para substituir simulacoes FEM
+            Treinamento e comparação de modelos surrogate para substituir simulações FEM
           </p>
         </div>
       </div>
@@ -399,17 +399,17 @@ export default function SurrogatePage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Uma simulacao FEM completa pode levar de minutos a horas. Modelos surrogate sao &ldquo;copias rapidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padroes: apos ver 100 exemplos de entrada&rarr;saida, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
+                  Uma simulação FEM completa pode levar de minutos a horas. Modelos surrogate são &ldquo;cópias rápidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padrões: apos ver 100 exemplos de entrada&rarr;saída, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsao — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural classica, mais rapida para previsao. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaco de Fourier — aprende operadores entre funcoes. PINN (Physics-Informed Neural Network): rede neural que respeita as equacoes da fisica durante o treinamento.
+                  GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsão — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural clássica, mais rápida para previsão. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaço de Fourier — aprende operadores entre funções. PINN (Physics-Informed Neural Network): rede neural que respeita as equações da física durante o treinamento.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  R2 (coeficiente de determinacao): quanto mais proximo de 1.0, melhor. Acima de 0.95 e excelente, acima de 0.90 e bom. MAE (erro absoluto medio): quanto menor, melhor. Speedup: quantas vezes mais rapido que o FEM original — valores acima de 1000x ja sao muito uteis.
+                  R2 (coeficiente de determinação): quanto mais próximo de 1.0, melhor. Acima de 0.95 é excelente, acima de 0.90 é bom. MAE (erro absoluto médio): quanto menor, melhor. Speedup: quantas vezes mais rápido que o FEM original — valores acima de 1000x já são muito úteis.
                 </p>
               </DrilldownSection>
             </div>
@@ -427,7 +427,7 @@ export default function SurrogatePage() {
             }}
           >
             <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              O que sao modelos surrogate e por que sao uteis
+              O que são modelos surrogate e por que são úteis
             </span>
             <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
               &#9660;
@@ -499,7 +499,7 @@ export default function SurrogatePage() {
           {results && !training && (
             <Badge color="var(--status-success, #00e68a)">
               <Trophy size={12} />
-              Treinamento concluido
+              Treinamento concluído
             </Badge>
           )}
         </div>
@@ -525,7 +525,7 @@ export default function SurrogatePage() {
               <Card>
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
                   <Activity size={16} style={{ color: "var(--accent-primary)" }} />
-                  Comparacao de Modelos
+                  Comparação de Modelos
                 </h3>
                 <div style={{ overflowX: "auto" }}>
                   <table
@@ -542,10 +542,10 @@ export default function SurrogatePage() {
                           Modelo
                         </th>
                         <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
-                          R2 (medio)
+                          R2 (médio)
                         </th>
                         <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
-                          MAE (medio)
+                          MAE (médio)
                         </th>
                         <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
                           Speedup
@@ -573,7 +573,7 @@ export default function SurrogatePage() {
                                 onToggle={() => setExpandedModel(expandedModel === name ? null : name)}
                                 accentColor={MODEL_COLORS[name] || "var(--accent-primary)"}
                                 detail={
-                                  <DrilldownSection title="Metricas Detalhadas" accentColor={MODEL_COLORS[name]}>
+                                  <DrilldownSection title="Métricas Detalhadas" accentColor={MODEL_COLORS[name]}>
                                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                                       {/* R2 per target */}
                                       {Object.entries(m.r2 ?? {}).map(([target, val]) => (
@@ -615,7 +615,7 @@ export default function SurrogatePage() {
                                         }}
                                       >
                                         <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          MAE (medio)
+                                          MAE (médio)
                                         </div>
                                         <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
                                           {fmt(avgMAE)}
@@ -631,7 +631,7 @@ export default function SurrogatePage() {
                                         }}
                                       >
                                         <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          RMSE (medio)
+                                          RMSE (médio)
                                         </div>
                                         <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
                                           {fmt(avgRMSE)}
@@ -767,7 +767,7 @@ export default function SurrogatePage() {
                     {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
                   </div>
                   <div style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 4 }}>
-                    mais rapido que FEM
+                    mais rápido que FEM
                   </div>
                   <div style={{ fontSize: 12, color: "var(--text-tertiary)", marginTop: 8 }}>
                     Melhor modelo: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
@@ -780,7 +780,7 @@ export default function SurrogatePage() {
               <Card>
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
                   <Gauge size={16} style={{ color: "var(--accent-primary)" }} />
-                  R2 por Variavel de Saida
+                  R2 por Variável de Saida
                 </h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {(results.target_names ?? []).map((t) => (
@@ -949,7 +949,7 @@ export default function SurrogatePage() {
               {/* Residual distribution */}
               <Card>
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
-                  Distribuicao de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
+                  Distribuição de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
                 </h3>
                 <div style={{ height: 200 }}>
                   <ResponsiveContainer width="100%" height="100%">
@@ -1179,7 +1179,7 @@ export default function SurrogatePage() {
                       }}
                     >
                       <div style={{ fontSize: 12, color: "var(--text-tertiary)", marginBottom: 6 }}>
-                        Comparacao de Tempo
+                        Comparação de Tempo
                       </div>
                       <div style={{ display: "flex", justifyContent: "center", gap: 24, alignItems: "baseline" }}>
                         <div>
@@ -1218,7 +1218,7 @@ export default function SurrogatePage() {
                       padding: 40,
                     }}
                   >
-                    Ajuste os parametros e clique em &ldquo;Prever&rdquo; ou mova os sliders
+                    Ajuste os parâmetros e clique em &ldquo;Prever&rdquo; ou mova os sliders
                     para obter predicoes em tempo real.
                   </div>
                 )}

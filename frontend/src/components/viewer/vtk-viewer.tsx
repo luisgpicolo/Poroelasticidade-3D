@@ -828,7 +828,7 @@ export function VtkViewer({
                 return Z_SCALE_STEPS[(i + 1) % Z_SCALE_STEPS.length];
               })
             }
-            title="Exagero vertical (apenas visual): reservatorios reais sao muito mais largos do que espessos; multiplicar Z facilita ver a estrutura. Nao altera a fisica."
+            title="Exagero vertical (apenas visual): reservatórios reais são muito mais largos do que espessos; multiplicar Z facilita ver a estrutura. Não altera a física."
             style={{
               padding: "6px 12px",
               fontSize: 12,

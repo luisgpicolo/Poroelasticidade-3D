@@ -36,13 +36,13 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Guia da Plataforma", href: "/", icon: BookOpen },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Simulacoes", href: "/simulations", icon: FlaskConical },
-  { label: "Nova Simulacao", href: "/solver", icon: Plus, accent: true },
+  { label: "Simulações", href: "/simulations", icon: FlaskConical },
+  { label: "Nova Simulação", href: "/solver", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
   { label: "Series Temporais", href: "/timeseries", icon: LineChart },
   { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3 },
   { label: "Experimentos", href: "/experiments", icon: Database },
-  { label: "Otimizacao", href: "/optimization", icon: Target },
+  { label: "Otimização", href: "/optimization", icon: Target },
   { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
@@ -392,7 +392,7 @@ function DeploymentModeIndicator({ isCollapsed }: { isCollapsed: boolean }) {
       <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0, animation: isFEniCSx ? "none" : "pulse 2s infinite" }} />
       {!isCollapsed && (
         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {isFEniCSx ? "FEniCSx" : "Analitico"} — {mode === "local" ? "Docker" : mode === "tunnel" ? "Tunnel" : "Vercel"}
+          {isFEniCSx ? "FEniCSx" : "Analítico"} — {mode === "local" ? "Docker" : mode === "tunnel" ? "Tunnel" : "Vercel"}
         </span>
       )}
     </div>

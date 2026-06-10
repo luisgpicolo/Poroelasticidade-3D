@@ -296,14 +296,14 @@ export default function AnalyticsPage() {
           accentColor="var(--accent-primary)"
           detail={
             <>
-              <DrilldownSection title="O que e esta pagina">
+              <DrilldownSection title="O que é esta página">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  O painel Analytics reune todos os modelos surrogate treinados, seus desempenhos, e resumos das analises de sensibilidade e otimizacao. E o &apos;centro de comando&apos; do pipeline de Data Science — aqui voce ve de uma vez se os modelos estao bons, quais parametros importam mais, e se a otimizacao encontrou solucoes viaveis.
+                  O painel Analytics reúne todos os modelos surrogate treinados, seus desempenhos, e resumos das análises de sensibilidade e otimização. É o &apos;centro de comando&apos; do pipeline de Data Science — aqui você ve de uma vez se os modelos estão bons, quais parâmetros importam mais, e se a otimização encontrou soluções viáveis.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Metricas Principais">
+              <DrilldownSection title="Métricas Principais">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  R² (R-quadrado): varia de 0 a 1. Quanto mais proximo de 1, melhor o modelo explica os dados. Verde (&gt;= 0.95) = excelente, amarelo (&gt;= 0.90) = bom, vermelho (&lt; 0.90) = precisa melhorar. MAE (erro absoluto medio) e RMSE (raiz do erro quadratico medio) medem a magnitude do erro em unidades originais.
+                  R² (R-quadrado): varia de 0 a 1. Quanto mais próximo de 1, melhor o modelo explica os dados. Verde (&gt;= 0.95) = excelente, amarelo (&gt;= 0.90) = bom, vermelho (&lt; 0.90) = precisa melhorar. MAE (erro absoluto médio) e RMSE (raiz do erro quadratico médio) medem a magnitude do erro em unidades originais.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Speedup">
@@ -315,7 +315,7 @@ export default function AnalyticsPage() {
           }
         >
           <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
-            Visao geral dos modelos de Machine Learning e suas metricas
+            Visão geral dos modelos de Machine Learning e suas métricas
           </p>
         </Drilldown>
       </div>

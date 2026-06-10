@@ -292,24 +292,24 @@ export default function ExperimentsPage() {
             <>
               <DrilldownSection title="O Conceito">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Cada experimento registra uma &apos;tentativa&apos; de treinar um modelo de ML. O MLflow rastreia automaticamente quais hiperparametros foram usados, quais metricas foram alcancadas, e quais artefatos (modelos treinados, scalers) foram gerados. Isso permite reproduzir qualquer resultado e comparar diferentes abordagens.
+                  Cada experimento registra uma &apos;tentativa&apos; de treinar um modelo de ML. O MLflow rastreia automaticamente quais hiperparâmetros foram usados, quais métricas foram alcançadas, e quais artefatos (modelos treinados, scalers) foram gerados. Isso permite reproduzir qualquer resultado e comparar diferentes abordagens.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Hiperparametros vs Metricas">
+              <DrilldownSection title="Hiperparâmetros vs Métricas">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Hiperparametros sao as &apos;configuracoes&apos; do modelo (ex: numero de camadas, taxa de aprendizado). Voce os define ANTES do treinamento. Metricas sao os &apos;resultados&apos; (ex: R², MAE). Voce os mede DEPOIS. O objetivo e encontrar os hiperparametros que maximizam as metricas.
+                  Hiperparâmetros são as &apos;configurações&apos; do modelo (ex: número de camadas, taxa de aprendizado). Você os define ANTES do treinamento. Métricas são os &apos;resultados&apos; (ex: R², MAE). Você os mede DEPOIS. O objetivo é encontrar os hiperparâmetros que maximizam as métricas.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Comparacao">
+              <DrilldownSection title="Comparação">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Ao selecionar dois ou mais experimentos, voce pode compara-los lado a lado. Procure por: qual teve melhor R²? Qual treinou mais rapido? Qual usa menos parametros (mais simples)? Um modelo mais simples com metricas parecidas e geralmente preferivel.
+                  Ao selecionar dois ou mais experimentos, você pode compara-los lado a lado. Procure por: qual teve melhor R²? Qual treinou mais rápido? Qual usa menos parâmetros (mais simples)? Um modelo mais simples com métricas parecidas e geralmente preferivel.
                 </p>
               </DrilldownSection>
             </>
           }
         >
           <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
-            O que sao experimentos e como comparar modelos
+            O que são experimentos e como comparar modelos
           </p>
         </Drilldown>
       </div>

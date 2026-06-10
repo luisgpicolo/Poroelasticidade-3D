@@ -438,7 +438,7 @@ export default function OptimizationPage() {
     setStatus("running");
     setProgress(0);
     setError(null);
-    setStatusMsg("Iniciando otimizacao...");
+    setStatusMsg("Iniciando otimização...");
 
     try {
       await fetchJson("/api/v1/optimization", { method: "POST" });
@@ -532,7 +532,7 @@ export default function OptimizationPage() {
               lineHeight: 1.3,
             }}
           >
-            Otimizacao Bayesiana (Optuna)
+            Otimização Bayesiana (Optuna)
           </h1>
         </div>
         <p
@@ -543,9 +543,9 @@ export default function OptimizationPage() {
             maxWidth: 700,
           }}
         >
-          Otimizacao multi-objetivo via TPE (Tree-structured Parzen Estimator)
-          para encontrar parametros otimos do reservatorio. Objetivo 1: minimizar
-          subsidencia. Objetivo 2: maximizar tempo de consolidacao.
+          Otimização multi-objetivo via TPE (Tree-structured Parzen Estimator)
+          para encontrar parâmetros otimos do reservatório. Objetivo 1: minimizar
+          subsidência. Objetivo 2: maximizar tempo de consolidação.
         </p>
       </div>
 
@@ -559,17 +559,17 @@ export default function OptimizationPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Voce quer encontrar a combinacao perfeita de parametros que minimize o deslocamento do reservatorio ou o tempo de consolidacao. Testar TODAS as combinacoes possiveis levaria anos. A otimizacao bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o proximo ponto a testar de forma estrategica, convergindo para o otimo com muito menos tentativas.
+                  Você quer encontrar a combinacao perfeita de parâmetros que minimize o deslocamento do reservatório ou o tempo de consolidação. Testar TODAS as combinacoes possiveis levaria anos. A otimização bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o próximo ponto a testar de forma estrategica, convergindo para o ótimo com muito menos tentativas.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Trials e Convergencia" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Trials e Convergência" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Cada trial e uma simulacao com parametros diferentes. O grafico de convergencia mostra como o melhor resultado vai melhorando a cada trial. No inicio os trials sao mais exploratorios (testando regioes desconhecidas), depois ficam mais focados (refinando a melhor regiao encontrada).
+                  Cada trial é uma simulação com parâmetros diferentes. O gráfico de convergência mostra como o melhor resultado vai melhorando a cada trial. No início os trials são mais exploratórios (testando regiões desconhecidas), depois ficam mais focados (refinando a melhor região encontrada).
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #6366f1)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  Quando ha mais de um objetivo (ex: minimizar deslocamento E tempo), nao existe uma unica solucao perfeita — existe um conjunto de solucoes onde melhorar um objetivo piora o outro. Esse conjunto e a Frente de Pareto. Cada ponto na frente e &ldquo;otimo&rdquo; no sentido de que nenhuma outra solucao e melhor em TODOS os objetivos.
+                  Quando há mais de um objetivo (ex: minimizar deslocamento E tempo), não existe uma única solução perfeita — existe um conjunto de soluções onde melhorar um objetivo piora o outro. Esse conjunto é a Frente de Pareto. Cada ponto na frente é &ldquo;ótimo&rdquo; no sentido de que nenhuma outra solução é melhor em TODOS os objetivos.
                 </p>
               </DrilldownSection>
             </div>
@@ -587,7 +587,7 @@ export default function OptimizationPage() {
             }}
           >
             <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              O que e otimizacao bayesiana e como ler os resultados
+              O que é otimização bayesiana e como ler os resultados
             </span>
             <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
               &#9660;
@@ -615,16 +615,16 @@ export default function OptimizationPage() {
                 marginBottom: 4,
               }}
             >
-              Executar Otimizacao
+              Executar Otimização
             </div>
             <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
               {status === "running"
                 ? statusMsg || `Progresso: ${(progress ?? 0).toFixed(0)}%`
                 : status === "completed"
-                  ? "Otimizacao concluida. Clique para re-executar."
+                  ? "Otimização concluida. Clique para re-executar."
                   : status === "error"
-                    ? error ?? "Erro na otimizacao."
-                    : "200 trials, ~30s. Clique para iniciar a otimizacao Bayesiana via Optuna."}
+                    ? error ?? "Erro na otimização."
+                    : "200 trials, ~30s. Clique para iniciar a otimização Bayesiana via Optuna."}
             </div>
           </div>
 
@@ -658,7 +658,7 @@ export default function OptimizationPage() {
             )}
             {status === "running"
               ? "Executando..."
-              : "Executar Otimizacao"}
+              : "Executar Otimização"}
           </button>
         </div>
 
@@ -695,7 +695,7 @@ export default function OptimizationPage() {
             fontSize: 14,
           }}
         >
-          Nenhum resultado disponivel. Execute a otimizacao para visualizar a
+          Nenhum resultado disponível. Execute a otimização para visualizar a
           frente de Pareto.
         </div>
       )}
@@ -722,7 +722,7 @@ export default function OptimizationPage() {
                   margin: "-8px 0 12px",
                 }}
               >
-                Cada ponto e um trial. Pontos Pareto-otimos destacados com borda
+                Cada ponto é um trial. Pontos Pareto-ótimos destacados com borda
                 e tamanho maior.
               </p>
               <div style={{ height: 320 }}>
@@ -759,7 +759,7 @@ export default function OptimizationPage() {
                     <YAxis
                       type="number"
                       dataKey="y"
-                      name="T. Consolidacao"
+                      name="T. Consolidação"
                       tick={{
                         fill: "var(--text-tertiary)",
                         fontSize: 10,
@@ -806,7 +806,7 @@ export default function OptimizationPage() {
             {/* Optimization History (convergence) */}
             <Card>
               <CardTitle icon={TrendingDown}>
-                Historico de Convergencia
+                Histórico de Convergência
               </CardTitle>
               <p
                 style={{
@@ -906,7 +906,7 @@ export default function OptimizationPage() {
               title="Max Estabilidade"
               icon={Shield}
               iconColor="#6366f1"
-              label="Tempo de Consolidacao (s)"
+              label="Tempo de Consolidação (s)"
               value={results.best_max_consolidation.value}
               params={results.best_max_consolidation.params ?? {}}
             />
@@ -975,7 +975,7 @@ export default function OptimizationPage() {
 
             <Card>
               <CardTitle icon={BarChart3}>
-                Importancia - T. Consolidacao
+                Importancia - T. Consolidação
               </CardTitle>
               <div style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -1071,7 +1071,7 @@ export default function OptimizationPage() {
 
           {/* Row 5: Trial History table */}
           <Card>
-            <CardTitle icon={Hash}>Historico de Trials</CardTitle>
+            <CardTitle icon={Hash}>Histórico de Trials</CardTitle>
             <div style={{ overflowX: "auto" }}>
               <table
                 style={{
@@ -1179,7 +1179,7 @@ export default function OptimizationPage() {
                                     {/* Left: Parameters */}
                                     <div>
                                       <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
-                                        Parametros
+                                        Parâmetros
                                       </div>
                                       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                         {Object.entries(t.params ?? {}).map(([k, v]) => (
@@ -1205,7 +1205,7 @@ export default function OptimizationPage() {
                                           <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.displacement)}</span>
                                         </div>
                                         <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                          <span style={{ color: "var(--text-tertiary)" }}>T. Consolidacao</span>
+                                          <span style={{ color: "var(--text-tertiary)" }}>T. Consolidação</span>
                                           <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.consolidation_time)}</span>
                                         </div>
                                         <div style={{ display: "flex", justifyContent: "space-between" }}>

@@ -55,8 +55,8 @@ const FLOW_STEPS: FlowStep[] = [
     id: "configure",
     icon: FlaskConical,
     title: "Configurar",
-    subtitle: "Parametros",
-    description: "Imagine que voce vai construir um modelo de um reservatorio de petroleo. Aqui voce define o 'cenario': qual o tamanho do bloco de rocha, que tipo de rocha e (arenito, calcario, folhelho), qual fluido esta nos poros (agua, oleo), e quanta pressao esta sendo aplicada. E como montar o tabuleiro antes de jogar.",
+    subtitle: "Parâmetros",
+    description: "Imagine que você vai construir um modelo de um reservatório de petróleo. Aqui você define o 'cenário': qual o tamanho do bloco de rocha, que tipo de rocha e (arenito, calcario, folhelho), qual fluido esta nos poros (água, óleo), e quanta pressão esta sendo aplicada. E como montar o tabuleiro antes de jogar.",
     href: "/solver",
     color: "var(--accent-primary)",
   },
@@ -65,7 +65,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Play,
     title: "Simular",
     subtitle: "FEM Solver",
-    description: "O solver resolve as equacoes de Biot — que descrevem como a rocha deforma e o fluido escoa ao mesmo tempo. Imagine apertar uma esponja molhada: a agua sai enquanto a esponja comprime. O FEniCSx faz esse calculo em 3D dividindo o bloco em milhares de pequenos pedacos (elementos finitos). Se o FEniCSx nao estiver disponivel, usamos a solucao analitica de Terzaghi (1D, mais simples mas exata).",
+    description: "O solver resolve as equações de Biot — que descrevem como a rocha deforma e o fluido escoa ao mesmo tempo. Imagine apertar uma esponja molhada: a água sai enquanto a esponja comprime. O FEniCSx faz esse cálculo em 3D dividindo o bloco em milhares de pequenos pedaços (elementos finitos). Se o FEniCSx não estiver disponível, usamos a solução analítica de Terzaghi (1D, mais simples mas exata).",
     href: "/solver",
     color: "var(--status-success)",
   },
@@ -74,7 +74,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Box,
     title: "Visualizar 3D",
     subtitle: "Three.js",
-    description: "Apos a simulacao, voce pode explorar os resultados em 3D: campos de cores mostram onde a pressao e maior (vermelho), onde o deslocamento e mais intenso, e onde as tensoes estao criticas. Use o mouse para rotacionar, zoom e pan. A timeline permite ver a evolucao ao longo do tempo — como a pressao dissipa e a rocha consolida.",
+    description: "Após a simulação, você pode explorar os resultados em 3D: campos de cores mostram onde a pressão é maior (vermelho), onde o deslocamento é mais intenso, e onde as tensões estão críticas. Use o mouse para rotacionar, zoom e pan. A timeline permite ver a evolução ao longo do tempo — como a pressão dissipa e a rocha consolida.",
     href: "/simulations",
     color: "var(--status-running)",
   },
@@ -83,7 +83,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: BrainCircuit,
     title: "Surrogate",
     subtitle: "ML Models",
-    description: "Cada simulacao FEM pode levar minutos ou horas. Modelos surrogate sao 'atalhos inteligentes' — treinamos redes neurais e modelos estatisticos nos resultados do FEM, e eles conseguem prever o resultado de NOVAS configuracoes em milissegundos (10.000x mais rapido). E como ter um 'oraculo' que aprendeu o padrao.",
+    description: "Cada simulação FEM pode levar minutos ou horas. Modelos surrogate são 'atalhos inteligentes' — treinamos redes neurais e modelos estatísticos nos resultados do FEM, e eles conseguem prever o resultado de NOVAS configurações em milissegundos (10.000x mais rápido). É como ter um 'oráculo' que aprendeu o padrão.",
     href: "/surrogate",
     color: "var(--status-warning)",
   },
@@ -92,7 +92,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: BarChart3,
     title: "Sensibilidade",
     subtitle: "Sobol",
-    description: "Nem todos os parametros importam igualmente. A analise de sensibilidade responde: 'se eu mudar a permeabilidade em 10%, quanto o resultado muda?' Usamos indices Sobol que decompoe a variancia total em contribuicoes de cada parametro. Resultado: voce sabe exatamente onde focar seus esforcos.",
+    description: "Nem todos os parâmetros importam igualmente. A análise de sensibilidade responde: 'se eu mudar a permeabilidade em 10%, quanto o resultado muda?' Usamos indices Sobol que decompoe a variancia total em contribuicoes de cada parâmetro. Resultado: você sabe exatamente onde focar seus esforcos.",
     href: "/sensitivity",
     color: "#f472b6",
   },
@@ -101,7 +101,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: Target,
     title: "Otimizar",
     subtitle: "Bayesiana",
-    description: "Dado que voce quer minimizar o deslocamento e o tempo de consolidacao, quais valores de E, k, nu, alpha e phi usar? A otimizacao bayesiana explora o espaco de parametros de forma inteligente (nao aleatoria), encontrando as melhores configuracoes com o menor numero de simulacoes possivel.",
+    description: "Dado que você quer minimizar o deslocamento e o tempo de consolidação, quais valores de E, k, nu, alpha e phi usar? A otimização bayesiana explora o espaço de parâmetros de forma inteligente (não aleatória), encontrando as melhores configurações com o menor número de simulações possível.",
     href: "/optimization",
     color: "#fb923c",
   },
@@ -111,7 +111,7 @@ const PLATFORM_MODULES: PlatformModule[] = [
   {
     icon: Layers,
     title: "Solver FEM",
-    description: "FEniCSx/DOLFINx resolve as equacoes acopladas de Biot em 3D. Suporta 4 tipos de elementos (Tet4, Tet10, Hex8, Hex27) com fallback analitico Terzaghi.",
+    description: "FEniCSx/DOLFINx resolve as equações acopladas de Biot em 3D. Suporta 4 tipos de elementos (Tet4, Tet10, Hex8, Hex27) com fallback analítico Terzaghi.",
     href: "/solver",
     tag: "FEniCSx",
     tagColor: "var(--status-success)",
@@ -127,15 +127,15 @@ const PLATFORM_MODULES: PlatformModule[] = [
   {
     icon: BarChart3,
     title: "Sensibilidade Global",
-    description: "Indices Sobol (S1 e ST) com decomposicao de variancia via SALib. Identifica quais parametros mais impactam o resultado.",
+    description: "Indices Sobol (S1 e ST) com decomposicao de variancia via SALib. Identifica quais parâmetros mais impactam o resultado.",
     href: "/sensitivity",
     tag: "Sobol",
     tagColor: "#f472b6",
   },
   {
     icon: Target,
-    title: "Otimizacao Bayesiana",
-    description: "Optuna com TPE e NSGA-II para otimizacao single e multi-objetivo. Visualizacao de frentes de Pareto e importancia de parametros.",
+    title: "Otimização Bayesiana",
+    description: "Optuna com TPE e NSGA-II para otimização single e multi-objetivo. Visualização de frentes de Pareto e importancia de parâmetros.",
     href: "/optimization",
     tag: "Optuna",
     tagColor: "#fb923c",
@@ -143,15 +143,15 @@ const PLATFORM_MODULES: PlatformModule[] = [
   {
     icon: LineChart,
     title: "Series Temporais",
-    description: "Previsao de consolidacao com LSTM e SARIMAX. Graficos de forecast com intervalos de confianca.",
+    description: "Previsão de consolidação com LSTM e SARIMAX. Graficos de forecast com intervalos de confiança.",
     href: "/timeseries",
     tag: "LSTM",
     tagColor: "var(--accent-primary)",
   },
   {
     icon: Eye,
-    title: "Visualizacao 3D",
-    description: "Viewer interativo com Three.js / React Three Fiber. Campos de cores, timeline scrubber, probe lines e animacao temporal.",
+    title: "Visualização 3D",
+    description: "Viewer interativo com Three.js / React Three Fiber. Campos de cores, timeline scrubber, probe lines e animação temporal.",
     href: "/simulations",
     tag: "Three.js",
     tagColor: "var(--status-running)",
@@ -481,9 +481,9 @@ export default function GuidePage() {
               marginRight: "auto",
             }}
           >
-            Plataforma de simulacao poroelastica para reservatorios de petroleo e gas.
-            Resolve as equacoes acopladas de Biot em 3D com elementos finitos, modelos
-            surrogate de ML, analise de sensibilidade e otimizacao bayesiana.
+            Plataforma de simulação poroelástica para reservatórios de petróleo e gas.
+            Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
+            surrogate de ML, análise de sensibilidade e otimização bayesiana.
           </p>
 
           <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 24 }}>
@@ -506,7 +506,7 @@ export default function GuidePage() {
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-primary)"; }}
             >
               <Play size={16} />
-              Iniciar Simulacao
+              Iniciar Simulação
             </Link>
             <Link
               href="/dashboard"
@@ -574,17 +574,17 @@ export default function GuidePage() {
               <>
                 <DrilldownSection title="O Fenomeno" accentColor="var(--accent-primary)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Imagine uma esponja sendo comprimida debaixo d&apos;agua. A agua e forcada para fora enquanto a esponja deforma. Em reservatorios de petroleo, isso acontece com rochas porosas a quilometros de profundidade — quando extraimos fluido ou injetamos agua, a rocha deforma e isso pode causar subsidencia na superficie, afetar a integridade de pocos e mudar a produtividade.
+                    Imagine uma esponja sendo comprimida debaixo d&apos;água. A água e forçada para fora enquanto a esponja deforma. Em reservatórios de petróleo, isso acontece com rochas porosas a quilômetros de profundidade — quando extraímos fluido ou injetamos água, a rocha deforma e isso pode causar subsidência na superficie, afetar a integridade de poços e mudar a produtividade.
                   </p>
                 </DrilldownSection>
                 <DrilldownSection title="As Equacoes de Biot" accentColor="var(--status-running)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Maurice Biot (1941) formulou as equacoes que acoplam dois fenomenos: a deformacao mecanica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equacoes sao resolvidas simultaneamente — a pressao do fluido afeta a deformacao, e a deformacao afeta o fluxo.
+                    Maurice Biot (1941) formulou as equações que acoplam dois fenomenos: a deformação mecânica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equações são resolvidas simultaneamente — a pressão do fluido afeta a deformação, e a deformação afeta o fluxo.
                   </p>
                 </DrilldownSection>
                 <DrilldownSection title="Por que Simular?" accentColor="var(--status-success)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Engenheiros de reservatorio precisam prever: quanto o terreno vai afundar? O poco vai se deformar? A producao vai cair? Simular em 3D com condicoes reais (heterogeneidade, multiplas camadas, diferentes fluidos) exige resolucao numerica — e isso que esta plataforma faz.
+                    Engenheiros de reservatório precisam prever: quanto o terreno vai afundar? O poço vai se deformar? A produção vai cair? Simular em 3D com condições reais (heterogeneidade, múltiplas camadas, diferentes fluidos) exige resolução numérica — e isso que esta plataforma faz.
                   </p>
                 </DrilldownSection>
               </>
@@ -607,7 +607,7 @@ export default function GuidePage() {
               <BookOpen size={20} style={{ color: "var(--accent-primary)", flexShrink: 0 }} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>
-                  O que e Poroelasticidade?
+                  O que é Poroelasticidade?
                 </div>
                 <div style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 2 }}>
                   Entenda o fenomeno fisico que esta plataforma simula
@@ -633,7 +633,7 @@ export default function GuidePage() {
             Como Usar
           </h2>
           <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4 }}>
-            Clique em cada passo para ver detalhes e acessar a pagina correspondente.
+            Clique em cada passo para ver detalhes e acessar a página correspondente.
           </p>
 
           {/* Flow steps with arrows */}
@@ -779,12 +779,12 @@ export default function GuidePage() {
           >
             {([
               { id: "k", term: "Permeabilidade (k)", definition: "Quanto o fluido consegue fluir pela rocha. Arenito: alta. Folhelho: baixissima.", color: "var(--status-running)" },
-              { id: "E", term: "Modulo de Young (E)", definition: "Rigidez da rocha. Quanto maior, menos ela deforma sob carga.", color: "var(--status-success)" },
+              { id: "E", term: "Módulo de Young (E)", definition: "Rigidez da rocha. Quanto maior, menos ela deforma sob carga.", color: "var(--status-success)" },
               { id: "nu", term: "Coeficiente de Poisson (nu)", definition: "Quanto a rocha expande lateralmente quando comprimida verticalmente. Varia de 0 a 0.5.", color: "var(--accent-primary)" },
-              { id: "alpha", term: "Coeficiente de Biot (alpha)", definition: "Quanto a pressao de poro contribui para a tensao total. 1.0 = contribuicao maxima.", color: "var(--status-warning)" },
+              { id: "alpha", term: "Coeficiente de Biot (alpha)", definition: "Quanto a pressão de poro contribui para a tensão total. 1.0 = contribuicao maxima.", color: "var(--status-warning)" },
               { id: "phi", term: "Porosidade (phi)", definition: "Fracao do volume da rocha ocupada por poros. Arenito tipico: 20%.", color: "#f472b6" },
-              { id: "consolidacao", term: "Consolidacao", definition: "Processo pelo qual a pressao de poro dissipa ao longo do tempo e a carga e transferida para o esqueleto solido.", color: "#fb923c" },
-              { id: "vonmises", term: "Von Mises", definition: "Medida de tensao equivalente usada para avaliar se a rocha pode falhar.", color: "var(--status-error)" },
+              { id: "consolidação", term: "Consolidação", definition: "Processo pelo qual a pressão de poro dissipa ao longo do tempo e a carga é transferida para o esqueleto sólido.", color: "#fb923c" },
+              { id: "vonmises", term: "Von Mises", definition: "Medida de tensão equivalente usada para avaliar se a rocha pode falhar.", color: "var(--status-error)" },
             ]).map((item) => (
               <Drilldown
                 key={item.id}
@@ -848,7 +848,7 @@ export default function GuidePage() {
             Modulos da Plataforma
           </h2>
           <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 20 }}>
-            Cada modulo pode ser acessado pelo menu lateral.
+            Cada módulo pode ser acessado pelo menu lateral.
           </p>
 
           <div

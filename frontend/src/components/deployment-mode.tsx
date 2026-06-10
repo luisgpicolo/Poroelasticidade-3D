@@ -89,7 +89,7 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   const solverLabel =
     mode === "local" ? "FEniCSx (Docker Local)" :
     mode === "tunnel" ? "FEniCSx (Docker via Tunnel)" :
-    "Analitico (Terzaghi)";
+    "Analítico (Terzaghi)";
 
   const routeLabel =
     mode === "local" ? "Browser -> localhost:8000 -> Celery -> Worker (DOLFINx)" :
