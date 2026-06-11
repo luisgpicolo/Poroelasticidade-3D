@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
 import * as THREE from "three";
+import { interpolateTurbo } from "d3-scale-chromatic";
 import { apiClient } from "@/lib/api-client";
 
 interface VtkViewerProps {
@@ -37,23 +38,32 @@ interface Bounds {
 /** Minimal shape of the OrbitControls instance we touch. */
 type ControlsLike = { target: THREE.Vector3; update: () => void } | null;
 
-/** Map a 0-1 value to a blue->cyan->green->yellow->red rainbow color */
+/* ── Scientific colormap: Google Turbo (via d3-scale-chromatic) ─────────────
+ * Perceptually ordered — unlike the legacy rainbow/jet, equal data steps read
+ * as equal colour steps, so field gradients are neither exaggerated nor
+ * hidden. A 256-entry LUT keeps per-vertex per-frame cost to a lookup. */
+const TURBO_LUT: [number, number, number][] = Array.from(
+  { length: 256 },
+  (_, i) => {
+    const rgb = interpolateTurbo(i / 255)
+      .match(/\d+(\.\d+)?/g)!
+      .map(Number);
+    return [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
+  },
+);
+
+/** Map a 0-1 scalar to a Turbo RGB triple (0-1 floats). */
 function scalarToColor(t: number): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
-  if (clamped < 0.25) {
-    const s = clamped / 0.25;
-    return [0, s, 1];
-  } else if (clamped < 0.5) {
-    const s = (clamped - 0.25) / 0.25;
-    return [0, 1, 1 - s];
-  } else if (clamped < 0.75) {
-    const s = (clamped - 0.5) / 0.25;
-    return [s, 1, 0];
-  } else {
-    const s = (clamped - 0.75) / 0.25;
-    return [1, 1 - s, 0];
-  }
+  return TURBO_LUT[Math.round(clamped * 255)];
 }
+
+/** Legend gradient (top = max) generated from the SAME colormap, so the
+ *  legend bar always matches the mesh colours exactly. */
+const TURBO_LEGEND_GRADIENT = `linear-gradient(to bottom, ${Array.from(
+  { length: 9 },
+  (_, i) => `${interpolateTurbo(1 - i / 8)} ${((i / 8) * 100).toFixed(1)}%`,
+).join(", ")})`;
 
 /** Compute min/max of a numeric array */
 function fieldMinMax(data: number[]): { min: number; max: number } {
@@ -438,7 +448,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       >
         <primitive object={bottomPlaneGeo} attach="geometry" />
         <meshBasicMaterial
-          color="#5b5bd6"
+          color="#2dd4bf"
           transparent
           opacity={0.15}
           side={THREE.DoubleSide}
@@ -447,7 +457,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       </mesh>
       <lineSegments position={[centerX, centerY, zMin]}>
         <primitive object={bottomEdgesGeo} attach="geometry" />
-        <lineBasicMaterial color="#5b5bd6" opacity={0.5} transparent />
+        <lineBasicMaterial color="#2dd4bf" opacity={0.5} transparent />
       </lineSegments>
 
       {/* Compression arrows on bottom face */}
@@ -459,7 +469,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMin]}
         lines={["\u03C3_zz = \u2013P\u2080 (compression)", "p = 0 (drained)"]}
-        borderColor="#5b5bd6"
+        borderColor="#2dd4bf"
       />
 
       {/* ---- Top face: z=H fixed surface ---- */}
@@ -791,7 +801,7 @@ export function VtkViewer({
                 ? "var(--text-primary, #ededef)"
                 : "var(--text-tertiary, #555)",
               borderLeft: showWireframe
-                ? "2px solid var(--accent-primary, #5b5bd6)"
+                ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
             }}
           >
@@ -815,7 +825,7 @@ export function VtkViewer({
                 ? "var(--text-primary, #ededef)"
                 : "var(--text-tertiary, #555)",
               borderLeft: showXray
-                ? "2px solid var(--accent-primary, #5b5bd6)"
+                ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
             }}
           >
@@ -844,7 +854,7 @@ export function VtkViewer({
                 ? "var(--text-primary, #ededef)"
                 : "var(--text-tertiary, #555)",
               borderLeft: zScale > 1
-                ? "2px solid var(--accent-primary, #5b5bd6)"
+                ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
             }}
           >
@@ -895,7 +905,7 @@ export function VtkViewer({
                 width: 28,
                 height: 28,
                 border: "3px solid var(--border-subtle, #1e1e2e)",
-                borderTopColor: "var(--accent-primary, #5b5bd6)",
+                borderTopColor: "var(--accent-primary, #2dd4bf)",
                 borderRadius: "50%",
                 animation: "spin 0.8s linear infinite",
               }}
@@ -1032,8 +1042,7 @@ export function VtkViewer({
                 height: 120,
                 width: 14,
                 borderRadius: 4,
-                background:
-                  "linear-gradient(to bottom, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff)",
+                background: TURBO_LEGEND_GRADIENT,
               }}
             />
             <div
@@ -1104,7 +1113,7 @@ export function VtkViewer({
                     ? "var(--text-primary, #ededef)"
                     : "var(--text-tertiary, #555)",
                   borderLeft: isActive
-                    ? "2px solid var(--accent-primary, #5b5bd6)"
+                    ? "2px solid var(--accent-primary, #2dd4bf)"
                     : "2px solid transparent",
                 }}
                 onMouseEnter={(e) => {

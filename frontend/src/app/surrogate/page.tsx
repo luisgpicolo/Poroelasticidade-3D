@@ -87,7 +87,7 @@ const MODEL_LABELS: Record<string, string> = {
 };
 
 const MODEL_COLORS: Record<string, string> = {
-  gaussian_process: "var(--accent-primary, #6366f1)",
+  gaussian_process: "var(--accent-primary, #2dd4bf)",
   mlp_neural_network: "var(--status-warning, #f59e0b)",
   random_forest: "var(--status-success, #10b981)",
 };
@@ -394,20 +394,20 @@ export default function SurrogatePage() {
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
-          accentColor="var(--accent-primary, #6366f1)"
+          accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Uma simulação FEM completa pode levar de minutos a horas. Modelos surrogate são &ldquo;cópias rápidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padrões: apos ver 100 exemplos de entrada&rarr;saída, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsão — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural clássica, mais rápida para previsão. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaço de Fourier — aprende operadores entre funções. PINN (Physics-Informed Neural Network): rede neural que respeita as equações da física durante o treinamento.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   R2 (coeficiente de determinação): quanto mais próximo de 1.0, melhor. Acima de 0.95 é excelente, acima de 0.90 é bom. MAE (erro absoluto médio): quanto menor, melhor. Speedup: quantas vezes mais rápido que o FEM original — valores acima de 1000x já são muito úteis.
                 </p>
@@ -422,7 +422,7 @@ export default function SurrogatePage() {
               gap: 8,
               padding: "10px 12px",
               borderRadius: 6,
-              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              backgroundColor: expandedHelp ? "rgba(45, 212, 191, 0.06)" : "transparent",
               transition: "background-color 0.15s",
             }}
           >

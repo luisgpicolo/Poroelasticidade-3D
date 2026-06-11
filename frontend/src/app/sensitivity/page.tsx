@@ -70,7 +70,7 @@ const OUTPUT_LABELS: Record<string, string> = {
 };
 
 const PARAM_COLORS: Record<string, string> = {
-  permeability: "var(--accent-primary, #6366f1)",
+  permeability: "var(--accent-primary, #2dd4bf)",
   young_modulus: "var(--warning, #f0c040)",
   biot_coefficient: "var(--status-success, #00e68a)",
   porosity: "var(--status-error, #ff6b6b)",
@@ -90,7 +90,7 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
 /* ------------------------------------------------------------------ */
 
 function importanceColor(value: number): string {
-  if (value >= 0.3) return "var(--accent-primary, #6366f1)";
+  if (value >= 0.3) return "var(--accent-primary, #2dd4bf)";
   if (value >= 0.15) return "var(--warning, #f0c040)";
   return "var(--text-tertiary, #888)";
 }
@@ -278,7 +278,7 @@ function ProgressBar({ progress }: { progress: number }) {
         style={{
           width: `${Math.min(100, Math.max(0, progress))}%`,
           height: "100%",
-          backgroundColor: "var(--accent-primary, #6366f1)",
+          backgroundColor: "var(--accent-primary, #2dd4bf)",
           borderRadius: 3,
           transition: "width 0.3s ease",
         }}
@@ -306,7 +306,7 @@ function BarWithErrorBar(props: {
   const value = dataKey === "ST" ? payload.ST : payload.S1;
   const fill =
     dataKey === "ST"
-      ? "var(--accent-primary, #6366f1)"
+      ? "var(--accent-primary, #2dd4bf)"
       : importanceColor(value);
   const opacity = dataKey === "ST" ? 0.35 : 1;
 
@@ -526,7 +526,7 @@ export default function SensitivityPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <BarChart3
             size={22}
-            style={{ color: "var(--accent-primary, #6366f1)" }}
+            style={{ color: "var(--accent-primary, #2dd4bf)" }}
           />
           <h1
             style={{
@@ -559,20 +559,20 @@ export default function SensitivityPage() {
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
-          accentColor="var(--accent-primary, #6366f1)"
+          accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Imagine que você tem 5 botoes que controlam o resultado da simulação (permeabilidade, rigidez, etc). A análise de sensibilidade responde: &ldquo;qual botao tem mais efeito?&rdquo; Se mexer na permeabilidade muda muito o resultado mas mexer no Poisson quase não muda, então a permeabilidade e o parâmetro mais &ldquo;sensivel&rdquo;.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Indices Sobol" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Indices Sobol" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   S1 (first-order) mede o efeito direto de cada parâmetro isoladamente. ST (total-order) inclui também as interacoes com outros parâmetros. Se ST &gt;&gt; S1, significa que este parâmetro interage fortemente com outros — seus efeitos dependem do contexto.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Como Interpretar" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Como Interpretar" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Barras maiores = parâmetro mais importante. Se S1(k) = 0.45 para pressão, significa que 45% da variação na pressão e explicada pela permeabilidade sozinha. Parâmetros com ST &lt; 0.05 podem ser considerados não-influentes — você pode fixa-los sem perder precisão.
                 </p>
@@ -587,7 +587,7 @@ export default function SensitivityPage() {
               gap: 8,
               padding: "10px 12px",
               borderRadius: 6,
-              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              backgroundColor: expandedHelp ? "rgba(45, 212, 191, 0.06)" : "transparent",
               transition: "background-color 0.15s",
             }}
           >
@@ -644,7 +644,7 @@ export default function SensitivityPage() {
               fontSize: 13,
               fontWeight: 500,
               color: "#fff",
-              backgroundColor: "var(--accent-primary, #6366f1)",
+              backgroundColor: "var(--accent-primary, #2dd4bf)",
               border: "none",
               borderRadius: 6,
               cursor: status === "running" ? "not-allowed" : "pointer",
@@ -1127,7 +1127,7 @@ export default function SensitivityPage() {
                               <Tooltip content={<ScatterTooltip />} />
                               <Scatter
                                 data={points}
-                                fill={PARAM_COLORS[param] ?? "var(--accent-primary, #6366f1)"}
+                                fill={PARAM_COLORS[param] ?? "var(--accent-primary, #2dd4bf)"}
                                 fillOpacity={0.7}
                                 r={3}
                               />

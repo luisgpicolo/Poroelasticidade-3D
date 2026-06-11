@@ -221,7 +221,7 @@ function ProgressBar({ progress }: { progress: number }) {
         style={{
           width: `${Math.min(100, Math.max(0, progress))}%`,
           height: "100%",
-          backgroundColor: "var(--accent-primary, #6366f1)",
+          backgroundColor: "var(--accent-primary, #2dd4bf)",
           borderRadius: 3,
           transition: "width 0.3s ease",
         }}
@@ -521,7 +521,7 @@ export default function OptimizationPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Target
             size={22}
-            style={{ color: "var(--accent-primary, #6366f1)" }}
+            style={{ color: "var(--accent-primary, #2dd4bf)" }}
           />
           <h1
             style={{
@@ -554,20 +554,20 @@ export default function OptimizationPage() {
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
-          accentColor="var(--accent-primary, #6366f1)"
+          accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Você quer encontrar a combinacao perfeita de parâmetros que minimize o deslocamento do reservatório ou o tempo de consolidação. Testar TODAS as combinacoes possiveis levaria anos. A otimização bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o próximo ponto a testar de forma estrategica, convergindo para o ótimo com muito menos tentativas.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Trials e Convergência" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Trials e Convergência" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Cada trial é uma simulação com parâmetros diferentes. O gráfico de convergência mostra como o melhor resultado vai melhorando a cada trial. No início os trials são mais exploratórios (testando regiões desconhecidas), depois ficam mais focados (refinando a melhor região encontrada).
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #6366f1)">
+              <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   Quando há mais de um objetivo (ex: minimizar deslocamento E tempo), não existe uma única solução perfeita — existe um conjunto de soluções onde melhorar um objetivo piora o outro. Esse conjunto é a Frente de Pareto. Cada ponto na frente é &ldquo;ótimo&rdquo; no sentido de que nenhuma outra solução é melhor em TODOS os objetivos.
                 </p>
@@ -582,7 +582,7 @@ export default function OptimizationPage() {
               gap: 8,
               padding: "10px 12px",
               borderRadius: 6,
-              backgroundColor: expandedHelp ? "rgba(99, 102, 241, 0.06)" : "transparent",
+              backgroundColor: expandedHelp ? "rgba(45, 212, 191, 0.06)" : "transparent",
               transition: "background-color 0.15s",
             }}
           >
@@ -639,7 +639,7 @@ export default function OptimizationPage() {
               fontSize: 13,
               fontWeight: 500,
               color: "#fff",
-              backgroundColor: "var(--accent-primary, #6366f1)",
+              backgroundColor: "var(--accent-primary, #2dd4bf)",
               border: "none",
               borderRadius: 6,
               cursor: status === "running" ? "not-allowed" : "pointer",
@@ -786,7 +786,7 @@ export default function OptimizationPage() {
                           key={index}
                           fill={
                             entry.isPareto
-                              ? "var(--accent-primary, #6366f1)"
+                              ? "var(--accent-primary, #2dd4bf)"
                               : viridis(entry.trial / maxTrial)
                           }
                           r={entry.isPareto ? 6 : 3}
@@ -872,7 +872,7 @@ export default function OptimizationPage() {
                       type="stepAfter"
                       dataKey="best_displacement"
                       name="Best Displacement"
-                      stroke="var(--accent-primary, #6366f1)"
+                      stroke="var(--accent-primary, #2dd4bf)"
                       strokeWidth={2}
                       dot={false}
                     />
@@ -905,7 +905,7 @@ export default function OptimizationPage() {
             <BestSolutionCard
               title="Max Estabilidade"
               icon={Shield}
-              iconColor="#6366f1"
+              iconColor="#2dd4bf"
               label="Tempo de Consolidação (s)"
               value={results.best_max_consolidation.value}
               params={results.best_max_consolidation.params ?? {}}
@@ -965,7 +965,7 @@ export default function OptimizationPage() {
                     <Bar
                       dataKey="value"
                       name="Importancia"
-                      fill="var(--accent-primary, #6366f1)"
+                      fill="var(--accent-primary, #2dd4bf)"
                       radius={[0, 3, 3, 0]}
                     />
                   </BarChart>
@@ -1113,7 +1113,7 @@ export default function OptimizationPage() {
                           style={{
                             borderBottom: expandedTrial === t.number ? "none" : "1px solid var(--border-subtle)",
                             backgroundColor: isPareto
-                              ? "rgba(99, 102, 241, 0.08)"
+                              ? "rgba(45, 212, 191, 0.08)"
                               : "transparent",
                             cursor: "pointer",
                             borderLeft: expandedTrial === t.number ? "2px solid #fb923c" : "2px solid transparent",
@@ -1237,9 +1237,9 @@ export default function OptimizationPage() {
                                             display: "inline-block",
                                             fontSize: 10,
                                             fontWeight: 600,
-                                            color: "var(--accent-primary, #6366f1)",
-                                            backgroundColor: "rgba(99, 102, 241, 0.12)",
-                                            border: "1px solid rgba(99, 102, 241, 0.3)",
+                                            color: "var(--accent-primary, #2dd4bf)",
+                                            backgroundColor: "rgba(45, 212, 191, 0.12)",
+                                            border: "1px solid rgba(45, 212, 191, 0.3)",
                                             borderRadius: 4,
                                             padding: "2px 8px",
                                           }}>

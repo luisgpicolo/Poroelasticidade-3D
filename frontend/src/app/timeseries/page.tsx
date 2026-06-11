@@ -77,7 +77,7 @@ interface TimeSeriesResult {
 const mono = "var(--font-mono, monospace)";
 
 const COLORS = {
-  primary: "#6366f1",
+  primary: "#2dd4bf",
   forecast: "#f59e0b",
   fit: "#10b981",
   scatter: "#f472b6",

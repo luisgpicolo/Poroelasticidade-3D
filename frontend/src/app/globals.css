@@ -18,7 +18,7 @@
   --bg-surface: #050506;
   --bg-elevated: #0a0a0c;
   --bg-hover: #0f0f13;
-  --bg-active: #12122a;
+  --bg-active: #0a1a17;
   --bg-overlay: rgba(0, 0, 0, 0.92);
   --bg-viewport: #000000;
 
@@ -26,33 +26,37 @@
   --border-subtle: #0e0e12;
   --border-default: #161620;
   --border-strong: #1e1e2c;
-  --border-focus: #6366f1;
+  --border-focus: #2dd4bf;
 
   /* ── Text — high contrast against pure black, AAA compliant ── */
   --text-primary: #f0f0f2;
   --text-secondary: #b0b0c0;
   --text-tertiary: #707088;
   --text-disabled: #404054;
-  --text-link: #818cf8;
+  --text-link: #5eead4;
 
-  /* ── Accent — indigo / violet (slightly brighter for AMOLED contrast) ── */
-  --accent-primary: #6366f1;
-  --accent-hover: #7c7ff7;
-  --accent-pressed: #5558e6;
-  --accent-subtle: rgba(99, 102, 241, 0.10);
-  --accent-glow: rgba(99, 102, 241, 0.20);
+  /* ── Accent — instrument teal (fluid-in-rock identity; see DESIGN.md).
+        Teal reads as "scientific instrument" on pure black; the warm amber
+        secondary is reserved for loads/highlights (already the colour of
+        the 3D compression arrows). ── */
+  --accent-primary: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-pressed: #14b8a6;
+  --accent-subtle: rgba(45, 212, 191, 0.10);
+  --accent-glow: rgba(45, 212, 191, 0.22);
+  --accent-warm: #fbbf24;
+  --accent-warm-subtle: rgba(251, 191, 36, 0.12);
 
   /* ── Status — vivid on pure black ── */
   --status-success: #34d399;
   --status-warning: #fbbf24;
   --status-error: #f87171;
-  --status-running: #a78bfa;
+  --status-running: #22d3ee;
   --status-queued: #52525e;
-  --status-pending: #a78bfa;
+  --status-pending: #22d3ee;
 
-  /* ── Fonts ── */
-  --font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
-  --font-mono: var(--font-mono, 'Fira Code', 'Cascadia Code', monospace);
+  /* ── Fonts — supplied by next/font in layout.tsx:
+        --font-sans = Space Grotesk · --font-mono = JetBrains Mono ── */
 
   /* ── Spacing scale ── */
   --space-1: 4px;
@@ -105,6 +109,25 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   line-height: 1.5;
+}
+
+/* Ambient depth — a faint instrument glow at the top of the viewport keeps
+   the AMOLED black from feeling flat without lifting true blacks. Numeric
+   readouts align in columns (tabular figures) across the whole app. */
+body {
+  background-image: radial-gradient(
+    1100px 480px at 50% -120px,
+    rgba(45, 212, 191, 0.055),
+    transparent 65%
+  );
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard accessibility: pages style controls inline and never define
+   outlines, so this global ring is the safety net for every focusable. */
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

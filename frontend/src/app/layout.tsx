@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { AppShell } from "@/components/layout/app-shell";
 import { ErrorBoundary } from "@/components/error-boundary";
 
-// Note: Original design used General Sans (fontshare.com).
-// Inter is used as a self-hosted alternative via next/font for performance.
-const sansFont = Inter({
+// Identity typography (see frontend/DESIGN.md): Space Grotesk gives the UI a
+// technical-geometric voice (instrument-panel feel) instead of the generic
+// Inter default; JetBrains Mono carries all numeric/data readouts.
+const sansFont = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <body
         style={{ fontFamily: "var(--font-sans)" }}
         className={`${sansFont.variable} ${monoFont.variable} antialiased h-screen overflow-hidden`}

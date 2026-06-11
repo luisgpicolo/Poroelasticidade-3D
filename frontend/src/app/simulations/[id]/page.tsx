@@ -375,8 +375,8 @@ export default function SimulationViewerPage() {
                 padding: '4px 10px', fontSize: 11, fontFamily: 'var(--font-mono)',
                 fontWeight: v.isActive ? 600 : 400,
                 color: v.isActive ? '#fff' : 'var(--text-secondary, #c8c8d4)',
-                background: v.isActive ? 'var(--accent-primary, #5b5bd6)' : 'var(--bg-elevated, #16161e)',
-                border: v.isActive ? '1px solid var(--accent-primary, #5b5bd6)' : '1px solid var(--border-subtle, #1a1a28)',
+                background: v.isActive ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #16161e)',
+                border: v.isActive ? '1px solid var(--accent-primary, #2dd4bf)' : '1px solid var(--border-subtle, #1a1a28)',
                 borderRadius: 4, cursor: v.isActive ? 'default' : 'pointer',
                 transition: 'all 150ms ease', whiteSpace: 'nowrap',
               }}
@@ -656,7 +656,7 @@ export default function SimulationViewerPage() {
                 const fixed  = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
                 const sealed = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
                 const drained = { bg: 'rgba(48,164,108,0.12)', fg: '#30a46c' };
-                const roller = { bg: 'rgba(91,91,214,0.12)',   fg: '#5b5bd6' };
+                const roller = { bg: 'rgba(45,212,191,0.12)',   fg: '#2dd4bf' };
                 const compression = { bg: 'rgba(245,166,35,0.12)', fg: '#f5a623' };
 
                 // Extract traction BCs (loading)

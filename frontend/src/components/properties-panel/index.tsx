@@ -198,7 +198,7 @@ function Row({
         style={{
           fontSize: 12,
           color: accent
-            ? 'var(--color-accent, #6366f1)'
+            ? 'var(--color-accent, #2dd4bf)'
             : 'var(--text-primary)',
           fontFamily: mono ? 'var(--font-mono, monospace)' : 'inherit',
           fontVariantNumeric: mono ? 'tabular-nums' : undefined,

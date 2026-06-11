@@ -723,7 +723,7 @@ function ConvergenceChart({
                   <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 4 }}>
                     t = {d?.time?.toFixed(3)}s (step {d?.step})
                   </div>
-                  <div style={{ color: '#5b5bd6' }}>Displacement: {d?.displacement?.toFixed(1)}%</div>
+                  <div style={{ color: '#2dd4bf' }}>Displacement: {d?.displacement?.toFixed(1)}%</div>
                   <div style={{ color: '#30a46c' }}>Pressure: {d?.pressure?.toFixed(1)}%</div>
                   <div style={{ color: '#f5a623' }}>Von Mises: {d?.vonMises?.toFixed(1)}%</div>
                 </div>
@@ -744,7 +744,7 @@ function ConvergenceChart({
             name="5% threshold"
           />
 
-          <Line type="monotone" dataKey="displacement" stroke="#5b5bd6" strokeWidth={2} dot={false} isAnimationActive={false} name="Displacement" />
+          <Line type="monotone" dataKey="displacement" stroke="#2dd4bf" strokeWidth={2} dot={false} isAnimationActive={false} name="Displacement" />
           <Line type="monotone" dataKey="pressure" stroke="#30a46c" strokeWidth={2} dot={false} isAnimationActive={false} name="Pressure" />
           <Line type="monotone" dataKey="vonMises" stroke="#f5a623" strokeWidth={2} dot={false} isAnimationActive={false} name="Von Mises" />
         </LineChart>

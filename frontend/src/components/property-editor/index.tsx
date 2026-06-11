@@ -219,10 +219,10 @@ function PropertySliderRow({ meta, range, currentValue, defaultValue, onChange }
               isOutOfRange
                 ? 'var(--status-warning, #f59e0b)'
                 : inputFocused
-                  ? 'var(--border-focus, #5b5bd6)'
+                  ? 'var(--border-focus, #2dd4bf)'
                   : 'var(--border-default, #2a2a2e)'
             }`,
-            boxShadow: inputFocused ? '0 0 0 3px var(--accent-glow, rgba(91,91,214,0.25))' : 'none',
+            boxShadow: inputFocused ? '0 0 0 3px var(--accent-glow, rgba(45,212,191,0.25))' : 'none',
             backgroundColor: 'var(--bg-elevated, #1e1e22)',
             color: 'var(--text-primary, #e4e4e7)',
             outline: 'none',

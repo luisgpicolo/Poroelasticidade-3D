@@ -23,7 +23,7 @@ const STATUS_FILTERS = [
 const STATUS_DOT_COLORS: Record<SimulationStatus, string> = {
   completed: "var(--status-success, #34d399)",
   running: "var(--status-running, #60a5fa)",
-  pending: "var(--status-pending, #a78bfa)",
+  pending: "var(--status-pending, #22d3ee)",
   failed: "var(--status-error, #f87171)",
 };
 

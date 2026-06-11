@@ -1224,7 +1224,7 @@ export default function SolverPage() {
                       style={{
                         display: "inline-block",
                         marginTop: 6,
-                        color: "var(--accent-primary, #5b5bd6)",
+                        color: "var(--accent-primary, #2dd4bf)",
                       }}
                     >
                       Fonte: {selectedReservoir.sources[0].title}
