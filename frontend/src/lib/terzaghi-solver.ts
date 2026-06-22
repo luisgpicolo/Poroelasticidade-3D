@@ -173,45 +173,46 @@ export async function computeTerzaghiAnalytical(
 
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
   //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
-  //    Linear elements (tet4/hex8) use a finer mesh than quadratic ones.
   //    Procedural structural grids need more lateral cells to show curvature.
-  //    REAL baked heightmaps are meshed at their NATIVE grid resolution — one
-  //    finite element per measured grid cell — so EVERY element of the field is
-  //    shown, instead of being resampled onto a coarser lattice.
+  //    REAL baked heightmaps start at their NATIVE grid resolution (one element
+  //    per measured cell) and are then SUBDIVIDED by an integer factor so the
+  //    mesh is dense and smooth — every measured cell becomes F×F elements,
+  //    bounded by a node budget so the per-step field arrays fit in memory.
   const isQuadratic = elementType === "hex27" || elementType === "tet10";
   const baseDiv = isQuadratic ? 5 : 8;
-  // Safety bound only: baked grids are decimated to <=51 nodes/axis at bake time
-  // (scripts/bake_reservoir_grid.py), so 50 cells/axis already reproduces the
-  // full measured grid; the cap just guards against a pathologically dense input.
-  const lateralCap = heightmap
-    ? 64
-    : hasStructure
-      ? isQuadratic
-        ? 16
-        : 22
-      : baseDiv;
+  const lateralCap = hasStructure ? (isQuadratic ? 16 : 22) : baseDiv;
   const lateralMin = hasStructure ? 6 : 2;
   const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
   const latFor = (d: number) =>
     Math.max(lateralMin, Math.min(lateralCap, Math.round((lateralCap * d) / maxDim)));
-  // Real geometry → native grid resolution (top is grid[row][col]; col→x length,
-  // row→y width), so the mesh has one cell per measured grid cell. Procedural /
-  // flat presets keep the aspect-ratio-proportional rule.
-  const nx = heightmap
-    ? Math.max(2, Math.min(lateralCap, heightmap.top[0].length - 1))
-    : latFor(Lx);
-  const ny = heightmap
-    ? Math.max(2, Math.min(lateralCap, heightmap.top.length - 1))
-    : latFor(Ly);
-  // Vertical layers: real geometry gets several through-thickness element layers
-  // so the side walls and the wireframe overlay show genuine 3-D structure (not
-  // a single extruded slab); procedural / flat keep the proportional rule.
+
+  // Vertical (through-thickness) element layers. Real geometry gets several so
+  // the side walls and the wireframe overlay show genuine 3-D structure.
   const nz = heightmap
     ? 4
     : Math.max(
         hasStructure ? 3 : 2,
         Math.min(baseDiv, Math.round((baseDiv * Lz) / maxDim)),
       );
+
+  // Lateral divisions. For real geometry, top is grid[row][col] (col→x length,
+  // row→y width): start from the native cell count and subdivide by F so the
+  // bilinear-sampled surface is finer than the baked grid. Procedural / flat
+  // presets keep the aspect-ratio-proportional rule.
+  let nx: number;
+  let ny: number;
+  if (heightmap) {
+    const baseNx = Math.max(2, heightmap.top[0].length - 1);
+    const baseNy = Math.max(2, heightmap.top.length - 1);
+    const NODE_BUDGET = 48_000; // total mesh-node ceiling for real geometry
+    const fFit = Math.sqrt(NODE_BUDGET / ((baseNx + 1) * (baseNy + 1) * (nz + 1)));
+    const F = Math.max(1, Math.min(3, Math.floor(fFit)));
+    nx = baseNx * F;
+    ny = baseNy * F;
+  } else {
+    nx = latFor(Lx);
+    ny = latFor(Ly);
+  }
 
   // ── Bilinear sampler over a node-based map grid (u,v in [0,1]) ─────────
   const sampleMap = (grid: number[][], u: number, v: number): number => {
@@ -427,6 +428,15 @@ export async function computeTerzaghiAnalytical(
     timeSteps.push(parseFloat((i * dt).toFixed(8)));
   }
 
+  // Frame budget: the per-node field arrays are computed only at a bounded
+  // number of frames so a dense real-geometry mesh does not exhaust browser
+  // memory (mirrors the localStorage budget in solver/page.tsx). Geometry and
+  // edges are always kept in full; only the animation cadence is throttled.
+  const vizFrames = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * Math.max(1, numPoints)))));
+  const fStride = Math.max(1, Math.ceil((numSteps + 1) / vizFrames));
+  const keepStep = (si: number) => si % fStride === 0 || si === numSteps;
+  const vizTimeSteps: number[] = [];
+
   // ── Fourier series terms ──────────────────────────────────────────────
   const nFourier = 20;
   const Ms: number[] = [];
@@ -503,47 +513,52 @@ export async function computeTerzaghiAnalytical(
 
     const t = timeSteps[si];
 
-    // Per-node fields — evaluated per column (flat box: all columns equal).
-    const disp: number[] = [];
-    const pres: number[] = [];
-    const vm: number[] = [];
-    const layerSize = (ny + 1) * (nx + 1);
+    // Compute the heavy per-node fields only on kept frames (memory budget).
+    if (keepStep(si)) {
+      vizTimeSteps.push(t);
 
-    for (let pi = 0; pi < numPoints; pi++) {
-      const c = pi % layerSize;
-      const Hl = colH[c];
-      const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - colZBot[c]) / Hl : 0.0;
-      const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
-      const r = terzaghiPoint(zNorm, Tl, Hl);
-      disp.push(parseFloat(r.uz.toFixed(10)));
-      pres.push(parseFloat(r.p.toFixed(4)));
-      vm.push(parseFloat(r.vmv.toFixed(4)));
+      // Per-node fields — evaluated per column (flat box: all columns equal).
+      const disp: number[] = [];
+      const pres: number[] = [];
+      const vm: number[] = [];
+      const layerSize = (ny + 1) * (nx + 1);
+
+      for (let pi = 0; pi < numPoints; pi++) {
+        const c = pi % layerSize;
+        const Hl = colH[c];
+        const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - colZBot[c]) / Hl : 0.0;
+        const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
+        const r = terzaghiPoint(zNorm, Tl, Hl);
+        disp.push(parseFloat(r.uz.toFixed(10)));
+        pres.push(parseFloat(r.p.toFixed(4)));
+        vm.push(parseFloat(r.vmv.toFixed(4)));
+      }
+
+      displacementSteps.push(disp);
+      pressureSteps.push(pres);
+      vonMisesSteps.push(vm);
+
+      // Probe line through the depth (central column / crest)
+      const probeDisp: number[] = [];
+      const probePres: number[] = [];
+      const probeVm: number[] = [];
+      const probeT = probeH > 0 ? (cv * t) / (probeH * probeH) : 0.0;
+      for (const z of zProbe) {
+        const zN = probeH > 0 ? (z - probeZBot) / probeH : 0.0;
+        const r = terzaghiPoint(zN, probeT, probeH);
+        probeDisp.push(parseFloat(r.uz.toFixed(10)));
+        probePres.push(parseFloat(r.p.toFixed(4)));
+        probeVm.push(parseFloat(r.vmv.toFixed(4)));
+      }
+
+      probeTimesteps.push({
+        time: t,
+        step: si,
+        displacement_z: probeDisp,
+        pressure: probePres,
+        von_mises: probeVm,
+      });
     }
-
-    displacementSteps.push(disp);
-    pressureSteps.push(pres);
-    vonMisesSteps.push(vm);
-
-    // Probe line through the depth (central column / crest)
-    const probeDisp: number[] = [];
-    const probePres: number[] = [];
-    const probeVm: number[] = [];
-    const probeT = probeH > 0 ? (cv * t) / (probeH * probeH) : 0.0;
-    for (const z of zProbe) {
-      const zN = probeH > 0 ? (z - probeZBot) / probeH : 0.0;
-      const r = terzaghiPoint(zN, probeT, probeH);
-      probeDisp.push(parseFloat(r.uz.toFixed(10)));
-      probePres.push(parseFloat(r.p.toFixed(4)));
-      probeVm.push(parseFloat(r.vmv.toFixed(4)));
-    }
-
-    probeTimesteps.push({
-      time: t,
-      step: si,
-      displacement_z: probeDisp,
-      pressure: probePres,
-      von_mises: probeVm,
-    });
 
     // Emit progress
     const elapsedNow = parseFloat(((Date.now() - tStart) / 1000).toFixed(2));
@@ -577,7 +592,7 @@ export async function computeTerzaghiAnalytical(
       vertices,
       cells,
       edges,
-      time_steps: timeSteps,
+      time_steps: vizTimeSteps,
       fields: {
         displacement: displacementSteps,
         pressure: pressureSteps,
