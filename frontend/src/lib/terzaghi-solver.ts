@@ -174,29 +174,44 @@ export async function computeTerzaghiAnalytical(
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
   //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
   //    Linear elements (tet4/hex8) use a finer mesh than quadratic ones.
-  //    Structural grids need more lateral cells to show the curvature; real
-  //    heightmaps a bit more still (they carry measured detail + an outline).
+  //    Procedural structural grids need more lateral cells to show curvature.
+  //    REAL baked heightmaps are meshed at their NATIVE grid resolution — one
+  //    finite element per measured grid cell — so EVERY element of the field is
+  //    shown, instead of being resampled onto a coarser lattice.
   const isQuadratic = elementType === "hex27" || elementType === "tet10";
   const baseDiv = isQuadratic ? 5 : 8;
+  // Safety bound only: baked grids are decimated to <=51 nodes/axis at bake time
+  // (scripts/bake_reservoir_grid.py), so 50 cells/axis already reproduces the
+  // full measured grid; the cap just guards against a pathologically dense input.
   const lateralCap = heightmap
-    ? isQuadratic
-      ? 20
-      : 26
+    ? 64
     : hasStructure
       ? isQuadratic
-        ? 12
-        : 16
+        ? 16
+        : 22
       : baseDiv;
   const lateralMin = hasStructure ? 6 : 2;
   const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
   const latFor = (d: number) =>
     Math.max(lateralMin, Math.min(lateralCap, Math.round((lateralCap * d) / maxDim)));
-  const nx = latFor(Lx);
-  const ny = latFor(Ly);
-  const nz = Math.max(
-    hasStructure ? 3 : 2,
-    Math.min(baseDiv, Math.round((baseDiv * Lz) / maxDim)),
-  );
+  // Real geometry → native grid resolution (top is grid[row][col]; col→x length,
+  // row→y width), so the mesh has one cell per measured grid cell. Procedural /
+  // flat presets keep the aspect-ratio-proportional rule.
+  const nx = heightmap
+    ? Math.max(2, Math.min(lateralCap, heightmap.top[0].length - 1))
+    : latFor(Lx);
+  const ny = heightmap
+    ? Math.max(2, Math.min(lateralCap, heightmap.top.length - 1))
+    : latFor(Ly);
+  // Vertical layers: real geometry gets several through-thickness element layers
+  // so the side walls and the wireframe overlay show genuine 3-D structure (not
+  // a single extruded slab); procedural / flat keep the proportional rule.
+  const nz = heightmap
+    ? 4
+    : Math.max(
+        hasStructure ? 3 : 2,
+        Math.min(baseDiv, Math.round((baseDiv * Lz) / maxDim)),
+      );
 
   // ── Bilinear sampler over a node-based map grid (u,v in [0,1]) ─────────
   const sampleMap = (grid: number[][], u: number, v: number): number => {
