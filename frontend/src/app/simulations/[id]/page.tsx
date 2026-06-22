@@ -332,6 +332,21 @@ export default function SimulationViewerPage() {
     };
   }, [meshData, currentStepIndex]);
 
+  /* Size of the visualization mesh actually rendered (nodes + surface faces),
+   * so the card can contrast it with the FEM target element count. */
+  const shownMesh = useMemo(() => {
+    if (!meshData) return { nodes: 0, faces: 0 };
+    const nodes = Math.floor((meshData.vertices?.length ?? 0) / 3);
+    const cells = meshData.cells ?? [];
+    let faces = 0;
+    let ptr = 0;
+    while (ptr < cells.length) {
+      faces++;
+      ptr += (cells[ptr] ?? 0) + 1;
+    }
+    return { nodes, faces };
+  }, [meshData]);
+
   /* ---- Playback ---- */
   useEffect(() => {
     if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
@@ -758,7 +773,8 @@ export default function SimulationViewerPage() {
               <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f5f5f7)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <span>⏱ {simulation.solver_settings?.total_time}s</span>
                 <span>📐 {simulation.solver_settings?.time_steps} steps</span>
-                <span title="Malha-alvo configurada (derivada do tamanho de elemento). O visualizador 3D mostra uma malha representativa — não é possível renderizar todos os elementos, e a solução analítica é 1-D na profundidade (uniforme em x,y).">🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo)</span>
+                <span title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado neste viewer.">🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)</span>
+                <span title="Malha de visualização efetivamente exibida no navegador (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM; os campos são 1-D na profundidade (uniformes em x,y).">👁 {shownMesh.nodes.toLocaleString()} nós · {shownMesh.faces.toLocaleString()} faces (exibidos)</span>
                 <span>📏 tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
             </details>
