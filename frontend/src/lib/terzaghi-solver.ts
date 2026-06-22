@@ -204,9 +204,9 @@ export async function computeTerzaghiAnalytical(
   if (heightmap) {
     const baseNx = Math.max(2, heightmap.top[0].length - 1);
     const baseNy = Math.max(2, heightmap.top.length - 1);
-    const NODE_BUDGET = 48_000; // total mesh-node ceiling for real geometry
+    const NODE_BUDGET = 60_000; // total mesh-node ceiling for real geometry
     const fFit = Math.sqrt(NODE_BUDGET / ((baseNx + 1) * (baseNy + 1) * (nz + 1)));
-    const F = Math.max(1, Math.min(3, Math.floor(fFit)));
+    const F = Math.max(1, Math.min(4, Math.floor(fFit)));
     nx = baseNx * F;
     ny = baseNy * F;
   } else {
@@ -430,9 +430,11 @@ export async function computeTerzaghiAnalytical(
 
   // Frame budget: the per-node field arrays are computed only at a bounded
   // number of frames so a dense real-geometry mesh does not exhaust browser
-  // memory (mirrors the localStorage budget in solver/page.tsx). Geometry and
-  // edges are always kept in full; only the animation cadence is throttled.
-  const vizFrames = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * Math.max(1, numPoints)))));
+  // memory / the localStorage quota (which, if overflowed, drops the persist
+  // and falls back to the API route). ~700k field samples total; dense meshes
+  // trade animation frames for spatial density (floor of 6). Geometry and edges
+  // are always kept in full — only the animation cadence is throttled.
+  const vizFrames = Math.max(6, Math.min(60, Math.floor(700_000 / (3 * Math.max(1, numPoints)))));
   const fStride = Math.max(1, Math.ceil((numSteps + 1) / vizFrames));
   const keepStep = (si: number) => si % fStride === 0 || si === numSteps;
   const vizTimeSteps: number[] = [];
@@ -529,9 +531,11 @@ export async function computeTerzaghiAnalytical(
         const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - colZBot[c]) / Hl : 0.0;
         const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
         const r = terzaghiPoint(zNorm, Tl, Hl);
-        disp.push(parseFloat(r.uz.toFixed(10)));
-        pres.push(parseFloat(r.p.toFixed(4)));
-        vm.push(parseFloat(r.vmv.toFixed(4)));
+        // Reduced precision keeps the persisted payload small at high node
+        // counts (disp ~µm, pressure/stress ~0.1 Pa — well below the noise).
+        disp.push(parseFloat(r.uz.toFixed(6)));
+        pres.push(parseFloat(r.p.toFixed(1)));
+        vm.push(parseFloat(r.vmv.toFixed(1)));
       }
 
       displacementSteps.push(disp);
