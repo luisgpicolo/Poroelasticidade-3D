@@ -532,7 +532,7 @@ export default function OptimizationPage() {
               lineHeight: 1.3,
             }}
           >
-            Otimização Bayesiana (Optuna)
+            Otimização Multi-objetivo
           </h1>
         </div>
         <p
@@ -543,9 +543,10 @@ export default function OptimizationPage() {
             maxWidth: 700,
           }}
         >
-          Otimização multi-objetivo via TPE (Tree-structured Parzen Estimator)
-          para encontrar parâmetros otimos do reservatório. Objetivo 1: minimizar
-          subsidência. Objetivo 2: maximizar tempo de consolidação.
+          Busca determinística (amostragem quasi-aleatória semeada) sobre o solver
+          analítico de Terzaghi, com ordenação não-dominada para a Frente de
+          Pareto. Objetivo 1: minimizar subsidência. Objetivo 2: maximizar tempo
+          de consolidação. (A otimização bayesiana/Optuna requer o backend Python.)
         </p>
       </div>
 
@@ -624,7 +625,7 @@ export default function OptimizationPage() {
                   ? "Otimização concluida. Clique para re-executar."
                   : status === "error"
                     ? error ?? "Erro na otimização."
-                    : "200 trials, ~30s. Clique para iniciar a otimização Bayesiana via Optuna."}
+                    : "200 amostras determinísticas sobre o solver analítico. Clique para executar."}
             </div>
           </div>
 
