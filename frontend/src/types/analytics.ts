@@ -6,11 +6,19 @@ export interface SurrogateModel {
   r2_score?: number;
   mae?: number;
   rmse?: number;
-  training_samples: number;
+  training_samples?: number;
   input_parameters: string[];
   output_parameters: string[];
   created_at: string;
   updated_at?: string;
+  /** Mean inference time per sample, in milliseconds. */
+  inference_time_ms?: number;
+  /** Speedup over the FEM solver (FEM cost per sample / inference time). */
+  speedup_vs_fem?: number;
+  /** Coefficient of determination broken down per output target/field. */
+  r2_per_target?: Record<string, number>;
+  /** Number of trainable parameters (for neural models). */
+  trainable_parameters?: number;
 }
 
 /** A single parameter's sensitivity index */

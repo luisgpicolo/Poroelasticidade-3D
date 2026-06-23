@@ -44,6 +44,14 @@ function formatDate(iso: string) {
   });
 }
 
+/** Compact speedup label, e.g. 7488491 -> "7.5M×", 88736 -> "89k×". */
+function fmtSpeedup(v: number | undefined): string {
+  if (!v || v <= 0) return "--";
+  if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M×`;
+  if (v >= 1e3) return `${Math.round(v / 1e3)}k×`;
+  return `${v}×`;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
@@ -240,7 +248,13 @@ export default function AnalyticsPage() {
       m?.r2_score !== undefined && m.r2_score > best ? m.r2_score : best,
     0
   );
-  const avgTraining = models?.length ? "~12 s" : "--";
+  const bestSpeedup = (models ?? []).reduce(
+    (best, m) =>
+      m?.speedup_vs_fem !== undefined && m.speedup_vs_fem > best
+        ? m.speedup_vs_fem
+        : best,
+    0
+  );
 
   /* bar chart data for model performance */
   const perfData = (models ?? [])
@@ -461,6 +475,20 @@ export default function AnalyticsPage() {
                                       {model.training_samples?.toLocaleString() ?? "--"}
                                     </span>
                                   </div>
+                                  {/* Inference time */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Inferência</div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
+                                      {model.inference_time_ms !== undefined ? `${model.inference_time_ms} ms` : "--"}
+                                    </span>
+                                  </div>
+                                  {/* Speedup vs FEM */}
+                                  <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Speedup vs FEM</div>
+                                    <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--accent-primary)" }}>
+                                      {fmtSpeedup(model.speedup_vs_fem)}
+                                    </span>
+                                  </div>
                                   {/* Input Parameters */}
                                   <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
                                     <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Input Params</div>
@@ -475,6 +503,19 @@ export default function AnalyticsPage() {
                                       {model.output_parameters?.join(", ") || "--"}
                                     </span>
                                   </div>
+                                  {/* R2 per target/field */}
+                                  {model.r2_per_target && Object.keys(model.r2_per_target).length > 0 && (
+                                    <div style={{ gridColumn: "1 / -1", padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+                                      <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 6 }}>R&#178; por alvo</div>
+                                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                                        {Object.entries(model.r2_per_target).map(([k, v]) => (
+                                          <span key={k} style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
+                                            {k}: <strong style={{ color: r2Color(v) }}>{v.toFixed(3)}</strong>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               </DrilldownSection>
                             }
@@ -799,7 +840,7 @@ export default function AnalyticsPage() {
                       label="Best R\u00B2"
                       value={bestR2 !== undefined && bestR2 > 0 ? bestR2.toFixed(4) : "--"}
                     />
-                    <MiniStat icon={Timer} label="Avg Time" value={avgTraining} />
+                    <MiniStat icon={Timer} label="Best Speedup" value={fmtSpeedup(bestSpeedup)} />
                     <MiniStat
                       icon={BrainCircuit}
                       label="Model Types"
@@ -813,7 +854,7 @@ export default function AnalyticsPage() {
               <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-secondary)" }}>
                 <span><strong>{totalModels}</strong> models</span>
                 <span>Best R2: <strong style={{ color: r2Color(bestR2) }}>{bestR2 > 0 ? bestR2.toFixed(4) : "--"}</strong></span>
-                <span>Avg: <strong>{avgTraining}</strong></span>
+                <span>Speedup: <strong style={{ color: "var(--accent-primary)" }}>{fmtSpeedup(bestSpeedup)}</strong></span>
               </div>
             </Drilldown>
           </Card>
