@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { proxyJson } from "../solver/_backend-proxy";
 
 /**
  * POST /api/v1/spatial
@@ -57,14 +57,11 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Try backend proxy first ───────────────────────────────────────────
-    const backendResp = await proxyToBackend("/api/v1/spatial", {
+    const proxied = await proxyJson("/api/v1/spatial", {
       method: "POST",
       body: JSON.stringify(body),
     });
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
+    if (proxied) return NextResponse.json(proxied);
 
     // ── No backend — generate a simple analytical variogram ───────────────
     const coords = body.coordinates as number[][];
@@ -138,11 +135,8 @@ export async function GET(request: NextRequest) {
   const proxyPath = runId
     ? `/api/v1/spatial?run_id=${runId}`
     : "/api/v1/spatial";
-  const backendResp = await proxyToBackend(proxyPath);
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const proxied = await proxyJson(proxyPath);
+  if (proxied) return NextResponse.json(proxied);
 
   // ── No backend — read from in-memory store ──────────────────────────────
   const store = getStore();

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../../solver/_backend-proxy";
+import { proxyJson } from "../../solver/_backend-proxy";
 
 /**
  * /api/v1/optimization/bayesian — BoTorch Bayesian optimization.
@@ -17,22 +17,16 @@ const REQUIRES_BACKEND = {
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
-  const backendResp = await proxyToBackend("/api/v1/analytics/optimization/bayesian", {
+  const data = await proxyJson("/api/v1/analytics/optimization/bayesian", {
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  if (data) return NextResponse.json(data);
   return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
 }
 
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/optimization/bayesian");
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const data = await proxyJson("/api/v1/analytics/optimization/bayesian");
+  if (data) return NextResponse.json(data);
   return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { proxyJson } from "../solver/_backend-proxy";
 import { experimentStore } from "./_experiment-store";
 
 /**
@@ -19,11 +19,8 @@ export async function GET(req: NextRequest) {
   const proxyPath = experimentId
     ? `/api/v1/experiments?id=${experimentId}`
     : "/api/v1/experiments";
-  const backendResp = await proxyToBackend(proxyPath);
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const proxied = await proxyJson(proxyPath);
+  if (proxied) return NextResponse.json(proxied);
 
   // Single experiment detail
   if (experimentId) {
@@ -108,14 +105,11 @@ export async function GET(req: NextRequest) {
 // ── POST: re-index experiments in memory ─────────────────────────────────────
 export async function POST() {
   try {
-    const backendResp = await proxyToBackend("/api/v1/experiments", {
+    const proxied = await proxyJson("/api/v1/experiments", {
       method: "POST",
       body: "{}",
     });
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
+    if (proxied) return NextResponse.json(proxied);
 
     // No backend: report the REAL index state honestly — do not claim a sync
     // that did not happen. Experiment tracking (MLflow) requires the backend.

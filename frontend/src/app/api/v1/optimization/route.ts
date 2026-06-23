@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { proxyJson } from "../solver/_backend-proxy";
 import {
   sampleDesign,
   analyticalScalars,
@@ -102,9 +102,9 @@ function realOptimization() {
 
 // ── GET ─────────────────────────────────────────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/optimization/results");
-  if (backendResp) {
-    const raw = await backendResp.json();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const raw = (await proxyJson("/api/v1/analytics/optimization/results")) as any;
+  if (raw) {
     const bd = raw.data || raw;
     if ((bd?.pareto_front && bd.pareto_front.length > 0) || (bd?.all_trials && bd.all_trials.length > 0)) {
       const pareto = (bd.pareto_front || []).map((p: any, i: number) => ({
@@ -141,10 +141,10 @@ export async function GET() {
         parameter_importance: bd.parameter_importance ?? {},
       });
     }
-    return NextResponse.json(raw, { status: backendResp.status });
+    return NextResponse.json(raw);
   }
 
-  // No backend: real deterministic optimization over the analytical solver.
+  // No backend (or unreachable / non-JSON): real deterministic optimization.
   const t0 = Date.now();
   const r = realOptimization();
   const elapsed_seconds = parseFloat(((Date.now() - t0) / 1000).toFixed(3));
@@ -153,21 +153,13 @@ export async function GET() {
 
 // ── POST: real optimization is deterministic + fast → compute and complete ──
 export async function POST(_request: NextRequest) {
-  try {
-    const backendResp = await proxyToBackend("/api/v1/analytics/optimization/run?n_trials=50&n_objectives=2", {
-      method: "POST",
-      body: "{}",
-    });
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
-    return NextResponse.json({
-      status: "completed",
-      message: "Otimização determinística (busca quasi-aleatória sobre o solver analítico) concluída.",
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro desconhecido";
-    return NextResponse.json({ status: "error", message }, { status: 500 });
-  }
+  const data = await proxyJson("/api/v1/analytics/optimization/run?n_trials=50&n_objectives=2", {
+    method: "POST",
+    body: "{}",
+  });
+  if (data) return NextResponse.json(data);
+  return NextResponse.json({
+    status: "completed",
+    message: "Otimização determinística (busca quasi-aleatória sobre o solver analítico) concluída.",
+  });
 }

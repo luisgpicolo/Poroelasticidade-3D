@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../../solver/_backend-proxy";
+import { proxyJson } from "../../solver/_backend-proxy";
 import { analyticalScalars } from "@/lib/analytical-metrics";
 
 /**
@@ -27,15 +27,11 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Try backend proxy first ───────────────────────────────────────────
-    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates/predict", {
+    const backendData = await proxyJson("/api/v1/analytics/surrogates/predict", {
       method: "POST",
       body: JSON.stringify(body),
     });
-
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
+    if (backendData) return NextResponse.json(backendData);
 
     // ── No backend — real analytical Terzaghi physics (closed-form) ───────
     // Same constants/derivation as terzaghi-solver.ts (single source of truth).

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { proxyJson } from "../solver/_backend-proxy";
 import surrogateResults from "@/lib/model-results/surrogate_results.json";
 
 /**
@@ -16,38 +16,24 @@ import surrogateResults from "@/lib/model-results/surrogate_results.json";
 
 // ── GET: return the real surrogate results ──────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/surrogates");
-  if (backendResp) {
-    try {
-      const data = await backendResp.json();
-      if (data.models && Object.keys(data.models).length > 0) {
-        return NextResponse.json({ ...data, status: "ok" }, { status: 200 });
-      }
-    } catch {
-      // ngrok/HTML — fall through to the real persisted results
-    }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = (await proxyJson("/api/v1/analytics/surrogates")) as any;
+  if (data && data.models && Object.keys(data.models).length > 0) {
+    return NextResponse.json({ ...data, status: "ok" });
   }
   return NextResponse.json({ status: "ok", ...surrogateResults });
 }
 
 // ── POST: real models are pre-trained; training new ones needs the backend ──
 export async function POST(_request: NextRequest) {
-  try {
-    const backendResp = await proxyToBackend("/api/v1/analytics/surrogates/train", {
-      method: "POST",
-      body: "{}",
-    });
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
-    return NextResponse.json({
-      status: "completed",
-      message:
-        "Modelos substitutos pré-treinados (resultados reais já disponíveis). O treinamento de novos modelos requer o backend Python (scikit-learn).",
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro desconhecido";
-    return NextResponse.json({ status: "error", message }, { status: 500 });
-  }
+  const data = await proxyJson("/api/v1/analytics/surrogates/train", {
+    method: "POST",
+    body: "{}",
+  });
+  if (data) return NextResponse.json(data);
+  return NextResponse.json({
+    status: "completed",
+    message:
+      "Modelos substitutos pré-treinados (resultados reais já disponíveis). O treinamento de novos modelos requer o backend Python (scikit-learn).",
+  });
 }

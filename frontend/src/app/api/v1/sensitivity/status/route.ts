@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { proxyToBackend } from "../../solver/_backend-proxy";
+import { proxyJson } from "../../solver/_backend-proxy";
 
 /**
  * GET /api/v1/sensitivity/status
@@ -8,11 +8,8 @@ import { proxyToBackend } from "../../solver/_backend-proxy";
  */
 
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity/status");
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const data = await proxyJson("/api/v1/analytics/sensitivity/status");
+  if (data) return NextResponse.json(data);
 
   return NextResponse.json({
     status: "completed",

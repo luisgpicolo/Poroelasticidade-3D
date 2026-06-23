@@ -67,3 +67,23 @@ export async function proxyToBackend(
     return null;
   }
 }
+
+/**
+ * Proxy a request and return the backend's PARSED JSON, or null when there is no
+ * backend / it is unreachable / it responded with a non-OK status or non-JSON
+ * body (e.g. an offline ngrok tunnel's HTML page). This guarantees callers never
+ * crash on `response.json()` over HTML — they just fall back to the real
+ * in-browser computation. Use this instead of proxyToBackend + response.json().
+ */
+export async function proxyJson(
+  path: string,
+  options: { method?: string; body?: string | null; headers?: Record<string, string> } = {},
+): Promise<unknown | null> {
+  const resp = await proxyToBackend(path, options);
+  if (!resp || !resp.ok) return null;
+  try {
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}

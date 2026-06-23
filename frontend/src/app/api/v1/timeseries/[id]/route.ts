@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../../solver/_backend-proxy";
+import { proxyJson } from "../../solver/_backend-proxy";
 import { store } from "@/app/api/_store";
 
 interface Params {
@@ -156,11 +156,8 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 
   // Backend proxy (real FEM/statsmodels time-series) when available.
-  const backendResp = await proxyToBackend(`/api/v1/timeseries/${id}`);
-  if (backendResp && backendResp.ok) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const data = await proxyJson(`/api/v1/timeseries/${id}`);
+  if (data) return NextResponse.json(data);
 
   // No backend: compute the real analytical time-series from the simulation's
   // own material/geometry. Requires the simulation record to exist.

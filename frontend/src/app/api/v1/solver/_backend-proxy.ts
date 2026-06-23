@@ -6,4 +6,4 @@
  * to work without changes.  New routes should import from "../_api-helpers".
  */
 
-export { getBackendUrl, proxyToBackend, isVercelEnvironment } from "../_api-helpers";
+export { getBackendUrl, proxyToBackend, proxyJson, isVercelEnvironment } from "../_api-helpers";

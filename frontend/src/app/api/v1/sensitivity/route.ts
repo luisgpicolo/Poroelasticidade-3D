@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { proxyJson } from "../solver/_backend-proxy";
 import {
   sobolTerzaghi,
   PARAM_NAMES,
@@ -58,9 +58,9 @@ function realSobolResults() {
 
 // ── GET ─────────────────────────────────────────────────────────────────────
 export async function GET() {
-  const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity/results");
-  if (backendResp) {
-    const raw = await backendResp.json();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const raw = (await proxyJson("/api/v1/analytics/sensitivity/results")) as any;
+  if (raw) {
     const backendData = raw.data || raw;
     if (backendData?.outputs && backendData?.parameters) {
       const paramNames: string[] = backendData.parameters;
@@ -115,30 +115,22 @@ export async function GET() {
         scatter_data,
       });
     }
-    return NextResponse.json(raw, { status: backendResp.status });
+    return NextResponse.json(raw);
   }
 
-  // No backend: real, deterministic Sobol over the analytical solver.
+  // No backend (or unreachable / non-JSON): real, deterministic Sobol.
   return NextResponse.json(realSobolResults());
 }
 
 // ── POST: real Sobol is deterministic + fast → compute and return completed ──
 export async function POST(_request: NextRequest) {
-  try {
-    const backendResp = await proxyToBackend("/api/v1/analytics/sensitivity/run?n_samples=64", {
-      method: "POST",
-      body: "{}",
-    });
-    if (backendResp) {
-      const data = await backendResp.json();
-      return NextResponse.json(data, { status: backendResp.status });
-    }
-    return NextResponse.json({
-      status: "completed",
-      message: "Análise de sensibilidade de Sobol (solver analítico) concluída.",
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro desconhecido";
-    return NextResponse.json({ status: "error", message }, { status: 500 });
-  }
+  const data = await proxyJson("/api/v1/analytics/sensitivity/run?n_samples=64", {
+    method: "POST",
+    body: "{}",
+  });
+  if (data) return NextResponse.json(data);
+  return NextResponse.json({
+    status: "completed",
+    message: "Análise de sensibilidade de Sobol (solver analítico) concluída.",
+  });
 }

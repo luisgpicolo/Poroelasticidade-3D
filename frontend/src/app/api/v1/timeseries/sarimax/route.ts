@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../../solver/_backend-proxy";
+import { proxyJson } from "../../solver/_backend-proxy";
 
 /**
  * /api/v1/timeseries/sarimax — SARIMAX analysis.
@@ -19,23 +19,17 @@ const REQUIRES_BACKEND = {
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id") ?? "";
-  const backendResp = await proxyToBackend(`/api/v1/timeseries/sarimax?id=${id}`);
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  const data = await proxyJson(`/api/v1/timeseries/sarimax?id=${id}`);
+  if (data) return NextResponse.json(data);
   return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
 }
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
-  const backendResp = await proxyToBackend("/api/v1/timeseries/sarimax", {
+  const data = await proxyJson("/api/v1/timeseries/sarimax", {
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  if (data) return NextResponse.json(data);
   return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
 }
