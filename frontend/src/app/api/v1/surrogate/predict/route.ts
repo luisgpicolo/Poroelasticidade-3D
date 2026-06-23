@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { proxyToBackend } from "../../solver/_backend-proxy";
+import { analyticalScalars } from "@/lib/analytical-metrics";
 
 /**
  * POST /api/v1/surrogate/predict
- *   Receives parameters {k, E, alpha, phi, nu}, returns prediction.
- *   When BACKEND_URL is set, proxies to FastAPI.
- *   Otherwise returns a simple analytical estimate.
+ *   Receives parameters {k, E, alpha, phi, nu}, returns a prediction.
+ *   When BACKEND_URL is set, proxies to FastAPI (real trained surrogates).
+ *   Otherwise returns the REAL analytical Terzaghi physics (same closed-form
+ *   the surrogates were trained against) — labelled honestly as analytical,
+ *   since the scikit-learn surrogates cannot run in the browser.
  */
 
 export async function POST(request: NextRequest) {
@@ -34,37 +37,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(data, { status: backendResp.status });
     }
 
-    // ── No backend — return analytical prediction ─────────────────────────
-    // Simplified Terzaghi consolidation estimate
-    const G = E / (2.0 * (1.0 + nu));
-    const K_dr = E / (3.0 * (1.0 - 2.0 * nu));
-    const K_f = 2.2e9;
-    const K_s = 36.0e9;
-    const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s);
-    const S_e = (alpha * alpha) / K_dr + 1.0 / M_biot;
-    const cv = k / (1e-3 * S_e); // mu_f = 1e-3
-    const mv = 1.0 / (K_dr + (4.0 * G) / 3.0);
-    const P0 = 1e6; // reference load
-    const H = 1.0; // reference height
+    // ── No backend — real analytical Terzaghi physics (closed-form) ───────
+    // Same constants/derivation as terzaghi-solver.ts (single source of truth).
+    const s = analyticalScalars({
+      young_modulus: E,
+      poisson_ratio: nu,
+      permeability: k,
+      biot_coefficient: alpha,
+      porosity: phi,
+    });
 
-    // Consolidation at t=10s (dimensionless time T = cv*t/H^2)
-    const T = (cv * 10.0) / (H * H);
-    const nFourier = 20;
-    let U = 1.0;
-    for (let n = 0; n < nFourier; n++) {
-      const M = ((2 * n + 1) * Math.PI) / 2.0;
-      U -= (2.0 / (M * M)) * Math.exp(-(M * M) * T);
-    }
-
-    const maxSettlement = mv * P0 * H;
-    const settlement = maxSettlement * U;
-
-    // Return in the PredictionResult shape the frontend expects:
-    // { status, input, predictions: Record<string, { values, uncertainty? }> }
     const values: Record<string, number> = {
-      max_displacement: parseFloat(settlement.toFixed(10)),
-      max_pressure: parseFloat((P0 * (1 - U)).toFixed(2)),
-      consolidation_time: parseFloat((T > 0 ? (10.0 / T) * 0.848 : 0).toFixed(4)),
+      max_displacement: parseFloat(s.max_displacement.toFixed(10)),
+      max_pressure: parseFloat(s.max_pressure.toFixed(2)),
+      consolidation_time: parseFloat(s.consolidation_time.toFixed(4)),
     };
 
     return NextResponse.json({
@@ -76,7 +62,7 @@ export async function POST(request: NextRequest) {
         },
       },
       message:
-        "Prediction from TypeScript analytical model (surrogate model not available without backend).",
+        "Predição pela física analítica de Terzaghi (modelos surrogate de ML requerem o backend Python).",
     });
   } catch (error) {
     const message =

@@ -1,0 +1,47 @@
+{
+  "model_type": "PINN (Physics-Informed Neural Network)",
+  "architecture": {
+    "type": "MLP",
+    "hidden_layers": [
+      64,
+      64,
+      64
+    ],
+    "activation": "tanh",
+    "in_features": 6,
+    "out_features": 3,
+    "trainable_parameters": 8963
+  },
+  "training": {
+    "epochs": 200,
+    "best_epoch": 102,
+    "best_val_loss": 0.02199145421036519,
+    "total_time_s": 522.4,
+    "data_weight": 1.0,
+    "pde_weight": 0.1,
+    "lr": 0.001,
+    "batch_size": 64,
+    "scheduler": "ReduceLROnPlateau"
+  },
+  "test_metrics": {
+    "r2": 0.983044445514679,
+    "relative_l2": 0.13021153211593628,
+    "mae": 0.04871387034654617,
+    "r2_displacement": 0.9991799592971802,
+    "rel_l2_displacement": 0.02862272411584854,
+    "mae_displacement": 0.016080085188150406,
+    "r2_pressure": 0.969295084476471,
+    "rel_l2_pressure": 0.17522816359996796,
+    "mae_pressure": 0.09138497710227966,
+    "r2_stress": 0.9796037673950195,
+    "rel_l2_stress": 0.1426473706960678,
+    "mae_stress": 0.03867654874920845
+  },
+  "inference_time_ms": 0.026,
+  "verification": {
+    "checkpoint_exists": true,
+    "r2_positive": true,
+    "fast_inference": true,
+    "all_passed": true
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "model_type": "FNO (Fourier Neural Operator)",
+  "architecture": {
+    "type": "FNO1d",
+    "modes": 10,
+    "width": 64,
+    "layers": 4,
+    "in_channels": 6,
+    "out_channels": 3,
+    "trainable_parameters": 190147
+  },
+  "training": {
+    "epochs": 100,
+    "best_epoch": 98,
+    "best_val_loss": 0.037,
+    "total_time_s": 156.4,
+    "lr": 0.001,
+    "batch_size": 32,
+    "scheduler": "CosineAnnealingLR",
+    "loss": "RelativeL2"
+  },
+  "test_metrics": {
+    "r2": 0.923,
+    "relative_l2": 0.277,
+    "mae": 0.049,
+    "r2_displacement": 0.986,
+    "r2_pressure": 0.895,
+    "r2_stress": 0.894
+  },
+  "inference_time_ms": 0.426,
+  "model_parameters": 190147
+}
