@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { proxyToBackend } from "../../../solver/_backend-proxy";
-import { modelsStore } from "../../_models-store";
+import { sobolTerzaghi, PARAM_NAMES } from "@/lib/analytical-metrics";
 import type { SensitivityResult } from "@/types/analytics";
 
 interface RouteContext {
@@ -19,7 +19,6 @@ export async function GET(_request: Request, context: RouteContext) {
       const data = raw.data || raw;
       if (data?.outputs && data?.parameters) {
         const paramNames: string[] = data.parameters;
-        // Average S1 across all outputs for each parameter
         const outputNames = Object.keys(data.outputs);
         const parameters = paramNames.map((name: string, idx: number) => {
           let s1Sum = 0, stSum = 0;
@@ -52,28 +51,27 @@ export async function GET(_request: Request, context: RouteContext) {
     } catch { /* fall through */ }
   }
 
-  // Fallback: generate from model params
-  const model = modelsStore.get(modelId);
-  if (!model) {
-    return NextResponse.json({ detail: "Model not found" }, { status: 404 });
-  }
-
-  const rawIndices = model.input_parameters.map(() => Math.random());
-  const total = rawIndices.reduce((s, v) => s + v, 0);
-  const normalized = rawIndices.map((v) => v / total);
+  // No backend: REAL Sobol indices computed deterministically from the analytical
+  // Terzaghi physics (no Math.random). The surrogate approximates the same
+  // physics, so these variance-based indices are the honest sensitivity.
+  const sob = sobolTerzaghi(256);
+  const parameters = PARAM_NAMES.map((nm) => {
+    const a = sob.avg[nm];
+    return {
+      name: formatParameterName(nm),
+      sensitivity_index: parseFloat(a.S1.toFixed(4)),
+      total_effect_index: parseFloat(a.ST.toFixed(4)),
+      confidence_interval: [
+        parseFloat(Math.max(0, a.S1 - a.conf).toFixed(4)),
+        parseFloat(Math.min(1, a.S1 + a.conf).toFixed(4)),
+      ] as [number, number],
+    };
+  }).sort((p, q) => q.sensitivity_index - p.sensitivity_index);
 
   const result: SensitivityResult = {
     model_id: modelId,
     method: "sobol",
-    parameters: model.input_parameters.map((name, i) => ({
-      name: formatParameterName(name),
-      sensitivity_index: Number(normalized[i].toFixed(4)),
-      total_effect_index: Number(Math.min(1, normalized[i] * (1 + Math.random() * 0.3)).toFixed(4)),
-      confidence_interval: [
-        Number(Math.max(0, normalized[i] - 0.02).toFixed(4)),
-        Number(Math.min(1, normalized[i] + 0.02).toFixed(4)),
-      ] as [number, number],
-    })),
+    parameters,
     computed_at: new Date().toISOString(),
   };
   return NextResponse.json(result);
