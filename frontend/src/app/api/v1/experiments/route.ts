@@ -117,13 +117,16 @@ export async function POST() {
       return NextResponse.json(data, { status: backendResp.status });
     }
 
-    // In the in-memory model, experiments are already indexed.
-    // This endpoint is kept for API compatibility.
+    // No backend: report the REAL index state honestly — do not claim a sync
+    // that did not happen. Experiment tracking (MLflow) requires the backend.
     const experiments = experimentStore.getIndex();
     return NextResponse.json({
       status: "ok",
-      message: "All experiments logged successfully.",
-      output: `Indexed ${experiments.length} experiments from memory store.`,
+      message:
+        experiments.length > 0
+          ? `${experiments.length} experimento(s) no índice.`
+          : "Nenhum experimento para sincronizar — o rastreamento de experimentos (MLflow) requer o backend Python.",
+      output: "",
     });
   } catch {
     return NextResponse.json(

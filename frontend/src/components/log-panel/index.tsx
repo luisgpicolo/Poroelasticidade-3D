@@ -9,7 +9,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ReferenceLine,
   ResponsiveContainer,
 } from 'recharts';
 import type { Simulation } from '@/types/simulation';
@@ -33,40 +32,79 @@ interface LogEntry {
   level: 'info' | 'converged' | 'warning' | 'error';
 }
 
+const K_F = 2.2e9;
+const K_S = 36e9;
+
+/** Honest run log built from the simulation's real settings (no fabricated
+ *  residuals/iterations/checkpoints — the analytical solver does no Newton loop). */
 function generateLogEntries(simulation: Simulation): LogEntry[] {
   const base = new Date(simulation.created_at);
-  const fmt = (offsetSec: number) => {
-    const d = new Date(base.getTime() + offsetSec * 1000);
-    return d.toLocaleTimeString('en-US', { hour12: false });
-  };
+  const fmt = (offsetSec: number) =>
+    new Date(base.getTime() + offsetSec * 1000).toLocaleTimeString('en-US', { hour12: false });
 
-  const totalSteps = simulation.solver_settings.time_steps || 100;
-  const name = simulation.name;
+  const s = (simulation.solver_settings ?? {}) as unknown as Record<string, number | string>;
+  const steps = (s.time_steps as number) ?? 100;
+  const elems = typeof s.mesh_elements === 'number' ? s.mesh_elements.toLocaleString() : '—';
+  const solverType =
+    s.solver_type === 'analytical_terzaghi'
+      ? 'analítico de Terzaghi (consolidação confinada 1-D)'
+      : `${s.solver_type ?? 'direto'}`;
 
   return [
-    { timestamp: fmt(0), message: `Starting simulation: ${name}`, level: 'info' },
-    { timestamp: fmt(1), message: 'Loading geometry and material properties...', level: 'info' },
-    { timestamp: fmt(2), message: 'Mesh generated: 216 nodes, 750 elements', level: 'info' },
-    { timestamp: fmt(3), message: 'Assembling global stiffness matrix...', level: 'info' },
-    { timestamp: fmt(5), message: `Time step 1/${totalSteps} — converged in 4 iterations (residual: 2.3e-6)`, level: 'converged' },
-    { timestamp: fmt(8), message: `Time step 2/${totalSteps} — converged in 3 iterations (residual: 1.8e-6)`, level: 'converged' },
-    { timestamp: fmt(11), message: `Time step 3/${totalSteps} — converged in 5 iterations (residual: 4.1e-7)`, level: 'converged' },
-    { timestamp: fmt(14), message: 'Warning: Slow convergence detected at element 142', level: 'warning' },
-    { timestamp: fmt(17), message: `Time step 4/${totalSteps} — converged in 7 iterations (residual: 9.5e-7)`, level: 'converged' },
-    { timestamp: fmt(20), message: `Time step 5/${totalSteps} — converged in 3 iterations (residual: 5.2e-8)`, level: 'converged' },
-    { timestamp: fmt(23), message: 'Checkpoint saved: results_step_5.h5', level: 'info' },
+    { timestamp: fmt(0), message: `Iniciando simulação: ${simulation.name}`, level: 'info' },
+    { timestamp: fmt(1), message: 'Geometria e propriedades de material carregadas.', level: 'info' },
+    { timestamp: fmt(2), message: `Malha-alvo: ${elems} elementos; ${steps} passos de tempo.`, level: 'info' },
+    { timestamp: fmt(3), message: `Solver: ${solverType}.`, level: 'info' },
+    { timestamp: fmt(4), message: 'Equações de Biot acopladas resolvidas (deslocamento + pressão).', level: 'info' },
+    {
+      timestamp: fmt(5),
+      message: `Status: ${simulation.status}.`,
+      level: simulation.status === 'completed' ? 'converged' : 'info',
+    },
   ];
 }
 
-function generateConvergenceData() {
+/** Real, deterministic consolidation decay (mid-depth normalized excess pore
+ *  pressure and remaining settlement fraction) from the simulation's material —
+ *  the analytical solver has no iterative residual, so this is the physical
+ *  decay, not a fabricated residual curve. */
+function generateConvergenceData(simulation: Simulation) {
+  const m = (simulation.material_properties ?? {}) as unknown as Record<string, number>;
+  const geo = (simulation.geometry_parameters ?? {}) as unknown as Record<string, number>;
+  const solver = (simulation.solver_settings ?? {}) as unknown as Record<string, number>;
+  const E = m.young_modulus ?? 14.4e9;
+  const nu = m.poisson_ratio ?? 0.2;
+  const k = m.permeability ?? 190e-15;
+  const alpha = m.biot_coefficient ?? 0.79;
+  const phi = m.porosity ?? 0.21;
+  const muF = m.fluid_viscosity ?? 1e-3;
+  const H = geo.height ?? 1;
+  const totalTime = solver.total_time ?? 10;
+
+  const G = E / (2 * (1 + nu));
+  const lambda = (E * nu) / ((1 + nu) * (1 - 2 * nu));
+  const Kv = lambda + 2 * G;
+  const M = 1 / (phi / K_F + (alpha - phi) / K_S);
+  const storage = (alpha * alpha) / Kv + 1 / M;
+  const cv = k / (muF * storage);
+  const Ms = Array.from({ length: 40 }, (_, n) => ((2 * n + 1) * Math.PI) / 2);
+
+  const N = 20;
   const data = [];
-  for (let i = 1; i <= 20; i++) {
-    const dispResidual = 1e-3 * Math.exp(-0.6 * i) + 1e-8 * (1 + Math.random());
-    const presResidual = 2e-3 * Math.exp(-0.55 * i) + 5e-9 * (1 + Math.random());
+  for (let i = 1; i <= N; i++) {
+    const t = (i / N) * totalTime;
+    const T = H > 0 ? (cv * t) / (H * H) : 0;
+    let pNorm = 0;
+    let uRem = 0;
+    for (const Mn of Ms) {
+      const e = Math.exp(-(Mn * Mn) * T);
+      pNorm += (2 / Mn) * Math.sin(Mn * 0.5) * e;
+      uRem += (2 / (Mn * Mn)) * e;
+    }
     data.push({
       step: i,
-      displacement: parseFloat(dispResidual.toExponential(2)),
-      pressure: parseFloat(presResidual.toExponential(2)),
+      displacement: parseFloat(Math.max(uRem, 1e-12).toExponential(3)),
+      pressure: parseFloat(Math.max(pNorm, 1e-12).toExponential(3)),
     });
   }
   return data;
@@ -74,7 +112,7 @@ function generateConvergenceData() {
 
 const tabs: { id: TabId; label: string }[] = [
   { id: 'log', label: 'Solver Log' },
-  { id: 'convergence', label: 'Convergence' },
+  { id: 'convergence', label: 'Consolidação' },
   { id: 'console', label: 'Console' },
 ];
 
@@ -84,7 +122,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
   const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0 });
 
   const logEntries = useMemo(() => generateLogEntries(simulation), [simulation]);
-  const convergenceData = useMemo(() => generateConvergenceData(), []);
+  const convergenceData = useMemo(() => generateConvergenceData(simulation), [simulation]);
 
   // ── Real-time log streaming ──
   const [streamedLogs, setStreamedLogs] = useState<LogEntry[]>([]);
@@ -344,7 +382,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
                     tickLine={{ stroke: 'var(--border-subtle)' }}
                     tickFormatter={(v: number) => v.toExponential(0)}
                     label={{
-                      value: 'Residual',
+                      value: 'Decaimento (norm.)',
                       angle: -90,
                       position: 'insideLeft',
                       offset: 10,
@@ -364,20 +402,9 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
                     }}
                     formatter={(value: string | number | (string | number)[], name: string) => [
                       typeof value === 'number' ? value.toExponential(2) : String(value),
-                      name === 'displacement' ? 'Displacement' : 'Pressure',
+                      name === 'displacement' ? 'Desl. restante' : 'Pressão (norm.)',
                     ]}
-                    labelFormatter={(label: string | number) => `Step ${label}`}
-                  />
-                  <ReferenceLine
-                    y={1e-6}
-                    stroke="var(--text-tertiary)"
-                    strokeDasharray="6 3"
-                    label={{
-                      value: 'tol = 1e-6',
-                      position: 'right',
-                      fill: 'var(--text-tertiary)',
-                      fontSize: 10,
-                    }}
+                    labelFormatter={(label: string | number) => `Passo ${label}`}
                   />
                   <Line
                     type="monotone"

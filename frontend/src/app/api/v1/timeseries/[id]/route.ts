@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { proxyToBackend } from "../../solver/_backend-proxy";
-import { timeseriesStore } from "../_timeseries-store";
-import { solverStore } from "../../solver/_solver-store";
 import { store } from "@/app/api/_store";
 
 interface Params {
@@ -11,164 +9,167 @@ interface Params {
 /**
  * GET /api/v1/timeseries/[id]
  *
- * Returns time-series analysis data for the given simulation ID.
- * Reads from the in-memory solver store and computes time-series inline.
+ * Real time-series of the consolidation at a monitoring point, computed from the
+ * simulation's ACTUAL material/geometry via the confined-Terzaghi physics
+ * (same constants as terzaghi-solver.ts) — no reverse-engineered constants, no
+ * random noise. Returns the TimeSeriesResult shape the page consumes:
+ *   - time_series_data: real pressure/displacement/von_mises vs time;
+ *   - exponential_fit + regression: deterministic least-squares of ln(p) vs t;
+ *   - arima / change_points: honest empty ("requires backend") — statsmodels /
+ *     ruptures cannot run in the browser, so we do NOT fabricate them.
  */
-export async function GET(_request: NextRequest, { params }: Params) {
-  const { id } = await params;
 
-  if (!id || typeof id !== "string") {
-    return NextResponse.json(
-      { detail: "Missing simulation id" },
-      { status: 400 },
-    );
+const K_F = 2.2e9;
+const K_S = 36e9;
+
+function computeTimeSeries(sim: ReturnType<typeof store.get>, id: string) {
+  const m = (sim?.material_properties ?? {}) as unknown as Record<string, number>;
+  const geo = (sim?.geometry_parameters ?? {}) as unknown as Record<string, number>;
+  const solver = (sim?.solver_settings ?? {}) as unknown as Record<string, number>;
+
+  const E = m.young_modulus ?? 14.4e9;
+  const nu = m.poisson_ratio ?? 0.2;
+  const k = m.permeability ?? 190e-15;
+  const alpha = m.biot_coefficient ?? 0.79;
+  const phi = m.porosity ?? 0.21;
+  const muF = m.fluid_viscosity ?? 1e-3;
+  const H = geo.height ?? 1.0;
+  const totalTime = solver.total_time ?? 10.0;
+  const numSteps = Math.min(Math.max(Math.round(solver.time_steps ?? 100), 10), 60);
+
+  // Applied load: magnitude of the top traction BC (default 1 MPa).
+  const tractions = ((sim?.boundary_conditions?.displacement ?? []) as unknown as Array<{ type: string; value: unknown }>)
+    .filter((b) => b.type === "traction");
+  const P0 = Math.abs(typeof tractions[0]?.value === "number" ? (tractions[0].value as number) : -1e6) || 1e6;
+
+  const G = E / (2 * (1 + nu));
+  const lambda = (E * nu) / ((1 + nu) * (1 - 2 * nu));
+  const Kv = lambda + 2 * G;
+  const M = 1 / (phi / K_F + (alpha - phi) / K_S);
+  const storage = (alpha * alpha) / Kv + 1 / M;
+  const cv = k / (muF * storage);
+  const gamma = (alpha * M) / (Kv + alpha * alpha * M);
+  const p0 = gamma * P0;
+  const settlementFinal = (P0 * H) / Kv;
+
+  const nFourier = 40;
+  const Ms = Array.from({ length: nFourier }, (_, n) => ((2 * n + 1) * Math.PI) / 2);
+  const zN = 0.5; // monitoring point at mid-depth
+
+  const times: number[] = [];
+  const pressure: number[] = [];
+  const displacement: number[] = [];
+  const vonMises: number[] = [];
+  const dt = totalTime / numSteps;
+  for (let i = 0; i <= numSteps; i++) {
+    const t = parseFloat((i * dt).toFixed(6));
+    const T = H > 0 ? (cv * t) / (H * H) : 0;
+    let pSeries = 0;
+    let uSeries = 0;
+    for (const Mn of Ms) {
+      const e = Math.exp(-(Mn * Mn) * T);
+      pSeries += (2 / Mn) * Math.sin(Mn * zN) * e;
+      uSeries += (2 / (Mn * Mn)) * e;
+    }
+    const p = Math.max(0, p0 * pSeries);
+    times.push(t);
+    pressure.push(parseFloat(p.toFixed(2)));
+    displacement.push(parseFloat((settlementFinal * (1 - uSeries)).toFixed(10)));
+    vonMises.push(parseFloat((((2 * G) / Kv) * Math.abs(alpha * p - P0)).toFixed(2)));
   }
 
-  // ── Try backend proxy first ─────────────────────────────────────────────
+  // Deterministic least-squares of ln(p) vs t over the decaying part (p>0).
+  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  const ys: number[] = [];
+  for (let i = 0; i < times.length; i++) {
+    if (pressure[i] > 1e-6) {
+      const x = times[i];
+      const y = Math.log(pressure[i]);
+      ys.push(y);
+      n++; sx += x; sy += y; sxx += x * x; sxy += x * y;
+    }
+  }
+  let slope: number | null = null;
+  let intercept: number | null = null;
+  let r2: number | null = null;
+  let tau: number | null = null;
+  let p0Fit: number | null = null;
+  let cvFitted: number | null = null;
+  if (n >= 3) {
+    const denom = n * sxx - sx * sx;
+    if (Math.abs(denom) > 1e-30) {
+      slope = (n * sxy - sx * sy) / denom;
+      intercept = (sy - slope * sx) / n;
+      const yMean = sy / n;
+      let ssTot = 0, ssRes = 0, idx = 0;
+      for (let i = 0; i < times.length; i++) {
+        if (pressure[i] > 1e-6) {
+          const yhat = slope * times[i] + intercept;
+          ssRes += (ys[idx] - yhat) ** 2;
+          ssTot += (ys[idx] - yMean) ** 2;
+          idx++;
+        }
+      }
+      r2 = ssTot > 0 ? 1 - ssRes / ssTot : null;
+      if (slope < 0) {
+        tau = -1 / slope;
+        p0Fit = Math.exp(intercept);
+        // First Terzaghi mode decays at rate (pi/2)^2 * cv / H^2 = 1/tau
+        cvFitted = (H * H) / (tau * (Math.PI / 2) ** 2);
+      }
+    }
+  }
+
+  return {
+    simulation_id: id,
+    monitoring_point: { x: (geo.length ?? 1) / 2, y: (geo.width ?? 1) / 2, z: H * zN },
+    arima: {
+      order: null,
+      aic: null,
+      bic: null,
+      fitted_values: [],
+      forecast: [],
+      forecast_times: [],
+      error: "ARIMA/SARIMAX requer o backend Python (statsmodels).",
+    },
+    change_points: { pressure: [], displacement: [] },
+    exponential_fit: {
+      p0: p0Fit !== null ? parseFloat(p0Fit.toFixed(2)) : null,
+      tau: tau !== null ? parseFloat(tau.toFixed(4)) : null,
+      r_squared: r2 !== null ? parseFloat(r2.toFixed(4)) : null,
+      cv_analytical: parseFloat(cv.toFixed(8)),
+      cv_fitted: cvFitted !== null ? parseFloat(cvFitted.toFixed(8)) : null,
+    },
+    regression: {
+      slope: slope !== null ? parseFloat(slope.toFixed(6)) : null,
+      intercept: intercept !== null ? parseFloat(intercept.toFixed(6)) : null,
+      r_squared: r2 !== null ? parseFloat(r2.toFixed(4)) : null,
+    },
+    time_series_data: { times, pressure, displacement, von_mises: vonMises },
+  };
+}
+
+export async function GET(_request: NextRequest, { params }: Params) {
+  const { id } = await params;
+  if (!id || typeof id !== "string") {
+    return NextResponse.json({ detail: "Missing simulation id" }, { status: 400 });
+  }
+
+  // Backend proxy (real FEM/statsmodels time-series) when available.
   const backendResp = await proxyToBackend(`/api/v1/timeseries/${id}`);
   if (backendResp && backendResp.ok) {
     const data = await backendResp.json();
     return NextResponse.json(data, { status: backendResp.status });
   }
 
-  // Check if we have cached timeseries results for this id
-  const cached = timeseriesStore.getResults(id);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
-
-  // Try to derive time-series from solver results (local store or backend)
-  let solverResults = solverStore.getResults(id);
-
-  // If not in local store, try backend solver results (FEniCSx via Redis)
-  if (!solverResults && id.startsWith("fem-")) {
-    const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || null;
-    if (backendUrl) {
-      try {
-        const resp = await fetch(`${backendUrl}/api/v1/solver/results/${id}`, {
-          headers: { "ngrok-skip-browser-warning": "true" },
-          cache: "no-store",
-        });
-        if (resp.ok) {
-          solverResults = await resp.json();
-        }
-      } catch { /* not available */ }
-    }
-  }
-
-  if (!solverResults) {
-    // Fallback: generate time-series from seeded demo simulations
-    const sim = store.get(id);
-    if (!sim) {
-      return NextResponse.json(
-        { detail: `Simulation result not found: ${id}` },
-        { status: 404 },
-      );
-    }
-
-    // Generate analytical Terzaghi time-series for demo simulations
-    const geo = sim.geometry_parameters ?? { height: 1 };
-    const solver = sim.solver_settings ?? { total_time: 10, time_steps: 100 };
-    const H = geo.height ?? 1;
-    const totalTime = solver.total_time ?? 10;
-    const numSteps = Math.min(solver.time_steps ?? 100, 50);
-    const dt = totalTime / numSteps;
-    const P0 = 1e6;
-    const T_final = 2.0;
-    const cv = (T_final * H * H) / totalTime;
-    const nFourier = 20;
-    const Ms = Array.from({ length: nFourier }, (_, n) => ((2 * n + 1) * Math.PI) / 2);
-    const nProbe = 20;
-    const zProbe = Array.from({ length: nProbe }, (_, i) => (i / (nProbe - 1)) * H);
-    const timeSteps: number[] = [];
-    const probeTimesteps: Array<Record<string, unknown>> = [];
-
-    for (let si = 0; si <= numSteps; si++) {
-      const t = parseFloat((si * dt).toFixed(6));
-      timeSteps.push(t);
-      const T = H > 0 ? (cv * t) / (H * H) : 0;
-      let U = 1.0;
-      for (const M of Ms) U -= (2.0 / (M * M)) * Math.exp(-M * M * T);
-      const pres: number[] = [];
-      const disp: number[] = [];
-      for (const z of zProbe) {
-        const zN = H > 0 ? z / H : 0;
-        let p = 0;
-        for (const M of Ms) p += (2.0 / M) * Math.sin(M * zN) * Math.exp(-M * M * T);
-        pres.push(parseFloat((p * P0).toFixed(2)));
-        disp.push(parseFloat((0.001 * H * (1 - zN) * U).toFixed(8)));
-      }
-      probeTimesteps.push({ time: t, step: si, pressure: pres, displacement_z: disp });
-    }
-
-    const demoTs = {
-      simulation_id: id,
-      solver_type: "analytical_terzaghi",
-      element_type: sim.solver_settings?.solver_type || "tet4",
-      num_timesteps: timeSteps.length,
-      time_steps: timeSteps,
-      probes: [{
-        id: "center",
-        label: `Centro (z=0..${H})`,
-        num_points: nProbe,
-        timesteps: probeTimesteps,
-      }],
-      created_at: new Date().toISOString(),
-    };
-    timeseriesStore.setResults(id, demoTs);
-    return NextResponse.json(demoTs);
-  }
-
-  try {
-    // Build time-series from solver mesh fields
-    const mesh = solverResults.mesh || {};
-    const timeSteps: number[] = mesh.time_steps || [];
-    const fields = mesh.fields || {};
-    const vertices: number[] = mesh.vertices || [];
-    const nPts = Math.floor(vertices.length / 3);
-    const pressureSteps: number[][] = fields.pressure || [];
-    const displacementSteps: number[][] = fields.displacement || [];
-
-    // Extract probe along z-axis (center column)
-    const nProbe = Math.min(nPts, 20);
-    const step = Math.max(1, Math.floor(nPts / nProbe));
-    const probeIndices = Array.from({ length: nProbe }, (_, i) => Math.min(i * step, nPts - 1));
-    const zCoords = probeIndices.map((i) => vertices[i * 3 + 2] ?? 0);
-
-    const probeTimesteps = timeSteps.map((t: number, si: number) => {
-      const pStep = pressureSteps[si] || [];
-      const dStep = displacementSteps[si] || [];
-      return {
-        time: t,
-        step: si,
-        pressure: probeIndices.map((i) => pStep[i] ?? 0),
-        displacement_z: probeIndices.map((i) => dStep[i] ?? 0),
-      };
-    });
-
-    const H = Math.max(...zCoords, 1);
-    const timeseries = {
-      simulation_id: id,
-      solver_type: solverResults.solver_type || "fenicsx_biot",
-      element_type: solverResults.element_type || "tet4",
-      num_timesteps: timeSteps.length,
-      time_steps: timeSteps,
-      probes: [{
-        id: "center",
-        label: `Eixo Central (z=0..${H.toFixed(1)})`,
-        num_points: nProbe,
-        timesteps: probeTimesteps,
-      }],
-      created_at: new Date().toISOString(),
-    };
-
-    timeseriesStore.setResults(id, timeseries);
-    return NextResponse.json(timeseries);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+  // No backend: compute the real analytical time-series from the simulation's
+  // own material/geometry. Requires the simulation record to exist.
+  const sim = store.get(id);
+  if (!sim) {
     return NextResponse.json(
-      { detail: `Analysis failed: ${message}` },
-      { status: 500 },
+      { detail: `Simulação não encontrada: ${id}. A análise de séries temporais usa os parâmetros físicos da simulação.` },
+      { status: 404 },
     );
   }
+  return NextResponse.json(computeTimeSeries(sim, id));
 }

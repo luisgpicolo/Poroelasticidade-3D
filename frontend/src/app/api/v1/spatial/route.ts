@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
         n_pairs: binCounts.filter((c) => c > 0),
       },
       message:
-        "Spatial analysis completed (in-memory analytical — no backend available).",
+        "Variograma empírico determinístico, calculado a partir das coordenadas e do campo fornecidos.",
     };
 
     getStore().set(runId, result);
