@@ -7,8 +7,7 @@ import io
 from minio import Minio
 from minio.error import S3Error
 
-from visualization.domain.entities import ExportFormat
-from visualization.domain.ports import SnapshotStoragePort
+from src.visualization.domain.entities import ExportFormat
 
 
 class MinIOSnapshotStorage:

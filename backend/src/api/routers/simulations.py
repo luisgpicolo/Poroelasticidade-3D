@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
@@ -11,12 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSock
 from src.api.schemas.simulation import (
     SimulationCancelResponse,
     SimulationCreate,
-    SimulationDetail,
-    SimulationListResponse,
     SimulationResults,
     SimulationRunResponse,
     SimulationStatus,
-    SimulationSummary,
     TimeStepResult,
 )
 from src.shared.rbac import get_current_user, require_any_role
@@ -31,18 +27,53 @@ router = APIRouter(prefix="/simulations", tags=["simulations"])
 # Dependencies
 # ---------------------------------------------------------------------------
 
+_ENTITY_TO_API_STATUS = {
+    "PENDING": SimulationStatus.QUEUED,
+    "MESHING": SimulationStatus.RUNNING,
+    "RUNNING": SimulationStatus.RUNNING,
+    "COMPLETED": SimulationStatus.COMPLETED,
+    "FAILED": SimulationStatus.FAILED,
+    "CANCELLED": SimulationStatus.CANCELLED,
+}
+
+
+def _entity_status_to_api(entity_status) -> SimulationStatus:
+    """Map a domain SimulationStatus to the API schema enum."""
+    value = entity_status.value if hasattr(entity_status, "value") else str(entity_status)
+    return _ENTITY_TO_API_STATUS.get(value, SimulationStatus.QUEUED)
+
+
 class _SimulationCRUD:
     """Lightweight CRUD adapter wrapping the PostgresSimulationRepository."""
 
     def __init__(self):
         from src.shared.database import create_session_factory
         from src.simulation.adapters.postgres_repository import PostgresSimulationRepository
-        self._repo = PostgresSimulationRepository(create_session_factory())
+        self._session_factory = create_session_factory()
+        self._repo = PostgresSimulationRepository(self._session_factory)
+
+    @staticmethod
+    def _results_storage():
+        import os
+
+        from minio import Minio
+
+        from src.simulation.adapters.results_storage import MinIOResultsStorage
+
+        client = Minio(
+            endpoint=os.getenv("MINIO_ENDPOINT", "localhost:9000"),
+            access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
+            secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+            secure=False,
+        )
+        return MinIOResultsStorage(client=client)
 
     async def create(self, payload):
         from src.simulation.domain.entities import (
-            Simulation, SimulationConfig, Material, ReservoirGeometry,
-            BoundaryCondition, BCType, BCField,
+            Material,
+            ReservoirGeometry,
+            Simulation,
+            SimulationConfig,
         )
         mat_data = payload.material.model_dump() if hasattr(payload, 'material') else {}
         geo_data = payload.mesh.model_dump() if hasattr(payload, 'mesh') else {}
@@ -82,17 +113,38 @@ class _SimulationCRUD:
         return await self._repo.get(simulation_id)
 
     async def delete(self, simulation_id):
-        sim = await self._repo.get(simulation_id)
-        if sim is None:
-            return False
-        # For now just return True (soft delete)
+        from src.simulation.adapters.postgres_repository import SimulationModel
+        async with self._session_factory() as session:
+            async with session.begin():
+                row = await session.get(SimulationModel, simulation_id)
+                if row is None:
+                    return False
+                await session.delete(row)
         return True
 
     async def run(self, simulation_id):
         sim = await self._repo.get(simulation_id)
         if sim is None:
             return None
-        return {"simulation_id": str(simulation_id), "status": "queued"}
+
+        from src.simulation.adapters.celery_tasks import celery_app
+        try:
+            async_result = celery_app.send_task(
+                "simulation.run",
+                args=[str(simulation_id)],
+                queue="celery",
+            )
+        except Exception:
+            logger.exception("Celery dispatch failed for simulation %s", simulation_id)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Não foi possível enfileirar a simulação: broker Celery/Redis indisponível.",
+            ) from None
+        return {
+            "id": simulation_id,
+            "status": SimulationStatus.QUEUED,
+            "task_id": async_result.id,
+        }
 
     async def cancel(self, simulation_id):
         sim = await self._repo.get(simulation_id)
@@ -100,13 +152,65 @@ class _SimulationCRUD:
             return None
         sim.mark_cancelled()
         await self._repo.save(sim)
-        return {"simulation_id": str(simulation_id), "status": "cancelled"}
+        return {
+            "id": simulation_id,
+            "status": SimulationStatus.CANCELLED,
+            "message": "Cancelamento registrado.",
+        }
 
     async def get_results(self, simulation_id):
-        return []
+        sim = await self._repo.get(simulation_id)
+        if sim is None:
+            return None
+        storage = self._results_storage()
+        metadata = await storage.get_results(simulation_id)
+        steps = [
+            {
+                "step": m.get("index", i),
+                "time": m.get("time", 0.0),
+                "fields": [],
+                "convergence_iterations": m.get("iterations"),
+            }
+            for i, m in enumerate(metadata)
+        ]
+        return {
+            "simulation_id": simulation_id,
+            "status": _entity_status_to_api(sim.status),
+            "total_steps": sim.total_steps or len(steps),
+            "completed_steps": len(steps),
+            "steps": steps,
+        }
 
     async def get_step_result(self, simulation_id, step):
-        return None
+        import numpy as np
+
+        storage = self._results_storage()
+        try:
+            data = await storage.get_step(simulation_id, step)
+        except KeyError:
+            return None
+
+        metadata = data.get("metadata", {})
+        fields = []
+        for name in ("displacement", "pressure"):
+            values = data.get(name)
+            if values is None:
+                continue
+            arr = np.asarray(values, dtype=np.float64).ravel()
+            if arr.size == 0:
+                continue
+            fields.append({
+                "field_name": name,
+                "min_value": float(arr.min()),
+                "max_value": float(arr.max()),
+                "mean_value": float(arr.mean()),
+            })
+        return {
+            "step": metadata.get("index", step),
+            "time": metadata.get("time", 0.0),
+            "fields": fields,
+            "convergence_iterations": metadata.get("iterations"),
+        }
 
 
 async def _get_simulation_service():  # noqa: ANN202
@@ -118,7 +222,7 @@ async def _get_simulation_service():  # noqa: ANN202
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Simulation service is not available",
-        )
+        ) from None
 
 
 # ---------------------------------------------------------------------------
@@ -258,9 +362,18 @@ async def get_results(
     current_user: User = Depends(get_current_user),
 ) -> SimulationResults:
     """Retrieve aggregated results across all completed time steps."""
-    results = await service.get_results(simulation_id)
+    try:
+        results = await service.get_results(simulation_id)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Failed to read results for simulation %s", simulation_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Armazenamento de resultados indisponível (MinIO/Postgres). Tente novamente mais tarde.",
+        ) from None
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation or results not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulação ou resultados não encontrados")
     return results
 
 
@@ -276,9 +389,20 @@ async def get_step_result(
     current_user: User = Depends(get_current_user),
 ) -> TimeStepResult:
     """Retrieve results for a single time step."""
-    result = await service.get_step_result(simulation_id, step)
+    try:
+        result = await service.get_step_result(simulation_id, step)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Failed to read step %d results for simulation %s", step, simulation_id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Armazenamento de resultados indisponível (MinIO/Postgres). Tente novamente mais tarde.",
+        ) from None
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Time step not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Passo de tempo não encontrado")
     return result
 
 
@@ -294,6 +418,8 @@ async def simulation_progress(
         from src.shared.cache import get_redis  # type: ignore[import-untyped]
 
         redis = get_redis()
+        if redis is None:
+            raise RuntimeError("Redis client not initialised")
         pubsub = redis.pubsub()
         channel = f"simulation:{simulation_id}:progress"
         await pubsub.subscribe(channel)

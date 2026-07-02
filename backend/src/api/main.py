@@ -61,10 +61,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Event Bus + CQRS Projections ----------------------------------------
     try:
+        from src.shared.cache import get_redis
+        from src.shared.cqrs import SimulationReadModel
         from src.shared.database import create_session_factory
         from src.shared.event_bus import EventBus
-        from src.shared.cqrs import SimulationReadModel
-        from src.shared.cache import get_redis
 
         session_factory = create_session_factory()
         redis_client = get_redis()
@@ -187,7 +187,7 @@ def create_app() -> FastAPI:
     )
 
     # Serve Swagger UI assets locally (avoids CDN blocks from Brave/ad-blockers)
-    from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
+    from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
     from fastapi.responses import HTMLResponse
 
     @app.get("/api/docs", include_in_schema=False)

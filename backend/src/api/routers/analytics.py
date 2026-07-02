@@ -20,9 +20,6 @@ from src.api.schemas.analytics import (
     SensitivityResponse,
     SHAPRequest,
     SHAPResponse,
-    SurrogateListResponse,
-    SurrogateTrainRequest,
-    SurrogateTrainResponse,
     UncertaintyRequest,
     UncertaintyResponse,
 )
@@ -47,7 +44,7 @@ async def _get_analytics_service():  # noqa: ANN202
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Analytics service is not available",
-        )
+        ) from None
 
 
 def _get_sobol_adapter():
@@ -59,7 +56,7 @@ def _get_sobol_adapter():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Sensitivity analysis backend not available: {exc}",
-        )
+        ) from exc
 
 
 def _get_optuna_optimizer():
@@ -71,7 +68,7 @@ def _get_optuna_optimizer():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Optimization backend not available: {exc}",
-        )
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -126,9 +123,64 @@ def _run_optimization_bg(
 
 _SURROGATE_CACHE = "/app/data/models/surrogate_results.json"
 
+
+def _load_fem_baseline_ms() -> float | None:
+    """Return the measured FEM wall time (ms) used as the speedup baseline.
+
+    Delegates to solver.surrogate_model.load_fem_baseline, which reads
+    data/validation/fem_validation_results.json. Returns None when the
+    solver package is not importable or no measured baseline exists.
+    """
+    try:
+        from solver.surrogate_model import load_fem_baseline
+    except ImportError:
+        return None
+    baseline_ms, _source = load_fem_baseline()
+    return baseline_ms
+
+
+def _summary_to_model_entry(summary: dict) -> dict:
+    """Map an FNO/PINN training summary onto the surrogate comparison format.
+
+    Only metrics the training run actually produced are reported; targets
+    without a real counterpart (e.g. consolidation_time, which FNO/PINN do
+    not predict) are left as None. The speedup uses the measured FEM
+    baseline; when the baseline or the inference time is missing, both
+    speedup_vs_fem and inference_time_ms are None.
+    """
+    t = summary.get("test_metrics", {})
+    inf_ms = summary.get("inference_time_ms", t.get("inference_ms_per_sample"))
+    fem_baseline_ms = _load_fem_baseline_ms()
+    if inf_ms is not None and inf_ms > 0 and fem_baseline_ms is not None:
+        speedup = int(fem_baseline_ms / inf_ms)
+    else:
+        speedup = None
+    return {
+        "r2": {
+            "max_displacement": t.get("r2_displacement", t.get("r2")),
+            "max_pressure": t.get("r2_pressure"),
+            "consolidation_time": t.get("r2_consolidation_time"),
+        },
+        "mae": {
+            "max_displacement": t.get("mae_displacement"),
+            "max_pressure": t.get("mae_pressure"),
+            "consolidation_time": t.get("mae_consolidation_time"),
+        },
+        "rmse": {
+            "max_displacement": t.get("rmse_displacement"),
+            "max_pressure": t.get("rmse_pressure"),
+            "consolidation_time": t.get("rmse_consolidation_time"),
+        },
+        "training_time_seconds": summary.get("training", {}).get("total_time_s", 0),
+        "inference_time_ms": round(inf_ms, 4) if inf_ms is not None else None,
+        "speedup_vs_fem": speedup,
+    }
+
+
 def _load_cached_results() -> dict | None:
     """Load persisted surrogate results from disk if available."""
-    import json, os
+    import json
+    import os
     if os.path.exists(_SURROGATE_CACHE):
         try:
             with open(_SURROGATE_CACHE) as f:
@@ -140,20 +192,7 @@ def _load_cached_results() -> dict | None:
                     try:
                         with open(path) as f:
                             summary = json.load(f)
-                        t = summary.get("test_metrics", {})
-                        inf_ms = summary.get("inference_time_ms", t.get("inference_ms_per_sample", 0.5))
-                        results["models"][name] = {
-                            "r2": {
-                                "max_displacement": t.get("r2_displacement", t.get("r2", 0)),
-                                "max_pressure": t.get("r2_pressure", 0),
-                                "consolidation_time": t.get("r2_stress", 0),
-                            },
-                            "mae": {"max_displacement": t.get("mae", 0), "max_pressure": 0, "consolidation_time": 0},
-                            "rmse": {"max_displacement": 0, "max_pressure": 0, "consolidation_time": 0},
-                            "training_time_seconds": summary.get("training", {}).get("total_time_s", 0),
-                            "inference_time_ms": round(inf_ms, 4),
-                            "speedup_vs_fem": int(10000 / max(inf_ms, 0.001)),
-                        }
+                        results["models"][name] = _summary_to_model_entry(summary)
                     except Exception:
                         pass
             return results
@@ -172,12 +211,15 @@ _surrogate_state: dict[str, Any] = {
 def _run_surrogate_training() -> None:
     """Run surrogate model training in background using solver/surrogate_model.py.
     Also includes FNO and PINN results if their training summaries exist."""
-    import subprocess, json, os
+    import json
+    import os
+    import subprocess
+    import sys
     _surrogate_state["status"] = "running"
     _surrogate_state["error"] = None
     try:
         result = subprocess.run(
-            ["python", "/app/solver/surrogate_model.py"],
+            [sys.executable, "/app/solver/surrogate_model.py"],
             capture_output=True, text=True, timeout=300,
             cwd="/app/solver",
         )
@@ -203,20 +245,7 @@ def _run_surrogate_training() -> None:
                 try:
                     with open(fno_summary) as f:
                         fno = json.load(f)
-                    t = fno.get("test_metrics", {})
-                    inf_ms = fno.get("inference_time_ms", t.get("inference_ms_per_sample", 0.5))
-                    results["models"]["fno_neural_operator"] = {
-                        "r2": {
-                            "max_displacement": t.get("r2_displacement", t.get("r2", 0)),
-                            "max_pressure": t.get("r2_pressure", 0),
-                            "consolidation_time": t.get("r2_stress", 0),
-                        },
-                        "mae": {"max_displacement": t.get("mae", 0), "max_pressure": 0, "consolidation_time": 0},
-                        "rmse": {"max_displacement": 0, "max_pressure": 0, "consolidation_time": 0},
-                        "training_time_seconds": fno.get("training", {}).get("total_time_s", 0),
-                        "inference_time_ms": round(inf_ms, 4),
-                        "speedup_vs_fem": int(10000 / max(inf_ms, 0.001)),
-                    }
+                    results["models"]["fno_neural_operator"] = _summary_to_model_entry(fno)
                 except Exception:
                     pass
 
@@ -224,20 +253,7 @@ def _run_surrogate_training() -> None:
                 try:
                     with open(pinn_summary) as f:
                         pinn = json.load(f)
-                    t = pinn.get("test_metrics", {})
-                    inf_ms = pinn.get("inference_time_ms", t.get("inference_ms_per_sample", 0.03))
-                    results["models"]["pinn_physics_informed"] = {
-                        "r2": {
-                            "max_displacement": t.get("r2_displacement", t.get("r2", 0)),
-                            "max_pressure": t.get("r2_pressure", 0),
-                            "consolidation_time": t.get("r2_stress", 0),
-                        },
-                        "mae": {"max_displacement": t.get("mae", 0), "max_pressure": 0, "consolidation_time": 0},
-                        "rmse": {"max_displacement": 0, "max_pressure": 0, "consolidation_time": 0},
-                        "training_time_seconds": pinn.get("training", {}).get("total_time_s", 0),
-                        "inference_time_ms": round(inf_ms, 4),
-                        "speedup_vs_fem": int(10000 / max(inf_ms, 0.001)),
-                    }
+                    results["models"]["pinn_physics_informed"] = _summary_to_model_entry(pinn)
                 except Exception:
                     pass
 
@@ -288,9 +304,25 @@ async def predict(
     service=Depends(_get_analytics_service),
 ) -> PredictionResponse:
     """Evaluate the surrogate model at the given input point."""
-    result = await service.predict(surrogate_id, payload)
+    try:
+        result = await service.predict(surrogate_id, payload)
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Nenhum modelo substituto treinado. "
+                "Treine primeiro via POST /api/v1/analytics/surrogates/train."
+            ),
+        ) from None
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Backend de predição indisponível: {exc}",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Surrogate model not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Modelo substituto não encontrado")
     return result
 
 
@@ -310,8 +342,15 @@ async def run_sensitivity(
     service=Depends(_get_analytics_service),
 ) -> SensitivityResponse:
     """Launch a global sensitivity analysis (Sobol, Morris, or FAST)."""
-    result = await service.run_sensitivity(payload)
-    return result
+    try:
+        return await service.run_sensitivity(payload)
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Backend de análise de sensibilidade indisponível: {exc}",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -396,8 +435,15 @@ async def run_optimization(
     service=Depends(_get_analytics_service),
 ) -> OptimizationResponse:
     """Launch a multi-objective optimization using NSGA-II/III or MOEA/D."""
-    result = await service.run_optimization(payload)
-    return result
+    try:
+        return await service.run_optimization(payload)
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Backend de otimização indisponível: {exc}",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get(
@@ -411,9 +457,22 @@ async def get_pareto_front(
     current_user: User = Depends(get_current_user),
 ) -> ParetoFrontResponse:
     """Retrieve the Pareto-optimal solution set for a completed optimization."""
-    result = await service.get_pareto_front(optimization_id)
+    from src.analytics.service import OptimizationStillRunning
+
+    try:
+        result = await service.get_pareto_front(optimization_id)
+    except OptimizationStillRunning:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Otimização ainda em execução. Aguarde a conclusão e consulte novamente.",
+        ) from None
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"A otimização falhou: {exc}",
+        ) from exc
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Optimization not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Otimização não encontrada")
     return result
 
 
@@ -513,13 +572,13 @@ async def compute_shap(payload: SHAPRequest) -> SHAPResponse:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
-        )
+        ) from exc
     except Exception as exc:
         logger.exception("SHAP computation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"SHAP computation failed: {exc}",
-        )
+        ) from exc
 
     return SHAPResponse(**result)
 
@@ -550,13 +609,13 @@ async def compute_lime(payload: LIMERequest) -> LIMEResponse:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
-        )
+        ) from exc
     except Exception as exc:
         logger.exception("LIME computation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"LIME computation failed: {exc}",
-        )
+        ) from exc
 
     return LIMEResponse(**result)
 
@@ -594,14 +653,14 @@ async def predict_with_uncertainty(
         if model_type == "gp":
             from src.analytics.adapters.uncertainty import GPUncertaintyAdapter
 
-            adapter = GPUncertaintyAdapter(model_dir=payload.model_dir)
-            result = adapter.predict_with_uncertainty(X)
+            gp_adapter = GPUncertaintyAdapter(model_dir=payload.model_dir)
+            result = gp_adapter.predict_with_uncertainty(X)
         else:
             from src.analytics.adapters.uncertainty import FNOUncertaintyAdapter
 
-            adapter = FNOUncertaintyAdapter(model_path=payload.model_dir)
+            fno_adapter = FNOUncertaintyAdapter(model_path=payload.model_dir)
             # FNO expects per-sample dicts; simplify for the API
-            result = adapter.predict_with_uncertainty(
+            result = fno_adapter.predict_with_uncertainty(
                 params={},  # placeholder
                 n_mc=payload.n_mc,
             )
@@ -614,12 +673,12 @@ async def predict_with_uncertainty(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
-        )
+        ) from exc
     except Exception as exc:
         logger.exception("Uncertainty estimation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Uncertainty estimation failed: {exc}",
-        )
+        ) from exc
 
     return UncertaintyResponse(**result)

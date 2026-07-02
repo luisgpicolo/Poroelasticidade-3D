@@ -5,12 +5,10 @@ from __future__ import annotations
 import io
 import tempfile
 from pathlib import Path
-from typing import Optional
 
 import pyvista as pv
 
-from visualization.domain.entities import SceneConfig
-from visualization.domain.ports import VTKExportPort
+from src.visualization.domain.entities import SceneConfig
 
 
 class PyVistaVTKExporter:
@@ -77,7 +75,7 @@ class PyVistaVTKExporter:
                 origin=clip.origin,
             )
 
-        scalars: Optional[str] = (
+        scalars: str | None = (
             scene_config.field_name
             if scene_config.field_name in mesh.point_data
             or scene_config.field_name in mesh.cell_data

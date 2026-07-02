@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
@@ -40,12 +39,6 @@ def _get_manager():
     """Lazily import the WebSocket ConnectionManager singleton."""
     from src.api.websocket_manager import manager
     return manager
-
-
-def _get_settings():
-    """Lazily import and return application settings."""
-    from src.shared.config import get_settings
-    return get_settings()
 
 
 def _get_pubsub_helpers():
@@ -77,26 +70,46 @@ def _get_pubsub_helpers():
 # ---------------------------------------------------------------------------
 
 
+_DEV_CLAIMS = {
+    "sub": "00000000-0000-0000-0000-000000000000",
+    "preferred_username": "dev-user",
+    "realm_access": {"roles": ["Admin"]},
+}
+
+
 async def _authenticate_ws(token: str | None) -> dict | None:
-    """Validate a JWT token and return its claims, or ``None`` on failure."""
+    """Validate the connection token and return its claims, or ``None`` on failure.
+
+    Mirrors the REST ``get_current_user`` behaviour (see ``src.shared.rbac``):
+    when Keycloak is disabled the connection is accepted as the development
+    user; when enabled the token is validated via the Keycloak adapter
+    (RS256/JWKS with introspection fallback), and dev claims are returned
+    if Keycloak is unreachable.
+    """
+    from src.shared.exceptions import AuthenticationError
+    from src.shared.rbac import _get_keycloak_adapter, _is_keycloak_enabled
+
+    if not _is_keycloak_enabled():
+        return dict(_DEV_CLAIMS)
+
     if not token:
         return None
 
     try:
-        from jose import JWTError, jwt as jose_jwt
-
-        settings = _get_settings()
-        claims: dict = jose_jwt.decode(
-            token,
-            settings.auth.secret_key,
-            algorithms=[settings.auth.algorithm],
-        )
-        if "sub" not in claims:
-            return None
-        return claims
-    except Exception:
-        logger.warning("WebSocket JWT validation failed")
+        adapter = _get_keycloak_adapter()
+        claims: dict = await adapter.validate_token(token)
+    except AuthenticationError:
+        logger.warning("WebSocket token validation failed")
         return None
+    except Exception as exc:
+        logger.warning(
+            "Keycloak unreachable, accepting WebSocket as dev user: %s", exc,
+        )
+        return dict(_DEV_CLAIMS)
+
+    if "sub" not in claims:
+        return None
+    return claims
 
 
 # ---------------------------------------------------------------------------

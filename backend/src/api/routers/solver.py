@@ -18,8 +18,7 @@ import time as _time
 from typing import Any
 
 import redis
-
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.shared.rbac import get_current_user, require_any_role
@@ -89,6 +88,25 @@ def _read_results(sim_id: str) -> dict | None:
         return None
 
 
+def _stop_requested(sim_id: str) -> bool:
+    try:
+        r = _redis_client()
+        val = r.get(f"solver:{sim_id}:stop")
+        r.close()
+        return val is not None
+    except Exception:
+        return False
+
+
+def _clear_stop(sim_id: str) -> None:
+    try:
+        r = _redis_client()
+        r.delete(f"solver:{sim_id}:stop")
+        r.close()
+    except Exception:
+        pass
+
+
 # ── Analytical fallback (runs inline in backend) ───────────────────────────
 
 class _MaterialParams:
@@ -144,6 +162,22 @@ def _run_analytical_fallback(sim_id: str, config: SolverConfig) -> None:
     disp_steps, pres_steps, vm_steps = [], [], []
 
     for si in range(num_steps + 1):
+        if _stop_requested(sim_id):
+            _clear_stop(sim_id)
+            elapsed = round(_time.time() - t_start, 2)
+            _write_progress(sim_id, {
+                "status": "stopped", "step": si, "total_steps": num_steps,
+                "progress": round((si / num_steps) * 100, 1),
+                "elapsed": elapsed,
+                "solver_type": "analytical_terzaghi", "element_type": config.element_type,
+            })
+            _write_results(sim_id, {
+                "simulation_id": sim_id, "solver_type": "analytical_terzaghi",
+                "element_type": config.element_type, "status": "stopped",
+                "elapsed_seconds": elapsed, "steps_completed": si,
+            })
+            return
+
         t = time_steps_arr[si]
         T_dim = cv * t / (H * H) if H > 0 else 0
 
@@ -308,5 +342,24 @@ async def list_solver_runs(current_user: User = Depends(get_current_user)):
     dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
 async def stop_solver(sim_id: str = ""):
-    """Request solver stop (best-effort)."""
+    """Request solver stop.
+
+    Writes a ``solver:{sim_id}:stop`` flag to Redis; both the Celery FEniCSx
+    task and the inline analytical fallback check it between timesteps and
+    finish gracefully with status ``stopped``.
+    """
+    if not sim_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe o identificador da simulação (sim_id).",
+        )
+    try:
+        r = _redis_client()
+        r.set(f"solver:{sim_id}:stop", "1", ex=3600)
+        r.close()
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Redis indisponível; não foi possível registrar o pedido de parada.",
+        ) from None
     return {"simulation_id": sim_id, "status": "stop_requested"}

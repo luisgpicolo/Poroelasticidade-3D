@@ -56,7 +56,7 @@ class UserModel(Base):
         )
 
     @staticmethod
-    def from_domain(user: User) -> "UserModel":
+    def from_domain(user: User) -> UserModel:
         """Map domain entity to ORM model."""
         return UserModel(
             id=user.id,

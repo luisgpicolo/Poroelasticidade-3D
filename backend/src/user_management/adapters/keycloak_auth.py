@@ -14,7 +14,6 @@ from typing import Any
 
 import httpx
 from jose import JWTError, jwt
-from jose.backends import RSAKey
 
 from src.shared.config import KeycloakSettings, get_settings
 from src.shared.exceptions import AuthenticationError
@@ -236,7 +235,7 @@ class KeycloakAuthAdapter(AuthPort):
                 },
             )
             return claims
-        except JWTError as exc:
+        except JWTError:
             # Try without audience verification (Keycloak may use "account" audience).
             try:
                 claims = jwt.decode(

@@ -7,7 +7,7 @@ from datetime import datetime
 
 from passlib.context import CryptContext
 
-from src.shared.exceptions import AuthenticationError, AuthorizationError, DomainError
+from src.shared.exceptions import AuthorizationError, DomainError
 from src.user_management.domain.entities import Project, Role, User
 from src.user_management.domain.ports import AuthPort, UserRepositoryPort
 

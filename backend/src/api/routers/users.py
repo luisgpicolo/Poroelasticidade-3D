@@ -167,5 +167,5 @@ async def list_projects(
     service=Depends(_get_user_service),
 ) -> ProjectListResponse:
     """Return a paginated list of projects belonging to the current user."""
-    items, total = await service.list_projects(user_id=user.id, offset=offset, limit=limit)
-    return ProjectListResponse(items=items, total=total)
+    items = await service.list_projects(user_id=user.id, offset=offset, limit=limit)
+    return ProjectListResponse(items=items, total=len(items))

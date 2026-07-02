@@ -72,6 +72,7 @@ async def readiness() -> Any:
     # --- Database -----------------------------------------------------------
     try:
         from sqlalchemy import text
+
         from src.shared.database import get_pool  # type: ignore[import-untyped]
 
         engine = await get_pool()
@@ -87,6 +88,8 @@ async def readiness() -> Any:
         from src.shared.cache import get_redis  # type: ignore[import-untyped]
 
         redis = get_redis()
+        if redis is None:
+            raise RuntimeError("Redis client not initialised")
         await redis.ping()
         services["redis"] = "ok"
     except Exception:
@@ -96,6 +99,7 @@ async def readiness() -> Any:
     # --- MinIO --------------------------------------------------------------
     try:
         from minio import Minio
+
         from src.shared.config import get_settings
 
         settings = get_settings()

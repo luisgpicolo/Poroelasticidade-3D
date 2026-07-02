@@ -14,15 +14,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
 import sqlalchemy as sa
-from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi import HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -118,7 +117,6 @@ def generate_api_key() -> str:
 
     Returns a string like ``poro_k_<base64url>`` with a recognisable prefix.
     """
-    raw_bytes = secrets.token_bytes(32)  # 256 bits
     encoded = secrets.token_urlsafe(32)
     return f"poro_k_{encoded}"
 
@@ -169,7 +167,7 @@ class ApiKeyService:
             key_prefix=prefix,
             scope=scope.value,
             is_active=True,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
             expires_at=expires_at,
             request_count=0,
             metadata_=metadata,
@@ -207,11 +205,11 @@ class ApiKeyService:
 
         # Check expiration.
         if model.expires_at is not None:
-            if datetime.now(timezone.utc) > model.expires_at:
+            if datetime.now(UTC) > model.expires_at:
                 return None
 
         # Update usage tracking.
-        model.last_used_at = datetime.now(timezone.utc)
+        model.last_used_at = datetime.now(UTC)
         model.request_count += 1
         await self._session.flush()
 
@@ -233,7 +231,7 @@ class ApiKeyService:
             return False
 
         model.is_active = False
-        model.revoked_at = datetime.now(timezone.utc)
+        model.revoked_at = datetime.now(UTC)
         await self._session.flush()
 
         logger.info("API key revoked: %s (user=%s)", key_id, user_id)
@@ -273,7 +271,7 @@ class ApiKeyService:
 
         # Revoke the old key.
         old_model.is_active = False
-        old_model.revoked_at = datetime.now(timezone.utc)
+        old_model.revoked_at = datetime.now(UTC)
         await self._session.flush()
 
         logger.info(

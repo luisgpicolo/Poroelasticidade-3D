@@ -7,8 +7,7 @@ Orchestrates visualization use-cases and listens for cross-context events
 from __future__ import annotations
 
 import logging
-import uuid
-from typing import Any, Dict, List
+from typing import Any
 
 from src.visualization.domain.entities import ExportFormat, SceneConfig
 from src.visualization.domain.ports import SnapshotStoragePort, VTKExportPort
@@ -77,18 +76,19 @@ class VisualizationService:
         self._snapshot_storage.save(sim_id, thumbnail, ExportFormat.PNG_SNAPSHOT)
         return thumbnail
 
-    def get_available_fields(self, sim_id: str, step: int = 0) -> List[str]:
+    def get_available_fields(self, sim_id: str, step: int = 0) -> list[str]:
         """Return the list of scalar / vector field names available at *step*.
 
         This is a convenience method that loads the VTU data and inspects it.
         """
         import io
+
         import pyvista as pv
 
         vtu_bytes = self._vtk_exporter.export_vtu(sim_id, step)
         reader = pv.get_reader(io.BytesIO(vtu_bytes))
         mesh = reader.read()
-        fields: List[str] = list(mesh.point_data.keys()) + list(
+        fields: list[str] = list(mesh.point_data.keys()) + list(
             mesh.cell_data.keys()
         )
         return fields
@@ -98,13 +98,14 @@ class VisualizationService:
         sim_id: str,
         step: int,
         field_name: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Prepare lightweight JSON-serialisable data for web-socket streaming.
 
         Returns a dict with vertices, connectivity and field values so the
         front-end can render without transferring full VTK files.
         """
         import io
+
         import numpy as np
         import pyvista as pv
 
