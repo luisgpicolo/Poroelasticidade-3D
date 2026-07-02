@@ -38,6 +38,10 @@ interface Bounds {
 /** Minimal shape of the OrbitControls instance we touch. */
 type ControlsLike = { target: THREE.Vector3; update: () => void } | null;
 
+/** Axes available for the cross-section (clipping) plane. */
+const CLIP_AXES = ["x", "y", "z"] as const;
+type ClipAxis = (typeof CLIP_AXES)[number];
+
 /* ── Scientific colormap: Google Turbo (via d3-scale-chromatic) ─────────────
  * Perceptually ordered — unlike the legacy rainbow/jet, equal data steps read
  * as equal colour steps, so field gradients are neither exaggerated nor
@@ -83,12 +87,14 @@ function SimulationMesh({
   currentStepIndex,
   showWireframe,
   showXray,
+  clippingPlanes,
 }: {
   meshData: MeshData;
   activeField: string;
   currentStepIndex: number;
   showWireframe: boolean;
   showXray: boolean;
+  clippingPlanes: THREE.Plane[] | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
 
@@ -240,7 +246,7 @@ function SimulationMesh({
           transparency change takes effect cleanly when toggling. */}
       <mesh ref={meshRef} geometry={geometry}>
         <meshStandardMaterial
-          key={showXray ? "xray" : "solid"}
+          key={`${showXray ? "xray" : "solid"}-${clippingPlanes ? "clip" : "noclip"}`}
           vertexColors
           side={THREE.DoubleSide}
           polygonOffset
@@ -249,11 +255,18 @@ function SimulationMesh({
           transparent={showXray}
           opacity={showXray ? 0.25 : 1}
           depthWrite={!showXray}
+          clippingPlanes={clippingPlanes}
         />
       </mesh>
       {showWireframe && (
         <lineSegments geometry={wireframe}>
-          <lineBasicMaterial color="#ced4ea" transparent opacity={0.55} />
+          <lineBasicMaterial
+            key={clippingPlanes ? "clip" : "noclip"}
+            color="#ced4ea"
+            transparent
+            opacity={0.55}
+            clippingPlanes={clippingPlanes}
+          />
         </lineSegments>
       )}
     </group>
@@ -582,6 +595,11 @@ export function VtkViewer({
   const [internalStep, setInternalStep] = useState(0);
   const [showWireframe, setShowWireframe] = useState(true);
   const [showXray, setShowXray] = useState(false);
+  // Cross-section plane — off by default; position is the kept fraction (0-1)
+  // of the mesh extent along the chosen axis.
+  const [clipEnabled, setClipEnabled] = useState(false);
+  const [clipAxis, setClipAxis] = useState<ClipAxis>("x");
+  const [clipPos, setClipPos] = useState(0.5);
   const [fitKey, setFitKey] = useState(0);
   // Vertical (Z) exaggeration — visualization only, physics untouched. Real
   // reservoirs are km-wide but only tens-to-hundreds of m thick (150:1 for
@@ -689,6 +707,22 @@ export function VtkViewer({
     };
   }, [bounds, zScale]);
 
+  // Cross-section clipping plane, in WORLD space (i.e. after the Z exaggeration
+  // group scale, which three.js clipping ignores), so it follows the geometry
+  // the user actually sees. Normal points down-axis: fragments beyond
+  // min + clipPos·extent are discarded by the material shaders.
+  const clippingPlanes = useMemo<THREE.Plane[] | null>(() => {
+    if (!clipEnabled || !scaledBounds) return null;
+    const axisIdx = CLIP_AXES.indexOf(clipAxis);
+    const normal = new THREE.Vector3();
+    normal.setComponent(axisIdx, -1);
+    const extent = Math.max(
+      scaledBounds.max[axisIdx] - scaledBounds.min[axisIdx],
+      1e-9,
+    );
+    return [new THREE.Plane(normal, scaledBounds.min[axisIdx] + clipPos * extent)];
+  }, [clipEnabled, clipAxis, clipPos, scaledBounds]);
+
   // Count cells
   const cellCount = useMemo(() => {
     if (!meshData) return 0;
@@ -732,6 +766,11 @@ export function VtkViewer({
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1], near: 0.01, far: 5000 }}
           style={{ background: "var(--bg-viewport, #0a0a0e)" }}
+          onCreated={({ gl }) => {
+            // Per-material clipping planes (the cross-section) only run when
+            // the renderer has local clipping on; harmless with no plane set.
+            gl.localClippingEnabled = true;
+          }}
         >
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1} />
@@ -745,6 +784,7 @@ export function VtkViewer({
               currentStepIndex={currentStepIndex}
               showWireframe={showWireframe}
               showXray={showXray}
+              clippingPlanes={clippingPlanes}
             />
             <BoundaryConditionOverlay meshData={meshData} />
           </group>
@@ -780,9 +820,12 @@ export function VtkViewer({
             top: 12,
             left: 12,
             display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
             gap: 6,
           }}
         >
+          <div style={{ display: "flex", gap: 6 }}>
           <button
             onClick={() => setShowWireframe((v) => !v)}
             title="Mostrar/ocultar a malha de elementos finitos"
@@ -832,6 +875,30 @@ export function VtkViewer({
             Raio-X
           </button>
           <button
+            onClick={() => setClipEnabled((v) => !v)}
+            title="Plano de corte: oculta parte da geometria ao longo de um eixo para ver o interior do campo"
+            style={{
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--border-subtle, #1e1e2e)",
+              borderRadius: 6,
+              cursor: "pointer",
+              transition: "all 150ms ease",
+              background: clipEnabled
+                ? "var(--bg-active, #24243a)"
+                : "var(--bg-elevated, #1a1a24)",
+              color: clipEnabled
+                ? "var(--text-primary, #ededef)"
+                : "var(--text-tertiary, #555)",
+              borderLeft: clipEnabled
+                ? "2px solid var(--accent-primary, #2dd4bf)"
+                : "2px solid transparent",
+            }}
+          >
+            Corte
+          </button>
+          <button
             onClick={() =>
               setZScale((v) => {
                 const i = Z_SCALE_STEPS.indexOf(v as (typeof Z_SCALE_STEPS)[number]);
@@ -877,6 +944,108 @@ export function VtkViewer({
           >
             Enquadrar
           </button>
+          </div>
+
+          {/* Cross-section controls — visible only while the plane is on */}
+          {clipEnabled && (
+            <div
+              style={{
+                background: "var(--bg-elevated, #1a1a24)",
+                border: "1px solid var(--border-subtle, #1e1e2e)",
+                borderRadius: 8,
+                padding: "8px 10px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                width: 210,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 10,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  fontWeight: 500,
+                  color: "var(--text-tertiary, #555)",
+                }}
+              >
+                Plano de corte
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: "var(--text-secondary, #a1a1aa)",
+                    minWidth: 44,
+                  }}
+                >
+                  Eixo
+                </span>
+                <div style={{ display: "flex", gap: 2 }}>
+                  {CLIP_AXES.map((axis) => {
+                    const isActive = clipAxis === axis;
+                    return (
+                      <button
+                        key={axis}
+                        onClick={() => setClipAxis(axis)}
+                        style={{
+                          padding: "3px 9px",
+                          fontSize: 11,
+                          fontWeight: 500,
+                          fontFamily: "var(--font-mono, monospace)",
+                          border: "1px solid var(--border-subtle, #1e1e2e)",
+                          borderRadius: 4,
+                          cursor: "pointer",
+                          transition: "all 150ms ease",
+                          background: isActive
+                            ? "var(--bg-active, #24243a)"
+                            : "var(--bg-elevated, #1a1a24)",
+                          color: isActive
+                            ? "var(--text-primary, #ededef)"
+                            : "var(--text-tertiary, #555)",
+                          borderLeft: isActive
+                            ? "2px solid var(--accent-primary, #2dd4bf)"
+                            : "2px solid transparent",
+                        }}
+                      >
+                        {axis.toUpperCase()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: "var(--text-secondary, #a1a1aa)",
+                    minWidth: 44,
+                  }}
+                >
+                  Posição
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(clipPos * 100)}
+                  onChange={(e) => setClipPos(Number(e.target.value) / 100)}
+                  style={{ flex: 1, accentColor: "var(--accent-primary, #2dd4bf)" }}
+                />
+                <span
+                  style={{
+                    fontFamily: "var(--font-mono, monospace)",
+                    fontSize: 10,
+                    color: "var(--text-secondary, #a1a1aa)",
+                    minWidth: 30,
+                    textAlign: "right",
+                  }}
+                >
+                  {Math.round(clipPos * 100)}%
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -1,6 +1,11 @@
 /**
- * SlicePlane — interactive slicing plane for cross-section visualization.
- * Placeholder component for future implementation.
+ * SlicePlane — UI control for the cross-section (clipping) plane.
+ *
+ * Thin presentational wrapper mirroring the cross-section controls of the
+ * main viewer (`components/viewer/vtk-viewer.tsx`, where the actual
+ * THREE.Plane clipping is applied to the field mesh and wireframe materials).
+ * This module-level component only exposes the position control; wiring it to
+ * a renderer is up to the hosting viewer.
  */
 'use client';
 
@@ -22,8 +27,8 @@ export function SlicePlane({ axis, position, visible, onPositionChange }: SliceP
         position: 'absolute',
         bottom: 60,
         left: 16,
-        background: 'var(--bg-elevated, rgba(30,30,30,0.85))',
-        border: '1px solid var(--border-subtle, #333)',
+        background: 'var(--bg-elevated, #1a1a24)',
+        border: '1px solid var(--border-subtle, #1e1e2e)',
         borderRadius: 8,
         padding: '8px 12px',
         zIndex: 10,
@@ -31,37 +36,47 @@ export function SlicePlane({ axis, position, visible, onPositionChange }: SliceP
     >
       <div
         style={{
-          fontSize: 11,
-          fontWeight: 600,
-          color: 'var(--text-secondary)',
+          fontSize: 10,
+          fontWeight: 500,
+          color: 'var(--text-tertiary, #555)',
           marginBottom: 6,
           textTransform: 'uppercase',
-          letterSpacing: '0.05em',
+          letterSpacing: '0.08em',
         }}
       >
-        Slice: {axis.toUpperCase()} Plane
+        Plano de corte — eixo {axis.toUpperCase()}
       </div>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={position * 100}
-        onChange={(e) => onPositionChange(Number(e.target.value) / 100)}
-        style={{
-          width: '100%',
-          accentColor: 'var(--accent-primary)',
-        }}
-      />
-      <div
-        style={{
-          fontSize: 10,
-          fontFamily: 'var(--font-mono)',
-          color: 'var(--text-tertiary)',
-          textAlign: 'center',
-          marginTop: 2,
-        }}
-      >
-        {(position * 100).toFixed(0)}%
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span
+          style={{
+            fontSize: 11,
+            color: 'var(--text-secondary, #a1a1aa)',
+          }}
+        >
+          Posição
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(position * 100)}
+          onChange={(e) => onPositionChange(Number(e.target.value) / 100)}
+          style={{
+            flex: 1,
+            accentColor: 'var(--accent-primary, #2dd4bf)',
+          }}
+        />
+        <span
+          style={{
+            fontSize: 10,
+            fontFamily: 'var(--font-mono, monospace)',
+            color: 'var(--text-secondary, #a1a1aa)',
+            minWidth: 30,
+            textAlign: 'right',
+          }}
+        >
+          {Math.round(position * 100)}%
+        </span>
       </div>
     </div>
   );
