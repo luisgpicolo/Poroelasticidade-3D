@@ -1,5 +1,7 @@
 # DESIGN.md — Identidade visual do Poroelasticidade-3D
 
+> **Plano de execução premium:** `frontend/PREMIUM-REDESIGN-PLAN.md` contém a auditoria
+> completa (commit base `b062a12`) e o plano faseado que materializa este brief.
 > **Leia este arquivo antes de criar ou alterar QUALQUER interface.**
 > Ele existe para impedir a regressão ao "look default de IA" (indigo + Inter +
 > cards cinza). Toda decisão visual nova deve ser coerente com este brief.

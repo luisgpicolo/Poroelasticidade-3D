@@ -139,7 +139,7 @@ module = "solver.*"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-module = "numpy.*"
+module = ["numpy", "numpy.*"]
 follow_imports = "skip"
 ignore_errors = true
 
