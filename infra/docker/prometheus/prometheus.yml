@@ -21,15 +21,6 @@ scrape_configs:
         labels:
           service: "api"
 
-  # Celery workers (flower or custom exporter)
-  - job_name: "celery-workers"
-    metrics_path: /metrics
-    scrape_interval: 15s
-    static_configs:
-      - targets: ["flower:5555"]
-        labels:
-          service: "celery"
-
   # cAdvisor - container metrics
   - job_name: "cadvisor"
     scrape_interval: 15s
@@ -45,22 +36,6 @@ scrape_configs:
       - targets: ["node-exporter:9100"]
         labels:
           service: "node-exporter"
-
-  # Redis Exporter
-  - job_name: "redis-exporter"
-    scrape_interval: 15s
-    static_configs:
-      - targets: ["redis-exporter:9121"]
-        labels:
-          service: "redis"
-
-  # PostgreSQL Exporter
-  - job_name: "postgres-exporter"
-    scrape_interval: 15s
-    static_configs:
-      - targets: ["postgres-exporter:9187"]
-        labels:
-          service: "postgres"
 
   # OpenTelemetry Collector (self-metrics)
   - job_name: "otel-collector"

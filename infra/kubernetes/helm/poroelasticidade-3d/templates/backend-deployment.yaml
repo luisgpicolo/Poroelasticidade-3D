@@ -82,7 +82,7 @@ spec:
           {{- end }}
           startupProbe:
             httpGet:
-              path: /health
+              path: /api/v1/health
               port: http
             initialDelaySeconds: 5
             periodSeconds: 5
