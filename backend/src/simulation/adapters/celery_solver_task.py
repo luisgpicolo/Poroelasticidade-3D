@@ -37,6 +37,23 @@ def _write_results(sim_id: str, data: dict) -> None:
     r.close()
 
 
+def _stop_requested(sim_id: str) -> bool:
+    r = _redis_client()
+    val = r.get(f"solver:{sim_id}:stop")
+    r.close()
+    return val is not None
+
+
+def _clear_stop(sim_id: str) -> None:
+    r = _redis_client()
+    r.delete(f"solver:{sim_id}:stop")
+    r.close()
+
+
+class _StopRequested(Exception):
+    """Raised from the solve callback when a stop flag is found in Redis."""
+
+
 @celery_app.task(
     name="solver.run_fenicsx",
     bind=True,
@@ -82,9 +99,11 @@ def run_fenicsx_task(self, payload: dict) -> dict:
         "element_type": element_type,
     })
 
+    last_step = {"step": 0, "time": 0.0}
+
     try:
-        from solver.material import PoroelasticMaterial
         from solver.biot_solver import BiotSolver
+        from solver.material import PoroelasticMaterial
 
         fenicsx_material = PoroelasticMaterial(
             E=E, nu=nu, k=k, alpha=alpha, phi=phi, mu_f=mu_f,
@@ -110,6 +129,8 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
         def on_step(step, t, u_array, p_array, info):
             elapsed = _time.time() - t_start
+            last_step["step"] = step
+            last_step["time"] = t
             _write_progress(sim_id, {
                 "status": "running",
                 "step": step,
@@ -120,6 +141,8 @@ def run_fenicsx_task(self, payload: dict) -> dict:
                 "solver_type": "fenicsx_biot",
                 "element_type": element_type,
             })
+            if _stop_requested(sim_id):
+                raise _StopRequested()
 
         results = biot.solve(callback=on_step)
 
@@ -190,6 +213,31 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
         logger.info("FEniCSx solver completed for %s in %.1fs", sim_id, elapsed)
         return {"simulation_id": sim_id, "status": "completed", "solver_type": "fenicsx_biot"}
+
+    except _StopRequested:
+        _clear_stop(sim_id)
+        elapsed = round(_time.time() - t_start, 2)
+        logger.info(
+            "FEniCSx solver stopped for %s at step %d/%d",
+            sim_id, last_step["step"], num_steps,
+        )
+        _write_progress(sim_id, {
+            "status": "stopped",
+            "step": last_step["step"], "total_steps": num_steps,
+            "time": last_step["time"],
+            "progress": round((last_step["step"] / num_steps) * 100, 1),
+            "elapsed": elapsed,
+            "solver_type": "fenicsx_biot", "element_type": element_type,
+        })
+        _write_results(sim_id, {
+            "simulation_id": sim_id,
+            "solver_type": "fenicsx_biot",
+            "element_type": element_type,
+            "status": "stopped",
+            "elapsed_seconds": elapsed,
+            "steps_completed": last_step["step"],
+        })
+        return {"simulation_id": sim_id, "status": "stopped", "solver_type": "fenicsx_biot"}
 
     except Exception as exc:
         logger.exception("FEniCSx solver failed for %s: %s", sim_id, exc)

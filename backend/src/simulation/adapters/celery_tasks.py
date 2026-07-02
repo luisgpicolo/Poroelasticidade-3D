@@ -12,18 +12,22 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import AsyncIterator
 
 import redis
 from celery import Celery
 
 from src.shared.pubsub import (
+    NOTIFICATION_CHANNEL,
     MessageType,
     build_message,
     fields_channel,
     progress_channel,
     publish_sync,
-    NOTIFICATION_CHANNEL,
 )
+from src.simulation.domain.entities import SimulationConfig
+from src.simulation.domain.ports import SolverPort
+from src.simulation.domain.value_objects import TimeStep
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +155,57 @@ def _publish_notification_sync(
 
 
 # ---------------------------------------------------------------------------
+# Field snapshot streaming
+# ---------------------------------------------------------------------------
+
+
+class SnapshotStreamingSolver(SolverPort):
+    """SolverPort decorator that publishes field snapshots while solving.
+
+    Every ``FIELD_SNAPSHOT_INTERVAL`` steps, if the wrapped solver exposes a
+    ``pressure_profile`` method (the analytical adapter does), the real
+    computed pore-pressure profile is published to the fields channel for
+    WebSocket streaming.  Backends without field data publish nothing —
+    field payloads are never fabricated.
+    """
+
+    def __init__(self, inner: SolverPort, simulation_id: str | uuid.UUID) -> None:
+        self._inner = inner
+        self._simulation_id = str(simulation_id)
+
+    async def solve(self, config: SimulationConfig) -> AsyncIterator[TimeStep]:
+        async for step in self._inner.solve(config):
+            if FIELD_SNAPSHOT_INTERVAL > 0 and step.index % FIELD_SNAPSHOT_INTERVAL == 0:
+                self._publish_snapshot(config, step)
+            yield step
+
+    async def validate_mesh(self, config: SimulationConfig) -> bool:
+        return await self._inner.validate_mesh(config)
+
+    def _publish_snapshot(self, config: SimulationConfig, step: TimeStep) -> None:
+        profile_fn = getattr(self._inner, "pressure_profile", None)
+        if profile_fn is None:
+            return
+        try:
+            profile = profile_fn(config, step.time)
+            values = [point["pressure"] for point in profile]
+            _publish_field_snapshot(
+                self._simulation_id,
+                step=step.index,
+                time=step.time,
+                pressure={
+                    "profile": profile,
+                    "min": min(values),
+                    "max": max(values),
+                },
+            )
+        except Exception:
+            logger.exception(
+                "Failed to publish field snapshot for %s", self._simulation_id
+            )
+
+
+# ---------------------------------------------------------------------------
 # Celery task
 # ---------------------------------------------------------------------------
 
@@ -180,9 +235,9 @@ def run_simulation_task(self, simulation_id: str) -> dict:
     """
     from minio import Minio
 
-    from src.simulation.adapters.fenicsx_solver import FEniCSxSolver
     from src.simulation.adapters.mesh_repository import MinIOMeshRepository
     from src.simulation.adapters.results_storage import MinIOResultsStorage
+    from src.simulation.adapters.solver_factory import SolverFactory
     from src.simulation.application.commands import RunSimulationCommand
     from src.simulation.application.services import SimulationService
 
@@ -210,15 +265,15 @@ def run_simulation_task(self, simulation_id: str) -> dict:
             secure=False,
         )
 
-        solver = FEniCSxSolver()
+        solver = SnapshotStreamingSolver(SolverFactory.create(), sim_uuid)
         mesh_repo = MinIOMeshRepository(client=minio_client)
         results_storage = MinIOResultsStorage(client=minio_client)
 
         # PostgreSQL simulation repository
         from src.shared.database import create_session_factory
-        from src.simulation.adapters.postgres_repository import PostgresSimulationRepository
-        from src.shared.event_store import EventStore
         from src.shared.event_bus import EventBus
+        from src.shared.event_store import EventStore
+        from src.simulation.adapters.postgres_repository import PostgresSimulationRepository
 
         session_factory = create_session_factory()
         sim_repo = PostgresSimulationRepository(session_factory)

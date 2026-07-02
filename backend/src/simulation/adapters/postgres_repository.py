@@ -7,7 +7,7 @@ with a JSONB column for the full simulation configuration.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     Column,
@@ -18,7 +18,8 @@ from sqlalchemy import (
     String,
     select,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.shared.database import Base
@@ -27,7 +28,7 @@ from src.simulation.domain.entities import (
     SimulationConfig,
     SimulationStatus,
 )
-
+from src.simulation.domain.ports import SimulationRepositoryPort
 
 # ---------------------------------------------------------------------------
 # ORM Model
@@ -50,13 +51,13 @@ class SimulationModel(Base):
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
     )
     updated_at = Column(
         DateTime(timezone=True),
         nullable=False,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
     progress = Column(Float, nullable=False, default=0.0)
     current_step = Column(Integer, nullable=False, default=0)
@@ -115,7 +116,7 @@ def _entity_to_dict(simulation: Simulation) -> dict:
 # Repository implementation
 # ---------------------------------------------------------------------------
 
-class PostgresSimulationRepository:
+class PostgresSimulationRepository(SimulationRepositoryPort):
     """PostgreSQL-backed implementation of ``SimulationRepositoryPort``.
 
     Uses async SQLAlchemy sessions obtained from the provided session factory.
@@ -175,4 +176,4 @@ class PostgresSimulationRepository:
                 row = await session.get(SimulationModel, simulation_id)
                 if row is not None:
                     row.status = status.value
-                    row.updated_at = datetime.now(timezone.utc)
+                    row.updated_at = datetime.now(UTC)

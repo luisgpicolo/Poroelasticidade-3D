@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
 
 from src.simulation.domain.entities import (
-    Simulation,
-    SimulationConfig,
     SimulationStatus,
 )
 from tests.conftest import make_simulation, make_simulation_config

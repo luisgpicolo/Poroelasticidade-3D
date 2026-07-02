@@ -12,7 +12,7 @@ and can be replayed via ``apply_event()`` to rebuild state.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Self
 
@@ -191,8 +191,8 @@ class Simulation(BaseModel):
     name: str
     config: SimulationConfig
     status: SimulationStatus = SimulationStatus.PENDING
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     progress: float = Field(ge=0.0, le=1.0, default=0.0)
     current_step: int = Field(ge=0, default=0)
     total_steps: int = Field(ge=0, default=0)
@@ -275,7 +275,7 @@ class Simulation(BaseModel):
         self._assert_status(SimulationStatus.PENDING, SimulationStatus.MESHING)
         self.status = SimulationStatus.RUNNING
         self.total_steps = total_steps
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
         event = SimulationStarted(
             simulation_id=self.id,
@@ -292,7 +292,7 @@ class Simulation(BaseModel):
         self.current_step = step_index
         if self.total_steps > 0:
             self.progress = step_index / self.total_steps
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
         event = SimulationProgressUpdated(
             simulation_id=self.id,
@@ -353,7 +353,7 @@ class Simulation(BaseModel):
         """Transition to RUNNING status (backwards-compatible API)."""
         self.status = SimulationStatus.RUNNING
         self.total_steps = total_steps
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
     def mark_completed(self, elapsed_seconds: float = 0.0, result_summary: dict[str, Any] | None = None) -> None:
         """Transition to COMPLETED status.
@@ -362,7 +362,7 @@ class Simulation(BaseModel):
         """
         self.status = SimulationStatus.COMPLETED
         self.progress = 1.0
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
         event = SimulationCompleted(
             simulation_id=self.id,
@@ -377,7 +377,7 @@ class Simulation(BaseModel):
         Produces ``SimulationFailed`` event.
         """
         self.status = SimulationStatus.FAILED
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
         event = SimulationFailed(
             simulation_id=self.id,
@@ -392,7 +392,7 @@ class Simulation(BaseModel):
         Produces ``SimulationCancelled`` event.
         """
         self.status = SimulationStatus.CANCELLED
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
         event = SimulationCancelled(
             simulation_id=self.id,
@@ -404,7 +404,7 @@ class Simulation(BaseModel):
     def mark_meshing(self) -> None:
         """Transition to MESHING status."""
         self.status = SimulationStatus.MESHING
-        self.updated_at = datetime.now(timezone.utc)
+        self.updated_at = datetime.now(UTC)
 
     # -- Event sourcing replay -----------------------------------------------
 

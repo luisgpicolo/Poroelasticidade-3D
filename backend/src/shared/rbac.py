@@ -15,17 +15,19 @@ import logging
 import time
 import uuid
 from collections import defaultdict
-from typing import Annotated, Callable
+from collections.abc import Callable
+from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
 from src.shared.config import get_settings
-from src.shared.exceptions import AuthenticationError, AuthorizationError
+from src.shared.exceptions import AuthenticationError
 from src.user_management.adapters.keycloak_auth import KeycloakAuthAdapter
 from src.user_management.domain.entities import Role, User
+from src.user_management.domain.ports import UserRepositoryPort
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +66,6 @@ def _get_keycloak_adapter() -> KeycloakAuthAdapter:
     """Lazy-initialise and return the Keycloak auth adapter singleton."""
     global _keycloak_adapter  # noqa: PLW0603
     if _keycloak_adapter is None:
-        from src.shared.database import _get_session_factory
-        from src.user_management.adapters.postgres_users import PostgresUserRepository
 
         # The adapter needs a UserRepositoryPort. We create a lightweight
         # wrapper that will use a fresh session for each request. Actual
@@ -80,16 +80,16 @@ def _get_keycloak_adapter() -> KeycloakAuthAdapter:
     return _keycloak_adapter
 
 
-class _NullUserRepo:
+class _NullUserRepo(UserRepositoryPort):
     """Placeholder repo used by the singleton adapter.
 
     The actual user repo is injected per-request via the dependency system.
     """
 
-    async def get(self, user_id: uuid.UUID) -> None:
+    async def get(self, user_id: uuid.UUID) -> User | None:
         return None
 
-    async def get_by_username(self, username: str) -> None:
+    async def get_by_username(self, username: str) -> User | None:
         return None
 
     async def create(self, user: User) -> User:
@@ -98,7 +98,7 @@ class _NullUserRepo:
     async def update(self, user: User) -> User:
         return user
 
-    async def list(self, *, offset: int = 0, limit: int = 100) -> list:
+    async def list(self, *, offset: int = 0, limit: int = 100) -> list[User]:
         return []
 
     async def delete(self, user_id: uuid.UUID) -> bool:

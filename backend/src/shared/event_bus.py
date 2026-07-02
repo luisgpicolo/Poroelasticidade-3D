@@ -20,7 +20,8 @@ import asyncio
 import json
 import logging
 from collections import defaultdict
-from typing import Any, Callable, Coroutine
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from src.simulation.domain.events import DomainEvent
 
@@ -201,6 +202,8 @@ class EventBus:
 
         Channel name is ``{prefix}:{event_type}``.
         """
+        if self._redis is None:
+            return
         try:
             channel = f"{self._redis_prefix}:{type(event).__name__}"
             payload = json.dumps(event.to_dict(), default=str)

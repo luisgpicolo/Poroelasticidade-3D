@@ -153,6 +153,9 @@ class FieldStreamer:
 
         data = arr[ti]  # (n_points,) or (n_points, 3)
         vertices = self._vertices
+        times = self._times
+        if vertices is None or times is None:
+            raise RuntimeError("Mesh data not loaded; call _ensure_loaded first")
         n_total = len(vertices)
 
         # Apply resolution subsampling
@@ -193,7 +196,7 @@ class FieldStreamer:
                 "simulation_id": simulation_id,
                 "field": field,
                 "timestep": ti,
-                "time": float(self._times[ti]) if ti < len(self._times) else 0.0,
+                "time": float(times[ti]) if ti < len(times) else 0.0,
                 "resolution_level": resolution_level,
                 "chunk_index": ci,
                 "total_chunks": n_chunks,

@@ -16,6 +16,7 @@ from typing import Any
 from minio import Minio
 from minio.error import S3Error
 
+from src.simulation.domain.ports import ResultsStoragePort
 from src.simulation.domain.value_objects import TimeStep
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 _BUCKET_NAME = "simulation-results"
 
 
-class MinIOResultsStorage:
+class MinIOResultsStorage(ResultsStoragePort):
     """MinIO-backed storage for per-step simulation results.
 
     Implements ResultsStoragePort. Each time step's displacement and

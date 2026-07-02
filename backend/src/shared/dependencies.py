@@ -7,11 +7,11 @@ from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.shared.config import get_settings
-from src.shared.database import get_session
 from src.user_management.adapters.jwt_auth import JWTAuthAdapter
 from src.user_management.adapters.keycloak_auth import KeycloakAuthAdapter
 from src.user_management.adapters.postgres_users import PostgresUserRepository
 from src.user_management.application.services import AuthService, UserService
+from src.user_management.domain.ports import AuthPort
 
 
 async def get_user_repository(
@@ -45,6 +45,7 @@ async def get_auth_service(
     repo = PostgresUserRepository(session)
 
     # Use Keycloak adapter by default; fall back to local JWT.
+    auth_adapter: AuthPort
     if settings.keycloak.server_url:
         auth_adapter = KeycloakAuthAdapter(
             repo,
@@ -70,12 +71,39 @@ async def get_user_service(
 
 
 async def get_simulation_service():
-    """Provide the SimulationService.
+    """Provide the SimulationService wired with the production adapters.
 
-    Placeholder -- will be wired when the simulation bounded context is
-    implemented.
+    The solver strategy is resolved by the SolverFactory (FEniCSx when
+    installed, analytical Terzaghi otherwise, per ``solver_backend``).
+    Imports are deferred so environments without the simulation stack
+    (e.g. minio) fail here rather than at module import time.
     """
-    raise NotImplementedError("Simulation service not yet wired.")
+    from minio import Minio
+
+    from src.shared.database import create_session_factory
+    from src.simulation.adapters.mesh_repository import MinIOMeshRepository
+    from src.simulation.adapters.postgres_repository import (
+        PostgresSimulationRepository,
+    )
+    from src.simulation.adapters.results_storage import MinIOResultsStorage
+    from src.simulation.adapters.solver_factory import SolverFactory
+    from src.simulation.application.services import SimulationService
+
+    settings = get_settings()
+    minio_client = Minio(
+        endpoint=settings.minio.endpoint,
+        access_key=settings.minio.access_key,
+        secret_key=settings.minio.secret_key,
+        secure=settings.minio.secure,
+    )
+    session_factory = create_session_factory()
+
+    yield SimulationService(
+        solver=SolverFactory.create(),
+        mesh_repository=MinIOMeshRepository(client=minio_client),
+        results_storage=MinIOResultsStorage(client=minio_client),
+        simulation_repository=PostgresSimulationRepository(session_factory),
+    )
 
 
 async def get_visualization_service():

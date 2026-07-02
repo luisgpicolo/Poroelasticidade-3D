@@ -13,12 +13,14 @@ import uuid
 from minio import Minio
 from minio.error import S3Error
 
+from src.simulation.domain.ports import MeshRepositoryPort
+
 logger = logging.getLogger(__name__)
 
 _BUCKET_NAME = "simulation-meshes"
 
 
-class MinIOMeshRepository:
+class MinIOMeshRepository(MeshRepositoryPort):
     """MinIO-backed repository for computational mesh storage.
 
     Implements MeshRepositoryPort. Each mesh is stored as a single binary

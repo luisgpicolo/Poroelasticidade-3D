@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
@@ -11,13 +10,7 @@ from pydantic import ValidationError
 from src.simulation.domain.entities import (
     BCField,
     BCType,
-    BoundaryCondition,
-    Material,
-    ReservoirGeometry,
-    Simulation,
-    SimulationConfig,
     SimulationStatus,
-    Well,
 )
 
 # -- helpers imported from conftest via sys.path --------------------------
@@ -29,7 +22,6 @@ from tests.conftest import (
     make_simulation_config,
     make_well,
 )
-
 
 # =========================================================================
 # Material

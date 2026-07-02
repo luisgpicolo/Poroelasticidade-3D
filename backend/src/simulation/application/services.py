@@ -15,24 +15,6 @@ import time
 import uuid
 from typing import Any
 
-from src.simulation.domain.entities import (
-    Simulation,
-    SimulationStatus,
-)
-from src.simulation.domain.events import (
-    MeshGenerated,
-    SimulationCompleted,
-    SimulationCreated,
-    SimulationFailed,
-    SolverStepCompleted,
-    TimeStepCompleted,
-)
-from src.simulation.domain.ports import (
-    MeshRepositoryPort,
-    ResultsStoragePort,
-    SimulationRepositoryPort,
-    SolverPort,
-)
 from src.simulation.application.commands import (
     CancelSimulationCommand,
     CreateSimulationCommand,
@@ -42,6 +24,16 @@ from src.simulation.application.queries import (
     GetSimulationQuery,
     GetSimulationResultsQuery,
     ListSimulationsQuery,
+)
+from src.simulation.domain.entities import (
+    Simulation,
+    SimulationStatus,
+)
+from src.simulation.domain.ports import (
+    MeshRepositoryPort,
+    ResultsStoragePort,
+    SimulationRepositoryPort,
+    SolverPort,
 )
 
 logger = logging.getLogger(__name__)

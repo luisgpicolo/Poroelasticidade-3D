@@ -15,16 +15,15 @@ Integration path:
 from __future__ import annotations
 
 import logging
-import math
 from collections.abc import AsyncIterator
 from typing import Any
 
-from src.simulation.domain.entities import (
-    BCField,
-    BCType,
-    BoundaryCondition,
-    SimulationConfig,
+from src.simulation.adapters.analytical_solver import (
+    AnalyticalSolverAdapter,
+    extract_loading_pressure,
 )
+from src.simulation.domain.entities import SimulationConfig
+from src.simulation.domain.ports import SolverPort
 from src.simulation.domain.value_objects import TimeStep
 
 logger = logging.getLogger(__name__)
@@ -35,8 +34,8 @@ logger = logging.getLogger(__name__)
 
 _FENICSX_AVAILABLE = True
 try:
-    from solver.material import PoroelasticMaterial
     from solver.biot_solver import BiotSolver
+    from solver.material import PoroelasticMaterial
 except ImportError:
     _FENICSX_AVAILABLE = False
     logger.warning(
@@ -45,34 +44,14 @@ except ImportError:
     )
 
 
+def is_fenicsx_available() -> bool:
+    """Return True when the FEniCSx/DOLFINx stack is importable."""
+    return _FENICSX_AVAILABLE
+
+
 # ---------------------------------------------------------------------------
 # Conversion helpers
 # ---------------------------------------------------------------------------
-
-
-def _extract_loading_pressure(config: SimulationConfig) -> float:
-    """Derive the applied compressive load P0 from boundary conditions.
-
-    Scans the BCs for a Neumann pressure condition on the "bottom" region.
-    Falls back to a default of 1000 Pa if not found.
-    """
-    for bc in config.boundary_conditions:
-        if (
-            bc.bc_type == BCType.NEUMANN
-            and bc.field == BCField.PRESSURE
-            and bc.region.lower() in ("bottom", "base", "z0")
-        ):
-            return abs(bc.value)
-
-    # Also accept a generic Neumann traction BC
-    for bc in config.boundary_conditions:
-        if bc.bc_type == BCType.NEUMANN:
-            return abs(bc.value)
-
-    logger.info(
-        "No Neumann BC found in config; defaulting P0 = 1000.0 Pa"
-    )
-    return 1000.0
 
 
 def _mesh_elements_from_refinement(refinement: int) -> list[int]:
@@ -127,7 +106,7 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
     }
 
     loading = {
-        "P0": _extract_loading_pressure(config),
+        "P0": extract_loading_pressure(config),
     }
 
     return {
@@ -140,74 +119,17 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Analytical (Terzaghi) fallback
-# ---------------------------------------------------------------------------
-
-
-def _analytical_terzaghi(config: SimulationConfig):
-    """Yield TimeStep objects using the 1-D Terzaghi analytical solution.
-
-    This is a simplified fallback when FEniCSx is unavailable.  It only
-    produces metadata (no field arrays), but it exercises the full adapter
-    contract so that the service/Celery pipeline can be tested end-to-end.
-    """
-    mat = config.material
-    geo = config.geometry
-
-    # Consolidation coefficient c_v = k / (mu_f * m_v)
-    # where m_v = 1/M + alpha^2 / (lambda + 2*mu)
-    E, nu = mat.E, mat.nu
-    lam = E * nu / ((1.0 + nu) * (1.0 - 2.0 * nu))
-    mu = E / (2.0 * (1.0 + nu))
-    M = mat.biot_modulus
-    alpha = mat.biot_coefficient
-    m_v = 1.0 / M + alpha ** 2 / (lam + 2.0 * mu)
-    mu_f = 1.0e-3  # water viscosity
-    c_v = mat.k_perm / (mu_f * m_v) if m_v > 0 else 1.0
-
-    H = geo.height
-    num_steps = max(1, int(round(config.t_end / config.dt)))
-    dt = config.t_end / num_steps
-
-    logger.info(
-        "Analytical Terzaghi fallback: c_v=%.4e, H=%.3f, %d steps",
-        c_v, H, num_steps,
-    )
-
-    t = 0.0
-    for step_idx in range(num_steps):
-        t += dt
-
-        # Degree of consolidation U(t) ~ 1 - sum 8/((2n+1)^2 pi^2) exp(...)
-        T_v = c_v * t / (H ** 2) if H > 0 else 1.0
-        U = 0.0
-        for n in range(50):
-            factor = (2 * n + 1) ** 2 * math.pi ** 2
-            U += (8.0 / factor) * math.exp(-factor * T_v / 4.0)
-        U = 1.0 - U
-
-        yield TimeStep(
-            index=step_idx,
-            time=t,
-            dt=dt,
-            converged=True,
-            iterations=1,
-            residual=abs(1.0 - U),  # approximate residual
-        )
-
-
-# ---------------------------------------------------------------------------
 # FEniCSxSolver adapter
 # ---------------------------------------------------------------------------
 
 
-class FEniCSxSolver:
+class FEniCSxSolver(SolverPort):
     """FEniCSx-based solver for 3D Biot poroelasticity.
 
     Implements the SolverPort interface by delegating to the real
     ``BiotSolver`` (backend/solver/biot_solver.py).  When the FEniCSx
-    stack is not importable the solver falls back to an analytical
-    Terzaghi consolidation approximation.
+    stack is not importable the solver falls back to the analytical
+    Terzaghi adapter (AnalyticalSolverAdapter).
 
     Usage from the service layer::
 
@@ -218,6 +140,7 @@ class FEniCSxSolver:
 
     def __init__(self) -> None:
         self._biot_solver: Any | None = None
+        self._analytical_fallback = AnalyticalSolverAdapter()
 
     # ----- SolverPort.solve ------------------------------------------------
 
@@ -243,7 +166,7 @@ class FEniCSxSolver:
         """
         if not _FENICSX_AVAILABLE:
             logger.warning("Using analytical Terzaghi fallback (no FEniCSx)")
-            for ts in _analytical_terzaghi(config):
+            async for ts in self._analytical_fallback.solve(config):
                 yield ts
             return
 

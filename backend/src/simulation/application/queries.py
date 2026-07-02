@@ -7,7 +7,6 @@ parameters needed to locate and filter the requested information.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -33,7 +32,7 @@ class ListSimulationsQuery(BaseModel):
         offset: Number of results to skip (for pagination).
     """
 
-    status: Optional[SimulationStatus] = None
+    status: SimulationStatus | None = None
     limit: int = Field(ge=1, le=100, default=50)
     offset: int = Field(ge=0, default=0)
 
@@ -48,4 +47,4 @@ class GetSimulationResultsQuery(BaseModel):
     """
 
     simulation_id: uuid.UUID
-    step_index: Optional[int] = Field(ge=0, default=None)
+    step_index: int | None = Field(ge=0, default=None)

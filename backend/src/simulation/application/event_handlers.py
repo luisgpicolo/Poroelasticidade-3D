@@ -14,14 +14,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from src.analytics.domain.events import (
+    OptimizationCompleted,
+    SurrogateTrainingCompleted,
+)
 from src.simulation.domain.events import (
     DomainEvent,
     SimulationCompleted,
     SimulationFailed,
-)
-from src.analytics.domain.events import (
-    OptimizationCompleted,
-    SurrogateTrainingCompleted,
 )
 
 logger = logging.getLogger(__name__)
@@ -226,10 +226,10 @@ def register_simulation_event_handlers(event_bus: Any) -> None:
     Args:
         event_bus: An ``EventBus`` instance.
     """
+    from src.analytics.domain.events import OptimizationCompleted as OC
+    from src.analytics.domain.events import SurrogateTrainingCompleted as STC
     from src.simulation.domain.events import SimulationCompleted as SC
     from src.simulation.domain.events import SimulationFailed as SF
-    from src.analytics.domain.events import SurrogateTrainingCompleted as STC
-    from src.analytics.domain.events import OptimizationCompleted as OC
 
     event_bus.subscribe(SC, on_simulation_completed_collect_data)
     event_bus.subscribe(SC, on_simulation_completed_update_stats)

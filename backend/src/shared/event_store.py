@@ -21,12 +21,11 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
-    Column,
     DateTime,
     Index,
     Integer,
@@ -34,8 +33,8 @@ from sqlalchemy import (
     Text,
     select,
 )
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import Mapped, mapped_column
 
 from src.shared.database import Base
 
@@ -54,20 +53,20 @@ class DomainEventModel(Base):
 
     __tablename__ = "domain_events"
 
-    id: int = Column(BigInteger, primary_key=True, autoincrement=True)
-    aggregate_id: str = Column(
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    aggregate_id: Mapped[str] = mapped_column(
         String(36), nullable=False, index=True,
     )
-    aggregate_type: str = Column(String(128), nullable=False)
-    event_type: str = Column(String(256), nullable=False)
-    event_data: str = Column(Text, nullable=False)  # JSON
-    metadata_json: str = Column(Text, nullable=False, default="{}")  # JSON
-    created_at: datetime = Column(
+    aggregate_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(256), nullable=False)
+    event_data: Mapped[str] = mapped_column(Text, nullable=False)  # JSON
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")  # JSON
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
     )
-    version: int = Column(Integer, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
 
     __table_args__ = (
         # Unique constraint to enforce optimistic concurrency:
@@ -245,7 +244,7 @@ class EventStore:
                         event_type=event_type,
                         event_data=json.dumps(event_data, default=str),
                         metadata_json=meta_json,
-                        created_at=datetime.now(timezone.utc),
+                        created_at=datetime.now(UTC),
                         version=version,
                     )
                     session.add(row)
