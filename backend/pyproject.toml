@@ -130,7 +130,9 @@ ignore = [
 "solver/zarr_converter.py" = ["S107"]
 
 [tool.mypy]
-python_version = "3.11"
+# 3.12: stubs do numpy >= 2.4 usam a instrucao 'type' (sintaxe 3.12+);
+# o alvo de runtime continua 3.11 (ruff target-version py311)
+python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = true
 
