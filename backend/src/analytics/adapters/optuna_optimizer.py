@@ -13,12 +13,10 @@ import os
 import time
 from typing import Any
 
-import numpy as np
-
 try:
     import optuna
-    from optuna.samplers import TPESampler, NSGAIISampler
     from optuna.importance import get_param_importances
+    from optuna.samplers import NSGAIISampler, TPESampler
 except ImportError:
     optuna = None  # type: ignore[assignment]
 
@@ -30,12 +28,13 @@ from src.analytics.adapters.sobol_sensitivity import terzaghi_metrics
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
+# Bounds match params.yaml training_data.parameter_ranges
 PARAM_RANGES: dict[str, tuple[float, float]] = {
-    "permeability": (-16, -12),           # log10(k)
-    "young_modulus": (8, math.log10(50e9)),  # log10(E) ~10.7
-    "biot_coefficient": (0.3, 1.0),
-    "porosity": (0.05, 0.45),
-    "poisson_ratio": (0.1, 0.35),
+    "permeability": (-15, -12),           # log10(k)
+    "young_modulus": (9, math.log10(5e10)),  # log10(E) ~10.7
+    "biot_coefficient": (0.5, 1.0),
+    "porosity": (0.05, 0.4),
+    "poisson_ratio": (0.1, 0.4),
 }
 LOG_SCALE_PARAMS = {"permeability", "young_modulus"}
 
@@ -144,7 +143,7 @@ class OptunaOptimizer:
     # ------------------------------------------------------------------
     @staticmethod
     def _suggest_params(
-        trial: "optuna.Trial",
+        trial: optuna.Trial,
         ranges: dict[str, tuple[float, float]],
     ) -> dict[str, float]:
         """Suggest parameters from trial, converting log-scale ones."""
@@ -186,7 +185,7 @@ class OptunaOptimizer:
         seed: int,
         trial_records: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        def objective(trial: "optuna.Trial") -> float:
+        def objective(trial: optuna.Trial) -> float:
             params = self._suggest_params(trial, ranges)
             d, p, t90 = self._evaluate(params)
             trial_records.append({
@@ -227,7 +226,7 @@ class OptunaOptimizer:
         seed: int,
         trial_records: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        def objective(trial: "optuna.Trial") -> tuple[float, float]:
+        def objective(trial: optuna.Trial) -> tuple[float, float]:
             params = self._suggest_params(trial, ranges)
             d, p, t90 = self._evaluate(params)
             trial_records.append({
@@ -276,7 +275,7 @@ class OptunaOptimizer:
         seed: int,
         trial_records: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        def objective(trial: "optuna.Trial") -> tuple[float, float, float]:
+        def objective(trial: optuna.Trial) -> tuple[float, float, float]:
             params = self._suggest_params(trial, ranges)
             d, p, t90 = self._evaluate(params)
             trial_records.append({
@@ -322,7 +321,7 @@ class OptunaOptimizer:
     # ------------------------------------------------------------------
     @staticmethod
     def _extract_pareto(
-        study: "optuna.Study",
+        study: optuna.Study,
         n_objectives: int,
     ) -> list[dict[str, Any]]:
         """Extract Pareto-optimal trials from a multi-objective study."""
@@ -344,7 +343,7 @@ class OptunaOptimizer:
 
     @staticmethod
     def _safe_importance(
-        study: "optuna.Study",
+        study: optuna.Study,
         target_idx: int | None = None,
     ) -> dict[str, float]:
         """Compute parameter importance, returning empty dict on failure."""

@@ -6,13 +6,10 @@ sensitivity analysis, optimisation, and inference workflows.
 
 from __future__ import annotations
 
-import uuid
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
 from typing import Any
 
 from src.simulation.domain.events import DomainEvent
-
 
 # ---------------------------------------------------------------------------
 # Surrogate training events

@@ -10,13 +10,15 @@ import io
 import json
 import os
 import pickle
-import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import dagster
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from minio import Minio
 
 
 class HDF5IOManager(dagster.IOManager):
@@ -209,7 +211,7 @@ class MinIOIOManager(dagster.IOManager):
         self.secret_key = secret_key or os.environ.get(
             "MINIO_SECRET_KEY", "minioadmin"
         )
-        self._client = None
+        self._client: Minio | None = None
 
     def _get_client(self) -> Any:
         """Lazily create a MinIO client.

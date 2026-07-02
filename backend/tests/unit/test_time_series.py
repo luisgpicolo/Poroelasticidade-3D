@@ -10,11 +10,11 @@ import pytest
 # Guard against import failures
 try:
     from solver.time_series_analysis import (
-        linregress_fn,
-        curve_fit_exp,
-        _np_linregress,
         _np_exp_curve_fit,
+        _np_linregress,
         _simple_knee,
+        curve_fit_exp,
+        linregress_fn,
     )
     _HAS_TIME_SERIES = True
 except (ImportError, SystemExit):

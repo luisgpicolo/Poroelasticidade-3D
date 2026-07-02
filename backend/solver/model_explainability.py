@@ -27,7 +27,8 @@ import json
 import os
 import sys
 import warnings
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -60,7 +61,6 @@ class FNOWrapper:
     """
 
     def __init__(self, model_path: str, device: str = "cpu") -> None:
-        import torch
         from fno_inference import FNOInferenceEngine
 
         self.engine = FNOInferenceEngine(model_path, device=device)
@@ -182,15 +182,15 @@ class SHAPAnalyser:
         self,
         predict_fn: Callable[[np.ndarray], np.ndarray],
         background_data: np.ndarray,
-        feature_names: List[str] = FEATURE_NAMES,
-        target_names: List[str] = TARGET_NAMES,
+        feature_names: list[str] = FEATURE_NAMES,
+        target_names: list[str] = TARGET_NAMES,
     ) -> None:
         try:
             import shap
         except ImportError:
             raise ImportError(
                 "shap is required for SHAP analysis.  pip install shap"
-            )
+            ) from None
 
         self.predict_fn = predict_fn
         self.feature_names = feature_names
@@ -208,7 +208,7 @@ class SHAPAnalyser:
         self,
         X: np.ndarray,
         n_samples: int = 100,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compute SHAP values for a set of input samples.
 
         Args:
@@ -218,7 +218,6 @@ class SHAPAnalyser:
         Returns:
             Dictionary with SHAP values and summary statistics.
         """
-        import shap
 
         print(f"[shap] Computing SHAP values for {X.shape[0]} samples...")
         with warnings.catch_warnings():
@@ -229,7 +228,7 @@ class SHAPAnalyser:
         if not isinstance(shap_values, list):
             shap_values = [shap_values]
 
-        result: Dict[str, Any] = {
+        result: dict[str, Any] = {
             "feature_names": self.feature_names,
             "target_names": self.target_names[:len(shap_values)],
             "shap_values": {},
@@ -263,7 +262,7 @@ class SHAPAnalyser:
         X: np.ndarray,
         output_dir: str,
         n_samples: int = 100,
-    ) -> List[str]:
+    ) -> list[str]:
         """Generate and save SHAP visualisation plots.
 
         Creates:
@@ -279,13 +278,13 @@ class SHAPAnalyser:
         Returns:
             List of generated plot file paths.
         """
-        import shap
         import matplotlib
+        import shap
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
         os.makedirs(output_dir, exist_ok=True)
-        paths: List[str] = []
+        paths: list[str] = []
 
         print(f"[shap] Generating plots for {X.shape[0]} samples...")
         with warnings.catch_warnings():
@@ -375,8 +374,8 @@ class LIMEAnalyser:
         self,
         predict_fn: Callable[[np.ndarray], np.ndarray],
         training_data: np.ndarray,
-        feature_names: List[str] = FEATURE_NAMES,
-        target_names: List[str] = TARGET_NAMES,
+        feature_names: list[str] = FEATURE_NAMES,
+        target_names: list[str] = TARGET_NAMES,
     ) -> None:
         try:
             import lime
@@ -384,7 +383,7 @@ class LIMEAnalyser:
         except ImportError:
             raise ImportError(
                 "lime is required for LIME analysis.  pip install lime"
-            )
+            ) from None
 
         self.predict_fn = predict_fn
         self.feature_names = feature_names
@@ -405,7 +404,7 @@ class LIMEAnalyser:
         target_idx: int = 0,
         num_features: int = 5,
         num_samples: int = 500,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Generate LIME explanation for a single prediction.
 
         Args:
@@ -457,7 +456,7 @@ class LIMEAnalyser:
         X: np.ndarray,
         num_features: int = 5,
         num_samples: int = 500,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Generate LIME explanations for multiple predictions.
 
         Args:
@@ -468,7 +467,7 @@ class LIMEAnalyser:
         """
         n_outputs = self.predict_fn(X[:1]).shape[-1] if self.predict_fn(X[:1]).ndim > 1 else 1
 
-        results: Dict[str, Any] = {
+        results: dict[str, Any] = {
             "n_samples": X.shape[0],
             "n_targets": n_outputs,
             "explanations": [],

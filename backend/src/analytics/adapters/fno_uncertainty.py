@@ -23,11 +23,14 @@ Usage::
 from __future__ import annotations
 
 import logging
-from typing import Optional, Tuple, Union
+from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
 import torch.nn as nn
+
+if TYPE_CHECKING:
+    from sklearn.gaussian_process import GaussianProcessRegressor
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +64,9 @@ class MCDropoutPredictor:
 
     def predict(
         self,
-        params: Union[torch.Tensor, np.ndarray],
+        params: torch.Tensor | np.ndarray,
         n_samples: int = 50,
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Run MC Dropout inference.
 
         Args:
@@ -127,22 +130,22 @@ class GPUncertaintyPredictor:
 
     def __init__(
         self,
-        kernel: Optional[object] = None,
+        kernel: object | None = None,
         n_restarts: int = 10,
         alpha: float = 1e-6,
     ) -> None:
         self._kernel = kernel
         self._n_restarts = n_restarts
         self._alpha = alpha
-        self._gp = None
+        self._gp: GaussianProcessRegressor | None = None
         self._fitted = False
 
-    def _build_gp(self) -> object:
+    def _build_gp(self) -> GaussianProcessRegressor:
         """Lazily construct the GP regressor."""
         from sklearn.gaussian_process import GaussianProcessRegressor
         from sklearn.gaussian_process.kernels import (
-            ConstantKernel,
             RBF,
+            ConstantKernel,
             WhiteKernel,
         )
 
@@ -164,7 +167,7 @@ class GPUncertaintyPredictor:
         self,
         X: np.ndarray,
         y: np.ndarray,
-    ) -> "GPUncertaintyPredictor":
+    ) -> GPUncertaintyPredictor:
         """Fit the Gaussian Process to training data.
 
         Args:
@@ -192,7 +195,7 @@ class GPUncertaintyPredictor:
         self,
         X: np.ndarray,
         return_std: bool = True,
-    ) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
+    ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """Predict mean (and optionally std) at new input points.
 
         Args:

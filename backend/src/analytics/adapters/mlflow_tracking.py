@@ -8,26 +8,22 @@ providing server-backed tracking with artifact storage.
 
 from __future__ import annotations
 
-import io
 import logging
 import os
 import tempfile
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
 from ..domain.entities import (
     SurrogateModel,
-    SurrogateModelType,
-    TrainingRun,
-    TrainingStatus,
 )
-from ..domain.ports import MLModelPort, ModelRegistryPort
+from ..domain.ports import ModelRegistryPort
 
 logger = logging.getLogger(__name__)
 
@@ -180,9 +176,6 @@ class MLflowTracker:
         Returns:
             Dictionary with run_id, metrics, model_version, and stage.
         """
-        import mlflow
-        import mlflow.sklearn
-        import mlflow.pyfunc
 
         self._ensure_initialised()
 
@@ -368,7 +361,6 @@ class MLflowTracker:
         Returns:
             Dict with version and metric value, or None if no versions exist.
         """
-        import mlflow
 
         self._ensure_initialised()
         assert self._client is not None
@@ -507,8 +499,8 @@ class MLflowTracker:
             Model version string, or None on failure.
         """
         import mlflow
-        import mlflow.sklearn
         import mlflow.pyfunc
+        import mlflow.sklearn
 
         try:
             # Try sklearn models first (GP, MLP, RF)
@@ -744,8 +736,6 @@ class MLflowModelRegistryAdapter(ModelRegistryPort):
         Returns:
             The version string assigned by MLflow.
         """
-        registry_name = f"{self.model_name_prefix}-{model.model_type.value}"
-
         with self.tracker.start_run(
             run_name=f"register-{model.name}",
             tags={

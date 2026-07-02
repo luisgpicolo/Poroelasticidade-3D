@@ -12,6 +12,8 @@ from .assets import (
     bayesian_optimization_results,
     sensitivity_indices,
     surrogate_validation_report,
+    train_fno,
+    train_pinn,
     trained_surrogate_models,
     training_features,
     training_targets,
@@ -32,6 +34,8 @@ all_assets = [
     training_features,
     training_targets,
     trained_surrogate_models,
+    train_fno,
+    train_pinn,
     sensitivity_indices,
     bayesian_optimization_results,
     surrogate_validation_report,
@@ -75,6 +79,13 @@ validation_only_job = dagster.define_asset_job(
     tags={"pipeline": "validation"},
 )
 
+deep_learning_job = dagster.define_asset_job(
+    name="deep_learning_training",
+    selection=dagster.AssetSelection.assets(train_fno, train_pinn),
+    description="Train the FNO and PINN deep learning surrogates (requires PyTorch).",
+    tags={"pipeline": "deep_learning"},
+)
+
 # ---------------------------------------------------------------------------
 # Definitions
 # ---------------------------------------------------------------------------
@@ -83,6 +94,7 @@ defs = dagster.Definitions(
     jobs=[
         full_pipeline_job,
         training_only_job,
+        deep_learning_job,
         analysis_only_job,
         validation_only_job,
     ],

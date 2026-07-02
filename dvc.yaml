@@ -1,15 +1,11 @@
 stages:
   generate-training-data:
-    cmd: python backend/solver/generate_lhs_dataset.py
+    cmd: python -m backend.src.analytics.pipeline.run generate
     deps:
       - backend/solver/generate_lhs_dataset.py
+      - backend/src/analytics/pipeline/run.py
     params:
-      - training_data.n_samples
-      - training_data.sampling_method
-      - training_data.random_seed
-      - training_data.parameter_ranges
-      - training_data.log_scale_params
-      - training_data.fem
+      - training_data
     outs:
       - data/training/training_data.h5
       - data/training/features.npy
@@ -25,8 +21,9 @@ stages:
       - data/training/targets_displacement.npy
       - data/training/targets_pressure.npy
       - data/training/targets_consolidation.npy
+      - data/training/metadata.json
       - backend/solver/surrogate_model.py
-      - backend/src/analytics/adapters/mlflow_tracking.py
+      - backend/src/analytics/pipeline/run.py
     params:
       - surrogate
     outs:
@@ -51,8 +48,12 @@ stages:
       - data/models/scalers/
       - data/training/features.npy
       - data/training/targets_displacement.npy
+      - data/training/targets_pressure.npy
+      - data/training/targets_consolidation.npy
+      - data/training/metadata.json
+      - backend/src/analytics/pipeline/run.py
     params:
-      - evaluation
+      - evaluation.metrics
     metrics:
       - data/evaluation/evaluation_report.json:
           cache: false
@@ -65,11 +66,13 @@ stages:
           cache: false
 
   sensitivity-analysis:
-    cmd: python backend/solver/sensitivity_analysis.py
+    cmd: python -m backend.src.analytics.pipeline.run sensitivity
     deps:
       - backend/solver/sensitivity_analysis.py
+      - backend/src/analytics/pipeline/run.py
     params:
-      - sensitivity
+      - sensitivity.n_samples
+      - sensitivity.seed
     outs:
       - backend/solver/results/sensitivity_results.json:
           persist: true
@@ -78,12 +81,14 @@ stages:
           cache: false
 
   optimize:
-    cmd: python backend/solver/optimization.py
+    cmd: python -m backend.src.analytics.pipeline.run optimize
     deps:
       - backend/solver/optimization.py
       - backend/solver/results/sensitivity_results.json
+      - backend/src/analytics/pipeline/run.py
     params:
-      - optimization
+      - optimization.n_trials
+      - optimization.seed
     outs:
       - backend/solver/results/optimization_results.json:
           persist: true

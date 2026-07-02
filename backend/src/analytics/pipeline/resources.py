@@ -212,4 +212,4 @@ class DatabaseResource(dagster.ConfigurableResource):
         except ImportError:
             raise RuntimeError(
                 "psycopg2 not installed. Install with: pip install psycopg2-binary"
-            )
+            ) from None

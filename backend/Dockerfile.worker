@@ -30,6 +30,10 @@ RUN pip install --no-cache-dir \
         h5py \
         python-jose[cryptography]
 
+# [ml] extra: CPU-only torch (FNO/PINN training) + SHAP/LIME explainability
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.4" && \
+    pip install --no-cache-dir "shap>=0.45" "lime>=0.2" "scikit-learn>=1.5"
+
 # Verify dolfinx still works after pip install
 RUN python -c "import dolfinx; print(f'DOLFINx {dolfinx.__version__} still OK after pip install')"
 

@@ -20,12 +20,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
-from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -37,14 +35,12 @@ except ImportError:
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, random_split
 
 # Local imports
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
-from fno_model import FNO1d, BiotPhysicsLoss, model_summary
-
+from fno_model import BiotPhysicsLoss, FNO1d
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Dataset
@@ -110,7 +106,7 @@ class BiotHDF5Dataset(Dataset):
     def __len__(self) -> int:
         return self.n_samples
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
         params_raw = self.params[idx]                      # (5,)
         fields_raw = self.fields[idx]                      # (T, Z, F)
 
@@ -144,7 +140,7 @@ class BiotHDF5Dataset(Dataset):
 
         return x, y
 
-    def get_normalisation_stats(self) -> Dict[str, np.ndarray]:
+    def get_normalisation_stats(self) -> dict[str, np.ndarray]:
         """Return normalisation statistics for de-normalisation at inference."""
         return {
             "param_min": self.param_min,
@@ -187,7 +183,7 @@ class RelativeL2Loss(nn.Module):
 
 def compute_metrics(
     pred: torch.Tensor, target: torch.Tensor,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Compute validation metrics.
 
     Returns:
@@ -196,7 +192,7 @@ def compute_metrics(
     pred_np = pred.detach().cpu().numpy()
     target_np = target.detach().cpu().numpy()
 
-    metrics: Dict[str, float] = {}
+    metrics: dict[str, float] = {}
 
     # Overall relative L2
     diff = pred_np - target_np
@@ -351,7 +347,7 @@ class FNOTrainer:
 
         # Tracking
         self.best_val_loss = float("inf")
-        self.history: Dict[str, list] = {
+        self.history: dict[str, list] = {
             "train_loss": [],
             "val_loss": [],
             "val_r2": [],
@@ -369,7 +365,7 @@ class FNOTrainer:
         except ImportError:
             print("[trainer] TensorBoard not available, skipping.")
 
-    def train(self) -> Dict[str, Any]:
+    def train(self) -> dict[str, Any]:
         """Execute the full training loop.
 
         Returns:
@@ -504,7 +500,7 @@ class FNOTrainer:
         return total_loss / max(n_batches, 1)
 
     @torch.no_grad()
-    def _validate(self) -> Tuple[float, Dict[str, float]]:
+    def _validate(self) -> tuple[float, dict[str, float]]:
         """Run validation and compute metrics."""
         self.model.eval()
         total_loss = 0.0
@@ -578,7 +574,7 @@ def mesh_transfer_training(
     fine_epochs: int = 200,
     learning_rate: float = 1e-3,
     fine_lr_factor: float = 0.1,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Demonstrate FNO mesh-transfer capability.
 
     Strategy:
@@ -602,7 +598,7 @@ def mesh_transfer_training(
         Summary dictionary with coarse and fine metrics.
     """
     os.makedirs(output_dir, exist_ok=True)
-    results: Dict[str, Any] = {}
+    results: dict[str, Any] = {}
 
     # Phase 1: Coarse-mesh pre-training
     print("\n" + "=" * 70)

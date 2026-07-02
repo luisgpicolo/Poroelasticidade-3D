@@ -11,18 +11,23 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 RUN pip install --no-cache-dir \
-    dagster>=1.8 \
-    dagster-webserver>=1.8 \
-    dagster-postgres>=0.24 \
-    mlflow>=2.16 \
+    "dagster>=1.8" \
+    "dagster-webserver>=1.8" \
+    "dagster-postgres>=0.24" \
+    "mlflow>=2.16" \
     boto3 \
-    scikit-learn>=1.5 \
-    SALib>=1.5 \
-    optuna>=3.6 \
+    "scikit-learn>=1.5" \
+    "SALib>=1.5" \
+    "optuna>=3.6" \
+    "matplotlib>=3.9" \
     numpy \
     scipy \
     h5py \
     psycopg2-binary
+
+# [ml] extra: CPU-only torch (train_fno / train_pinn assets) + SHAP/LIME
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.4" && \
+    pip install --no-cache-dir "shap>=0.45" "lime>=0.2"
 
 COPY src/ ./src/
 COPY solver/ ./solver/

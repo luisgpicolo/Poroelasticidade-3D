@@ -19,16 +19,17 @@ Boundary conditions (drained consolidation):
 from __future__ import annotations
 
 import time as _time
-from typing import Any, Callable
-
-from mpi4py import MPI
-from petsc4py import PETSc
+from collections.abc import Callable
+from typing import Any
 
 import basix
 import numpy as np
 import ufl
-from dolfinx import default_scalar_type, fem, io, mesh as dmesh
-from dolfinx.fem.petsc import assemble_matrix, assemble_vector, apply_lifting, set_bc
+from dolfinx import default_scalar_type, fem, io
+from dolfinx import mesh as dmesh
+from dolfinx.fem.petsc import apply_lifting, assemble_matrix, assemble_vector, set_bc
+from mpi4py import MPI
+from petsc4py import PETSc
 
 from solver.material import PoroelasticMaterial
 from solver.mesh_generator import create_box_mesh
@@ -346,7 +347,6 @@ class BiotSolver:
         list[dict]
             Per-step result dictionaries (time, displacement, pressure, ...).
         """
-        T = self.time_cfg["T"]
         num_steps = self.time_cfg["num_steps"]
         dt_val = self.time_cfg["dt"]
 
@@ -465,7 +465,7 @@ class BiotSolver:
         p_sub = self.wh.sub(1).collapse()
 
         # Build bounding-box tree for point evaluation
-        from dolfinx.geometry import bb_tree, compute_collisions_points, compute_colliding_cells
+        from dolfinx.geometry import bb_tree, compute_colliding_cells, compute_collisions_points
 
         bb = bb_tree(self.domain, self.tdim)
         cell_candidates = compute_collisions_points(bb, points.T)

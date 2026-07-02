@@ -14,8 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-import os
 import sys
 import warnings
 from pathlib import Path
@@ -29,7 +27,7 @@ import numpy as np
 try:
     import torch
     import torch.nn as nn
-    from torch.utils.data import DataLoader, Dataset, TensorDataset
+    from torch.utils.data import DataLoader, TensorDataset
 
     HAS_TORCH = True
 except (ImportError, OSError):
@@ -52,7 +50,7 @@ class MinMaxScaler:
         self.min_: np.ndarray | None = None
         self.max_: np.ndarray | None = None
 
-    def fit(self, X: np.ndarray) -> "MinMaxScaler":
+    def fit(self, X: np.ndarray) -> MinMaxScaler:
         self.min_ = X.min(axis=0)
         self.max_ = X.max(axis=0)
         return self
@@ -219,7 +217,7 @@ class EarlyStopping:
 
 
 def train_lstm(
-    model: "PoroelasticLSTM",
+    model: PoroelasticLSTM,
     train_X: np.ndarray,
     train_y: np.ndarray,
     val_X: np.ndarray,
@@ -263,7 +261,7 @@ def train_lstm(
     best_state: dict[str, Any] | None = None
     best_val = float("inf")
 
-    for epoch in range(1, epochs + 1):
+    for epoch in range(1, epochs + 1):  # noqa: B007
         # ── Train ────────────────────────────────────────────────────
         model.train()
         epoch_loss = 0.0
@@ -319,7 +317,7 @@ def train_lstm(
 # ====================================================================
 
 def mc_dropout_forecast(
-    model: "PoroelasticLSTM",
+    model: PoroelasticLSTM,
     last_window: np.ndarray,
     scaler: MinMaxScaler,
     forecast_horizon: int = 20,
@@ -370,7 +368,6 @@ def mc_dropout_forecast(
     std_scaled = forecasts.std(axis=0)
 
     # Inverse transform
-    n_features = mean_scaled.shape[1]
     mean_orig = scaler.inverse_transform(mean_scaled)
     lower_orig = scaler.inverse_transform(mean_scaled - 1.96 * std_scaled)
     upper_orig = scaler.inverse_transform(mean_scaled + 1.96 * std_scaled)
@@ -391,7 +388,7 @@ def _load_simulation(sim_id: str, results_dir: Path | None = None) -> dict:
     fpath = rd / f"{sim_id}.json"
     if not fpath.exists():
         raise FileNotFoundError(f"Result file not found: {fpath}")
-    with open(fpath, "r", encoding="utf-8") as f:
+    with open(fpath, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -621,7 +618,7 @@ def main() -> None:
     # Load optional config
     cfg: dict[str, Any] = {}
     if args.config:
-        with open(args.config, "r", encoding="utf-8") as f:
+        with open(args.config, encoding="utf-8") as f:
             cfg = json.load(f)
 
     sim_id = args.sim_id or cfg.get("simulation_id", args.id)

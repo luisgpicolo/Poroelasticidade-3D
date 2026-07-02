@@ -13,7 +13,8 @@ import uuid
 from typing import Any
 
 import numpy as np
-from dolfinx import fem, mesh as dmesh
+from dolfinx import fem
+from dolfinx import mesh as dmesh
 
 
 def _numpy_to_list(obj: Any) -> Any:
@@ -40,7 +41,6 @@ def _compute_von_mises(u_func: fem.Function, domain: dmesh.Mesh, mat) -> np.ndar
     sufficient for visualisation purposes.
     """
     import ufl
-    from dolfinx import default_scalar_type
 
     lam = mat.lame_lambda
     mu = mat.lame_mu
@@ -130,7 +130,7 @@ def export_to_json(
     p_sub = solver.wh.sub(1).collapse()
 
     # Evaluate displacement at mesh vertices via point evaluation
-    from dolfinx.geometry import bb_tree, compute_collisions_points, compute_colliding_cells
+    from dolfinx.geometry import bb_tree, compute_colliding_cells, compute_collisions_points
 
     bb = bb_tree(domain, tdim)
     pts = coords.copy()

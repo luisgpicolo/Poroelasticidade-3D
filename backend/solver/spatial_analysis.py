@@ -18,7 +18,6 @@ Usage:
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -31,8 +30,7 @@ except ImportError as exc:
     sys.exit(1)
 
 try:
-    import skgstat as skg
-    from skgstat import Variogram, OrdinaryKriging
+    from skgstat import OrdinaryKriging, Variogram
     HAS_SKGSTAT = True
 except ImportError:
     HAS_SKGSTAT = False
@@ -616,7 +614,7 @@ def main():
     analyzer = SpatialAnalyzer(output_dir=args.output_dir)
     result = analyzer.analyze(data, run_id=args.id)
 
-    print(f"\n=== Spatial Analysis Results ===")
+    print("\n=== Spatial Analysis Results ===")
     print(f"  Fields analysed: {list(result['fields'].keys())}")
     for fname, fdata in result["fields"].items():
         bp = fdata.get("best_variogram_params", {})

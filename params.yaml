@@ -26,12 +26,13 @@ training_data:
 
 # -- Surrogate model training -------------------------------------------------
 surrogate:
-  test_size: 0.2
+  val_size: 0.15   # 70/15/15 train/val/test split
+  test_size: 0.15
   random_state: 42
   models:
     gaussian_process:
       enabled: true
-      kernel: rbf
+      kernel: matern  # matern (nu=2.5) | rbf
       n_restarts_optimizer: 5
       normalize_y: true
     mlp_neural_network:
@@ -75,4 +76,5 @@ evaluation:
     - rmse
     - max_error
   fem_benchmark_samples: 20
-  speedup_baseline_ms: 10000   # FEM time per sample in ms
+  # Measured FEM wall time used as the speedup baseline (terzaghi_1d.wall_time_s)
+  fem_baseline_file: data/validation/fem_validation_results.json

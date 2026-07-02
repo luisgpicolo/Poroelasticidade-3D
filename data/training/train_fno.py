@@ -159,6 +159,7 @@ def main():
     MODEL_DIR = "/app/data/models"
     MODEL_PATH = os.path.join(MODEL_DIR, "fno_biot.pt")
     EPOCHS = 100
+    PATIENCE = 10  # early stopping: epochs without val_loss improvement
     BATCH_SIZE = 20
     LR = 1e-3
     MODES = 10  # must be <= grid_size//2 = 21//2 = 10
@@ -223,6 +224,8 @@ def main():
 
     # ── Training loop ────────────────────────────────────────────────
     best_val_loss = float("inf")
+    epochs_no_improve = 0
+    stopped_epoch = 0
     history = {"train_loss": [], "val_loss": [], "val_r2": [], "lr": []}
 
     print(f"\n{'='*70}")
@@ -278,6 +281,7 @@ def main():
         is_best = val_loss < best_val_loss
         if is_best:
             best_val_loss = val_loss
+            epochs_no_improve = 0
             checkpoint = {
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
@@ -300,6 +304,8 @@ def main():
                 },
             }
             torch.save(checkpoint, MODEL_PATH)
+        else:
+            epochs_no_improve += 1
 
         # Log
         if epoch % 5 == 0 or epoch == 1 or is_best:
@@ -312,8 +318,14 @@ def main():
                 f"lr={current_lr:.2e}  |  {elapsed:.1f}s{best_marker}"
             )
 
+        stopped_epoch = epoch
+        if epochs_no_improve >= PATIENCE:
+            print(f"  Early stopping at epoch {epoch} (patience={PATIENCE})")
+            break
+
     total_time = time.time() - t_start
-    print(f"\n[train] Training completed in {total_time:.1f}s")
+    print(f"\n[train] Training completed in {total_time:.1f}s "
+          f"({stopped_epoch} epochs)")
     print(f"[train] Best validation loss: {best_val_loss:.6f}")
 
     # ── Test set evaluation ──────────────────────────────────────────
@@ -378,6 +390,8 @@ def main():
     summary = {
         "training": {
             "epochs": EPOCHS,
+            "stopped_epoch": stopped_epoch,
+            "early_stopping_patience": PATIENCE,
             "best_val_loss": float(best_val_loss),
             "total_time_s": round(total_time, 1),
             "model_parameters": n_params,

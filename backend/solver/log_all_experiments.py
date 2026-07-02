@@ -9,14 +9,13 @@ Run after R7, R8, R9, R10 are complete:
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
 # Ensure the solver package is importable
 sys.path.insert(0, str(Path(__file__).parent))
 
-from experiment_tracker import log_experiment, list_experiments, get_summary
+from experiment_tracker import get_summary, log_experiment
 
 RESULTS_DIR = Path(__file__).parent / "results"
 
@@ -282,7 +281,7 @@ def main() -> None:
 
     # Print summary
     summary = get_summary()
-    print(f"\n  Summary:")
+    print("\n  Summary:")
     print(f"    Total experiments : {summary['total_experiments']}")
     print(f"    Total compute time: {summary['total_compute_time_s']:.1f}s")
     print(f"    Best R²           : {summary['best_r2']}")

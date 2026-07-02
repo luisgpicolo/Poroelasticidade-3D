@@ -6,12 +6,12 @@ Gaussian Process surrogate with Matern 5/2 kernel and qNEHVI
 (Noisy Expected Hypervolume Improvement) acquisition function for
 3D poroelastic reservoir parameter optimization.
 
-Decision variables (5):
-  - Permeability k          [1e-16, 1e-12] m^2   (log scale)
-  - Young's modulus E       [1e8,   50e9]  Pa     (log scale)
-  - Biot coefficient alpha  [0.3,   1.0]
-  - Porosity phi            [0.05,  0.45]
-  - Poisson's ratio nu      [0.1,   0.35]
+Decision variables (5), matching params.yaml training_data.parameter_ranges:
+  - Permeability k          [1e-15, 1e-12] m^2   (log scale)
+  - Young's modulus E       [1e9,   5e10]  Pa    (log scale)
+  - Biot coefficient alpha  [0.5,   1.0]
+  - Porosity phi            [0.05,  0.4]
+  - Poisson's ratio nu      [0.1,   0.4]
 
 Objectives (3):
   1. Minimize maximum surface displacement (subsidence)
@@ -43,21 +43,21 @@ from typing import Any
 try:
     import numpy as np
     import torch
-    from botorch.models.gp_regression import SingleTaskGP
-    from botorch.models.model_list_gp_regression import ModelListGP
-    from botorch.models.transforms.outcome import Standardize
-    from botorch.fit import fit_gpytorch_mll
     from botorch.acquisition.multi_objective.monte_carlo import (
         qNoisyExpectedHypervolumeImprovement,
     )
+    from botorch.fit import fit_gpytorch_mll
+    from botorch.models.gp_regression import SingleTaskGP
+    from botorch.models.model_list_gp_regression import ModelListGP
+    from botorch.models.transforms.outcome import Standardize
     from botorch.optim import optimize_acqf
-    from botorch.utils.multi_objective.pareto import is_non_dominated
     from botorch.utils.multi_objective.hypervolume import Hypervolume
+    from botorch.utils.multi_objective.pareto import is_non_dominated
     from botorch.utils.sampling import draw_sobol_samples
     from botorch.utils.transforms import normalize, unnormalize
-    from gpytorch.mlls.sum_marginal_log_likelihood import SumMarginalLogLikelihood
     from gpytorch.kernels import MaternKernel, ScaleKernel
     from gpytorch.means import ConstantMean
+    from gpytorch.mlls.sum_marginal_log_likelihood import SumMarginalLogLikelihood
 except ImportError as exc:
     print(f"ERROR: Missing dependency - {exc}")
     print("Install with: pip install botorch gpytorch torch")
@@ -67,11 +67,11 @@ except ImportError as exc:
 # Constants
 # ---------------------------------------------------------------------------
 PARAM_BOUNDS_RAW = {
-    "permeability_log10": (-16.0, -12.0),
-    "young_modulus_log10": (8.0, 10.69897),
-    "biot_coefficient":   (0.3, 1.0),
-    "porosity":           (0.05, 0.45),
-    "poisson_ratio":      (0.1, 0.35),
+    "permeability_log10": (-15.0, -12.0),
+    "young_modulus_log10": (9.0, 10.69897),
+    "biot_coefficient":   (0.5, 1.0),
+    "porosity":           (0.05, 0.4),
+    "poisson_ratio":      (0.1, 0.4),
 }
 
 PARAM_NAMES = list(PARAM_BOUNDS_RAW.keys())
@@ -547,7 +547,7 @@ def main():
         with open(args.config) as f:
             config = json.load(f)
 
-    print(f"[BoTorch] Starting Bayesian optimization")
+    print("[BoTorch] Starting Bayesian optimization")
     print(f"  Run ID: {args.id}")
     print(f"  Budget: {args.n_evals} evaluations ({args.n_initial} initial)")
     print(f"  Output: {args.output_dir}")
@@ -562,7 +562,7 @@ def main():
 
     result = optimizer.run()
 
-    print(f"\n=== BoTorch Results ===")
+    print("\n=== BoTorch Results ===")
     print(f"  Pareto front solutions: {result['n_pareto']}")
     if result.get("best_min_displacement"):
         print(f"  Best min displacement: {result['best_min_displacement']['displacement']:.4e}")
@@ -572,7 +572,7 @@ def main():
         print(f"  Best max t90: {result['best_max_consolidation']['consolidation_time']:.4f}")
     print(f"  Elapsed: {result['elapsed_seconds']}s")
     if result.get("model_uncertainty"):
-        print(f"  Model uncertainty:")
+        print("  Model uncertainty:")
         for u in result["model_uncertainty"]:
             print(f"    {u['objective']}: mean_std={u['mean_std']:.4e}")
 

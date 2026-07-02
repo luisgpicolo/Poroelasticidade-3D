@@ -216,6 +216,7 @@ def extract_probe_line(
         the arc-length parameter [0, 1].
     """
     from scipy.spatial import cKDTree
+
     from solver.hdf5_manager import HDF5Manager
 
     mgr = HDF5Manager(hdf5_path)

@@ -52,7 +52,7 @@ def _load_simulation(sim_id: str, results_dir: Path | None = None) -> dict:
     fpath = rd / f"{sim_id}.json"
     if not fpath.exists():
         raise FileNotFoundError(f"Result file not found: {fpath}")
-    with open(fpath, "r", encoding="utf-8") as f:
+    with open(fpath, encoding="utf-8") as f:
         return json.load(f)
 
 

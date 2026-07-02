@@ -9,11 +9,10 @@ Both produce the same JSON output format so the frontend is agnostic.
 """
 import argparse
 import json
+import math
 import os
 import sys
 import time
-import math
-from pathlib import Path
 
 try:
     import numpy as np
@@ -361,12 +360,12 @@ def run_fenicsx_solver(config, sim_id, results_dir):
     5. Extract probe line data along the central axis
     6. Export results in the same JSON format as the analytical fallback
     """
+    import basix.ufl
     import dolfinx
     import dolfinx.fem as fem
     import dolfinx.mesh as dmesh
-    from mpi4py import MPI
     import ufl
-    import basix.ufl
+    from mpi4py import MPI
     from scipy.sparse import csr_matrix
     from scipy.sparse.linalg import spsolve
 

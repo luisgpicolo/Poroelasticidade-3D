@@ -7,11 +7,8 @@ logging through the MLflow Tracking and Model Registry APIs.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-from typing import Any
 
-from ..domain.entities import SurrogateModel, SurrogateModelType
-from ..domain.ports import ModelRegistryPort
+from ..domain.entities import SurrogateModel
 
 logger = logging.getLogger(__name__)
 

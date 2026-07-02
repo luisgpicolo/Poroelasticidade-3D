@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sys
 import warnings
 from pathlib import Path
@@ -43,9 +42,10 @@ except (ImportError, OSError):
     HAS_ARIMA = False
 
 try:
-    from statsmodels.tsa.statespace.sarimax import SARIMAX as _SARIMAX
-    from statsmodels.tsa.stattools import acf as _acf, pacf as _pacf
     from statsmodels.stats.diagnostic import acorr_ljungbox as _ljungbox
+    from statsmodels.tsa.statespace.sarimax import SARIMAX as _SARIMAX
+    from statsmodels.tsa.stattools import acf as _acf
+    from statsmodels.tsa.stattools import pacf as _pacf
     HAS_SARIMAX = True
 except (ImportError, OSError):
     HAS_SARIMAX = False
@@ -140,7 +140,7 @@ def _load_simulation(sim_id: str) -> dict:
     fpath = RESULTS_DIR / f"{sim_id}.json"
     if not fpath.exists():
         raise FileNotFoundError(f"Result file not found: {fpath}")
-    with open(fpath, "r", encoding="utf-8") as f:
+    with open(fpath, encoding="utf-8") as f:
         return json.load(f)
 
 

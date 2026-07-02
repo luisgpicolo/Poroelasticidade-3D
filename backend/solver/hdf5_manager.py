@@ -352,7 +352,7 @@ def write_solver_results(
 
     # Build per-step field arrays evaluated at mesh vertices
     from dolfinx import fem
-    from dolfinx.geometry import bb_tree, compute_collisions_points, compute_colliding_cells
+    from dolfinx.geometry import bb_tree, compute_colliding_cells, compute_collisions_points
 
     bb = bb_tree(domain, tdim)
     pts = coords.copy()

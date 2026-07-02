@@ -31,7 +31,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -68,7 +68,7 @@ N_FOURIER = 40       # Fourier series terms for Terzaghi solution
 # ---------------------------------------------------------------------------
 def latin_hypercube_sampling(
     n_samples: int,
-    bounds: List[Tuple[float, float, bool]],
+    bounds: list[tuple[float, float, bool]],
     seed: int = 42,
 ) -> np.ndarray:
     """Generate LHS samples with stratified random sampling.
@@ -117,7 +117,7 @@ def terzaghi_field_solution(
     n_z: int = N_Z,
     n_timesteps: int = N_TIMESTEPS,
     n_fourier: int = N_FOURIER,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute displacement, pressure and effective stress fields.
 
     Parameters
@@ -191,7 +191,7 @@ def terzaghi_field_solution(
 def terzaghi_metrics(
     k: float, E: float, nu: float, alpha: float, phi: float,
     n_fourier: int = N_FOURIER,
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     """Compute scalar targets: max_displacement, max_pressure, consolidation_time_90.
 
     Uses the same physics as the field solution but returns only summary
@@ -247,7 +247,7 @@ def create_split_indices(
     train_frac: float = 0.70,
     val_frac: float = 0.15,
     seed: int = 42,
-) -> Dict[str, List[int]]:
+) -> dict[str, list[int]]:
     """Create reproducible 70/15/15 split indices."""
     rng = np.random.default_rng(seed)
     indices = rng.permutation(n_samples)
@@ -264,7 +264,7 @@ def create_split_indices(
 # ---------------------------------------------------------------------------
 # Load params.yaml if available
 # ---------------------------------------------------------------------------
-def load_params(params_file: str | None) -> Dict[str, Any]:
+def load_params(params_file: str | None) -> dict[str, Any]:
     """Load parameters from params.yaml, falling back to defaults."""
     defaults = {
         "n_samples": 500,
@@ -550,7 +550,7 @@ def generate_dataset(
         "failed_samples": failed,
     }
 
-    print(f"       Writing metadata.json")
+    print("       Writing metadata.json")
     with open(str(metadata_path), "w") as f:
         json.dump(metadata, f, indent=2)
 

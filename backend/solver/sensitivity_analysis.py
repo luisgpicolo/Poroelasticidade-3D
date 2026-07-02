@@ -8,15 +8,15 @@ total-order (ST) sensitivity indices for three output metrics:
   - Maximum pressure at t_final
   - Time to 90% consolidation
 
-Parameters varied (5):
-  - Permeability k          [1e-16, 1e-12] m²   (log scale)
-  - Young's modulus E       [1e8,   50e9]  Pa    (log scale)
-  - Biot coefficient alpha  [0.3,   1.0]
-  - Porosity phi            [0.05,  0.45]
-  - Poisson's ratio nu      [0.1,   0.35]
+Parameters varied (5), matching params.yaml training_data.parameter_ranges:
+  - Permeability k          [1e-15, 1e-12] m²   (log scale)
+  - Young's modulus E       [1e9,   5e10]  Pa    (log scale)
+  - Biot coefficient alpha  [0.5,   1.0]
+  - Porosity phi            [0.05,  0.4]
+  - Poisson's ratio nu      [0.1,   0.4]
 
 Usage:
-    C:\\Python314\\python.exe sensitivity_analysis.py
+    python sensitivity_analysis.py
 """
 
 import json
@@ -25,21 +25,14 @@ import os
 import sys
 import time
 
-# ---------------------------------------------------------------------------
-# Ensure SALib (installed on D:\salib_env) is importable
-# ---------------------------------------------------------------------------
-SALIB_PATH = r"D:\salib_env"
-if SALIB_PATH not in sys.path:
-    sys.path.insert(0, SALIB_PATH)
-
 try:
     import numpy as np
-    from SALib.sample import sobol as sobol_sample
     from SALib.analyze import sobol as sobol_analyze
+    from SALib.sample import sobol as sobol_sample
 except ImportError as exc:
     print(f"ERROR: Missing dependency — {exc}")
     print("Install SALib with:")
-    print('  C:\\Python314\\python.exe -m pip install --target D:\\salib_env SALib')
+    print("  python -m pip install SALib")
     sys.exit(1)
 
 # ---------------------------------------------------------------------------
@@ -62,11 +55,11 @@ PROBLEM = {
     "num_vars": 5,
     "names": ["permeability", "young_modulus", "biot_coefficient", "porosity", "poisson_ratio"],
     "bounds": [
-        [-16, -12],   # log10(k)
-        [8, math.log10(50e9)],  # log10(E)  — 1e8 .. 5e10
-        [0.3, 1.0],   # alpha
-        [0.05, 0.45], # phi
-        [0.1, 0.35],  # nu
+        [-15, -12],   # log10(k)  — 1e-15 .. 1e-12
+        [9, math.log10(5e10)],  # log10(E)  — 1e9 .. 5e10
+        [0.5, 1.0],   # alpha
+        [0.05, 0.4],  # phi
+        [0.1, 0.4],   # nu
     ],
 }
 
@@ -171,13 +164,17 @@ def write_progress(current, total, status="running", extra=None):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main():
+def main(n_samples=None, seed=None):
     global _start_iso
     _start_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     t0 = time.time()
 
-    print(f"[sensitivity] Generating Saltelli samples (N={N_SAMPLES}, D={PROBLEM['num_vars']}) ...")
-    param_values = sobol_sample.sample(PROBLEM, N_SAMPLES, calc_second_order=False)
+    n_samples = n_samples if n_samples is not None else N_SAMPLES
+
+    print(f"[sensitivity] Generating Saltelli samples (N={n_samples}, D={PROBLEM['num_vars']}) ...")
+    param_values = sobol_sample.sample(
+        PROBLEM, n_samples, calc_second_order=False, seed=seed
+    )
     n_evals = param_values.shape[0]
     print(f"[sensitivity] Total evaluations: {n_evals}")
 
@@ -243,7 +240,7 @@ def main():
     # ---- Build result payload ----
     result = {
         "method": "sobol",
-        "n_samples": N_SAMPLES,
+        "n_samples": n_samples,
         "n_evaluations": int(n_evals),
         "elapsed_seconds": elapsed_total,
         "parameters": list(PROBLEM["names"]),

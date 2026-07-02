@@ -12,10 +12,10 @@ Uso:
   docker run -v ./results:/app/results poroelastic-solver python -m solver.test_wang_validation
 """
 
-import numpy as np
 import json
-import os
 from pathlib import Path
+
+import numpy as np
 
 # ─── Solução Analítica de Terzaghi ──────────────────────────────
 
@@ -95,7 +95,7 @@ mv = 1.0 / (K_dr + 4*G/3)               # Compressibility coefficient
 print("=" * 70)
 print("VALIDAÇÃO DO SOLVER — Consolidação Drenada de Berea Sandstone")
 print("=" * 70)
-print(f"\nParâmetros do material:")
+print("\nParâmetros do material:")
 print(f"  E = {E:.2e} Pa,  ν = {nu}")
 print(f"  k = {k:.2e} m²,  α = {alpha},  φ = {phi}")
 print(f"  G = {G:.2e} Pa,  K_dr = {K_dr:.2e} Pa")

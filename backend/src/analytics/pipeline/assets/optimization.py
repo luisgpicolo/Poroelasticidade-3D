@@ -11,6 +11,8 @@ from typing import Any
 
 import dagster
 
+from src.analytics.pipeline.resources import MLflowTrackerResource
+
 
 @dagster.asset(
     group_name="analysis",
@@ -24,7 +26,7 @@ import dagster
 def bayesian_optimization_results(
     context: dagster.AssetExecutionContext,
     sensitivity_indices: dict[str, Any],
-    mlflow_tracker: dagster.ResourceParam["MLflowTrackerResource"],
+    mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[dict[str, Any]]:
     """Run multi-objective Bayesian optimization.
 

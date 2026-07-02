@@ -1,2 +1,2 @@
 """Allow running as: python -m solver.test_wang_validation"""
-from solver.test_wang_validation import *
+import solver.test_wang_validation  # noqa: F401

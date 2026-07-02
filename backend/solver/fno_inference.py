@@ -19,22 +19,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
-
 import torch
-import torch.nn as nn
 
 # Local imports
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 from fno_model import FNO1d
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Inference Engine
@@ -89,10 +85,10 @@ class FNOInferenceEngine:
 
     def predict(
         self,
-        params: Dict[str, float],
+        params: dict[str, float],
         n_z: int = 21,
         n_t: int = 50,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Predict fields for a given set of material parameters.
 
         Args:
@@ -161,7 +157,7 @@ class FNOInferenceEngine:
 
         # Build output
         field_names = ["displacement_z", "pressure", "effective_stress"]
-        result: Dict[str, Any] = {
+        result: dict[str, Any] = {
             "input_parameters": params,
             "mesh": {
                 "z_coordinates": z_phys.tolist(),
@@ -205,7 +201,7 @@ class FNOEnsemble:
         device:      Compute device.
     """
 
-    def __init__(self, model_paths: List[str], device: str = "auto") -> None:
+    def __init__(self, model_paths: list[str], device: str = "auto") -> None:
         self.engines = [
             FNOInferenceEngine(path, device=device) for path in model_paths
         ]
@@ -214,10 +210,10 @@ class FNOEnsemble:
 
     def predict_with_uncertainty(
         self,
-        params: Dict[str, float],
+        params: dict[str, float],
         n_z: int = 21,
         n_t: int = 50,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Predict fields with uncertainty estimates.
 
         Returns:
@@ -236,7 +232,7 @@ class FNOEnsemble:
 
         # Aggregate field predictions
         field_names = list(all_predictions[0]["fields"].keys())
-        result: Dict[str, Any] = {
+        result: dict[str, Any] = {
             "input_parameters": params,
             "mesh": all_predictions[0]["mesh"],
             "time_steps": all_predictions[0]["time_steps"],
@@ -273,7 +269,7 @@ def benchmark_vs_fem(
     engine: FNOInferenceEngine,
     n_runs: int = 100,
     fem_time_per_sample_s: float = 10.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Benchmark FNO inference speed against FEM solver.
 
     Args:

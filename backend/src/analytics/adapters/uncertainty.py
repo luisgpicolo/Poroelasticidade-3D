@@ -11,9 +11,12 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .deepxde_surrogate import FNO1dMCDropout
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +69,7 @@ class GPUncertaintyAdapter:
 
     def predict_with_uncertainty(
         self, X: np.ndarray
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run GP inference and return predictions + std for each target.
 
         Args:
@@ -90,8 +93,8 @@ class GPUncertaintyAdapter:
         scaler_X = joblib.load(os.path.join(self._model_dir, "scaler_X.joblib"))
         X_scaled = scaler_X.transform(np.atleast_2d(X))
 
-        predictions: Dict[str, list] = {}
-        uncertainty: Dict[str, list] = {}
+        predictions: dict[str, list] = {}
+        uncertainty: dict[str, list] = {}
 
         for t_name in _GP_TARGET_NAMES:
             gp = joblib.load(
@@ -119,12 +122,13 @@ class FNOUncertaintyAdapter:
 
     def __init__(self, model_path: str | None = None) -> None:
         self._model_path = model_path
-        self._model = None
+        self._model: FNO1dMCDropout | None = None
         self._device = None
 
-    def _load_model(self) -> None:
+    def _load_model(self) -> FNO1dMCDropout:
         """Load the FNO checkpoint with MC Dropout layers."""
         import torch
+
         from .deepxde_surrogate import FNO1dMCDropout
 
         self._device = torch.device(
@@ -136,7 +140,7 @@ class FNOUncertaintyAdapter:
         )
         cfg = checkpoint.get("config", {})
 
-        self._model = FNO1dMCDropout(
+        model = FNO1dMCDropout(
             in_channels=cfg.get("in_channels", 7),
             out_channels=cfg.get("out_channels", 3),
             modes=cfg.get("modes", 12),
@@ -144,15 +148,17 @@ class FNOUncertaintyAdapter:
             n_layers=cfg.get("n_layers", 4),
             dropout_p=cfg.get("dropout_p", 0.1),
         )
-        self._model.load_state_dict(checkpoint["model_state_dict"])
-        self._model.to(self._device)
+        model.load_state_dict(checkpoint["model_state_dict"])
+        model.to(self._device)
+        self._model = model
         logger.info("FNO MC-Dropout model loaded from %s", self._model_path)
+        return model
 
     def predict_with_uncertainty(
         self,
-        params: Dict[str, float],
+        params: dict[str, float],
         n_mc: int = 50,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run MC-Dropout forward passes and aggregate statistics.
 
         Args:
@@ -173,8 +179,9 @@ class FNOUncertaintyAdapter:
                 "Train and export the FNO model first."
             )
 
-        if self._model is None:
-            self._load_model()
+        model = self._model
+        if model is None:
+            model = self._load_model()
 
         # Build input tensor: (1, n_z, in_channels)
         param_order = [
@@ -193,11 +200,11 @@ class FNOUncertaintyAdapter:
         x_t = torch.tensor(x_np, dtype=torch.float32).unsqueeze(0).to(self._device)
 
         # Enable dropout for MC inference
-        self._model.train()
+        model.train()
         predictions = []
         with torch.no_grad():
             for _ in range(n_mc):
-                y_pred = self._model(x_t)
+                y_pred = model(x_t)
                 predictions.append(y_pred.squeeze(0).cpu().numpy())
 
         preds = np.stack(predictions, axis=0)  # (n_mc, n_z, out_ch)

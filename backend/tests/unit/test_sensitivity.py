@@ -98,12 +98,12 @@ class TestSobolIndexProperties:
     def test_sobol_indices_computed_with_salib(self):
         """Run a small Sobol analysis and verify index properties."""
         try:
-            from SALib.sample import sobol as sobol_sample
             from SALib.analyze import sobol as sobol_analyze
+            from SALib.sample import sobol as sobol_sample
         except ImportError:
             pytest.skip("SALib not installed")
 
-        from solver.sensitivity_analysis import PROBLEM, LOG_SCALE_INDICES
+        from solver.sensitivity_analysis import LOG_SCALE_INDICES, PROBLEM
 
         # Small sample for speed
         param_values = sobol_sample.sample(PROBLEM, 16, calc_second_order=False)

@@ -1,0 +1,19 @@
+# docker-compose.auth.yml
+# Override file that enables the authenticated mode (Keycloak).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.auth.yml up -d
+#   (or: make dev-auth)
+#
+# It sets KEYCLOAK_ENABLED=true on the backend and makes it wait for the
+# keycloak / keycloak-db services defined in the main compose file.
+
+version: "3.9"
+
+services:
+  backend:
+    environment:
+      KEYCLOAK_ENABLED: "true"
+    depends_on:
+      keycloak:
+        condition: service_healthy

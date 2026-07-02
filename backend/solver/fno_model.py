@@ -28,13 +28,9 @@ Usage:
 
 from __future__ import annotations
 
-import math
-from typing import Optional
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Spectral Convolution Layers
@@ -520,13 +516,10 @@ class BiotPhysicsLoss(nn.Module):
             Scalar physics loss.
         """
         dz = z[1] - z[0]
-        batch = pred.shape[0]
 
-        u_z = pred[:, :, :, 0]     # (B, T, Z)
         p = pred[:, :, :, 1]       # (B, T, Z)
 
         # Spatial gradients via central differences
-        dp_dz = (p[:, :, 2:] - p[:, :, :-2]) / (2.0 * dz)          # (B, T, Z-2)
         d2p_dz2 = (p[:, :, 2:] - 2*p[:, :, 1:-1] + p[:, :, :-2]) / (dz**2)
 
         # Temporal gradient (forward difference)
@@ -553,7 +546,7 @@ class BiotPhysicsLoss(nn.Module):
 # Utility: model summary
 # ═══════════════════════════════════════════════════════════════════════════
 
-def model_summary(model: nn.Module, input_shape: Optional[tuple] = None) -> str:
+def model_summary(model: nn.Module, input_shape: tuple | None = None) -> str:
     """Return a string summarising the model architecture."""
     lines = [f"{'Layer':<40} {'Shape':<25} {'Params':>10}"]
     lines.append("-" * 78)

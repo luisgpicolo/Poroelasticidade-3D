@@ -9,12 +9,10 @@ An index is maintained at results/experiments/index.json
 """
 
 import json
-import os
-import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 
@@ -33,7 +31,7 @@ def _ensure_dirs() -> None:
     EXPERIMENTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _load_index() -> List[Dict[str, Any]]:
+def _load_index() -> list[dict[str, Any]]:
     """Load the experiment index (or create an empty one)."""
     _ensure_dirs()
     if INDEX_FILE.exists():
@@ -44,7 +42,7 @@ def _load_index() -> List[Dict[str, Any]]:
     return []
 
 
-def _save_index(index: List[Dict[str, Any]]) -> None:
+def _save_index(index: list[dict[str, Any]]) -> None:
     """Persist the experiment index."""
     _ensure_dirs()
     INDEX_FILE.write_text(
@@ -55,7 +53,7 @@ def _save_index(index: List[Dict[str, Any]]) -> None:
 
 def _generate_id() -> str:
     """Create a unique experiment ID with timestamp prefix."""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    ts = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     short_uuid = uuid.uuid4().hex[:8]
     return f"exp-{ts}-{short_uuid}"
 
@@ -65,13 +63,13 @@ def _generate_id() -> str:
 
 def log_experiment(
     name: str,
-    params: Optional[Dict[str, Any]] = None,
-    metrics: Optional[Dict[str, Any]] = None,
-    artifacts: Optional[List[str]] = None,
-    tags: Optional[List[str]] = None,
-    duration_s: Optional[float] = None,
+    params: dict[str, Any] | None = None,
+    metrics: dict[str, Any] | None = None,
+    artifacts: list[str] | None = None,
+    tags: list[str] | None = None,
+    duration_s: float | None = None,
     status: str = "completed",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Log a single experiment run.
 
@@ -99,9 +97,9 @@ def log_experiment(
     _ensure_dirs()
 
     experiment_id = _generate_id()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
-    record: Dict[str, Any] = {
+    record: dict[str, Any] = {
         "id": experiment_id,
         "name": name,
         "tags": [t for t in (tags or []) if t in VALID_TAGS] or ["simulation"],
@@ -138,13 +136,13 @@ def log_experiment(
     return record
 
 
-def list_experiments() -> List[Dict[str, Any]]:
+def list_experiments() -> list[dict[str, Any]]:
     """Return all experiments from the index, newest first."""
     index = _load_index()
     return sorted(index, key=lambda e: e.get("created_at", ""), reverse=True)
 
 
-def get_experiment(experiment_id: str) -> Optional[Dict[str, Any]]:
+def get_experiment(experiment_id: str) -> dict[str, Any] | None:
     """Load the full record for a single experiment."""
     exp_file = EXPERIMENTS_DIR / f"{experiment_id}.json"
     if not exp_file.exists():
@@ -155,7 +153,7 @@ def get_experiment(experiment_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def compare_experiments(ids: List[str]) -> Dict[str, Any]:
+def compare_experiments(ids: list[str]) -> dict[str, Any]:
     """
     Compare metrics across multiple experiments.
 
@@ -186,7 +184,7 @@ def compare_experiments(ids: List[str]) -> Dict[str, Any]:
 
     comparison_table = []
     for m in metric_names:
-        row: Dict[str, Any] = {"metric": m, "values": {}}
+        row: dict[str, Any] = {"metric": m, "values": {}}
         for exp in experiments:
             row["values"][exp["id"]] = exp["metrics"].get(m)
         comparison_table.append(row)
@@ -198,7 +196,7 @@ def compare_experiments(ids: List[str]) -> Dict[str, Any]:
     }
 
 
-def get_summary() -> Dict[str, Any]:
+def get_summary() -> dict[str, Any]:
     """
     Return summary statistics across all experiments.
 
@@ -213,9 +211,9 @@ def get_summary() -> Dict[str, Any]:
     total = len(index)
     total_time = sum(e.get("duration_s") or 0 for e in index)
 
-    by_type: Dict[str, int] = {}
-    best_r2: Optional[float] = None
-    best_opt: Optional[float] = None
+    by_type: dict[str, int] = {}
+    best_r2: float | None = None
+    best_opt: float | None = None
 
     for entry in index:
         for tag in entry.get("tags", []):
@@ -244,9 +242,9 @@ def get_summary() -> Dict[str, Any]:
 # ── Internal helpers ─────────────────────────────────────────────────────────
 
 
-def _pick_key_metric(metrics: Dict[str, Any]) -> Dict[str, Any]:
+def _pick_key_metric(metrics: dict[str, Any]) -> dict[str, Any]:
     """Extract the most representative metric for the index table."""
-    key: Dict[str, Any] = {}
+    key: dict[str, Any] = {}
     for k in ("r2", "R2", "r_squared", "r2_score"):
         if k in metrics:
             key["r2"] = metrics[k]

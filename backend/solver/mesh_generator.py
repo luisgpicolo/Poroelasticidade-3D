@@ -14,11 +14,9 @@ Supported element types
 
 from __future__ import annotations
 
-from mpi4py import MPI
-
 import numpy as np
 from dolfinx import mesh as dmesh
-
+from mpi4py import MPI
 
 # Map user-facing element names to (CellType, geometric_degree) pairs.
 _ELEMENT_MAP: dict[str, tuple[dmesh.CellType, int]] = {

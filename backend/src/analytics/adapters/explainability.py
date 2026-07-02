@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 
@@ -65,7 +65,7 @@ class ExplainabilityAdapter:
         X_explain: np.ndarray,
         n_samples: int = 100,
         background: np.ndarray | None = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compute KernelSHAP values for ``X_explain``.
 
         Args:
@@ -99,7 +99,7 @@ class ExplainabilityAdapter:
         num_features: int = 5,
         num_samples: int = 500,
         background: np.ndarray | None = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compute a LIME explanation for a single instance.
 
         Args:
@@ -139,7 +139,7 @@ class ExplainabilityAdapter:
         output_dir: str,
         n_samples: int = 100,
         background: np.ndarray | None = None,
-    ) -> List[str]:
+    ) -> list[str]:
         """Generate SHAP summary and dependence plots.
 
         Returns:

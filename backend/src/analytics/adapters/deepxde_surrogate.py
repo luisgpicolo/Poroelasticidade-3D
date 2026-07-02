@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import io
 import logging
-import math
+import os
+
+# ---------------------------------------------------------------------------
+# Import FNO architecture and physics loss from solver module
+# ---------------------------------------------------------------------------
+import sys
 import time
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -28,13 +33,6 @@ from ..domain.entities import (
     TrainingRun,
     TrainingStatus,
 )
-from ..domain.ports import MLModelPort
-
-# ---------------------------------------------------------------------------
-# Import FNO architecture and physics loss from solver module
-# ---------------------------------------------------------------------------
-import sys
-import os
 
 _SOLVER_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "solver")
@@ -42,7 +40,7 @@ _SOLVER_DIR = os.path.abspath(
 if _SOLVER_DIR not in sys.path:
     sys.path.insert(0, _SOLVER_DIR)
 
-from fno_model import FNO1d, BiotPhysicsLoss  # noqa: E402
+from fno_model import FNO1d  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +142,7 @@ class BiotPINN(nn.Module):
         self,
         in_dim: int = 7,
         out_dim: int = 3,
-        layers: Optional[List[int]] = None,
+        layers: list[int] | None = None,
     ) -> None:
         super().__init__()
         if layers is None:
@@ -268,7 +266,7 @@ class BiotPDEResidualLoss(nn.Module):
 
 def _compute_test_metrics(
     pred: np.ndarray, target: np.ndarray,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Compute R2, relative L2, MAE, RMSE on test set."""
     diff = pred - target
     ss_res = np.sum(diff ** 2)
@@ -427,7 +425,7 @@ class DeepXDESurrogate:
         model_id: str,
         params: dict[str, float],
         n_samples: int = 50,
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Run MC Dropout inference for uncertainty quantification.
 
         Enables dropout at inference time and runs N stochastic forward
@@ -569,7 +567,7 @@ class DeepXDESurrogate:
         """Train a Fourier Neural Operator with MC Dropout.
 
         Creates an FNO1dMCDropout model, splits data 70/15/15, trains
-        with Adam + cosine annealing, relative L2 + BiotPhysicsLoss,
+        with Adam + cosine annealing, relative L2 loss,
         early stopping on validation loss, and computes test metrics.
 
         Args:
@@ -587,9 +585,8 @@ class DeepXDESurrogate:
         epochs = config.get("epochs", 500)
         lr = config.get("learning_rate", 1e-3)
         batch_size = config.get("batch_size", 32)
-        physics_weight = config.get("physics_weight", 0.1)
         dropout_p = config.get("dropout_p", 0.1)
-        patience = config.get("patience", 50)
+        patience = config.get("patience", 10)
         n_inputs = config.get("n_inputs", data.shape[1] - 3)
         n_outputs = data.shape[1] - n_inputs
         grid_size = config.get("grid_size", data.shape[0])
@@ -635,14 +632,13 @@ class DeepXDESurrogate:
 
         # --- Loss, optimizer, scheduler ---
         data_loss_fn = RelativeL2Loss()
-        physics_loss_fn = BiotPhysicsLoss(weight=physics_weight)
         optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-5)
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=epochs, eta_min=lr * 0.01,
         )
 
         # --- Training loop ---
-        loss_history: Dict[str, list] = {
+        loss_history: dict[str, list] = {
             "train_loss": [], "val_loss": [], "lr": [],
         }
         best_val_loss = float("inf")
@@ -821,7 +817,7 @@ class DeepXDESurrogate:
         batch_size = config.get("batch_size", 64)
         pde_weight = config.get("pde_weight", 1.0)
         data_weight = config.get("data_weight", 1.0)
-        patience = config.get("patience", 200)
+        patience = config.get("patience", 10)
         n_inputs = config.get("n_inputs", data.shape[1] - 3)
         n_outputs = data.shape[1] - n_inputs
 
@@ -866,7 +862,7 @@ class DeepXDESurrogate:
         )
 
         # --- Training loop ---
-        loss_history: Dict[str, list] = {
+        loss_history: dict[str, list] = {
             "train_loss": [], "val_loss": [],
             "pde_loss": [], "data_loss": [], "lr": [],
         }

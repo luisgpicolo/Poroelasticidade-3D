@@ -7,7 +7,7 @@ and poroelastic parameters (Biot modulus, hydraulic conductivity, etc.).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass

@@ -25,7 +25,6 @@ import math
 import os
 import sys
 import time
-from typing import Tuple
 
 import numpy as np
 
@@ -112,7 +111,7 @@ def latin_hypercube_sampling(
 # ---------------------------------------------------------------------------
 def terzaghi_field_solution(
     k: float, E: float, nu: float, alpha: float, phi: float,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute displacement, pressure and effective stress fields.
 
     Returns:

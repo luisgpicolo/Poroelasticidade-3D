@@ -16,8 +16,8 @@ from typing import Any
 import numpy as np
 
 try:
-    from SALib.sample import sobol as sobol_sample
     from SALib.analyze import sobol as sobol_analyze
+    from SALib.sample import sobol as sobol_sample
 except ImportError:
     sobol_sample = None  # type: ignore[assignment]
     sobol_analyze = None  # type: ignore[assignment]
@@ -93,15 +93,15 @@ else:
 # ---------------------------------------------------------------------------
 # Default problem definition (matches solver/sensitivity_analysis.py)
 # ---------------------------------------------------------------------------
-DEFAULT_PROBLEM = {
+DEFAULT_PROBLEM: dict[str, Any] = {
     "num_vars": 5,
     "names": ["permeability", "young_modulus", "biot_coefficient", "porosity", "poisson_ratio"],
     "bounds": [
-        [-16, -12],                    # log10(k)
-        [8, math.log10(50e9)],         # log10(E)
-        [0.3, 1.0],                    # alpha
-        [0.05, 0.45],                  # phi
-        [0.1, 0.35],                   # nu
+        [-15, -12],                    # log10(k)
+        [9, math.log10(5e10)],         # log10(E)
+        [0.5, 1.0],                    # alpha
+        [0.05, 0.4],                   # phi
+        [0.1, 0.4],                    # nu
     ],
 }
 

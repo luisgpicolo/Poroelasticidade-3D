@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import math
-import sys
 
 import pytest
 
 # solver.optimization calls sys.exit(1) when optuna is not installed,
 # so we must guard the import to avoid crashing test collection.
 try:
-    from solver.optimization import terzaghi_metrics, suggest_params, PARAM_RANGES, LOG_SCALE_PARAMS
+    from solver.optimization import LOG_SCALE_PARAMS, PARAM_RANGES, terzaghi_metrics
     _HAS_OPTIMIZATION = True
 except (ImportError, SystemExit):
     _HAS_OPTIMIZATION = False

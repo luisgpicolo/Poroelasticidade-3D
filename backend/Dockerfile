@@ -12,8 +12,10 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml ./
+# [explainability] extra: SHAP/LIME for the explainability endpoints
+# (torch-free — the full [ml] extra lives in the worker/dagster images)
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --prefix=/install .
+    pip install --no-cache-dir --prefix=/install ".[explainability]"
 
 # -- Stage 2: runtime ---------------------------------------------------------
 FROM python:3.11-slim AS runtime

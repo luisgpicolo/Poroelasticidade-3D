@@ -5,12 +5,12 @@ Multi-Objective Evolutionary Optimization using DEAP (NSGA-II).
 Optimizes 3D poroelastic reservoir parameters using the NSGA-II algorithm
 with crowding distance for Pareto front approximation.
 
-Decision variables (5):
-  - Permeability k          [1e-16, 1e-12] m^2
-  - Young's modulus E       [1e8,   50e9]  Pa
-  - Biot coefficient alpha  [0.3,   1.0]
-  - Porosity phi            [0.05,  0.45]
-  - Poisson's ratio nu      [0.1,   0.35]
+Decision variables (5), matching params.yaml training_data.parameter_ranges:
+  - Permeability k          [1e-15, 1e-12] m^2
+  - Young's modulus E       [1e9,   5e10]  Pa
+  - Biot coefficient alpha  [0.5,   1.0]
+  - Porosity phi            [0.05,  0.4]
+  - Poisson's ratio nu      [0.1,   0.4]
 
 Objectives (3):
   1. Minimize maximum surface displacement (subsidence)
@@ -42,8 +42,8 @@ from typing import Any
 # DEAP imports
 # ---------------------------------------------------------------------------
 try:
-    from deap import base, creator, tools, algorithms
     import numpy as np
+    from deap import base, creator, tools
 except ImportError as exc:
     print(f"ERROR: Missing dependency - {exc}")
     print("Install with: pip install deap numpy")
@@ -55,11 +55,11 @@ except ImportError as exc:
 # Bounds: (min, max) for each decision variable in normalised [0,1] space
 # Actual parameters are decoded from normalised representation
 PARAM_BOUNDS = {
-    "permeability_log10": (-16.0, -12.0),    # log10(k in m^2)
-    "young_modulus_log10": (8.0, 10.69897),  # log10(E in Pa), 1e8..50e9
-    "biot_coefficient":   (0.3, 1.0),
-    "porosity":           (0.05, 0.45),
-    "poisson_ratio":      (0.1, 0.35),
+    "permeability_log10": (-15.0, -12.0),    # log10(k in m^2)
+    "young_modulus_log10": (9.0, 10.69897),  # log10(E in Pa), 1e9..5e10
+    "biot_coefficient":   (0.5, 1.0),
+    "porosity":           (0.05, 0.4),
+    "poisson_ratio":      (0.1, 0.4),
 }
 
 PARAM_NAMES = list(PARAM_BOUNDS.keys())
@@ -583,7 +583,7 @@ def main():
         with open(args.config) as f:
             config = json.load(f)
 
-    print(f"[NSGA-II] Starting evolutionary optimization")
+    print("[NSGA-II] Starting evolutionary optimization")
     print(f"  Run ID: {args.id}")
     print(f"  Population: {args.pop_size}, Generations: {args.n_gen}")
     print(f"  Output: {args.output_dir}")
@@ -599,7 +599,7 @@ def main():
     result = optimizer.run()
 
     # Summary
-    print(f"\n=== NSGA-II Results ===")
+    print("\n=== NSGA-II Results ===")
     print(f"  Pareto front solutions: {result['n_pareto']}")
     if result.get("best_min_displacement"):
         print(f"  Best min displacement: {result['best_min_displacement']['displacement']:.4e}")

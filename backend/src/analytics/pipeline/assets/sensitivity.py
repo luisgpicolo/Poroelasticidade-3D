@@ -12,6 +12,8 @@ from typing import Any
 import dagster
 import numpy as np
 
+from src.analytics.pipeline.resources import MLflowTrackerResource
+
 
 @dagster.asset(
     group_name="analysis",
@@ -25,7 +27,7 @@ import numpy as np
 def sensitivity_indices(
     context: dagster.AssetExecutionContext,
     trained_surrogate_models: dict[str, Any],
-    mlflow_tracker: dagster.ResourceParam["MLflowTrackerResource"],
+    mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[dict[str, Any]]:
     """Compute first-order and total-order Sobol sensitivity indices.
 

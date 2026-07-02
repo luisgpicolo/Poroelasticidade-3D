@@ -14,12 +14,10 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
 from xml.dom import minidom
 from xml.etree import ElementTree as ET
 
 import h5py
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +110,7 @@ class XDMFWriter:
             grid = ET.SubElement(collection, "Grid", Name=f"Step_{ti:06d}")
 
             # Time
-            time_el = ET.SubElement(grid, "Time", Value=f"{times[ti]:.10e}")
+            ET.SubElement(grid, "Time", Value=f"{times[ti]:.10e}")
 
             # Topology
             topo_el = ET.SubElement(
@@ -263,7 +261,7 @@ class XDMFWriter:
 
         # -- Write prettified XML ------------------------------------------
         rough_string = ET.tostring(xdmf, encoding="unicode")
-        dom = minidom.parseString(rough_string)
+        dom = minidom.parseString(rough_string)  # noqa: S318
         pretty_xml = dom.toprettyxml(indent="  ", encoding=None)
 
         # Remove extra XML declaration line minidom adds

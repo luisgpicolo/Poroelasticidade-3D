@@ -7,15 +7,14 @@ datasets for surrogate model training.
 
 from __future__ import annotations
 
-import json
 import math
 import time
-from pathlib import Path
-from typing import Any
 
 import dagster
 import numpy as np
 import numpy.typing as npt
+
+from src.analytics.pipeline.resources import MLflowTrackerResource
 
 
 def _terzaghi_metrics(
@@ -133,7 +132,7 @@ def _latin_hypercube_sample(
 )
 def training_features(
     context: dagster.AssetExecutionContext,
-    mlflow_tracker: dagster.ResourceParam["MLflowTrackerResource"],
+    mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[npt.NDArray[np.float64]]:
     """Generate LHS parameter samples for FEM training data.
 
@@ -145,12 +144,13 @@ def training_features(
     n_samples = config.get("n_samples", 200)
     seed = config.get("random_seed", 42)
 
+    # Bounds match params.yaml training_data.parameter_ranges
     bounds = [
-        (1e-16, 1e-12, True),    # permeability (log scale)
-        (1e8, 50e9, True),       # young_modulus (log scale)
-        (0.3, 1.0, False),       # biot_coefficient
-        (0.05, 0.45, False),     # porosity
-        (0.1, 0.35, False),      # poisson_ratio
+        (1e-15, 1e-12, True),    # permeability (log scale)
+        (1e9, 5e10, True),       # young_modulus (log scale)
+        (0.5, 1.0, False),       # biot_coefficient
+        (0.05, 0.4, False),      # porosity
+        (0.1, 0.4, False),       # poisson_ratio
     ]
 
     context.log.info("Generating %d LHS samples with seed=%d", n_samples, seed)
@@ -189,7 +189,7 @@ def training_features(
 def training_targets(
     context: dagster.AssetExecutionContext,
     training_features: npt.NDArray[np.float64],
-    mlflow_tracker: dagster.ResourceParam["MLflowTrackerResource"],
+    mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[dict[str, npt.NDArray[np.float64]]]:
     """Run FEM/analytical simulations to generate training targets.
 

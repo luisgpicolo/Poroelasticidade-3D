@@ -1,4 +1,4 @@
-.PHONY: dev dev-core down test lint format migrate seed clean build frontend-dev backend-dev worker-dev
+.PHONY: dev dev-core dev-auth down test lint format migrate seed clean build frontend-dev backend-dev worker-dev fem-dataset
 
 # ---------------------------------------------------------------------------
 # Docker Compose
@@ -9,6 +9,9 @@ dev: ## Start all services in background
 
 dev-core: ## Start core services only (postgres, redis, minio, backend, worker, frontend)
 	./scripts/start-dev.sh
+
+dev-auth: ## Start all services with Keycloak authentication enabled
+	docker compose -f docker-compose.yml -f docker-compose.auth.yml up -d
 
 down: ## Stop all services
 	docker compose down
@@ -34,6 +37,14 @@ backend-dev: ## Run FastAPI dev server locally
 
 worker-dev: ## Run Celery worker locally
 	cd backend && PYTHONPATH=. celery -A src.simulation.adapters.celery_tasks:celery_app worker --loglevel=info
+
+# ---------------------------------------------------------------------------
+# ML datasets
+# ---------------------------------------------------------------------------
+
+fem-dataset: ## Generate the FEniCSx FEM training dataset inside the worker image
+	docker compose run --rm --no-deps -v "$(CURDIR)/data:/app/data" worker \
+		python solver/generate_fem_dataset.py --output-dir /app/data/training/fem
 
 # ---------------------------------------------------------------------------
 # Testing

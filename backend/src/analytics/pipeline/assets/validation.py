@@ -8,12 +8,13 @@ metrics and generating comparison plots.
 from __future__ import annotations
 
 import math
-import time
 from typing import Any
 
 import dagster
 import numpy as np
 import numpy.typing as npt
+
+from src.analytics.pipeline.resources import MLflowTrackerResource
 
 
 def _terzaghi_metrics(
@@ -70,7 +71,7 @@ def surrogate_validation_report(
     trained_surrogate_models: dict[str, Any],
     training_features: npt.NDArray[np.float64],
     training_targets: dict[str, npt.NDArray[np.float64]],
-    mlflow_tracker: dagster.ResourceParam["MLflowTrackerResource"],
+    mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[dict[str, Any]]:
     """Validate surrogate models against FEM reference solutions.
 
@@ -86,7 +87,6 @@ def surrogate_validation_report(
     - Average relative L2 error < 10% for displacement
     - R-squared > 0.90 on validation set
     """
-    from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
     from sklearn.preprocessing import StandardScaler
 
     n_validation = 20
@@ -96,12 +96,13 @@ def surrogate_validation_report(
 
     # Generate validation parameter combinations
     X_val = np.zeros((n_validation, 5))
+    # Bounds match params.yaml training_data.parameter_ranges
     bounds = [
-        (1e-16, 1e-12, True),
-        (1e8, 50e9, True),
-        (0.3, 1.0, False),
-        (0.05, 0.45, False),
-        (0.1, 0.35, False),
+        (1e-15, 1e-12, True),
+        (1e9, 5e10, True),
+        (0.5, 1.0, False),
+        (0.05, 0.4, False),
+        (0.1, 0.4, False),
     ]
     for j, (lo, hi, log_scale) in enumerate(bounds):
         if log_scale:
@@ -130,7 +131,6 @@ def surrogate_validation_report(
 
     scaler_X = StandardScaler()
     scaler_X.fit(X_train)
-    X_val_s = scaler_X.transform(X_val)
 
     target_names = ["max_displacement", "max_pressure", "consolidation_time"]
     best_model = trained_surrogate_models.get("best_model", "random_forest")
