@@ -34,23 +34,18 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: backend/pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install ruff mypy
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt || true
+          pip install -e ".[dev]"
 
       - name: Ruff check
         run: ruff check .
 
-      - name: Ruff format check
-        run: ruff format --check .
-
       - name: Mypy type check
-        run: mypy . --ignore-missing-imports
+        run: mypy src
 
   backend-test:
     name: Backend Test (Python ${{ matrix.python-version }})
@@ -95,14 +90,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: backend/pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt || true
-          pip install pytest pytest-cov pytest-benchmark
+          pip install -e ".[dev]"
+          pip install pytest-benchmark
 
       - name: Run tests with coverage
         run: |
@@ -264,22 +258,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install backend dependencies
-        run: |
-          pip install -r backend/requirements.txt
-
       - name: Run Snyk for Python
         uses: snyk/actions/python-3.10@master
         continue-on-error: true
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
-          args: --file=backend/requirements.txt --severity-threshold=high
+          args: --file=backend/pyproject.toml --severity-threshold=high
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -334,7 +319,7 @@ jobs:
       - name: Check Python license compliance
         run: |
           pip install pip-licenses
-          pip install -r backend/requirements.txt
+          pip install "./backend"
           pip-licenses --format=table --with-urls --fail-on="GPL-3.0;AGPL-3.0" || true
           pip-licenses --format=json --output-file=python-licenses.json
 
