@@ -269,8 +269,8 @@ def _compute_test_metrics(
 ) -> dict[str, float]:
     """Compute R2, relative L2, MAE, RMSE on test set."""
     diff = pred - target
-    ss_res = np.sum(diff ** 2)
-    ss_tot = np.sum((target - target.mean()) ** 2)
+    ss_res = float(np.sum(diff ** 2))
+    ss_tot = float(np.sum((target - target.mean()) ** 2))
     r2 = 1.0 - ss_res / (ss_tot + 1e-10)
     rel_l2 = float(np.linalg.norm(diff) / (np.linalg.norm(target) + 1e-10))
     mae = float(np.abs(diff).mean())

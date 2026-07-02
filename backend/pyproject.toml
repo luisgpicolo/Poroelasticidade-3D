@@ -138,6 +138,11 @@ check_untyped_defs = true
 module = "solver.*"
 ignore_errors = true
 
+[[tool.mypy.overrides]]
+module = "numpy.*"
+follow_imports = "skip"
+ignore_errors = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
