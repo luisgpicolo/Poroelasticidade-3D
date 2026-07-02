@@ -171,7 +171,7 @@ class MinIOClient:
         file_path: str | Path,
         content_type: str = "application/octet-stream",
         bucket: str | None = None,
-        metadata: dict[str, str] | None = None,
+        metadata: dict[str, str | list[str] | tuple[str]] | None = None,
     ) -> str:
         """Upload a local file to MinIO.
 

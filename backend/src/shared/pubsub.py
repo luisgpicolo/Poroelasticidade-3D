@@ -16,7 +16,7 @@ import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 import redis.asyncio as aioredis
 
@@ -287,7 +287,7 @@ def publish_sync(
 
     client = sync_redis.Redis.from_url(redis_url, decode_responses=True)
     try:
-        count: int = client.publish(channel, message)
+        count = cast(int, client.publish(channel, message))
         return count
     finally:
         client.close()

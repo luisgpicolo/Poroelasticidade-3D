@@ -15,7 +15,7 @@ import logging
 import math
 import os
 import time as _time
-from typing import Any
+from typing import Any, cast
 
 import redis
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -71,7 +71,7 @@ def _write_results(sim_id: str, data: dict) -> None:
 def _read_progress(sim_id: str) -> dict | None:
     try:
         r = _redis_client()
-        val = r.get(f"solver:{sim_id}:progress")
+        val = cast("str | None", r.get(f"solver:{sim_id}:progress"))
         r.close()
         return json.loads(val) if val else None
     except Exception:
@@ -81,7 +81,7 @@ def _read_progress(sim_id: str) -> dict | None:
 def _read_results(sim_id: str) -> dict | None:
     try:
         r = _redis_client()
-        val = r.get(f"solver:{sim_id}:results")
+        val = cast("str | None", r.get(f"solver:{sim_id}:results"))
         r.close()
         return json.loads(val) if val else None
     except Exception:
@@ -315,7 +315,7 @@ async def list_solver_runs(current_user: User = Depends(get_current_user)):
     """List all solver runs from Redis."""
     try:
         r = _redis_client()
-        keys = r.keys("solver:fem-*:progress")
+        keys = cast("list[str]", r.keys("solver:fem-*:progress"))
         r.close()
         runs = []
         for key in keys:

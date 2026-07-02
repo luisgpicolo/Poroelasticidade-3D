@@ -85,7 +85,7 @@ class PyVistaVTKExporter:
         plotter.add_mesh(
             current_mesh,
             scalars=scalars,
-            cmap=scene_config.color_map.name,
+            cmap=scene_config.color_map.name,  # type: ignore[arg-type]
             clim=[scene_config.color_map.min_val, scene_config.color_map.max_val],
             opacity=scene_config.opacity,
             show_edges=scene_config.show_edges,
@@ -109,7 +109,7 @@ class PyVistaVTKExporter:
 
         plotter = pv.Plotter(off_screen=True, window_size=[400, 300])
         plotter.add_mesh(mesh, cmap="viridis")
-        plotter.reset_camera()
+        plotter.reset_camera()  # type: ignore[call-arg]
 
         buf = io.BytesIO()
         plotter.screenshot(buf)

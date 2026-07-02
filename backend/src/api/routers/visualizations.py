@@ -12,6 +12,7 @@ import logging
 import os
 import xml.etree.ElementTree as ET
 from base64 import b64encode
+from typing import cast
 from uuid import UUID
 
 import redis
@@ -45,7 +46,7 @@ def _redis_client() -> redis.Redis:
 def _read_results(sim_id: str) -> dict | None:
     try:
         r = _redis_client()
-        val = r.get(f"solver:{sim_id}:results")
+        val = cast("str | None", r.get(f"solver:{sim_id}:results"))
         r.close()
         return json.loads(val) if val else None
     except Exception:

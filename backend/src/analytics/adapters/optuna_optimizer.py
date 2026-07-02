@@ -211,7 +211,7 @@ class OptunaOptimizer:
         return {
             "mode": "single_objective",
             "best_parameters": {k: float(v) for k, v in best.params.items()},
-            "best_value": float(best.value),
+            "best_value": float(best.value) if best.value is not None else None,
             "parameter_importance": importance,
             "pareto_front": [],
         }
