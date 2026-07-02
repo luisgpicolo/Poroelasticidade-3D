@@ -5,9 +5,10 @@ from __future__ import annotations
 import os
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection
+
+from alembic import context
 
 # Import Base and all ORM models so Alembic can auto-detect schema changes.
 from src.shared.database import Base

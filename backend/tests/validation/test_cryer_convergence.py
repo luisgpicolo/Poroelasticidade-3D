@@ -16,11 +16,9 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import pytest
 
 from tests.conftest import requires_fenicsx
-
 
 # ---------------------------------------------------------------------------
 # Cryer transcendental equation root finder

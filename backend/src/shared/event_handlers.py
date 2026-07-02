@@ -12,20 +12,16 @@ and are registered with the ``EventBus`` during application bootstrap.
 from __future__ import annotations
 
 import logging
-import uuid
-from typing import Any
 
+from src.shared.contracts import (
+    AnalyticsResultContract,
+    SimulationCompletedContract,
+    UserNotificationContract,
+)
 from src.simulation.domain.events import (
     DomainEvent,
     SimulationCompleted,
     SimulationFailed,
-)
-from src.shared.contracts import (
-    AnalyticsResultContract,
-    SimulationCompletedContract,
-    SimulationFailedContract,
-    UserNotificationContract,
-    VisualizationReadyContract,
 )
 
 logger = logging.getLogger(__name__)

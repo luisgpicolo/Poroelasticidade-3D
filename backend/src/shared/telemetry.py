@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import functools
 import logging
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from src.shared.config import get_settings
 
@@ -77,8 +78,8 @@ def shutdown_telemetry() -> None:
         return
 
     try:
-        from opentelemetry import trace as otel_trace
         from opentelemetry import metrics as otel_metrics
+        from opentelemetry import trace as otel_trace
 
         tp = otel_trace.get_tracer_provider()
         if hasattr(tp, "shutdown"):
@@ -161,19 +162,19 @@ def trace_operation(
 
 def _configure_providers(service_name: str, endpoint: str) -> None:
     """Create and register Tracer, Meter, and Logger providers."""
-    from opentelemetry import trace as otel_trace
     from opentelemetry import metrics as otel_metrics
-    from opentelemetry.sdk.resources import Resource, SERVICE_NAME
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import BatchSpanProcessor
-    from opentelemetry.sdk.metrics import MeterProvider
-    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
-        OTLPSpanExporter,
-    )
+    from opentelemetry import trace as otel_trace
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (
         OTLPMetricExporter,
     )
+    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
+        OTLPSpanExporter,
+    )
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
     resource = Resource.create({SERVICE_NAME: service_name})
 
@@ -193,11 +194,11 @@ def _configure_providers(service_name: str, endpoint: str) -> None:
 
     # --- Logs (optional -- requires opentelemetry-exporter-otlp-proto-grpc) ---
     try:
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
         from opentelemetry.exporter.otlp.proto.grpc._log_exporter import (
             OTLPLogExporter,
         )
+        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
         log_exporter = OTLPLogExporter(endpoint=endpoint, insecure=True)
         logger_provider = LoggerProvider(resource=resource)

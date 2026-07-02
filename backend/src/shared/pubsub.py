@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, AsyncIterator
+from typing import Any
 
 import redis.asyncio as aioredis
 
@@ -76,7 +77,7 @@ def build_message(
     envelope: dict[str, Any] = {
         "type": str(msg_type),
         "payload": payload,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
     if simulation_id is not None:
         envelope["simulation_id"] = simulation_id

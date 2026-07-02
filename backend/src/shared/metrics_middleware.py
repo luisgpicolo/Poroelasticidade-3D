@@ -10,13 +10,12 @@ Also tracks active WebSocket connections via a lifespan hook.
 
 from __future__ import annotations
 
-import time
 import re
-from typing import Callable
+import time
+from collections.abc import Callable
 
 from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.websockets import WebSocket
 
 from src.shared.metrics import (
     api_request_duration_seconds,

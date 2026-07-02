@@ -60,7 +60,6 @@ class TestRedisCache:
         """Test that keys can be set with TTL."""
         try:
             import redis as redis_lib
-            import time
 
             r = redis_lib.from_url(redis_url)
             r.setex("test:expiring", 2, "value")
@@ -78,8 +77,9 @@ class TestRedisCache:
     def test_pubsub_simulation_progress(self, redis_url):
         """Test Redis pub/sub for simulation progress updates."""
         try:
-            import redis as redis_lib
             import threading
+
+            import redis as redis_lib
 
             r = redis_lib.from_url(redis_url)
             pubsub = r.pubsub()

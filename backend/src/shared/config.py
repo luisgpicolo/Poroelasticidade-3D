@@ -142,6 +142,10 @@ class AppSettings(BaseSettings):
     debug: bool = False
     cors_origins: list[str] = ["http://localhost:3000", "https://poroelasticidade-3d.vercel.app"]
 
+    # Solver backend selection: "auto" picks FEniCSx when installed,
+    # otherwise the analytical Terzaghi solver ("fenicsx" | "analytical" | "auto").
+    solver_backend: str = "auto"
+
     db: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()
     minio: MinIOSettings = MinIOSettings()

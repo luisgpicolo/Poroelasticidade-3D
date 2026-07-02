@@ -9,15 +9,15 @@ from __future__ import annotations
 import pytest
 
 try:
-    from hypothesis import given, settings, assume
+    from hypothesis import given, settings
     from hypothesis import strategies as st
     HAS_HYPOTHESIS = True
 except ImportError:
     HAS_HYPOTHESIS = False
 
 try:
-    from mpi4py import MPI
-    from dolfinx import mesh as dmesh
+    from dolfinx import mesh as dmesh  # noqa: F401
+    from mpi4py import MPI  # noqa: F401
     HAS_FENICSX = True
 except ImportError:
     HAS_FENICSX = False
@@ -64,6 +64,7 @@ class TestMeshTopologicalInvariants:
     @settings(max_examples=30)
     def test_mesh_coordinates_within_domain(self, lx, ly, lz, nx, ny, nz):
         import numpy as np
+
         from solver.mesh_generator import create_box_mesh
         mesh = create_box_mesh(lx, ly, lz, element_type="tet4", n_elements=[nx, ny, nz])
         coords = mesh.geometry.x
@@ -98,6 +99,7 @@ class TestMeshTopologicalInvariants:
     def test_mesh_domain_corners(self, lx, ly, lz):
         """Min corner should be (0,0,0) and max corner should be (lx,ly,lz)."""
         import numpy as np
+
         from solver.mesh_generator import create_box_mesh
         mesh = create_box_mesh(lx, ly, lz, element_type="tet4", n_elements=[2, 2, 2])
         coords = mesh.geometry.x

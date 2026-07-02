@@ -12,39 +12,35 @@ Provides:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
-from src.simulation.domain.entities import (
-    BoundaryCondition,
-    BCField,
-    BCType,
-    Material,
-    ReservoirGeometry,
-    Simulation,
-    SimulationConfig,
-    SimulationStatus,
-    Well,
-)
 from src.analytics.domain.entities import (
     SurrogateModel,
     SurrogateModelType,
     TrainingRun,
-    TrainingStatus,
 )
-
+from src.simulation.domain.entities import (
+    BCField,
+    BCType,
+    BoundaryCondition,
+    Material,
+    ReservoirGeometry,
+    Simulation,
+    SimulationConfig,
+    Well,
+)
 
 # ---------------------------------------------------------------------------
 # Dependency availability flags
 # ---------------------------------------------------------------------------
 
 try:
-    from mpi4py import MPI  # noqa: F401
     from dolfinx import mesh as dmesh  # noqa: F401
+    from mpi4py import MPI  # noqa: F401
     HAS_FENICSX = True
 except ImportError:
     HAS_FENICSX = False
@@ -272,8 +268,8 @@ def fenicsx_solver():
     if not HAS_FENICSX:
         pytest.skip("FEniCSx/DOLFINx not installed")
 
-    from solver.material import PoroelasticMaterial
     from solver.biot_solver import BiotSolver
+    from solver.material import PoroelasticMaterial
 
     mat = PoroelasticMaterial(
         E=1e9,

@@ -11,9 +11,8 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
-
 
 # ---------------------------------------------------------------------------
 # Simulation -> Analytics / Visualization contracts
@@ -37,7 +36,7 @@ class SimulationCompletedContract:
     simulation_id: uuid.UUID
     elapsed_seconds: float
     result_summary: dict[str, Any] = field(default_factory=dict)
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -64,7 +63,7 @@ class SimulationFailedContract:
     simulation_id: uuid.UUID
     error_message: str
     step: int = -1
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -99,7 +98,7 @@ class AnalyticsResultContract:
     result_type: str = ""
     model_id: str = ""
     metrics: dict[str, Any] = field(default_factory=dict)
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -134,7 +133,7 @@ class VisualizationReadyContract:
     visualization_id: uuid.UUID
     format: str = "gltf"
     size_bytes: int = 0
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -170,7 +169,7 @@ class UserNotificationContract:
     simulation_id: uuid.UUID | None = None
     notification_type: str = ""
     message: str = ""
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {

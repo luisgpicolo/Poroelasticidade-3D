@@ -114,7 +114,7 @@ class TestWebSocket:
                         messages.append(data)
                         if data.get("progress", 0) >= 100 or len(messages) > 20:
                             break
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
         except Exception:
             pass

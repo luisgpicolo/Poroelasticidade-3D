@@ -18,7 +18,6 @@ Configurable via environment variables:
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint

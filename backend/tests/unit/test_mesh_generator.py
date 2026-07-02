@@ -47,8 +47,9 @@ class TestMeshGenerator:
         # Default is [4,4,4] = 64 hex cells or more tets
 
     def test_mesh_dimensions(self):
-        from solver.mesh_generator import create_box_mesh
         import numpy as np
+
+        from solver.mesh_generator import create_box_mesh
         lx, ly, lz = 2.0, 3.0, 5.0
         mesh = create_box_mesh(lx, ly, lz, element_type="tet4", n_elements=[2, 2, 2])
         coords = mesh.geometry.x

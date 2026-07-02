@@ -11,8 +11,8 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
+from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Surrogate Models", layout="wide")
 st.title("Surrogate Models")

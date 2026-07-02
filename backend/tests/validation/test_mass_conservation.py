@@ -8,7 +8,6 @@ Tests:
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from tests.conftest import requires_fenicsx
 
@@ -19,8 +18,8 @@ class TestMassConservation:
 
     def _create_solver(self, n_elements=4, num_steps=5):
         """Set up a BiotSolver with a closed system (no fluid outflow)."""
-        from solver.material import PoroelasticMaterial
         from solver.biot_solver import BiotSolver
+        from solver.material import PoroelasticMaterial
 
         mat = PoroelasticMaterial(
             E=1e9, nu=0.25, k=1e-14,

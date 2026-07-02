@@ -8,16 +8,13 @@ Tests:
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
-import pytest
 
 from tests.conftest import requires_fenicsx
 from tests.validation.test_terzaghi_convergence import (
     compute_poroelastic_params,
-    terzaghi_pressure_analytical,
     terzaghi_displacement_analytical,
+    terzaghi_pressure_analytical,
 )
 
 
@@ -36,8 +33,8 @@ class TestConvergenceOrder:
 
     def _run_and_get_error(self, n_elements: int, field: str = "pressure"):
         """Run solver and compute L2 error against analytical solution."""
-        from solver.material import PoroelasticMaterial
         from solver.biot_solver import BiotSolver
+        from solver.material import PoroelasticMaterial
 
         mat = PoroelasticMaterial(
             E=self.E, nu=self.nu, k=self.k,
@@ -53,7 +50,7 @@ class TestConvergenceOrder:
             "loading": {"P0": self.P0},
         }
         solver = BiotSolver(params)
-        results = solver.run_pipeline()
+        solver.run_pipeline()
 
         derived = compute_poroelastic_params(
             self.E, self.nu, self.k, self.alpha, self.phi, self.mu_f

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 
 from src.simulation.domain.entities import (
     BCField,
     BCType,
-    BoundaryCondition,
 )
 from tests.conftest import make_boundary_condition
 

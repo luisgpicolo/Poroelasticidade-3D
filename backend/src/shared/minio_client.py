@@ -30,12 +30,12 @@ import logging
 import os
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any
 
 from minio import Minio
 from minio.commonconfig import ENABLED, Filter, Tags
-from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
 from minio.error import S3Error
+from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
 
 logger = logging.getLogger(__name__)
 

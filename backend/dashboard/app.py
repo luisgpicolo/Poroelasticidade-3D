@@ -96,7 +96,6 @@ st.markdown(
 # Quick-stats row (demo data when API is unavailable)
 # ---------------------------------------------------------------------------
 import numpy as np
-import pandas as pd
 
 np.random.seed(42)
 n_demo = 50

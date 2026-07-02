@@ -104,8 +104,8 @@ class TestTerzaghiConvergence:
 
     def _run_solver(self, n_elements, element_type="tet4", num_steps=10, T=1.0):
         """Run BiotSolver for a 1D-like column."""
-        from solver.material import PoroelasticMaterial
         from solver.biot_solver import BiotSolver
+        from solver.material import PoroelasticMaterial
 
         mat = PoroelasticMaterial(
             E=self.E, nu=self.nu, k=self.k,

@@ -1,7 +1,7 @@
-import redis.asyncio as aioredis
-from typing import Optional
 
-_redis_client: Optional[aioredis.Redis] = None
+import redis.asyncio as aioredis
+
+_redis_client: aioredis.Redis | None = None
 
 async def init_redis(url: str = "redis://redis:6379/0"):
     global _redis_client
@@ -14,5 +14,5 @@ async def close_redis():
         await _redis_client.close()
         _redis_client = None
 
-def get_redis() -> Optional[aioredis.Redis]:
+def get_redis() -> aioredis.Redis | None:
     return _redis_client

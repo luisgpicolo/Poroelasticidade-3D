@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -48,12 +48,12 @@ class SimulationReadModel:
             event_bus: An ``EventBus`` instance.
         """
         from src.simulation.domain.events import (
+            SimulationCancelled,
             SimulationCompleted,
             SimulationCreated,
             SimulationFailed,
             SimulationProgressUpdated,
             SimulationStarted,
-            SimulationCancelled,
         )
 
         event_bus.subscribe(SimulationCreated, self._on_simulation_created)
@@ -150,7 +150,7 @@ class SimulationReadModel:
             async with session.begin():
                 values: dict[str, Any] = {
                     "status": status,
-                    "updated_at": datetime.now(timezone.utc),
+                    "updated_at": datetime.now(UTC),
                 }
                 if progress is not None:
                     values["progress"] = progress
@@ -181,7 +181,7 @@ class SimulationReadModel:
                         current_step=current_step,
                         total_steps=total_steps,
                         progress=progress,
-                        updated_at=datetime.now(timezone.utc),
+                        updated_at=datetime.now(UTC),
                     )
                 )
                 await session.execute(stmt)

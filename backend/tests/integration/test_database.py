@@ -41,7 +41,7 @@ class TestDatabaseIntegration:
     def test_can_create_tables(self, postgres_url):
         """Verify table creation works (schema migration)."""
         try:
-            from sqlalchemy import create_engine, MetaData, Table, Column, String, Float, DateTime
+            from sqlalchemy import Column, Float, MetaData, String, Table, create_engine
             from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
             engine = create_engine(postgres_url)
@@ -73,7 +73,7 @@ class TestDatabaseIntegration:
     def test_insert_and_retrieve_simulation(self, postgres_url):
         """Round-trip: insert a simulation row and read it back."""
         try:
-            from sqlalchemy import create_engine, MetaData, Table, Column, String, Float, text
+            from sqlalchemy import Column, Float, MetaData, String, Table, create_engine
             from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
             engine = create_engine(postgres_url)

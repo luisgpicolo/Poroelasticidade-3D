@@ -55,8 +55,8 @@ def bootstrap_event_bus(*, redis_client=None) -> EventBus:
     Returns:
         A fully configured ``EventBus`` instance.
     """
-    from src.simulation.domain.events import SimulationCompleted, SimulationFailed
     from src.analytics.domain.events import SurrogateTrainingCompleted
+    from src.simulation.domain.events import SimulationCompleted, SimulationFailed
 
     bus = EventBus(redis_client=redis_client)
 
@@ -103,8 +103,8 @@ def register_cross_context_handlers(bus: EventBus) -> None:
     Args:
         bus: An existing ``EventBus`` instance to register handlers on.
     """
-    from src.simulation.domain.events import SimulationCompleted, SimulationFailed
     from src.analytics.domain.events import SurrogateTrainingCompleted
+    from src.simulation.domain.events import SimulationCompleted, SimulationFailed
 
     bus.subscribe(SimulationCompleted, on_simulation_completed_trigger_analytics)
     bus.subscribe(SimulationCompleted, on_simulation_completed_trigger_visualization)

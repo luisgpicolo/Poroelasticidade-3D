@@ -3,21 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-
-import pytest
 
 from src.analytics.domain.entities import (
     Prediction,
     SensitivityResult,
-    SurrogateModel,
     SurrogateModelType,
-    TrainingRun,
     TrainingStatus,
 )
-
 from tests.conftest import make_surrogate_model, make_training_run
-
 
 # =========================================================================
 # SurrogateModel

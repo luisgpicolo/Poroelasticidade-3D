@@ -14,12 +14,9 @@ import uuid
 import pytest
 
 from src.simulation.domain.entities import (
-    Simulation,
     SimulationStatus,
 )
-
-from tests.conftest import make_simulation, make_simulation_config
-
+from tests.conftest import make_simulation
 
 # =========================================================================
 # Simulation creation flow
