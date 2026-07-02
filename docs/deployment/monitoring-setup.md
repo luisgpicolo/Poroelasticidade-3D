@@ -98,10 +98,6 @@ scrape_configs:
     static_configs:
       - targets: ['simulation-worker:9090', 'surrogate-worker:9090']
 
-  - job_name: 'rabbitmq'
-    static_configs:
-      - targets: ['rabbitmq:15692']
-
   - job_name: 'postgres'
     static_configs:
       - targets: ['postgres-exporter:9187']
@@ -154,7 +150,7 @@ groups:
 
 ### Loki
 
-**Location**: `infra/docker/loki/loki-config.yml`
+**Location**: `infra/docker/loki/loki.yml`
 
 ```yaml
 auth_enabled: false
@@ -187,7 +183,7 @@ limits_config:
 
 ### Tempo
 
-**Location**: `infra/docker/tempo/tempo-config.yml`
+**Location**: `infra/docker/tempo/tempo.yml`
 
 ```yaml
 server:
@@ -218,7 +214,7 @@ overrides:
 
 ### OpenTelemetry Collector
 
-**Location**: `infra/docker/otel-collector/otel-collector-config.yml`
+**Location**: `infra/docker/otel-collector/otel-collector.yml`
 
 ```yaml
 receivers:
@@ -319,7 +315,7 @@ Panels:
 - CPU/Memory per service (time series)
 - PostgreSQL connections and query duration
 - Redis memory usage and hit rate
-- RabbitMQ queue depth and message rate
+- Celery queue depth and message rate (Redis broker)
 - MinIO storage usage
 - GPU utilization (if available)
 

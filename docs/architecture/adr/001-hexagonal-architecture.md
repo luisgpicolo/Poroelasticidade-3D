@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** - 2024-01-15
+**Accepted** - 2026-03-21
 
 ## Context
 
@@ -42,7 +42,7 @@ context/
       deepxde/         # DeepXDE/PyTorch surrogate adapter
       postgres/        # SQLAlchemy repository implementations
       minio/           # MinIO file storage adapter
-      rabbitmq/        # RabbitMQ message broker adapter
+      broker/          # Redis (Celery) message broker adapter
 ```
 
 ### Key rules

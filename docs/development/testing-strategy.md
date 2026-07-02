@@ -74,13 +74,13 @@ async def test_run_simulation_delegates_to_solver() -> None:
 
 ### Objetivo
 
-Verificar que os adaptadores de saida (PostgreSQL, MinIO, Redis, RabbitMQ) funcionam corretamente com suas dependencias reais.
+Verificar que os adaptadores de saida (PostgreSQL, MinIO, Redis) funcionam corretamente com suas dependencias reais.
 
 ### Escopo
 
 - Adaptadores de banco de dados (repositorios PostgreSQL)
 - Adaptadores de storage (MinIO)
-- Adaptadores de mensageria (RabbitMQ)
+- Adaptadores de mensageria (Celery sobre Redis)
 - Adaptador FEniCSx (resolucao real de problemas simples)
 
 ### Abordagem: Testcontainers
@@ -117,7 +117,7 @@ async def test_save_and_retrieve_simulation(simulation_repo) -> None:
 
 ### Ferramentas
 
-- **testcontainers-python**: PostgreSQL, Redis, RabbitMQ, MinIO
+- **testcontainers-python**: PostgreSQL, Redis, MinIO
 - **pytest** com `scope="session"` para reutilizar containers
 
 ---

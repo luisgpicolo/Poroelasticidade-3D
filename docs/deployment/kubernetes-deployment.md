@@ -23,7 +23,7 @@ This guide provides step-by-step instructions for deploying the Poroelasticidade
 | Application | 2-3 | 4 vCPU, 8 GB RAM | API, Frontend, Keycloak |
 | Workers (CPU) | 2-5 (auto-scaled) | 8 vCPU, 16 GB RAM | FEM simulation workers |
 | Workers (GPU) | 1-2 (auto-scaled) | 4 vCPU, 16 GB RAM, 1x T4/A10G | ML surrogate workers |
-| Data | 3 | 4 vCPU, 16 GB RAM, 100 GB SSD | PostgreSQL, Redis, RabbitMQ, MinIO |
+| Data | 3 | 4 vCPU, 16 GB RAM, 100 GB SSD | PostgreSQL, Redis, MinIO |
 
 ---
 
@@ -54,7 +54,6 @@ kubectl create secret generic poro3d-secrets \
   --namespace poroelasticidade-prod \
   --from-literal=postgres-password=$(openssl rand -base64 32) \
   --from-literal=redis-password=$(openssl rand -base64 32) \
-  --from-literal=rabbitmq-password=$(openssl rand -base64 32) \
   --from-literal=minio-secret-key=$(openssl rand -base64 32) \
   --from-literal=jwt-secret=$(openssl rand -base64 64)
 ```
@@ -226,8 +225,8 @@ The HPA manifest (`hpa.yaml`) configures auto-scaling:
 | Deployment | Min | Max | Metric | Target |
 |-----------|-----|-----|--------|--------|
 | `api` | 2 | 10 | CPU utilization | 70% |
-| `simulation-worker` | 1 | 10 | RabbitMQ queue depth | 5 messages |
-| `surrogate-worker` | 1 | 4 | RabbitMQ queue depth | 10 messages |
+| `simulation-worker` | 1 | 10 | Celery queue depth (Redis) | 5 messages |
+| `surrogate-worker` | 1 | 4 | Celery queue depth (Redis) | 10 messages |
 
 For queue-based scaling, install KEDA:
 

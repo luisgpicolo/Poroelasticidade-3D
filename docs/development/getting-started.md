@@ -47,12 +47,9 @@ POSTGRES_USER=poro3d
 POSTGRES_PASSWORD=<defina-uma-senha>
 POSTGRES_DB=poroelasticidade
 
-# Redis
+# Redis (cache + broker Celery)
 REDIS_URL=redis://redis:6379/0
-
-# RabbitMQ
-RABBITMQ_DEFAULT_USER=poro3d
-RABBITMQ_DEFAULT_PASS=<defina-uma-senha>
+CELERY_BROKER_URL=redis://redis:6379/1
 
 # MinIO
 MINIO_ROOT_USER=minioadmin
@@ -70,7 +67,7 @@ make dev
 
 Este comando executa:
 - Build das imagens Docker
-- Inicializacao do PostgreSQL, Redis, RabbitMQ e MinIO
+- Inicializacao do PostgreSQL, Redis e MinIO
 - Migracoes do banco de dados (Alembic)
 - Inicio do backend (FastAPI) em modo hot-reload
 - Inicio do frontend (React) em modo desenvolvimento
@@ -93,7 +90,6 @@ Apos `make dev`, verifique se todos os servicos estao rodando:
 | **Frontend** | http://localhost:3000 | Pagina inicial da aplicacao |
 | **API (Swagger)** | http://localhost:8000/docs | Documentacao interativa |
 | **API (Health)** | http://localhost:8000/api/v1/health | `{"status": "healthy"}` |
-| **RabbitMQ Management** | http://localhost:15672 | Painel de administracao |
 | **MinIO Console** | http://localhost:9001 | Console de object storage |
 | **Flower (Celery)** | http://localhost:5555 | Monitor de workers |
 

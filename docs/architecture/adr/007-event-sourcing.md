@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** - 2024-03-10
+**Accepted** - 2026-03-29
 
 ## Context
 
@@ -13,7 +13,7 @@ The Poroelasticidade-3D platform has several cross-cutting concerns that require
 - **Temporal queries**: Users need to answer questions like "What was the state of this simulation before the last parameter change?" or "Show me the convergence history over the past 30 runs."
 - **Decoupled integration**: The Simulation bounded context should not directly depend on Visualization, Analytics, or User Management when publishing state changes.
 
-The current architecture uses direct service calls and RabbitMQ for async task dispatch, but lacks a structured event model for domain-level state changes.
+The current architecture uses direct service calls and Celery over Redis for async task dispatch, but lacks a structured event model for domain-level state changes.
 
 ## Decision
 
@@ -108,7 +108,7 @@ Aggregate (e.g., Simulation)
         |
         | publish to message broker
         v
-    RabbitMQ (fanout exchange)
+    Redis Pub/Sub (fanout)
         |
         +---> Visualization Context (subscribes to SimulationCompleted)
         +---> Analytics Context (subscribes to SimulationCompleted)

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** - 2024-04-10
+**Accepted** - 2026-03-31
 
 ## Context
 
@@ -17,7 +17,7 @@ The Poroelasticidade-3D platform is a distributed system with multiple services 
 The platform requires three pillars of observability:
 1. **Metrics**: Time-series numerical data (request counts, latencies, resource usage)
 2. **Logs**: Structured event records from all services
-3. **Traces**: Distributed request tracing across services (API -> RabbitMQ -> Worker)
+3. **Traces**: Distributed request tracing across services (API -> Redis broker -> Worker)
 
 ## Decision
 
@@ -110,7 +110,7 @@ with tracer.start_as_current_span("solve_timestep") as span:
 | **Solver Convergence** | Residual norm over iterations, convergence rate per problem type | `solver-convergence.json` |
 | **API Performance** | Request rate, latency percentiles (p50/p95/p99), error rate by endpoint | `api-performance.json` |
 | **ML Models** | Training loss curves, inference latency, uncertainty distribution, FEM vs. surrogate comparison | `ml-models.json` |
-| **Infrastructure** | CPU/memory/disk per service, RabbitMQ queue depth, PostgreSQL connections, Redis memory | `infrastructure.json` |
+| **Infrastructure** | CPU/memory/disk per service, Celery queue depth, PostgreSQL connections, Redis memory | `infrastructure.json` |
 
 ### Alert Rules
 
@@ -130,7 +130,7 @@ All services emit structured JSON logs:
 
 ```json
 {
-  "timestamp": "2024-04-10T10:30:00.123Z",
+  "timestamp": "2026-03-31T10:30:00.123Z",
   "level": "INFO",
   "service": "simulation-worker",
   "trace_id": "abc123def456",

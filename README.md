@@ -14,7 +14,7 @@ Simulador poroelastico 3D para reservatorios de petroleo e gas. O sistema resolv
 
 ```bash
 # Clone o repositorio
-git clone https://github.com/luisg/Poroelasticidade-3D.git
+git clone https://github.com/luisgpicolo/Poroelasticidade-3D.git
 cd Poroelasticidade-3D
 
 # Copie e configure as variaveis de ambiente
@@ -28,6 +28,16 @@ A aplicacao estara disponivel em:
 
 - **Frontend:** http://localhost:3000
 - **API:** http://localhost:8000/docs
+
+## Modos de execucao
+
+| Modo | Como rodar | O que oferece |
+| ---- | ---------- | ------------- |
+| **Demo online** | Frontend na Vercel, sem backend | Solucao analitica (consolidacao de Terzaghi/Biot 1-D) calculada no navegador quando a API FEM esta offline |
+| **FEM completo** | `make dev-core` + tunel ngrok apontado pela Vercel (ou frontend local) | Solver FEniCSx real via Docker (postgres, redis, minio, backend, worker, frontend) |
+| **Stack completa** | `make dev` (perfil full) | Tudo acima + Keycloak, observabilidade LGTM (Grafana/Loki/Tempo/Prometheus), MLflow e Dagster |
+
+Para o modo com autenticacao Keycloak/RBAC ativa, use `make dev-auth`.
 
 ## Arquitetura
 

@@ -340,7 +340,7 @@ graph LR
 | User Management | Visualization | Open Host Service | JWT/OIDC | JWT claims |
 | User Management | Analytics | Open Host Service | JWT/OIDC | JWT claims |
 | Analytics | User Management | Anti-Corruption Layer | REST (Keycloak API) | Translated AnalyticsUser |
-| Analytics | Simulation | Domain Events | RabbitMQ | SurrogateDeployed, ParetoFrontUpdated |
+| Analytics | Simulation | Domain Events | Redis (Celery) | SurrogateDeployed, ParetoFrontUpdated |
 
 ---
 

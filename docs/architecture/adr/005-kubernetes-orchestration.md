@@ -2,14 +2,14 @@
 
 ## Status
 
-**Accepted** - 2024-02-20
+**Accepted** - 2026-03-22
 
 ## Context
 
-The Poroelasticidade-3D platform consists of multiple services (API, simulation workers, surrogate workers, PostgreSQL, Redis, RabbitMQ, MinIO, monitoring stack) that must be orchestrated in production. The platform has specific orchestration requirements:
+The Poroelasticidade-3D platform consists of multiple services (API, simulation workers, surrogate workers, PostgreSQL, Redis, MinIO, monitoring stack) that must be orchestrated in production. The platform has specific orchestration requirements:
 
 - **Heterogeneous workloads**: Simulation workers need high CPU/memory, surrogate workers need GPU access, the API needs horizontal scaling.
-- **Auto-scaling**: Simulation worker count should scale based on queue depth (RabbitMQ pending messages).
+- **Auto-scaling**: Simulation worker count should scale based on queue depth (Celery queue length in Redis).
 - **Resource isolation**: FEM solvers consume significant memory (8+ GB per simulation); resource limits must prevent OOM situations from cascading.
 - **Zero-downtime deployments**: API updates should not interrupt running simulations.
 - **Multi-environment**: Development, staging, and production environments with consistent configurations.
@@ -52,22 +52,22 @@ We adopt **Kubernetes (K8s)** as the container orchestration platform for stagin
               |                 |
     +---------v-----------------v------------------+
     |              StatefulSets                      |
-    |  +----------+ +-------+ +----------+ +------+ |
-    |  |PostgreSQL| | Redis | | RabbitMQ | | MinIO| |
-    |  |  (PVC)   | | (PVC) | |  (PVC)   | | (PVC)| |
-    |  +----------+ +-------+ +----------+ +------+ |
+    |  +----------+ +----------------+ +---------+ |
+    |  |PostgreSQL| | Redis          | | MinIO   | |
+    |  |  (PVC)   | | (cache+broker) | | (PVC)   | |
+    |  +----------+ +----------------+ +---------+ |
     +------------------------------------------------+
 ```
 
 ### Key Configuration Decisions
 
 1. **Namespaces**: `poroelasticidade-prod`, `poroelasticidade-staging`, `poroelasticidade-monitoring`
-2. **HPA (Horizontal Pod Autoscaler)**: Backend scales on CPU utilization (target 70%); workers scale on custom metrics (RabbitMQ queue depth via KEDA or Prometheus Adapter).
+2. **HPA (Horizontal Pod Autoscaler)**: Backend scales on CPU utilization (target 70%); workers scale on custom metrics (Celery queue depth in Redis via KEDA or Prometheus Adapter).
 3. **Resource Limits**:
    - API pods: 500m CPU, 512Mi memory (request) / 1 CPU, 1Gi memory (limit)
    - Simulation workers: 4 CPU, 8Gi memory (request) / 8 CPU, 16Gi memory (limit)
    - Surrogate workers: 2 CPU, 4Gi memory + 1 NVIDIA GPU
-4. **StatefulSets**: PostgreSQL, Redis, RabbitMQ, and MinIO use StatefulSets with PersistentVolumeClaims (gp3 EBS on AWS).
+4. **StatefulSets**: PostgreSQL, Redis, and MinIO use StatefulSets with PersistentVolumeClaims (gp3 EBS on AWS).
 5. **Network Policies**: Default deny with explicit allow rules between services.
 6. **Secrets Management**: Kubernetes Secrets encrypted at rest, with external-secrets-operator for AWS Secrets Manager integration.
 
@@ -138,7 +138,7 @@ infra/kubernetes/helm/poroelasticidade-3d/
 - **Operational complexity**: Kubernetes has a steep learning curve; cluster management, upgrades, and debugging require specialized knowledge.
 - **Infrastructure cost**: EKS control plane ($0.10/hr) + worker nodes add baseline costs even with minimal workloads.
 - **Local development gap**: Docker Compose remains the local development tool; parity with K8s production requires additional tooling (Skaffold, Tilt, or Telepresence).
-- **Stateful service management**: Running PostgreSQL and RabbitMQ on K8s adds operational risk compared to managed services (RDS, Amazon MQ). For production, managed services are recommended.
+- **Stateful service management**: Running PostgreSQL and Redis on K8s adds operational risk compared to managed services (RDS, ElastiCache). For production, managed services are recommended.
 
 ## References
 

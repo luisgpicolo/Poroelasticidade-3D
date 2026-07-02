@@ -81,7 +81,7 @@ graph TB
 
             Redis["Redis 7<br/><i>Port 6379</i><br/>Cache, sessions,<br/>WebSocket pub/sub,<br/>Celery result backend"]
 
-            RabbitMQ["RabbitMQ 3.13<br/><i>Port 5672</i><br/>Task queues,<br/>domain event fanout"]
+            Broker["Redis 7 (Celery broker)<br/><i>Port 6379, DB 1</i><br/>Task queues,<br/>domain event fanout"]
 
             MinIO["MinIO<br/><i>Port 9000</i><br/>S3-compatible storage,<br/>meshes, results,<br/>ML models, DVC data"]
         end
@@ -107,20 +107,20 @@ graph TB
     Browser -->|HTTPS| React
     CLI -->|HTTPS| API
     React -->|REST + WebSocket| API
-    API -->|AMQP tasks| RabbitMQ
+    API -->|Celery tasks| Broker
     API -->|cache + pub/sub| Redis
     API -->|queries| Postgres
     API -->|JWT validation| Keycloak
     API -->|file I/O| MinIO
-    RabbitMQ -->|consume tasks| SimWorker
-    RabbitMQ -->|consume tasks| SurrogateWorker
+    Broker -->|consume tasks| SimWorker
+    Broker -->|consume tasks| SurrogateWorker
     SimWorker -->|store results| MinIO
     SimWorker -->|update status| Postgres
-    SimWorker -->|publish events| RabbitMQ
+    SimWorker -->|publish events| Broker
     SurrogateWorker -->|store models| MinIO
     SurrogateWorker -->|log experiments| MLflow
-    Beat -->|schedule tasks| RabbitMQ
-    Dagster -->|orchestrate| RabbitMQ
+    Beat -->|schedule tasks| Broker
+    Dagster -->|orchestrate| Broker
     MLflow -->|store artifacts| MinIO
     MLflow -->|store metadata| Postgres
     OTel -->|metrics| Prometheus
@@ -139,7 +139,7 @@ graph TB
 
     class React frontend
     class API,SimWorker,SurrogateWorker,Beat backend
-    class Postgres,Redis,RabbitMQ,MinIO data
+    class Postgres,Redis,Broker,MinIO data
     class Keycloak auth
     class Grafana,Prometheus,Loki,Tempo,OTel monitoring
     class MLflow,Dagster mlops
@@ -194,7 +194,7 @@ graph TB
             PINNAdapter["PINN Surrogate<br/>Adapter"]
             PostgresAdapter["PostgreSQL<br/>Repository Adapter"]
             MinIOAdapter["MinIO<br/>Storage Adapter"]
-            RabbitAdapter["RabbitMQ<br/>Broker Adapter"]
+            BrokerAdapter["Redis (Celery)<br/>Broker Adapter"]
             RedisAdapter["Redis<br/>Cache Adapter"]
             EventStoreAdapter["PostgreSQL<br/>Event Store Adapter"]
             KeycloakAdapter["Keycloak<br/>Auth Adapter"]
@@ -223,7 +223,7 @@ graph TB
     SurrogatePort -.->|implements| PINNAdapter
     SimRepoPort -.->|implements| PostgresAdapter
     MeshRepoPort -.->|implements| MinIOAdapter
-    BrokerPort -.->|implements| RabbitAdapter
+    BrokerPort -.->|implements| BrokerAdapter
     EventStorePort -.->|implements| EventStoreAdapter
 
     classDef inbound fill:#bbdefb,stroke:#1565c0
@@ -234,7 +234,7 @@ graph TB
     class SimRouter,MeshRouter,ResultRouter,SurrogateRouter,AnalyticsRouter,WSHandler,HealthRouter inbound
     class CreateSimUC,RunSimUC,QueryResultsUC,TrainSurrogateUC,RunSensitivityUC,RunOptimizationUC application
     class SimEntity,MeshEntity,MaterialVO,PressureVO,SolverPort,SurrogatePort,SimRepoPort,MeshRepoPort,BrokerPort,EventStorePort,ValidationSvc domain
-    class FEniCSxAdapter,FNOAdapter,PINNAdapter,PostgresAdapter,MinIOAdapter,RabbitAdapter,RedisAdapter,EventStoreAdapter,KeycloakAdapter outbound
+    class FEniCSxAdapter,FNOAdapter,PINNAdapter,PostgresAdapter,MinIOAdapter,BrokerAdapter,RedisAdapter,EventStoreAdapter,KeycloakAdapter outbound
 ```
 
 ---
@@ -494,7 +494,7 @@ graph TB
 
                 RDS["RDS PostgreSQL 16<br/>Multi-AZ"]
                 ElastiCache["ElastiCache Redis 7<br/>Cluster Mode"]
-                AmazonMQ["Amazon MQ<br/>RabbitMQ"]
+                BrokerCache["ElastiCache Redis 7<br/>Celery broker"]
             end
 
             subgraph StorageSubnet["Storage"]
@@ -517,12 +517,12 @@ graph TB
     ALB --> FrontPod
     APIPod --> RDS
     APIPod --> ElastiCache
-    APIPod --> AmazonMQ
+    APIPod --> BrokerCache
     APIPod --> S3Bucket
     SimPod --> S3Bucket
-    SimPod --> AmazonMQ
+    SimPod --> BrokerCache
     MLPod --> S3ML
-    MLPod --> AmazonMQ
+    MLPod --> BrokerCache
 
     classDef aws fill:#ff9900,color:#fff
     classDef k8s fill:#326ce5,color:#fff
@@ -530,7 +530,7 @@ graph TB
 
     class ALB,CloudFront,Route53,ACM,WAF,SecretsManager aws
     class APIPod,FrontPod,SimPod,MLPod,GrafPod,PromPod,LokiPod k8s
-    class RDS,ElastiCache,AmazonMQ,S3Bucket,S3ML storage
+    class RDS,ElastiCache,BrokerCache,S3Bucket,S3ML storage
 ```
 
 ---

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** - 2024-02-15
+**Accepted** - 2026-03-22
 
 ## Context
 
@@ -53,7 +53,7 @@ ws://localhost:8000/ws/simulations/{simulation_id}
 ```json
 {
   "type": "progress",
-  "timestamp": "2024-02-15T10:30:00Z",
+  "timestamp": "2026-03-22T10:30:00Z",
   "data": {
     "current_step": 45,
     "total_steps": 200,
@@ -69,7 +69,7 @@ ws://localhost:8000/ws/simulations/{simulation_id}
 ```json
 {
   "type": "convergence",
-  "timestamp": "2024-02-15T10:30:01Z",
+  "timestamp": "2026-03-22T10:30:01Z",
   "data": {
     "step": 45,
     "residual_norm": 1.23e-8,
@@ -84,7 +84,7 @@ ws://localhost:8000/ws/simulations/{simulation_id}
 ```json
 {
   "type": "field_snapshot",
-  "timestamp": "2024-02-15T10:30:01Z",
+  "timestamp": "2026-03-22T10:30:01Z",
   "data": {
     "step": 45,
     "field": "pressure",
@@ -102,7 +102,7 @@ Simulation Worker (Celery)
         |
         | publish events
         v
-    RabbitMQ / Redis Pub/Sub
+    Redis Pub/Sub
         |
         | consume events
         v

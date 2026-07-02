@@ -16,7 +16,7 @@ make dev
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
 # Subir apenas a infraestrutura (sem app)
-docker compose up postgres redis rabbitmq minio
+docker compose up postgres redis minio
 
 # Parar todos os servicos
 docker compose down
@@ -50,16 +50,16 @@ docker compose down -v
      +---+------+----+           +------+--------+
          |      |                       |
          |      |    +----------+       |
-         |      +--->| rabbitmq |<------+
-         |           | :5672    |
-         |           | :15672   |
+         |      +--->| redis    |<------+
+         |           | :6379    |
+         |           | (broker) |
          |           +----------+
          |
-    +----v------+  +----------+  +----------+
-    | postgres  |  | redis    |  | minio    |
-    | :5432     |  | :6379    |  | :9000    |
-    +-----------+  +----------+  | :9001    |
-                                 +----------+
+    +----v------+  +----------+
+    | postgres  |  | minio    |
+    | :5432     |  | :9000    |
+    +-----------+  | :9001    |
+                   +----------+
 ```
 
 ---
@@ -72,7 +72,7 @@ Servidor FastAPI principal que expoe a API REST.
 |------------|-------|
 | **Imagem** | Build local (`./Dockerfile`) |
 | **Porta** | `8000` |
-| **Dependencias** | postgres, redis, rabbitmq, minio |
+| **Dependencias** | postgres, redis, minio |
 | **Health check** | `GET /api/v1/health` |
 | **Hot reload** | Sim (modo dev via `--reload`) |
 
@@ -86,7 +86,7 @@ api:
   environment:
     - DATABASE_URL=postgresql+asyncpg://poro3d:password@postgres:5432/poroelasticidade
     - REDIS_URL=redis://redis:6379/0
-    - RABBITMQ_URL=amqp://poro3d:password@rabbitmq:5672/
+    - CELERY_BROKER_URL=redis://redis:6379/1
     - MINIO_ENDPOINT=minio:9000
   volumes:
     - ./src:/app/src  # hot reload
@@ -94,8 +94,6 @@ api:
     postgres:
       condition: service_healthy
     redis:
-      condition: service_healthy
-    rabbitmq:
       condition: service_healthy
 ```
 
@@ -120,7 +118,7 @@ simulation-worker:
     dockerfile: Dockerfile.fenicsx
   command: celery -A src.simulation.worker worker -Q simulation -c 1 --loglevel=info
   environment:
-    - RABBITMQ_URL=amqp://poro3d:password@rabbitmq:5672/
+    - CELERY_BROKER_URL=redis://redis:6379/1
     - MINIO_ENDPOINT=minio:9000
   deploy:
     resources:
@@ -149,7 +147,7 @@ surrogate-worker:
     dockerfile: Dockerfile.ml
   command: celery -A src.simulation.worker worker -Q surrogate -c 2 --loglevel=info
   environment:
-    - RABBITMQ_URL=amqp://poro3d:password@rabbitmq:5672/
+    - CELERY_BROKER_URL=redis://redis:6379/1
     - MINIO_ENDPOINT=minio:9000
   deploy:
     resources:
@@ -220,7 +218,7 @@ postgres:
 
 ### redis
 
-Cache in-memory para resultados de simulacao e sessoes.
+Cache in-memory, broker Celery (filas de simulacao) e armazenamento de resultados e sessoes.
 
 | Propriedade | Valor |
 |------------|-------|
@@ -240,37 +238,6 @@ redis:
     test: ["CMD", "redis-cli", "ping"]
     interval: 5s
     timeout: 5s
-    retries: 5
-```
-
----
-
-### rabbitmq
-
-Message broker para filas de simulacao e comunicacao assincrona entre servicos.
-
-| Propriedade | Valor |
-|------------|-------|
-| **Imagem** | `rabbitmq:3.13-management-alpine` |
-| **Porta AMQP** | `5672` |
-| **Porta Management** | `15672` |
-| **Volume** | `rabbitmq_data` (persistente) |
-
-```yaml
-rabbitmq:
-  image: rabbitmq:3.13-management-alpine
-  ports:
-    - "5672:5672"
-    - "15672:15672"
-  environment:
-    - RABBITMQ_DEFAULT_USER=poro3d
-    - RABBITMQ_DEFAULT_PASS=password
-  volumes:
-    - rabbitmq_data:/var/lib/rabbitmq
-  healthcheck:
-    test: ["CMD", "rabbitmq-diagnostics", "check_running"]
-    interval: 10s
-    timeout: 10s
     retries: 5
 ```
 
@@ -318,9 +285,9 @@ flower:
   ports:
     - "5555:5555"
   environment:
-    - CELERY_BROKER_URL=amqp://poro3d:password@rabbitmq:5672/
+    - CELERY_BROKER_URL=redis://redis:6379/1
   depends_on:
-    - rabbitmq
+    - redis
 ```
 
 ---
@@ -330,8 +297,7 @@ flower:
 ```yaml
 volumes:
   postgres_data:    # Dados do banco de dados
-  redis_data:       # Cache persistente
-  rabbitmq_data:    # Filas e configuracoes do broker
+  redis_data:       # Cache, filas Celery e resultados persistentes
   minio_data:       # Malhas, resultados, modelos ML
 ```
 

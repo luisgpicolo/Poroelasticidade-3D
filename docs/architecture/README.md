@@ -49,8 +49,8 @@ O Poroelasticidade-3D e uma plataforma computacional para simulacao de problemas
                     +--------------+--------------+
                     |              |               |
             +-------+----+ +------+------+ +------+------+
-            | PostgreSQL | | Redis       | | RabbitMQ    |
-            | (metadata) | | (cache)     | | (filas)     |
+            | PostgreSQL | | Redis       | | Redis       |
+            | (metadata) | | (cache)     | | (broker)    |
             +------------+ +-------------+ +-------------+
 ```
 
@@ -64,7 +64,7 @@ O Poroelasticidade-3D e uma plataforma computacional para simulacao de problemas
 | **ML Surrogate Worker** | PyTorch + DeepXDE | Treinamento e inferencia de modelos substitutos |
 | **PostgreSQL 16** | Banco relacional | Metadados de simulacoes, usuarios, configuracoes |
 | **Redis 7** | Cache in-memory | Cache de resultados, sessoes, pub/sub |
-| **RabbitMQ 3.13** | Message broker | Fila de simulacoes, comunicacao entre servicos |
+| **Redis 7 (broker)** | Message broker (Celery) | Fila de simulacoes, comunicacao entre servicos |
 | **MinIO** | Object storage S3-compativel | Armazenamento de malhas, resultados, checkpoints |
 
 ---
@@ -119,7 +119,7 @@ O Poroelasticidade-3D e uma plataforma computacional para simulacao de problemas
 | Frontend | React + TypeScript + Three.js | Renderizacao 3D no browser, tipagem forte |
 | Banco de Dados | PostgreSQL 16 | JSONB para parametros, extensoes espaciais |
 | Cache | Redis 7 | Cache de resultados, pub/sub para atualizacoes em tempo real |
-| Mensageria | RabbitMQ | Filas de simulacao com prioridade e dead-letter |
+| Mensageria | Redis (Celery broker) | Filas de simulacao com prioridade |
 | Storage | MinIO (S3) | Armazenamento de malhas e resultados volumetricos |
 | Containerizacao | Docker + Docker Compose | Reproducibilidade, isolamento de dependencias FEniCSx |
 
@@ -179,7 +179,7 @@ O dominio (regras de negocio) fica no centro, completamente isolado de detalhes 
                     |  DeepXDE/PyTorch Adapter      |
                     |  PostgreSQL Adapter           |
                     |  MinIO Adapter                |
-                    |  RabbitMQ Adapter             |
+                    |  Redis Broker Adapter         |
                     |                               |
                     +--- Adaptadores de Saida ------+
 ```
