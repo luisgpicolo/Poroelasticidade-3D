@@ -21,14 +21,15 @@ function relativeTime(dateStr: string): string {
   const diffHr = Math.floor(diffMin / 60);
   const diffDay = Math.floor(diffHr / 24);
 
-  if (diffSec < 60) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHr < 24) return `${diffHr}h ago`;
-  if (diffDay < 30) return `${diffDay}d ago`;
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  if (diffSec < 60) return "agora mesmo";
+  if (diffMin < 60) return `há ${diffMin}min`;
+  if (diffHr < 24) return `há ${diffHr}h`;
+  if (diffDay < 30) return `há ${diffDay}d`;
+  const then2 = new Date(dateStr);
+  const yyyy = then2.getFullYear();
+  const mm = String(then2.getMonth() + 1).padStart(2, "0");
+  const dd = String(then2.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 function capitalize(s: string): string {
@@ -69,7 +70,7 @@ export function RecentSimulations() {
             color: "var(--text-primary)",
           }}
         >
-          Recent Simulations
+          Simulações Recentes
         </h2>
         <Link
           href="/simulations"
@@ -86,7 +87,7 @@ export function RecentSimulations() {
             e.currentTarget.style.textDecoration = "none";
           }}
         >
-          View all &rarr;
+          Ver todas &rarr;
         </Link>
       </div>
 
@@ -117,7 +118,7 @@ export function RecentSimulations() {
             padding: "16px 20px",
           }}
         >
-          Failed to load simulations. Is the backend running?
+          Falha ao carregar as simulações. O backend está em execução?
         </p>
       )}
 
@@ -135,7 +136,7 @@ export function RecentSimulations() {
               color: "var(--text-tertiary)",
             }}
           >
-            No simulations yet.{" "}
+            Nenhuma simulação ainda.{" "}
             <Link
               href="/simulations/new"
               style={{
@@ -149,7 +150,7 @@ export function RecentSimulations() {
                 e.currentTarget.style.textDecoration = "none";
               }}
             >
-              Create your first one
+              Crie a primeira
             </Link>
           </p>
         </div>

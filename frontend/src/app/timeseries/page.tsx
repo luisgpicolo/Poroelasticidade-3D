@@ -78,10 +78,10 @@ const mono = "var(--font-mono, monospace)";
 
 const COLORS = {
   primary: "#2dd4bf",
-  forecast: "#f59e0b",
-  fit: "#10b981",
-  scatter: "#f472b6",
-  changePoint: "#ef4444",
+  forecast: "#fbbf24",
+  fit: "#22d3ee",
+  scatter: "#5eead4",
+  changePoint: "#f87171",
   grid: "rgba(255,255,255,0.06)",
   axisText: "var(--text-tertiary)",
 };
@@ -265,7 +265,7 @@ function SimulationSelector({
           cursor: "pointer",
         }}
       >
-        <option value="">-- Select a simulation --</option>
+        <option value="">-- Selecione uma simulação --</option>
         {simulations.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name ?? s.id}
@@ -314,7 +314,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Activity}>
-        Pressure at Midpoint &mdash; ARIMA Forecast
+        Pressão no Ponto Médio &mdash; Previsão ARIMA
       </CardTitle>
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={chartData}>
@@ -323,7 +323,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             tick={{ fontSize: 10, fill: COLORS.axisText }}
             label={{
-              value: "Time (s)",
+              value: "Tempo (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -351,7 +351,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.primary}
             strokeWidth={2}
             dot={false}
-            name="Actual p(t)"
+            name="p(t) real"
           />
           <Line
             type="monotone"
@@ -360,7 +360,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             strokeWidth={1.5}
             strokeDasharray="4 3"
             dot={false}
-            name="ARIMA Fitted"
+            name="Ajuste ARIMA"
           />
           {forecast.length > 0 && (
             <Line
@@ -370,7 +370,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
               strokeWidth={2}
               strokeDasharray="6 3"
               dot={{ r: 3, fill: COLORS.forecast }}
-              name="Forecast"
+              name="Previsão"
             />
           )}
         </LineChart>
@@ -392,7 +392,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={TrendingDown}>
-        Displacement u_z(t) at Bottom &mdash; Change Points
+        Deslocamento u_z(t) na Base &mdash; Pontos de Mudança
       </CardTitle>
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={chartData}>
@@ -401,7 +401,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             tick={{ fontSize: 10, fill: COLORS.axisText }}
             label={{
-              value: "Time (s)",
+              value: "Tempo (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -474,7 +474,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Gauge}>
-        Exponential Decay Fit &mdash; Pressure
+        Ajuste de Decaimento Exponencial &mdash; Pressão
       </CardTitle>
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={chartData}>
@@ -483,7 +483,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             tick={{ fontSize: 10, fill: COLORS.axisText }}
             label={{
-              value: "Time (s)",
+              value: "Tempo (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -511,7 +511,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.primary}
             strokeWidth={2}
             dot={false}
-            name="Actual p(t)"
+            name="p(t) real"
           />
           <Line
             type="monotone"
@@ -520,7 +520,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             strokeWidth={2}
             strokeDasharray="5 3"
             dot={false}
-            name={`Fit: p0*exp(-t/${tau?.toFixed(2) ?? "?"})`}
+            name={`Ajuste: p0*exp(-t/${tau?.toFixed(2) ?? "?"})`}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -552,7 +552,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Sigma}>
-        Log-Linear Regression &mdash; ln(p) vs t
+        Regressão Log-Linear &mdash; ln(p) vs t
       </CardTitle>
       <ResponsiveContainer width="100%" height={300}>
         <ComposedChart data={chartData}>
@@ -561,7 +561,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             tick={{ fontSize: 10, fill: COLORS.axisText }}
             label={{
-              value: "Time (s)",
+              value: "Tempo (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -585,7 +585,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
           <Scatter
             dataKey="logP"
             fill={COLORS.scatter}
-            name="ln(p) data"
+            name="dados ln(p)"
             r={3}
           />
           <Line
@@ -594,7 +594,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.fit}
             strokeWidth={2}
             dot={false}
-            name={`Fit: slope=${slope?.toFixed(3) ?? "?"}`}
+            name={`Ajuste: inclinação=${slope?.toFixed(3) ?? "?"}`}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -665,9 +665,9 @@ export default function TimeSeriesPage() {
   // R2 color helper
   const r2Color = (v: number | null | undefined) => {
     if (v == null) return "var(--text-tertiary)";
-    if (v >= 0.95) return "#00e68a";
-    if (v >= 0.9) return "#f0c040";
-    return "#ff4060";
+    if (v >= 0.95) return "var(--status-success, #34d399)";
+    if (v >= 0.9) return "var(--status-warning, #fbbf24)";
+    return "var(--status-error, #f87171)";
   };
 
   return (
@@ -689,7 +689,7 @@ export default function TimeSeriesPage() {
             margin: "0 0 6px",
           }}
         >
-          Time Series Analysis
+          Análise de Séries Temporais
         </h1>
         <p
           style={{
@@ -698,8 +698,9 @@ export default function TimeSeriesPage() {
             margin: 0,
           }}
         >
-          ARIMA forecasting, change-point detection, exponential decay fitting
-          and log-linear regression on poroelastic simulation probe data.
+          Previsão ARIMA, detecção de pontos de mudança, ajuste de decaimento
+          exponencial e regressão log-linear sobre dados de sonda das simulações
+          poroelásticas.
         </p>
       </div>
 
@@ -755,7 +756,7 @@ export default function TimeSeriesPage() {
               fontSize: 14,
             }}
           >
-            Running analysis...
+            Executando análise...
           </div>
         </Card>
       )}
@@ -763,11 +764,11 @@ export default function TimeSeriesPage() {
       {error && (
         <Card
           style={{
-            borderColor: "#ef4444",
-            backgroundColor: "rgba(239,68,68,0.06)",
+            borderColor: "var(--status-error)",
+            backgroundColor: "rgba(248,113,113,0.06)",
           }}
         >
-          <div style={{ color: "#ef4444", fontSize: 13 }}>{error}</div>
+          <div style={{ color: "var(--status-error)", fontSize: 13 }}>{error}</div>
         </Card>
       )}
 
@@ -784,7 +785,7 @@ export default function TimeSeriesPage() {
             }}
           >
             <MetricCard
-              label="R\u00B2 (exp fit)"
+              label={"R\u00B2 (ajuste exp)"}
               value={
                 result?.exponential_fit?.r_squared != null
                   ? result.exponential_fit.r_squared.toFixed(4)
@@ -812,7 +813,7 @@ export default function TimeSeriesPage() {
               icon={BarChart3}
             />
             <MetricCard
-              label="R\u00B2 (regression)"
+              label={"R\u00B2 (regress\u00E3o)"}
               value={
                 result?.regression?.r_squared != null
                   ? result.regression.r_squared.toFixed(4)
@@ -822,7 +823,7 @@ export default function TimeSeriesPage() {
               color={r2Color(result?.regression?.r_squared)}
             />
             <MetricCard
-              label="cv fitted"
+              label="cv ajustado"
               value={
                 result?.exponential_fit?.cv_fitted != null
                   ? result.exponential_fit.cv_fitted.toExponential(2)
@@ -831,7 +832,7 @@ export default function TimeSeriesPage() {
               icon={Gauge}
             />
             <MetricCard
-              label="ARIMA order"
+              label="Ordem ARIMA"
               value={
                 result?.arima?.order
                   ? `(${result.arima.order.join(",")})`
@@ -854,14 +855,14 @@ export default function TimeSeriesPage() {
               onToggle={() => setExpandedChart(expandedChart === "pressure-arima" ? null : "pressure-arima")}
               accentColor="var(--accent-primary)"
               detail={
-                <DrilldownSection title="Forecast Details">
+                <DrilldownSection title="Detalhes da Previsão">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Modelo: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ARIMA/SARIMAX</span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Order: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Ordem: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.arima?.order ? `(${result.arima.order.join(",")})` : "--"}
                       </span>
@@ -879,18 +880,18 @@ export default function TimeSeriesPage() {
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Forecast points: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Pontos de previsão: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.arima?.forecast?.length ?? 0}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Confidence: </span>
-                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>95% CI (default)</span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Confiança: </span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>IC 95% (padrão)</span>
                     </div>
                   </div>
                   {result?.arima?.error && (
-                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.arima.error}</div>
+                    <div style={{ marginTop: 8, color: "var(--status-error)", fontSize: 12 }}>Erro: {result.arima.error}</div>
                   )}
                 </DrilldownSection>
               }
@@ -903,26 +904,26 @@ export default function TimeSeriesPage() {
               onToggle={() => setExpandedChart(expandedChart === "displacement-cp" ? null : "displacement-cp")}
               accentColor="var(--accent-primary)"
               detail={
-                <DrilldownSection title="Change Point Analysis">
+                <DrilldownSection title="Análise de Pontos de Mudança">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Modelo: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>PELT / Ruptures</span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Pressure CPs: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>CPs de pressão: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.change_points?.pressure?.length ?? 0}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Displacement CPs: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>CPs de deslocamento: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.change_points?.displacement?.length ?? 0}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Total time steps: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Passos de tempo: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.time_series_data?.times?.length ?? 0}
                       </span>
@@ -939,10 +940,10 @@ export default function TimeSeriesPage() {
               onToggle={() => setExpandedChart(expandedChart === "exp-decay" ? null : "exp-decay")}
               accentColor="var(--accent-primary)"
               detail={
-                <DrilldownSection title="Exponential Decay Fit">
+                <DrilldownSection title="Ajuste de Decaimento Exponencial">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Modelo: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>p(t) = p0 * exp(-t/tau)</span>
                     </div>
                     <div>
@@ -964,20 +965,20 @@ export default function TimeSeriesPage() {
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>cv analytical: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>cv analítico: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.exponential_fit?.cv_analytical != null ? result.exponential_fit.cv_analytical.toExponential(2) : "--"}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>cv fitted: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>cv ajustado: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.exponential_fit?.cv_fitted != null ? result.exponential_fit.cv_fitted.toExponential(2) : "--"}
                       </span>
                     </div>
                   </div>
                   {result?.exponential_fit?.error && (
-                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.exponential_fit.error}</div>
+                    <div style={{ marginTop: 8, color: "var(--status-error)", fontSize: 12 }}>Erro: {result.exponential_fit.error}</div>
                   )}
                 </DrilldownSection>
               }
@@ -990,10 +991,10 @@ export default function TimeSeriesPage() {
               onToggle={() => setExpandedChart(expandedChart === "log-regression" ? null : "log-regression")}
               accentColor="var(--accent-primary)"
               detail={
-                <DrilldownSection title="Log-Linear Regression">
+                <DrilldownSection title="Regressão Log-Linear">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Model: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Modelo: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ln(p) = slope * t + intercept</span>
                     </div>
                     <div>
@@ -1003,20 +1004,20 @@ export default function TimeSeriesPage() {
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Slope: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Inclinação: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "--"}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: "var(--text-tertiary)" }}>Intercept: </span>
+                      <span style={{ color: "var(--text-tertiary)" }}>Intercepto: </span>
                       <span style={{ color: "var(--text-primary)", fontFamily: mono }}>
                         {result?.regression?.intercept != null ? result.regression.intercept.toFixed(4) : "--"}
                       </span>
                     </div>
                   </div>
                   {result?.regression?.error && (
-                    <div style={{ marginTop: 8, color: "#ef4444", fontSize: 12 }}>Error: {result.regression.error}</div>
+                    <div style={{ marginTop: 8, color: "var(--status-error)", fontSize: 12 }}>Erro: {result.regression.error}</div>
                   )}
                 </DrilldownSection>
               }

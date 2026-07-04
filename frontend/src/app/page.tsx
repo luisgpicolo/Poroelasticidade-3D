@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   FlaskConical,
@@ -22,6 +22,8 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
+import { useDeploymentMode } from "@/components/deployment-mode";
+import pkg from "../../package.json";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Types
@@ -56,7 +58,7 @@ const FLOW_STEPS: FlowStep[] = [
     icon: FlaskConical,
     title: "Configurar",
     subtitle: "Parâmetros",
-    description: "Imagine que você vai construir um modelo de um reservatório de petróleo. Aqui você define o 'cenário': qual o tamanho do bloco de rocha, que tipo de rocha e (arenito, calcario, folhelho), qual fluido esta nos poros (água, óleo), e quanta pressão esta sendo aplicada. E como montar o tabuleiro antes de jogar.",
+    description: "Imagine que você vai construir um modelo de um reservatório de petróleo. Aqui você define o 'cenário': qual o tamanho do bloco de rocha, que tipo de rocha é (arenito, calcário, folhelho), qual fluido está nos poros (água, óleo), e quanta pressão está sendo aplicada. É como montar o tabuleiro antes de jogar.",
     href: "/solver",
     color: "var(--accent-primary)",
   },
@@ -92,9 +94,9 @@ const FLOW_STEPS: FlowStep[] = [
     icon: BarChart3,
     title: "Sensibilidade",
     subtitle: "Sobol",
-    description: "Nem todos os parâmetros importam igualmente. A análise de sensibilidade responde: 'se eu mudar a permeabilidade em 10%, quanto o resultado muda?' Usamos indices Sobol que decompoe a variancia total em contribuicoes de cada parâmetro. Resultado: você sabe exatamente onde focar seus esforcos.",
+    description: "Nem todos os parâmetros importam igualmente. A análise de sensibilidade responde: 'se eu mudar a permeabilidade em 10%, quanto o resultado muda?' Usamos índices Sobol que decompõem a variância total em contribuições de cada parâmetro. Resultado: você sabe exatamente onde focar seus esforços.",
     href: "/sensitivity",
-    color: "#f472b6",
+    color: "var(--accent-warm)",
   },
   {
     id: "optimize",
@@ -103,7 +105,7 @@ const FLOW_STEPS: FlowStep[] = [
     subtitle: "Bayesiana",
     description: "Dado que você quer minimizar o deslocamento e o tempo de consolidação, quais valores de E, k, nu, alpha e phi usar? A otimização bayesiana explora o espaço de parâmetros de forma inteligente (não aleatória), encontrando as melhores configurações com o menor número de simulações possível.",
     href: "/optimization",
-    color: "#fb923c",
+    color: "var(--status-warning)",
   },
 ];
 
@@ -127,23 +129,23 @@ const PLATFORM_MODULES: PlatformModule[] = [
   {
     icon: BarChart3,
     title: "Sensibilidade Global",
-    description: "Indices Sobol (S1 e ST) com decomposicao de variancia via SALib. Identifica quais parâmetros mais impactam o resultado.",
+    description: "Índices Sobol (S1 e ST) com decomposição de variância via SALib. Identifica quais parâmetros mais impactam o resultado.",
     href: "/sensitivity",
     tag: "Sobol",
-    tagColor: "#f472b6",
+    tagColor: "var(--accent-warm)",
   },
   {
     icon: Target,
     title: "Otimização Bayesiana",
-    description: "Optuna com TPE e NSGA-II para otimização single e multi-objetivo. Visualização de frentes de Pareto e importancia de parâmetros.",
+    description: "Optuna com TPE e NSGA-II para otimização single e multi-objetivo. Visualização de frentes de Pareto e importância de parâmetros.",
     href: "/optimization",
     tag: "Optuna",
-    tagColor: "#fb923c",
+    tagColor: "var(--status-warning)",
   },
   {
     icon: LineChart,
-    title: "Series Temporais",
-    description: "Previsão de consolidação com LSTM e SARIMAX. Graficos de forecast com intervalos de confiança.",
+    title: "Séries Temporais",
+    description: "Previsão de consolidação com LSTM e SARIMAX. Gráficos de forecast com intervalos de confiança.",
     href: "/timeseries",
     tag: "LSTM",
     tagColor: "var(--accent-primary)",
@@ -195,7 +197,7 @@ function FlowCard({ step, index, expanded, onToggle }: {
           justifyContent: "center",
           cursor: "pointer",
           transition: "all var(--transition-base)",
-          boxShadow: expanded ? `0 0 20px ${step.color}22` : "none",
+          boxShadow: expanded ? "var(--shadow-glow)" : "none",
         }}
       >
         <Icon size={28} style={{ color: step.color }} />
@@ -284,34 +286,72 @@ function FlowCard({ step, index, expanded, onToggle }: {
   );
 }
 
-function FlowArrow({ index }: { index: number }) {
+function SpecReadout() {
+  const { solverLabel } = useDeploymentMode();
+  const [simCount, setSimCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem("poro3d_sim_ids") ?? "[]");
+      setSimCount(Array.isArray(ids) ? ids.length : 0);
+    } catch {
+      setSimCount(0);
+    }
+  }, []);
+
+  const rows = [
+    { label: "Versão", value: `v${pkg.version}` },
+    { label: "Solver ativo", value: solverLabel },
+    { label: "Simulações locais", value: simCount === null ? "—" : String(simCount) },
+    { label: "Elementos", value: "TET4 · TET10 · HEX8 · HEX27" },
+  ];
+
   return (
     <div
       style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        height: 72,
-        animation: `slide-up 400ms ease ${index * 80}ms both`,
+        backgroundColor: "var(--bg-surface)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-lg)",
+        fontFamily: "var(--font-mono)",
+        overflow: "hidden",
       }}
     >
-      <svg width="32" height="20" viewBox="0 0 32 20" fill="none">
-        <path
-          d="M0 10H24M24 10L18 4M24 10L18 16"
-          stroke="var(--border-strong)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      {rows.map((row, i) => (
+        <div
+          key={row.label}
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            justifyContent: "space-between",
+            gap: 16,
+            padding: "12px 16px",
+            borderTop: i === 0 ? "none" : "1px solid var(--border-subtle)",
+          }}
         >
-          <animate
-            attributeName="stroke"
-            values="var(--border-strong);var(--accent-primary);var(--border-strong)"
-            dur="3s"
-            repeatCount="indefinite"
-            begin={`${index * 0.5}s`}
-          />
-        </path>
-      </svg>
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.08em",
+              color: "var(--text-tertiary)",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {row.label}
+          </span>
+          <span
+            style={{
+              fontSize: 12,
+              color: "var(--text-primary)",
+              textAlign: "right",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {row.value}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -387,7 +427,7 @@ function ArchitectureDiagram() {
         <line x1="600" y1="275" x2="650" y2="275" stroke="var(--border-strong)" strokeWidth="1.5" markerEnd="url(#arrowhead)" />
 
         {/* Analytics */}
-        <rect x="650" y="240" width="180" height="70" rx="8" fill="var(--bg-elevated)" stroke="#f472b6" strokeWidth="1.5" />
+        <rect x="650" y="240" width="180" height="70" rx="8" fill="var(--bg-elevated)" stroke="var(--accent-warm)" strokeWidth="1.5" />
         <text x="740" y="268" textAnchor="middle" fill="var(--text-primary)" fontSize="13" fontWeight="600">Analytics</text>
         <text x="740" y="288" textAnchor="middle" fill="var(--text-tertiary)" fontSize="10" fontFamily="monospace">Sobol + Optuna + SHAP</text>
 
@@ -433,129 +473,133 @@ export default function GuidePage() {
         {/* ═══ HERO ═══ */}
         <section
           style={{
-            textAlign: "center",
             padding: "40px 0 48px",
             animation: "slide-up 500ms ease both",
           }}
         >
-          {/* Logo */}
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
-                stroke="var(--accent-primary)"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
-                stroke="var(--accent-primary)"
-                strokeWidth="1"
-                strokeLinejoin="round"
-                opacity="0.4"
-              />
-              <circle cx="12" cy="12" r="2" fill="var(--accent-primary)" />
-            </svg>
-          </div>
-
-          <h1
+          <div
             style={{
-              fontSize: 32,
-              fontWeight: 700,
-              color: "var(--text-primary)",
-              letterSpacing: "-0.02em",
-              lineHeight: 1.2,
-              margin: 0,
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1.15fr) minmax(280px, 0.85fr)",
+              gap: 40,
+              alignItems: "center",
             }}
           >
-            Poroelasticidade 3D
-          </h1>
-          <p
-            style={{
-              fontSize: 15,
-              color: "var(--text-secondary)",
-              marginTop: 12,
-              lineHeight: 1.6,
-              maxWidth: 600,
-              marginLeft: "auto",
-              marginRight: "auto",
-            }}
-          >
-            Plataforma de simulação poroelástica para reservatórios de petróleo e gas.
-            Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
-            surrogate de ML, análise de sensibilidade e otimização bayesiana.
-          </p>
+            <div>
+              {/* Logo */}
+              <svg
+                width="48"
+                height="48"
+                viewBox="0 0 24 24"
+                fill="none"
+                style={{ display: "block", marginBottom: 20 }}
+              >
+                <path
+                  d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
+                  stroke="var(--accent-primary)"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                  pathLength={100}
+                  strokeDasharray="100"
+                >
+                  <animate
+                    attributeName="stroke-dashoffset"
+                    from="100"
+                    to="0"
+                    dur="600ms"
+                    fill="freeze"
+                  />
+                </path>
+                <path
+                  d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
+                  stroke="var(--accent-primary)"
+                  strokeWidth="1"
+                  strokeLinejoin="round"
+                  opacity="0.4"
+                />
+                <circle cx="12" cy="12" r="2" fill="var(--accent-primary)" />
+              </svg>
 
-          <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 24 }}>
-            <Link
-              href="/solver"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 20px",
-                borderRadius: "var(--radius-md)",
-                backgroundColor: "var(--accent-primary)",
-                color: "#fff",
-                fontSize: 14,
-                fontWeight: 500,
-                textDecoration: "none",
-                transition: "background-color var(--transition-base)",
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-hover)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-primary)"; }}
-            >
-              <Play size={16} />
-              Iniciar Simulação
-            </Link>
-            <Link
-              href="/dashboard"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 20px",
-                borderRadius: "var(--radius-md)",
-                backgroundColor: "transparent",
-                border: "1px solid var(--border-default)",
-                color: "var(--text-secondary)",
-                fontSize: 14,
-                fontWeight: 500,
-                textDecoration: "none",
-                transition: "all var(--transition-base)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "var(--border-strong)";
-                e.currentTarget.style.color = "var(--text-primary)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "var(--border-default)";
-                e.currentTarget.style.color = "var(--text-secondary)";
-              }}
-            >
-              <Database size={16} />
-              Ver Dashboard
-            </Link>
-          </div>
+              <h1
+                style={{
+                  fontSize: 32,
+                  fontWeight: 700,
+                  color: "var(--text-primary)",
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.2,
+                  margin: 0,
+                }}
+              >
+                Poroelasticidade 3D
+              </h1>
+              <p
+                style={{
+                  fontSize: 15,
+                  color: "var(--text-secondary)",
+                  marginTop: 12,
+                  lineHeight: 1.6,
+                  maxWidth: 560,
+                }}
+              >
+                Plataforma de simulação poroelástica para reservatórios de petróleo e gás.
+                Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
+                surrogate de ML, análise de sensibilidade e otimização bayesiana.
+              </p>
 
-          {/* MBA badges */}
-          <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 20 }}>
-            <span style={{
-              fontSize: 10, fontWeight: 600, fontFamily: "var(--font-mono)",
-              padding: "3px 10px", borderRadius: 4,
-              backgroundColor: "var(--accent-subtle)", color: "var(--accent-primary)",
-              letterSpacing: "0.04em",
-            }}>
-              MBA ENG. SOFTWARE
-            </span>
-            <span style={{
-              fontSize: 10, fontWeight: 600, fontFamily: "var(--font-mono)",
-              padding: "3px 10px", borderRadius: 4,
-              backgroundColor: "rgba(251, 191, 36, 0.1)", color: "var(--status-warning)",
-              letterSpacing: "0.04em",
-            }}>
-              MBA DATA SCIENCE
-            </span>
+              <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
+                <Link
+                  href="/solver"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "10px 20px",
+                    borderRadius: "var(--radius-md)",
+                    backgroundColor: "var(--accent-primary)",
+                    color: "#000",
+                    fontSize: 14,
+                    fontWeight: 500,
+                    textDecoration: "none",
+                    transition: "background-color var(--transition-base)",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-hover)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-primary)"; }}
+                >
+                  <Play size={16} />
+                  Iniciar Simulação
+                </Link>
+                <Link
+                  href="/dashboard"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "10px 20px",
+                    borderRadius: "var(--radius-md)",
+                    backgroundColor: "transparent",
+                    border: "1px solid var(--border-default)",
+                    color: "var(--text-secondary)",
+                    fontSize: 14,
+                    fontWeight: 500,
+                    textDecoration: "none",
+                    transition: "all var(--transition-base)",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = "var(--border-strong)";
+                    e.currentTarget.style.color = "var(--text-primary)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = "var(--border-default)";
+                    e.currentTarget.style.color = "var(--text-secondary)";
+                  }}
+                >
+                  <Database size={16} />
+                  Ver Dashboard
+                </Link>
+              </div>
+            </div>
+
+            <SpecReadout />
           </div>
         </section>
 
@@ -572,19 +616,19 @@ export default function GuidePage() {
             accentColor="var(--accent-primary)"
             detail={
               <>
-                <DrilldownSection title="O Fenomeno" accentColor="var(--accent-primary)">
+                <DrilldownSection title="O Fenômeno" accentColor="var(--accent-primary)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Imagine uma esponja sendo comprimida debaixo d&apos;água. A água e forçada para fora enquanto a esponja deforma. Em reservatórios de petróleo, isso acontece com rochas porosas a quilômetros de profundidade — quando extraímos fluido ou injetamos água, a rocha deforma e isso pode causar subsidência na superficie, afetar a integridade de poços e mudar a produtividade.
+                    Imagine uma esponja sendo comprimida debaixo d&apos;água. A água é forçada para fora enquanto a esponja deforma. Em reservatórios de petróleo, isso acontece com rochas porosas a quilômetros de profundidade — quando extraímos fluido ou injetamos água, a rocha deforma e isso pode causar subsidência na superfície, afetar a integridade de poços e mudar a produtividade.
                   </p>
                 </DrilldownSection>
-                <DrilldownSection title="As Equacoes de Biot" accentColor="var(--status-running)">
+                <DrilldownSection title="As Equações de Biot" accentColor="var(--status-running)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Maurice Biot (1941) formulou as equações que acoplam dois fenomenos: a deformação mecânica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equações são resolvidas simultaneamente — a pressão do fluido afeta a deformação, e a deformação afeta o fluxo.
+                    Maurice Biot (1941) formulou as equações que acoplam dois fenômenos: a deformação mecânica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equações são resolvidas simultaneamente — a pressão do fluido afeta a deformação, e a deformação afeta o fluxo.
                   </p>
                 </DrilldownSection>
                 <DrilldownSection title="Por que Simular?" accentColor="var(--status-success)">
                   <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
-                    Engenheiros de reservatório precisam prever: quanto o terreno vai afundar? O poço vai se deformar? A produção vai cair? Simular em 3D com condições reais (heterogeneidade, múltiplas camadas, diferentes fluidos) exige resolução numérica — e isso que esta plataforma faz.
+                    Engenheiros de reservatório precisam prever: quanto o terreno vai afundar? O poço vai se deformar? A produção vai cair? Simular em 3D com condições reais (heterogeneidade, múltiplas camadas, diferentes fluidos) exige resolução numérica — é isso que esta plataforma faz.
                   </p>
                 </DrilldownSection>
               </>
@@ -610,7 +654,7 @@ export default function GuidePage() {
                   O que é Poroelasticidade?
                 </div>
                 <div style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 2 }}>
-                  Entenda o fenomeno fisico que esta plataforma simula
+                  Entenda o fenômeno físico que esta plataforma simula
                 </div>
               </div>
               {poroExpanded
@@ -636,29 +680,55 @@ export default function GuidePage() {
             Clique em cada passo para ver detalhes e acessar a página correspondente.
           </p>
 
-          {/* Flow steps with arrows */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "center",
-              gap: 0,
-              marginTop: 32,
-              overflowX: "auto",
-              paddingBottom: 16,
-            }}
-          >
-            {FLOW_STEPS.map((step, i) => (
-              <div key={step.id} style={{ display: "flex", alignItems: "flex-start" }}>
+          {/* Flow steps over a continuous pipeline */}
+          <div style={{ marginTop: 32, overflowX: "auto", paddingBottom: 16 }}>
+            <div
+              style={{
+                position: "relative",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "center",
+                gap: 12,
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 1000 72"
+                preserveAspectRatio="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: 72,
+                  pointerEvents: "none",
+                }}
+              >
+                <path
+                  d="M 36 36 H 964"
+                  stroke="var(--border-strong)"
+                  strokeWidth="1.5"
+                  fill="none"
+                />
+                <circle r="3" fill="var(--accent-primary)">
+                  <animateMotion
+                    dur="6s"
+                    repeatCount="indefinite"
+                    path="M 36 36 H 964"
+                  />
+                </circle>
+              </svg>
+
+              {FLOW_STEPS.map((step, i) => (
                 <FlowCard
+                  key={step.id}
                   step={step}
                   index={i}
                   expanded={expandedStep === step.id}
                   onToggle={() => setExpandedStep(expandedStep === step.id ? null : step.id)}
                 />
-                {i < FLOW_STEPS.length - 1 && <FlowArrow index={i} />}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </section>
 
@@ -689,7 +759,7 @@ export default function GuidePage() {
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <Zap size={16} style={{ color: "var(--accent-primary)" }} />
-              <span style={{ fontSize: 15, fontWeight: 600 }}>Arquitetura Tecnica</span>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>Arquitetura Técnica</span>
               <span style={{
                 fontSize: 10, fontWeight: 600, fontFamily: "var(--font-mono)",
                 padding: "2px 8px", borderRadius: 4,
@@ -729,7 +799,7 @@ export default function GuidePage() {
                   { label: "Solver", value: "FEniCSx / DOLFINx", color: "var(--status-running)" },
                   { label: "ML", value: "PyTorch + scikit-learn", color: "var(--status-warning)" },
                   { label: "Infra", value: "Docker + Kubernetes", color: "var(--text-tertiary)" },
-                  { label: "Observabilidade", value: "Grafana LGTM + OTel", color: "#f472b6" },
+                  { label: "Observabilidade", value: "Grafana LGTM + OTel", color: "var(--accent-warm)" },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -763,7 +833,7 @@ export default function GuidePage() {
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
             <HelpCircle size={18} style={{ color: "var(--text-tertiary)" }} />
             <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-              Glossario Rapido
+              Glossário Rápido
             </h2>
           </div>
           <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 16 }}>
@@ -778,12 +848,12 @@ export default function GuidePage() {
             }}
           >
             {([
-              { id: "k", term: "Permeabilidade (k)", definition: "Quanto o fluido consegue fluir pela rocha. Arenito: alta. Folhelho: baixissima.", color: "var(--status-running)" },
+              { id: "k", term: "Permeabilidade (k)", definition: "Quanto o fluido consegue fluir pela rocha. Arenito: alta. Folhelho: baixíssima.", color: "var(--status-running)" },
               { id: "E", term: "Módulo de Young (E)", definition: "Rigidez da rocha. Quanto maior, menos ela deforma sob carga.", color: "var(--status-success)" },
               { id: "nu", term: "Coeficiente de Poisson (nu)", definition: "Quanto a rocha expande lateralmente quando comprimida verticalmente. Varia de 0 a 0.5.", color: "var(--accent-primary)" },
-              { id: "alpha", term: "Coeficiente de Biot (alpha)", definition: "Quanto a pressão de poro contribui para a tensão total. 1.0 = contribuicao maxima.", color: "var(--status-warning)" },
-              { id: "phi", term: "Porosidade (phi)", definition: "Fracao do volume da rocha ocupada por poros. Arenito tipico: 20%.", color: "#f472b6" },
-              { id: "consolidação", term: "Consolidação", definition: "Processo pelo qual a pressão de poro dissipa ao longo do tempo e a carga é transferida para o esqueleto sólido.", color: "#fb923c" },
+              { id: "alpha", term: "Coeficiente de Biot (alpha)", definition: "Quanto a pressão de poro contribui para a tensão total. 1.0 = contribuição máxima.", color: "var(--status-warning)" },
+              { id: "phi", term: "Porosidade (phi)", definition: "Fração do volume da rocha ocupada por poros. Arenito típico: 20%.", color: "var(--accent-warm)" },
+              { id: "consolidação", term: "Consolidação", definition: "Processo pelo qual a pressão de poro dissipa ao longo do tempo e a carga é transferida para o esqueleto sólido.", color: "var(--status-warning)" },
               { id: "vonmises", term: "Von Mises", definition: "Medida de tensão equivalente usada para avaliar se a rocha pode falhar.", color: "var(--status-error)" },
             ]).map((item) => (
               <Drilldown
@@ -806,7 +876,7 @@ export default function GuidePage() {
                   style={{
                     padding: "12px 16px",
                     backgroundColor: "var(--bg-surface)",
-                    border: `1px solid ${glossaryTerm === item.id ? item.color + "44" : "var(--border-subtle)"}`,
+                    border: `1px solid ${glossaryTerm === item.id ? `color-mix(in srgb, ${item.color} 27%, transparent)` : "var(--border-subtle)"}`,
                     borderRadius: "var(--radius-md)",
                     display: "flex",
                     alignItems: "center",
@@ -845,7 +915,7 @@ export default function GuidePage() {
           }}
         >
           <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-            Modulos da Plataforma
+            Módulos da Plataforma
           </h2>
           <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 20 }}>
             Cada módulo pode ser acessado pelo menu lateral.
@@ -893,7 +963,7 @@ export default function GuidePage() {
                     <span style={{
                       fontSize: 9, fontWeight: 600, fontFamily: "var(--font-mono)",
                       padding: "2px 6px", borderRadius: 3,
-                      backgroundColor: `${mod.tagColor}18`, color: mod.tagColor,
+                      backgroundColor: `color-mix(in srgb, ${mod.tagColor} 10%, transparent)`, color: mod.tagColor,
                       letterSpacing: "0.03em", marginLeft: "auto",
                     }}>
                       {mod.tag}
@@ -907,6 +977,21 @@ export default function GuidePage() {
             })}
           </div>
         </section>
+
+        {/* ═══ RODAPÉ ═══ */}
+        <footer
+          style={{
+            paddingBottom: 40,
+            textAlign: "center",
+            fontFamily: "var(--font-mono)",
+            fontSize: 10,
+            fontWeight: 600,
+            letterSpacing: "0.08em",
+            color: "var(--text-tertiary)",
+          }}
+        >
+          MBA ENG. SOFTWARE · MBA DATA SCIENCE
+        </footer>
       </div>
     </div>
   );

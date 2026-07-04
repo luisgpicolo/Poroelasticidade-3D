@@ -10,14 +10,14 @@ interface StatusBadgeProps {
   size?: 'xs' | 'sm' | 'md';
 }
 
-const statusConfig: Record<StatusType, { color: string; cssVar: string; label: string }> = {
-  completed:  { color: '#30a46c', cssVar: 'var(--status-success)',  label: 'Completed' },
-  running:    { color: '#8b5cf6', cssVar: 'var(--status-running)',  label: 'Running' },
-  failed:     { color: '#e5484d', cssVar: 'var(--status-error)',    label: 'Failed' },
-  pending:    { color: '#5c5c6e', cssVar: 'var(--status-queued)',   label: 'Pending' },
-  queued:     { color: '#5c5c6e', cssVar: 'var(--status-queued)',   label: 'Queued' },
-  cancelled:  { color: '#5c5c6e', cssVar: 'var(--status-queued)',   label: 'Cancelled' },
-  warning:    { color: '#f5a623', cssVar: 'var(--status-warning)',  label: 'Warning' },
+const statusConfig: Record<StatusType, { cssVar: string; label: string }> = {
+  completed:  { cssVar: 'var(--status-success)',  label: 'Concluída' },
+  running:    { cssVar: 'var(--status-running)',  label: 'Executando' },
+  failed:     { cssVar: 'var(--status-error)',    label: 'Falhou' },
+  pending:    { cssVar: 'var(--status-queued)',   label: 'Pendente' },
+  queued:     { cssVar: 'var(--status-queued)',   label: 'Na fila' },
+  cancelled:  { cssVar: 'var(--status-queued)',   label: 'Cancelada' },
+  warning:    { cssVar: 'var(--status-warning)',  label: 'Aviso' },
 };
 
 const sizeConfig = {
@@ -27,16 +27,17 @@ const sizeConfig = {
 };
 
 export function StatusBadge({ status, detail, size = 'md' }: StatusBadgeProps) {
-  const { color, label } = statusConfig[status] ?? statusConfig.pending;
+  const { cssVar: color, label } = statusConfig[status] ?? statusConfig.pending;
   const s = sizeConfig[size];
   const isRunning = status === 'running';
   const isPendingLike = status === 'pending' || status === 'queued';
   const ref = useRef<HTMLSpanElement>(null);
 
-  // Entry animation: scale-in on first render
+  // Entry animation: scale-in on first render (skipped under prefers-reduced-motion)
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     el.style.transform = 'scale(0.85)';
     el.style.opacity = '0';
     requestAnimationFrame(() => {
@@ -51,7 +52,7 @@ export function StatusBadge({ status, detail, size = 'md' }: StatusBadgeProps) {
       <style>{`
         @keyframes sb-ring-pulse {
           0% {
-            box-shadow: 0 0 0 0 ${color};
+            box-shadow: 0 0 0 0 var(--status-running);
             opacity: 0.55;
           }
           70% {

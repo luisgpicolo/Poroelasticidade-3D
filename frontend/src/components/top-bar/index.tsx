@@ -90,7 +90,7 @@ export function TopBar({ simulationName, status, detail }: TopBarProps) {
             e.currentTarget.style.color = 'var(--text-link)';
           }}
         >
-          Simulations
+          Simulações
         </Link>
 
         <ChevronRight />
@@ -113,7 +113,7 @@ export function TopBar({ simulationName, status, detail }: TopBarProps) {
       {/* Center: breathing room */}
       <div style={{ flex: 1 }} />
 
-      {/* Right: status + separator + avatar */}
+      {/* Right: status */}
       <div
         style={{
           display: 'flex',
@@ -123,39 +123,6 @@ export function TopBar({ simulationName, status, detail }: TopBarProps) {
         }}
       >
         <StatusBadge status={status} detail={detail} size="sm" />
-
-        {/* Vertical separator */}
-        <div
-          style={{
-            width: 1,
-            height: 20,
-            backgroundColor: 'var(--border-subtle)',
-            flexShrink: 0,
-          }}
-        />
-
-        {/* Avatar */}
-        <div
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 9999,
-            backgroundColor: 'var(--bg-elevated)',
-            color: 'var(--text-tertiary)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 11,
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            transition: 'background-color var(--transition-base)',
-            cursor: 'default',
-            userSelect: 'none',
-          }}
-        >
-          LP
-        </div>
       </div>
     </header>
   );

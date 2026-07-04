@@ -17,6 +17,7 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
+import { interpolateTurbo } from "d3-scale-chromatic";
 import {
   Target,
   Play,
@@ -95,28 +96,6 @@ const PARAM_UNITS: Record<string, string> = {
   porosity: "",
   poisson_ratio: "",
 };
-
-/* ------------------------------------------------------------------ */
-/*  Viridis-like color ramp (0..1 -> hex)                              */
-/* ------------------------------------------------------------------ */
-function viridis(t: number): string {
-  // Simplified viridis palette with 5 stops
-  const stops = [
-    [68, 1, 84],
-    [59, 82, 139],
-    [33, 145, 140],
-    [94, 201, 98],
-    [253, 231, 37],
-  ];
-  const idx = Math.min(Math.max(t, 0), 1) * (stops.length - 1);
-  const lo = Math.floor(idx);
-  const hi = Math.min(lo + 1, stops.length - 1);
-  const frac = idx - lo;
-  const r = Math.round(stops[lo][0] + (stops[hi][0] - stops[lo][0]) * frac);
-  const g = Math.round(stops[lo][1] + (stops[hi][1] - stops[lo][1]) * frac);
-  const b = Math.round(stops[lo][2] + (stops[hi][2] - stops[lo][2]) * frac);
-  return `rgb(${r},${g},${b})`;
-}
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -639,7 +618,7 @@ export default function OptimizationPage() {
               padding: "8px 20px",
               fontSize: 13,
               fontWeight: 500,
-              color: "#fff",
+              color: "#000",
               backgroundColor: "var(--accent-primary, #2dd4bf)",
               border: "none",
               borderRadius: 6,
@@ -676,7 +655,7 @@ export default function OptimizationPage() {
               display: "flex",
               alignItems: "center",
               gap: 6,
-              color: "var(--status-error, #ff4060)",
+              color: "var(--status-error, #f87171)",
               fontSize: 12,
             }}
           >
@@ -788,7 +767,7 @@ export default function OptimizationPage() {
                           fill={
                             entry.isPareto
                               ? "var(--accent-primary, #2dd4bf)"
-                              : viridis(entry.trial / maxTrial)
+                              : interpolateTurbo(entry.trial / maxTrial)
                           }
                           r={entry.isPareto ? 6 : 3}
                           stroke={
@@ -896,7 +875,7 @@ export default function OptimizationPage() {
             <BestSolutionCard
               title="Min Subsidencia"
               icon={TrendingDown}
-              iconColor="var(--status-success, #00e68a)"
+              iconColor="var(--status-success, #34d399)"
               label="Deslocamento Maximo"
               value={results.best_min_displacement.value}
               params={results.best_min_displacement.params ?? {}}
@@ -1017,7 +996,7 @@ export default function OptimizationPage() {
                     <Bar
                       dataKey="value"
                       name="Importancia"
-                      fill="var(--status-success, #00e68a)"
+                      fill="var(--status-success, #34d399)"
                       radius={[0, 3, 3, 0]}
                     />
                   </BarChart>
@@ -1117,7 +1096,7 @@ export default function OptimizationPage() {
                               ? "rgba(45, 212, 191, 0.08)"
                               : "transparent",
                             cursor: "pointer",
-                            borderLeft: expandedTrial === t.number ? "2px solid #fb923c" : "2px solid transparent",
+                            borderLeft: expandedTrial === t.number ? "2px solid var(--accent-warm)" : "2px solid transparent",
                             transition: "border-color 0.15s, background-color 0.15s",
                           }}
                         >
@@ -1149,8 +1128,8 @@ export default function OptimizationPage() {
                                 style={{
                                   color:
                                     t.state === "COMPLETE"
-                                      ? "var(--status-success, #00e68a)"
-                                      : "var(--status-error, #ff4060)",
+                                      ? "var(--status-success, #34d399)"
+                                      : "var(--status-error, #f87171)",
                                   fontSize: 10,
                                 }}
                               >
@@ -1167,7 +1146,7 @@ export default function OptimizationPage() {
                             <td colSpan={9} style={{ padding: 0, borderBottom: "1px solid var(--border-subtle)" }}>
                               <div
                                 style={{
-                                  borderLeft: "1px solid rgba(251, 146, 60, 0.2)",
+                                  borderLeft: "1px solid rgba(251, 191, 36, 0.2)",
                                   marginLeft: 2,
                                   paddingLeft: 16,
                                   paddingTop: 8,
@@ -1175,7 +1154,7 @@ export default function OptimizationPage() {
                                   animation: "drilldown-in 200ms ease both",
                                 }}
                               >
-                                <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="#fb923c">
+                                <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="var(--accent-warm)">
                                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                                     {/* Left: Parameters */}
                                     <div>
@@ -1211,7 +1190,7 @@ export default function OptimizationPage() {
                                         </div>
                                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                                           <span style={{ color: "var(--text-tertiary)" }}>Estado</span>
-                                          <span style={{ color: t.state === "COMPLETE" ? "var(--status-success, #00e68a)" : "var(--status-error, #ff4060)", fontWeight: 500 }}>
+                                          <span style={{ color: t.state === "COMPLETE" ? "var(--status-success, #34d399)" : "var(--status-error, #f87171)", fontWeight: 500 }}>
                                             {t.state}
                                           </span>
                                         </div>
@@ -1224,9 +1203,9 @@ export default function OptimizationPage() {
                                             display: "inline-block",
                                             fontSize: 10,
                                             fontWeight: 600,
-                                            color: "#fb923c",
-                                            backgroundColor: "rgba(251, 146, 60, 0.12)",
-                                            border: "1px solid rgba(251, 146, 60, 0.3)",
+                                            color: "var(--accent-warm)",
+                                            backgroundColor: "var(--accent-warm-subtle)",
+                                            border: "1px solid rgba(251, 191, 36, 0.3)",
                                             borderRadius: 4,
                                             padding: "2px 8px",
                                           }}>
@@ -1304,13 +1283,6 @@ export default function OptimizationPage() {
         </>
       )}
 
-      {/* Spin animation */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
     </ErrorBoundary>
   );

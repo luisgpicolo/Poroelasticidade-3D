@@ -10,7 +10,6 @@ import {
   BrainCircuit,
   LineChart,
   BarChart3,
-  Cpu,
   Settings,
   ChevronsLeft,
   ChevronsRight,
@@ -20,7 +19,7 @@ import {
 } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useSidebar } from "@/app/providers";
-import { useDeploymentMode } from "@/components/deployment-mode";
+import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
 /* ── Navigation definition ── */
@@ -33,18 +32,41 @@ interface NavItem {
   badge?: string;
 }
 
-const navItems: NavItem[] = [
-  { label: "Guia da Plataforma", href: "/", icon: BookOpen },
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Simulações", href: "/simulations", icon: FlaskConical },
-  { label: "Nova Simulação", href: "/solver", icon: Plus, accent: true },
-  { label: "Analytics", href: "/analytics", icon: BrainCircuit },
-  { label: "Series Temporais", href: "/timeseries", icon: LineChart },
-  { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3 },
-  { label: "Experimentos", href: "/experiments", icon: Database },
-  { label: "Otimização", href: "/optimization", icon: Target },
-  { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit },
-  { label: "Settings", href: "/settings", icon: Settings },
+interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const navSections: NavSection[] = [
+  {
+    label: "Operação",
+    items: [
+      { label: "Guia da Plataforma", href: "/", icon: BookOpen },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Simulações", href: "/simulations", icon: FlaskConical },
+      { label: "Nova Simulação", href: "/solver", icon: Plus, accent: true },
+    ],
+  },
+  {
+    label: "Análise",
+    items: [
+      { label: "Analytics", href: "/analytics", icon: BrainCircuit },
+      { label: "Séries Temporais", href: "/timeseries", icon: LineChart },
+      { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3 },
+    ],
+  },
+  {
+    label: "ML & Otimização",
+    items: [
+      { label: "Experimentos", href: "/experiments", icon: Database },
+      { label: "Otimização", href: "/optimization", icon: Target },
+      { label: "Surrogate ML", href: "/surrogate", icon: BrainCircuit },
+    ],
+  },
+  {
+    label: "Sistema",
+    items: [{ label: "Settings", href: "/settings", icon: Settings }],
+  },
 ];
 
 /* ── Sidebar component ── */
@@ -123,33 +145,51 @@ export function Sidebar() {
             flex: 1,
             display: "flex",
             flexDirection: "column",
-            gap: 2,
             padding: "12px 8px",
             overflowY: "auto",
             overflowX: "hidden",
           }}
         >
-          {navItems.map((item) => {
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href ||
-                  (item.href !== "/simulations/new" &&
-                    pathname.startsWith(item.href + "/"));
+          {navSections.map((section, sectionIndex) => (
+            <div key={section.label} className="flex flex-col gap-0.5">
+              {isCollapsed ? (
+                sectionIndex > 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="mx-2 mt-3 mb-1 h-px bg-subtle"
+                  />
+                )
+              ) : (
+                <div
+                  className={cn(
+                    "px-[10px] pb-1 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap text-tertiary",
+                    sectionIndex > 0 ? "pt-4" : "pt-0",
+                  )}
+                >
+                  {section.label}
+                </div>
+              )}
 
-            return (
-              <NavLink
-                key={item.href}
-                item={item}
-                isActive={isActive}
-                isCollapsed={isCollapsed}
-              />
-            );
-          })}
+              {section.items.map((item) => {
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname === item.href ||
+                      (item.href !== "/simulations/new" &&
+                        pathname.startsWith(item.href + "/"));
+
+                return (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    isActive={isActive}
+                    isCollapsed={isCollapsed}
+                  />
+                );
+              })}
+            </div>
+          ))}
         </nav>
-
-        {/* ── Deployment mode indicator ── */}
-        <DeploymentModeIndicator isCollapsed={isCollapsed} />
 
         {/* ── Bottom controls ── */}
         <div
@@ -161,38 +201,18 @@ export function Sidebar() {
         >
           <button
             onClick={toggle}
-            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            style={{
-              width: "100%",
-              height: 36,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: isCollapsed ? "center" : "flex-start",
-              gap: 8,
-              padding: isCollapsed ? 0 : "0 10px",
-              borderRadius: 6,
-              border: "none",
-              background: "transparent",
-              color: "var(--text-tertiary)",
-              cursor: "pointer",
-              transition: "color 150ms, background 150ms",
-              fontSize: 12,
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "var(--bg-hover)";
-              e.currentTarget.style.color = "var(--text-secondary)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-              e.currentTarget.style.color = "var(--text-tertiary)";
-            }}
+            aria-label={isCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
+            className={cn(
+              "flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border-none bg-transparent text-[12px] text-tertiary transition-colors duration-150 hover:bg-hover hover:text-secondary focus-visible:bg-hover focus-visible:text-secondary",
+              isCollapsed ? "justify-center p-0" : "justify-start px-[10px]",
+            )}
           >
             {isCollapsed ? (
               <ChevronsRight size={18} />
             ) : (
               <>
                 <ChevronsLeft size={18} />
-                <span style={{ flex: 1, textAlign: "left" }}>Collapse</span>
+                <span style={{ flex: 1, textAlign: "left" }}>Recolher</span>
                 <kbd
                   style={{
                     fontSize: 11,
@@ -228,49 +248,22 @@ function NavLink({
   isCollapsed: boolean;
 }) {
   const Icon = item.icon;
-  const accentColor = "var(--accent-primary)";
 
   const linkContent = (
     <Link
       href={item.href}
-      style={{
-        height: 36,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: isCollapsed ? "0" : "0 10px",
-        justifyContent: isCollapsed ? "center" : "flex-start",
-        borderRadius: 6,
-        textDecoration: "none",
-        fontSize: 13,
-        fontWeight: 500,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        transition: "background 150ms, color 150ms",
-        position: "relative",
-        color: item.accent
-          ? accentColor
+      className={cn(
+        "relative flex h-9 items-center gap-2.5 overflow-hidden rounded-md text-[13px] font-medium whitespace-nowrap no-underline transition-colors duration-150",
+        isCollapsed ? "justify-center p-0" : "justify-start px-[10px]",
+        item.accent
+          ? "text-accent"
           : isActive
-          ? "var(--text-primary)"
-          : "var(--text-secondary)",
-        background: isActive ? "var(--bg-active)" : "transparent",
-      }}
-      onMouseEnter={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.background = "var(--bg-hover)";
-          e.currentTarget.style.color = item.accent
-            ? accentColor
-            : "var(--text-primary)";
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.background = "transparent";
-          e.currentTarget.style.color = item.accent
-            ? accentColor
-            : "var(--text-secondary)";
-        }
-      }}
+          ? "text-primary"
+          : "text-secondary hover:text-primary focus-visible:text-primary",
+        isActive
+          ? "bg-active shadow-[0_0_12px_0_var(--accent-glow)]"
+          : "bg-transparent hover:bg-hover focus-visible:bg-hover",
+      )}
     >
       {/* Active indicator bar */}
       {isActive && (
@@ -289,14 +282,14 @@ function NavLink({
 
       <Icon
         size={18}
-        style={{
-          flexShrink: 0,
-          color: item.accent
-            ? accentColor
+        className={cn(
+          "shrink-0",
+          item.accent
+            ? "text-accent"
             : isActive
-            ? "var(--text-primary)"
-            : "var(--text-tertiary)",
-        }}
+            ? "text-primary"
+            : "text-tertiary",
+        )}
       />
 
       {!isCollapsed && (
@@ -359,44 +352,6 @@ function NavLink({
   }
 
   return linkContent;
-}
-
-/* ── Deployment mode indicator ── */
-
-function DeploymentModeIndicator({ isCollapsed }: { isCollapsed: boolean }) {
-  const { mode, solverLabel, routeLabel } = useDeploymentMode();
-  const color = mode === "cloud" ? "#f59e0b" : "#22c55e";
-  const isFEniCSx = mode !== "cloud";
-
-  return (
-    <div
-      title={`Solver: ${solverLabel}\nRota: ${routeLabel}`}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: isCollapsed ? "6px 0" : "6px 12px",
-        justifyContent: isCollapsed ? "center" : "flex-start",
-        margin: "0 8px",
-        borderRadius: 6,
-        border: `1px solid ${color}33`,
-        background: `${color}0d`,
-        flexShrink: 0,
-        fontSize: 10,
-        fontFamily: "var(--font-mono, monospace)",
-        color,
-        fontWeight: 600,
-        letterSpacing: "0.03em",
-      }}
-    >
-      <span style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0, animation: isFEniCSx ? "none" : "pulse 2s infinite" }} />
-      {!isCollapsed && (
-        <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {isFEniCSx ? "FEniCSx" : "Analítico"} — {mode === "local" ? "Docker" : mode === "tunnel" ? "Tunnel" : "Vercel"}
-        </span>
-      )}
-    </div>
-  );
 }
 
 /* ── Hexagonal mesh logo ── */

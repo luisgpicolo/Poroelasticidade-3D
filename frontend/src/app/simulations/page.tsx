@@ -13,25 +13,32 @@ import type { SimulationStatus } from "@/types/simulation";
 /* ------------------------------------------------------------------ */
 
 const STATUS_FILTERS = [
-  { value: "all", label: "All" },
-  { value: "completed", label: "Completed" },
-  { value: "running", label: "Running" },
-  { value: "pending", label: "Pending" },
-  { value: "failed", label: "Failed" },
+  { value: "all", label: "Todas" },
+  { value: "completed", label: "Concluída" },
+  { value: "running", label: "Executando" },
+  { value: "pending", label: "Pendente" },
+  { value: "failed", label: "Falhou" },
 ] as const;
+
+const STATUS_LABELS: Record<SimulationStatus, string> = {
+  completed: "Concluída",
+  running: "Executando",
+  pending: "Pendente",
+  failed: "Falhou",
+};
 
 const STATUS_DOT_COLORS: Record<SimulationStatus, string> = {
   completed: "var(--status-success, #34d399)",
-  running: "var(--status-running, #60a5fa)",
+  running: "var(--status-running, #22d3ee)",
   pending: "var(--status-pending, #22d3ee)",
   failed: "var(--status-error, #f87171)",
 };
 
 const COLUMNS = [
-  { label: "Name", flex: "2.5" },
+  { label: "Nome", flex: "2.5" },
   { label: "Status", flex: "0.8" },
-  { label: "Geometry", flex: "1.5" },
-  { label: "Created", flex: "1.2" },
+  { label: "Geometria", flex: "1.5" },
+  { label: "Criada", flex: "1.2" },
   { label: "", flex: "0.4" },
 ] as const;
 
@@ -54,16 +61,17 @@ function formatGeometry(
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return "agora mesmo";
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return `há ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return `há ${hours} h`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
+  if (days < 30) return `há ${days} d`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(months / 12)}y ago`;
+  if (months < 12) return `há ${months} ${months === 1 ? "mês" : "meses"}`;
+  const years = Math.floor(months / 12);
+  return `há ${years} ${years === 1 ? "ano" : "anos"}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -141,7 +149,7 @@ export default function SimulationsPage() {
               lineHeight: 1.3,
             }}
           >
-            Simulations
+            Simulações
           </h1>
           <p
             style={{
@@ -150,7 +158,7 @@ export default function SimulationsPage() {
               margin: "4px 0 0",
             }}
           >
-            Manage and monitor your poroelastic simulations
+            Gerencie e monitore suas simulações poroelásticas
           </p>
         </div>
 
@@ -163,7 +171,7 @@ export default function SimulationsPage() {
             padding: "7px 14px",
             borderRadius: 6,
             backgroundColor: "var(--accent-primary)",
-            color: "var(--bg-base, #fff)",
+            color: "var(--bg-base, #000000)",
             fontSize: 13,
             fontWeight: 500,
             textDecoration: "none",
@@ -178,7 +186,7 @@ export default function SimulationsPage() {
           }}
         >
           <Plus size={15} strokeWidth={2.2} />
-          New Simulation
+          Nova Simulação
         </Link>
       </div>
 
@@ -191,7 +199,7 @@ export default function SimulationsPage() {
           detail={
             <DrilldownSection>
               <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                Cada simulação representa uma execução do solver poroelástico com parâmetros especificos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Completed</strong> significa que o solver terminou com sucesso e os resultados estão disponiveis para visualização 3D. <strong style={{ color: "var(--status-running)" }}>Running</strong> significa que o solver esta processando — você pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Failed</strong> indica um erro (parâmetros invalidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
+                Cada simulação representa uma execução do solver poroelástico com parâmetros específicos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Concluída</strong> significa que o solver terminou com sucesso e os resultados estão disponíveis para visualização 3D. <strong style={{ color: "var(--status-running)" }}>Executando</strong> significa que o solver está processando — você pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Falhou</strong> indica um erro (parâmetros inválidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
               </p>
             </DrilldownSection>
           }
@@ -367,7 +375,7 @@ export default function SimulationsPage() {
             color: "var(--status-error)",
           }}
         >
-          Failed to load simulations. Please check that the backend is running.
+          Falha ao carregar as simulações. Verifique se o backend está em execução.
         </div>
       )}
 
@@ -406,14 +414,14 @@ export default function SimulationsPage() {
           {filtered.map((sim, idx) => {
             const statusAccent =
               sim.status === "completed" ? "var(--status-success, #34d399)" :
-              sim.status === "running" ? "var(--status-running, #60a5fa)" :
+              sim.status === "running" ? "var(--status-running, #22d3ee)" :
               sim.status === "failed" ? "var(--status-error, #f87171)" :
               "var(--text-tertiary)";
 
             const geoParams = sim.geometry_parameters ?? {};
             const geoKeys = Object.keys(geoParams);
             const geoDims = geoKeys.length === 3
-              ? `${Object.values(geoParams)[0]} x ${Object.values(geoParams)[1]} x ${Object.values(geoParams)[2]} m`
+              ? `${Object.values(geoParams)[0]} × ${Object.values(geoParams)[1]} × ${Object.values(geoParams)[2]} m`
               : formatGeometry(sim.geometry_type, sim.geometry_parameters);
 
             return (
@@ -432,7 +440,7 @@ export default function SimulationsPage() {
                             {sim.geometry_type} ({geoDims})
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Dimensoes do bloco de rocha simulado (comprimento x largura x altura)
+                            Dimensões do bloco de rocha simulado (comprimento × largura × altura)
                           </div>
                         </div>
                         <div>
@@ -441,20 +449,20 @@ export default function SimulationsPage() {
                             {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Rigidez da rocha — quanto maior, mais resistente a deformação
+                            Rigidez da rocha — quanto maior, mais resistente à deformação
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>nu (Poisson): </span>
+                          <span style={{ color: "var(--text-tertiary)" }}>ν (Poisson): </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.poisson_ratio ?? "--"}
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Expansao lateral quando comprimida (0 = nenhuma, 0.5 = incompressivel)
+                            Expansão lateral quando comprimida (0 = nenhuma, 0.5 = incompressível)
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>k (Permeability): </span>
+                          <span style={{ color: "var(--text-tertiary)" }}>k (Permeabilidade): </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.permeability?.toExponential(2) ?? "--"} m/s
                           </span>
@@ -463,7 +471,7 @@ export default function SimulationsPage() {
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>Biot coeff: </span>
+                          <span style={{ color: "var(--text-tertiary)" }}>Coef. de Biot: </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.biot_coefficient ?? "--"}
                           </span>
@@ -472,18 +480,18 @@ export default function SimulationsPage() {
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>Porosity: </span>
+                          <span style={{ color: "var(--text-tertiary)" }}>Porosidade: </span>
                           <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
                             {sim.material_properties?.porosity ?? "--"}
                           </span>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
-                            Fracao de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)
+                            Fração de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)
                           </div>
                         </div>
                       </div>
                       <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 6, backgroundColor: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
                         <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
-                          E = rigidez da rocha, nu = expansao lateral, k = permeabilidade
+                          E = rigidez da rocha, ν = expansão lateral, k = permeabilidade
                         </span>
                       </div>
                     </DrilldownSection>
@@ -499,8 +507,8 @@ export default function SimulationsPage() {
                             flexShrink: 0,
                           }}
                         />
-                        <span style={{ color: "var(--text-primary)", textTransform: "capitalize", fontWeight: 500 }}>
-                          {sim.status}
+                        <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>
+                          {STATUS_LABELS[sim.status]}
                         </span>
                         {sim.error_message && (
                           <span style={{ color: "var(--status-error, #f87171)", fontSize: 12 }}>
@@ -519,13 +527,13 @@ export default function SimulationsPage() {
                             <div style={{
                               height: "100%",
                               width: `${(sim.progress ?? 0) * 100}%`,
-                              backgroundColor: "var(--status-running, #60a5fa)",
+                              backgroundColor: "var(--status-running, #22d3ee)",
                               borderRadius: 3,
                               transition: "width 300ms ease",
                             }} />
                           </div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 4, fontFamily: "var(--font-mono, monospace)" }}>
-                            {sim.current_step ?? 0} / {sim.total_steps ?? "?"} steps ({((sim.progress ?? 0) * 100).toFixed(0)}%)
+                            {sim.current_step ?? 0} / {sim.total_steps ?? "?"} passos ({((sim.progress ?? 0) * 100).toFixed(0)}%)
                           </div>
                         </div>
                       )}
@@ -641,7 +649,7 @@ export default function SimulationsPage() {
                   <span style={{ flex: "0.4", display: "flex", justifyContent: "flex-end" }}>
                     <button
                       onClick={(e) => handleDelete(e, sim.id)}
-                      title="Delete simulation"
+                      title="Excluir simulação"
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -695,12 +703,12 @@ export default function SimulationsPage() {
               margin: 0,
             }}
           >
-            No simulations yet
+            Nenhuma simulação ainda
           </p>
           <p style={{ fontSize: 13, margin: 0 }}>
             {activeFilter === "all"
-              ? "Create your first simulation to get started."
-              : `No simulations with status \u201c${activeFilter}\u201d.`}
+              ? "Crie sua primeira simulação para começar."
+              : `Nenhuma simulação com status “${STATUS_LABELS[activeFilter]}”.`}
           </p>
         </div>
       )}
@@ -714,7 +722,7 @@ export default function SimulationsPage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "var(--bg-overlay, rgba(0,0,0,0.7))",
+            backgroundColor: "var(--bg-overlay, rgba(0, 0, 0, 0.92))",
           }}
           onClick={() => setDeleteTarget(null)}
         >
@@ -723,18 +731,22 @@ export default function SimulationsPage() {
             style={{
               backgroundColor: "var(--bg-surface)",
               border: "1px solid var(--border-default)",
-              borderRadius: "var(--radius-lg, 12px)",
+              borderRadius: "var(--radius-lg, 8px)",
               padding: "24px",
               maxWidth: 400,
               width: "90%",
-              boxShadow: "var(--shadow-lg, 0 8px 32px rgba(0,0,0,0.4))",
+              boxShadow: "var(--shadow-lg, 0 8px 32px rgba(0, 0, 0, 0.8))",
             }}
           >
             <h3 style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 8px" }}>
-              Delete Simulation
+              Excluir Simulação
             </h3>
             <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: "0 0 20px", lineHeight: 1.5 }}>
-              Are you sure you want to delete this simulation? This action cannot be undone.
+              Tem certeza de que deseja excluir a simulação{" "}
+              <strong style={{ color: "var(--text-primary)" }}>
+                {simulations?.find((s) => s.id === deleteTarget)?.name ?? deleteTarget}
+              </strong>
+              ? Esta ação não pode ser desfeita.
             </p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button
@@ -749,7 +761,7 @@ export default function SimulationsPage() {
                   cursor: "pointer",
                 }}
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 onClick={confirmDelete}
@@ -764,7 +776,7 @@ export default function SimulationsPage() {
                   cursor: "pointer",
                 }}
               >
-                Delete
+                Excluir
               </button>
             </div>
           </div>

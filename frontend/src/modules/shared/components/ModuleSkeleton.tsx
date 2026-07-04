@@ -4,6 +4,7 @@
 'use client';
 
 import React from 'react';
+import { Spinner } from '@/components/ui/loading';
 
 export interface ModuleSkeletonProps {
   /** Module name shown during loading */
@@ -26,16 +27,7 @@ export function ModuleSkeleton({ moduleName, minHeight = 200 }: ModuleSkeletonPr
         gap: 12,
       }}
     >
-      <div
-        style={{
-          width: 28,
-          height: 28,
-          border: '3px solid var(--border-subtle)',
-          borderTopColor: 'var(--accent-primary)',
-          borderRadius: '50%',
-          animation: 'module-spin 0.8s linear infinite',
-        }}
-      />
+      <Spinner size={28} />
       {moduleName && (
         <span
           style={{
@@ -44,14 +36,9 @@ export function ModuleSkeleton({ moduleName, minHeight = 200 }: ModuleSkeletonPr
             letterSpacing: '0.02em',
           }}
         >
-          Loading {moduleName}...
+          Carregando {moduleName}…
         </span>
       )}
-      <style>{`
-        @keyframes module-spin {
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }

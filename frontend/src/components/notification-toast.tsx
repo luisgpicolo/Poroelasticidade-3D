@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle, AlertTriangle, XCircle, Info, X } from "lucide-react";
 import type { NotificationPayload, NotificationType } from "@/types/websocket";
 
@@ -8,32 +9,27 @@ import type { NotificationPayload, NotificationType } from "@/types/websocket";
 
 const TOAST_CONFIG: Record<
   NotificationType,
-  { icon: typeof CheckCircle; color: string; bgColor: string }
+  { icon: typeof CheckCircle; color: string }
 > = {
   simulation_complete: {
     icon: CheckCircle,
-    color: "#30a46c",
-    bgColor: "rgba(48, 164, 108, 0.08)",
+    color: "var(--status-success)",
   },
   simulation_error: {
     icon: XCircle,
-    color: "#e5484d",
-    bgColor: "rgba(229, 72, 77, 0.08)",
+    color: "var(--status-error)",
   },
   model_trained: {
     icon: CheckCircle,
-    color: "#3e63dd",
-    bgColor: "rgba(62, 99, 221, 0.08)",
+    color: "var(--status-running)",
   },
   info: {
     icon: Info,
-    color: "#3e63dd",
-    bgColor: "rgba(62, 99, 221, 0.08)",
+    color: "var(--status-running)",
   },
   warning: {
     icon: AlertTriangle,
-    color: "#f5a623",
-    bgColor: "rgba(245, 166, 35, 0.08)",
+    color: "var(--status-warning)",
   },
 };
 
@@ -47,49 +43,70 @@ interface ToastItemProps {
 }
 
 function ToastItem({ notification, onDismiss }: ToastItemProps) {
-  const [isExiting, setIsExiting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startedAtRef = useRef(0);
+  const remainingRef = useRef(AUTO_DISMISS_MS);
   const config = TOAST_CONFIG[notification.type] ?? TOAST_CONFIG.info;
   const Icon = config.icon;
 
   const dismiss = useCallback(() => {
-    setIsExiting(true);
-    setTimeout(() => onDismiss(notification.id), 200);
+    onDismiss(notification.id);
   }, [notification.id, onDismiss]);
 
+  const startTimer = useCallback(() => {
+    startedAtRef.current = Date.now();
+    timerRef.current = setTimeout(dismiss, remainingRef.current);
+  }, [dismiss]);
+
+  const pauseTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      remainingRef.current = Math.max(
+        0,
+        remainingRef.current - (Date.now() - startedAtRef.current),
+      );
+    }
+  }, []);
+
   useEffect(() => {
-    timerRef.current = setTimeout(dismiss, AUTO_DISMISS_MS);
+    startTimer();
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [dismiss]);
+  }, [startTimer]);
 
   return (
-    <div
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: 24, scale: 0.98 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{
+        duration: 0.2,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      className="poro-toast"
       style={{
+        position: "relative",
+        overflow: "hidden",
         display: "flex",
         alignItems: "flex-start",
         gap: 10,
         padding: "12px 14px",
-        background: "var(--bg-elevated, #1e1e2e)",
-        border: `1px solid ${config.color}33`,
+        background: "var(--bg-elevated, #0a0a0c)",
+        border: `1px solid color-mix(in srgb, ${config.color} 20%, transparent)`,
         borderLeft: `3px solid ${config.color}`,
-        borderRadius: "var(--radius-md, 8px)",
+        borderRadius: "var(--radius-md, 6px)",
         boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
         minWidth: 300,
         maxWidth: 420,
         fontFamily: "var(--font-sans)",
-        opacity: isExiting ? 0 : 1,
-        transform: isExiting ? "translateX(100%)" : "translateX(0)",
-        transition: "opacity 200ms ease, transform 200ms ease",
+        pointerEvents: "auto",
       }}
       role="alert"
-      onMouseEnter={() => {
-        if (timerRef.current) clearTimeout(timerRef.current);
-      }}
-      onMouseLeave={() => {
-        timerRef.current = setTimeout(dismiss, AUTO_DISMISS_MS);
-      }}
+      onMouseEnter={pauseTimer}
+      onMouseLeave={startTimer}
     >
       <Icon
         size={18}
@@ -129,11 +146,25 @@ function ToastItem({ notification, onDismiss }: ToastItemProps) {
           display: "flex",
           alignItems: "center",
         }}
-        aria-label="Dismiss notification"
+        aria-label="Dispensar notificação"
       >
         <X size={14} />
       </button>
-    </div>
+      <div
+        className="poro-toast-progress"
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 2,
+          backgroundColor: config.color,
+          transformOrigin: "left",
+          animation: `poro-toast-progress ${AUTO_DISMISS_MS}ms linear forwards`,
+        }}
+      />
+    </motion.div>
   );
 }
 
@@ -154,8 +185,6 @@ export function NotificationToastContainer({
   toasts,
   onDismiss,
 }: NotificationToastContainerProps) {
-  if (toasts.length === 0) return null;
-
   return (
     <div
       style={{
@@ -169,11 +198,24 @@ export function NotificationToastContainer({
         pointerEvents: "none",
       }}
     >
-      {toasts.map((toast) => (
-        <div key={toast.id} style={{ pointerEvents: "auto" }}>
-          <ToastItem notification={toast} onDismiss={onDismiss} />
-        </div>
-      ))}
+      <style>{`
+        @keyframes poro-toast-progress {
+          from { transform: scaleX(1); }
+          to { transform: scaleX(0); }
+        }
+        .poro-toast:hover .poro-toast-progress {
+          animation-play-state: paused;
+        }
+      `}</style>
+      <AnimatePresence>
+        {toasts.map((toast) => (
+          <ToastItem
+            key={toast.id}
+            notification={toast}
+            onDismiss={onDismiss}
+          />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

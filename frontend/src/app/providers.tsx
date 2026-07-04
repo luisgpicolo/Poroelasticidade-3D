@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
 import React, {
   createContext,
   useCallback,
@@ -72,20 +73,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <DeploymentModeProvider>
-        <WebSocketProvider>
-          <SidebarContext.Provider value={{ isCollapsed, toggle }}>
-            <ErrorBoundary name="Page Content">
-              {children}
-            </ErrorBoundary>
-            <ErrorBoundary name="Notifications" fallback={null}>
-              <NotificationToasts />
-            </ErrorBoundary>
-          </SidebarContext.Provider>
-        </WebSocketProvider>
-      </DeploymentModeProvider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <DeploymentModeProvider>
+          <WebSocketProvider>
+            <SidebarContext.Provider value={{ isCollapsed, toggle }}>
+              <ErrorBoundary name="Page Content">
+                {children}
+              </ErrorBoundary>
+              <ErrorBoundary name="Notifications" fallback={null}>
+                <NotificationToasts />
+              </ErrorBoundary>
+            </SidebarContext.Provider>
+          </WebSocketProvider>
+        </DeploymentModeProvider>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }
 

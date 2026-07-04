@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Sidebar } from "./sidebar";
+import { StatusBar } from "./status-bar";
 import { CommandPalette } from "@/components/command-palette";
 
 /** Matches /simulations/<id> but NOT /simulations or /simulations/new */
@@ -28,18 +29,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <CommandPalette>
-      <div style={{ display: "flex", height: "100vh" }}>
-        <Sidebar />
-        <main
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            padding: 24,
-            minWidth: 0,
-          }}
-        >
-          {children}
-        </main>
+      <div className="flex h-screen flex-col">
+        <div className="flex min-h-0 flex-1">
+          <Sidebar />
+          <main className="min-w-0 flex-1 overflow-y-auto p-6">
+            {children}
+          </main>
+        </div>
+        <StatusBar />
       </div>
     </CommandPalette>
   );

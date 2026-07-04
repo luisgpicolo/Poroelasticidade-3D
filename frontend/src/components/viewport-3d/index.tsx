@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, GizmoViewport, Grid } from '@react-three/drei';
 import * as THREE from 'three';
+import { interpolateTurbo } from 'd3-scale-chromatic';
 import { apiClient } from '@/lib/api-client';
 import {
   RotateCcw,
@@ -38,56 +39,30 @@ interface Viewport3DProps {
 }
 
 // ---------------------------------------------------------------------------
-// Viridis color map approximation (dark purple -> blue -> teal -> green -> yellow)
+// Scientific colormap: Google Turbo (via d3-scale-chromatic)
 // ---------------------------------------------------------------------------
 
-function viridis(t: number): [number, number, number] {
-  t = Math.max(0, Math.min(1, t));
-  if (t < 0.25) {
-    const s = t / 0.25;
-    return [
-      0.267 * (1 - s) + 0.282 * s,
-      0.004 * (1 - s) + 0.141 * s,
-      0.329 * (1 - s) + 0.457 * s,
-    ];
-  }
-  if (t < 0.5) {
-    const s = (t - 0.25) / 0.25;
-    return [
-      0.282 * (1 - s) + 0.127 * s,
-      0.141 * (1 - s) + 0.567 * s,
-      0.457 * (1 - s) + 0.551 * s,
-    ];
-  }
-  if (t < 0.75) {
-    const s = (t - 0.5) / 0.25;
-    return [
-      0.127 * (1 - s) + 0.544 * s,
-      0.567 * (1 - s) + 0.772 * s,
-      0.551 * (1 - s) + 0.225 * s,
-    ];
-  }
-  const s = (t - 0.75) / 0.25;
-  return [
-    0.544 * (1 - s) + 0.993 * s,
-    0.772 * (1 - s) + 0.906 * s,
-    0.225 * (1 - s) + 0.144 * s,
-  ];
+const TURBO_LUT: [number, number, number][] = Array.from(
+  { length: 256 },
+  (_, i) => {
+    const rgb = interpolateTurbo(i / 255)
+      .match(/\d+(\.\d+)?/g)!
+      .map(Number);
+    return [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
+  },
+);
+
+/** Map a 0-1 scalar to a Turbo RGB triple (0-1 floats). */
+function turbo(t: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, t));
+  return TURBO_LUT[Math.round(clamped * 255)];
 }
 
-/** Build a CSS linear-gradient string for the viridis colormap (top = max, bottom = min) */
-function viridisGradientCSS(): string {
-  const stops: string[] = [];
-  const n = 32;
-  for (let i = 0; i <= n; i++) {
-    const t = 1 - i / n; // top = 1, bottom = 0
-    const [r, g, b] = viridis(t);
-    stops.push(
-      `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}) ${((i / n) * 100).toFixed(1)}%`
-    );
-  }
-  return `linear-gradient(to bottom, ${stops.join(', ')})`;
-}
+/** Legend gradient (top = max) generated from the SAME colormap as the mesh. */
+const TURBO_LEGEND_GRADIENT = `linear-gradient(to bottom, ${Array.from(
+  { length: 9 },
+  (_, i) => `${interpolateTurbo(1 - i / 8)} ${((i / 8) * 100).toFixed(1)}%`,
+).join(', ')})`;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -181,7 +156,7 @@ function SimulationMesh({
     };
   }, [geometry]);
 
-  // Apply viridis vertex colors
+  // Apply Turbo vertex colors
   useEffect(() => {
     const fieldSteps = meshData.fields[activeField];
     if (!fieldSteps || !geometry) return;
@@ -196,7 +171,7 @@ function SimulationMesh({
     const colors = new Float32Array(fieldData.length * 3);
     for (let i = 0; i < fieldData.length; i++) {
       const t = (fieldData[i] - min) / range;
-      const [r, g, b] = viridis(t);
+      const [r, g, b] = turbo(t);
       colors[i * 3] = r;
       colors[i * 3 + 1] = g;
       colors[i * 3 + 2] = b;
@@ -306,19 +281,19 @@ function ToolbarButton({
         justifyContent: 'center',
         borderRadius: 8,
         border: `1px solid var(--border-${active ? 'default' : 'subtle'})`,
-        background: active ? 'var(--bg-hover, rgba(255,255,255,0.12))' : 'var(--bg-elevated, rgba(30,30,30,0.85))',
-        color: 'var(--text-secondary, #a1a1aa)',
+        background: active ? 'var(--bg-hover, #0f0f13)' : 'var(--bg-elevated, #0a0a0c)',
+        color: 'var(--text-secondary, #b0b0c0)',
         cursor: 'pointer',
         transition: 'background 150ms, border-color 150ms',
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'var(--bg-hover, rgba(255,255,255,0.12))';
-        e.currentTarget.style.borderColor = 'var(--border-default, #555)';
+        e.currentTarget.style.background = 'var(--bg-hover, #0f0f13)';
+        e.currentTarget.style.borderColor = 'var(--border-default, #161620)';
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.background = active
-          ? 'var(--bg-hover, rgba(255,255,255,0.12))'
-          : 'var(--bg-elevated, rgba(30,30,30,0.85))';
+          ? 'var(--bg-hover, #0f0f13)'
+          : 'var(--bg-elevated, #0a0a0c)';
         e.currentTarget.style.borderColor = `var(--border-${active ? 'default' : 'subtle'})`;
       }}
     >
@@ -434,8 +409,6 @@ export function Viewport3D({
     link.click();
   }, [simulationId]);
 
-  const viridisGradient = useMemo(() => viridisGradientCSS(), []);
-
   return (
     <div
       className="relative h-full w-full overflow-hidden"
@@ -447,7 +420,7 @@ export function Viewport3D({
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1] }}
           gl={{ preserveDrawingBuffer: true }}
           style={{
-            background: 'var(--bg-base, #0d0d12)',
+            background: 'var(--bg-base, #000000)',
           }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement;
@@ -500,7 +473,7 @@ export function Viewport3D({
               className="h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
               style={{ borderColor: 'var(--accent-primary)', borderTopColor: 'transparent' }}
             />
-            <span className="text-sm" style={{ color: 'var(--text-secondary, #a1a1aa)' }}>
+            <span className="text-sm" style={{ color: 'var(--text-secondary, #b0b0c0)' }}>
               Loading mesh...
             </span>
           </div>
@@ -514,7 +487,7 @@ export function Viewport3D({
             <p className="text-sm font-medium" style={{ color: 'var(--status-error)' }}>
               Failed to load visualization
             </p>
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-tertiary, #666)' }}>
+            <p className="mt-1 text-xs" style={{ color: 'var(--text-tertiary, #707088)' }}>
               {error}
             </p>
           </div>
@@ -570,7 +543,7 @@ export function Viewport3D({
               textOrientation: 'mixed',
               fontFamily: 'var(--font-mono, monospace)',
               fontSize: 11,
-              color: 'var(--text-secondary, #a1a1aa)',
+              color: 'var(--text-secondary, #b0b0c0)',
               marginBottom: 8,
               letterSpacing: '0.05em',
             }}
@@ -583,7 +556,7 @@ export function Viewport3D({
             style={{
               fontFamily: 'var(--font-mono, monospace)',
               fontSize: 11,
-              color: 'var(--text-secondary, #a1a1aa)',
+              color: 'var(--text-secondary, #b0b0c0)',
               marginBottom: 4,
             }}
           >
@@ -596,8 +569,8 @@ export function Viewport3D({
               width: 24,
               flex: 1,
               borderRadius: 4,
-              background: viridisGradient,
-              border: '1px solid var(--border-subtle, #333)',
+              background: TURBO_LEGEND_GRADIENT,
+              border: '1px solid var(--border-subtle, #0e0e12)',
             }}
           />
 
@@ -606,7 +579,7 @@ export function Viewport3D({
             style={{
               fontFamily: 'var(--font-mono, monospace)',
               fontSize: 11,
-              color: 'var(--text-secondary, #a1a1aa)',
+              color: 'var(--text-secondary, #b0b0c0)',
               marginTop: 4,
             }}
           >
@@ -620,8 +593,8 @@ export function Viewport3D({
         <div
           className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1 rounded-lg p-1"
           style={{
-            background: 'var(--bg-elevated, rgba(30,30,30,0.85))',
-            border: '1px solid var(--border-subtle, #333)',
+            background: 'var(--bg-elevated, #0a0a0c)',
+            border: '1px solid var(--border-subtle, #0e0e12)',
             zIndex: 10,
           }}
         >
@@ -634,14 +607,14 @@ export function Viewport3D({
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
                 style={{
                   background: isActive
-                    ? 'var(--accent-subtle, rgba(59,130,246,0.15))'
+                    ? 'var(--accent-subtle, rgba(45, 212, 191, 0.10))'
                     : 'transparent',
                   border: isActive
-                    ? '1px solid var(--accent-primary, #3b82f6)'
+                    ? '1px solid var(--accent-primary, #2dd4bf)'
                     : '1px solid transparent',
                   color: isActive
-                    ? 'var(--accent-primary, #3b82f6)'
-                    : 'var(--text-secondary, #a1a1aa)',
+                    ? 'var(--accent-primary, #2dd4bf)'
+                    : 'var(--text-secondary, #b0b0c0)',
                   cursor: 'pointer',
                 }}
               >
@@ -660,7 +633,7 @@ export function Viewport3D({
           style={{
             fontFamily: 'var(--font-mono, monospace)',
             fontSize: 11,
-            color: 'var(--text-tertiary, #666)',
+            color: 'var(--text-tertiary, #707088)',
             opacity: 0.5,
             zIndex: 10,
           }}

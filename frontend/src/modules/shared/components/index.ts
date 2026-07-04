@@ -15,8 +15,6 @@ export { CommandPalette, useCommandPalette } from '@/components/command-palette'
 // Layout components
 export { AppShell } from '@/components/layout/app-shell';
 export { Sidebar } from '@/components/layout/sidebar';
-export { Header } from '@/components/layout/header';
-export { Footer } from '@/components/layout/footer';
 
 // Micro-frontend infrastructure
 export { ModuleErrorBoundary } from './ModuleErrorBoundary';

@@ -8,8 +8,11 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
+  ReferenceLine,
   ResponsiveContainer,
 } from 'recharts';
+import { TrendingDown, CheckCircle2 } from 'lucide-react';
+import { interpolateTurbo } from 'd3-scale-chromatic';
 
 /* ─── Types ─────────────────────────────────────────────────────────── */
 
@@ -82,35 +85,10 @@ function findBestFieldKey(desired: FieldKey, timestep: Record<string, unknown>):
   return null;
 }
 
-/* ─── Viridis colormap (dark purple → teal → yellow) ────────────────── */
+/* ─── Colormap: Turbo (mesmo interpolador do viewer 3D) ─────────────── */
 
-function viridisColor(t: number): string {
-  // Attempt a more faithful viridis: dark indigo at 0, teal mid, yellow at 1
-  const c = Math.max(0, Math.min(1, t));
-
-  const r = Math.round(
-    255 *
-      Math.min(
-        1,
-        Math.max(0, 0.267 + 0.004 * c + 1.724 * c * c - 0.995 * c * c * c),
-      ),
-  );
-  const g = Math.round(
-    255 *
-      Math.min(
-        1,
-        Math.max(0, 0.004 + 1.414 * c - 0.474 * c * c + 0.056 * c * c * c),
-      ),
-  );
-  const b = Math.round(
-    255 *
-      Math.min(
-        1,
-        Math.max(0, 0.329 + 1.009 * c - 2.894 * c * c + 1.558 * c * c * c),
-      ),
-  );
-
-  return `rgb(${r},${g},${b})`;
+function turboColor(t: number): string {
+  return interpolateTurbo(Math.max(0, Math.min(1, t)));
 }
 
 /* ─── Helpers ───────────────────────────────────────────────────────── */
@@ -175,20 +153,20 @@ function ChartTooltip({ active, payload, label, probeData }: any) {
   return (
     <div
       style={{
-        background: 'var(--bg-elevated, #1a1a2e)',
-        border: '1px solid var(--border-subtle, #2a2a3e)',
+        background: 'var(--bg-elevated, #0a0a0c)',
+        border: '1px solid var(--border-subtle, #0e0e12)',
         borderRadius: 6,
         padding: '8px 10px',
         fontFamily: 'var(--font-mono, monospace)',
         fontSize: 10,
-        color: 'var(--text-primary, #e0e0e0)',
+        color: 'var(--text-primary, #f0f0f2)',
         boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
         lineHeight: 1.6,
       }}
     >
       <div
         style={{
-          color: 'var(--text-tertiary, #666)',
+          color: 'var(--text-tertiary, #707088)',
           marginBottom: 4,
           fontSize: 9,
           letterSpacing: '0.02em',
@@ -218,7 +196,7 @@ function ChartTooltip({ active, payload, label, probeData }: any) {
                 flexShrink: 0,
               }}
             />
-            <span style={{ color: 'var(--text-tertiary, #888)' }}>
+            <span style={{ color: 'var(--text-tertiary, #707088)' }}>
               {timeLabel}
             </span>
             <span style={{ marginLeft: 'auto', paddingLeft: 12 }}>
@@ -304,7 +282,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
     const colorMap: Record<string, string> = {};
     indices.forEach((idx) => {
       const t = totalSteps > 1 ? idx / (totalSteps - 1) : 0;
-      colorMap[`step_${idx}`] = viridisColor(t);
+      colorMap[`step_${idx}`] = turboColor(t);
     });
 
     // Resolve the actual field key that exists on the probe timestep data.
@@ -341,7 +319,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: 'var(--text-tertiary, #555)',
+          color: 'var(--text-tertiary, #707088)',
           fontFamily: 'var(--font-mono, monospace)',
           fontSize: 12,
           letterSpacing: '0.03em',
@@ -370,7 +348,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
           display: 'flex',
           gap: 2,
           padding: '8px 12px',
-          background: 'var(--bg-elevated, #141420)',
+          background: 'var(--bg-elevated, #0a0a0c)',
           borderRadius: 6,
           margin: '8px 12px 0',
           width: 'fit-content',
@@ -388,10 +366,10 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
                 fontFamily: 'var(--font-mono, monospace)',
                 fontWeight: isActive ? 600 : 400,
                 color: isActive
-                  ? 'var(--text-primary, #e0e0e0)'
-                  : 'var(--text-tertiary, #666)',
+                  ? 'var(--text-primary, #f0f0f2)'
+                  : 'var(--text-tertiary, #707088)',
                 background: isActive
-                  ? 'var(--bg-active, #252540)'
+                  ? 'var(--bg-active, #0a1a17)'
                   : 'transparent',
                 border: 'none',
                 borderRadius: 6,
@@ -403,13 +381,13 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
               onMouseEnter={(e) => {
                 if (!isActive) {
                   (e.currentTarget as HTMLButtonElement).style.color =
-                    'var(--text-secondary, #aaa)';
+                    'var(--text-secondary, #b0b0c0)';
                 }
               }}
               onMouseLeave={(e) => {
                 if (!isActive) {
                   (e.currentTarget as HTMLButtonElement).style.color =
-                    'var(--text-tertiary, #666)';
+                    'var(--text-tertiary, #707088)';
                 }
               }}
             >
@@ -430,7 +408,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
 
             <CartesianGrid
               strokeDasharray="4 4"
-              stroke="var(--border-subtle, #1e1e2e)"
+              stroke="var(--border-subtle, #0e0e12)"
               horizontal
               vertical
             />
@@ -447,16 +425,16 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
                 style: {
                   fontFamily: 'var(--font-mono, monospace)',
                   fontSize: 10,
-                  fill: 'var(--text-tertiary, #666)',
+                  fill: 'var(--text-tertiary, #707088)',
                 },
               }}
               tick={{
                 fontFamily: 'var(--font-mono, monospace)',
                 fontSize: 10,
-                fill: 'var(--text-tertiary, #666)',
+                fill: 'var(--text-tertiary, #707088)',
               }}
-              stroke="var(--border-subtle, #1e1e2e)"
-              tickLine={{ stroke: 'var(--border-subtle, #1e1e2e)' }}
+              stroke="var(--border-subtle, #0e0e12)"
+              tickLine={{ stroke: 'var(--border-subtle, #0e0e12)' }}
             />
 
             <YAxis
@@ -469,24 +447,24 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
                 style: {
                   fontFamily: 'var(--font-mono, monospace)',
                   fontSize: 10,
-                  fill: 'var(--text-tertiary, #666)',
+                  fill: 'var(--text-tertiary, #707088)',
                   textAnchor: 'middle',
                 },
               }}
               tick={{
                 fontFamily: 'var(--font-mono, monospace)',
                 fontSize: 10,
-                fill: 'var(--text-tertiary, #666)',
+                fill: 'var(--text-tertiary, #707088)',
               }}
-              stroke="var(--border-subtle, #1e1e2e)"
-              tickLine={{ stroke: 'var(--border-subtle, #1e1e2e)' }}
+              stroke="var(--border-subtle, #0e0e12)"
+              tickLine={{ stroke: 'var(--border-subtle, #0e0e12)' }}
               width={72}
             />
 
             <Tooltip
               content={<ChartTooltip probeData={probeData} />}
               cursor={{
-                stroke: 'var(--text-tertiary, #555)',
+                stroke: 'var(--text-tertiary, #707088)',
                 strokeDasharray: '4 4',
                 strokeWidth: 1,
               }}
@@ -522,7 +500,7 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
           padding: '6px 12px 10px',
           fontFamily: 'var(--font-mono, monospace)',
           fontSize: 10,
-          color: 'var(--text-tertiary, #666)',
+          color: 'var(--text-tertiary, #707088)',
           justifyContent: 'flex-end',
         }}
       >
@@ -566,25 +544,25 @@ export function ProbeLineChart(props: ProbeLineChartProps) {
       {probeData && probeData.timesteps && probeData.timesteps.length > 2 && (
         <>
           <div style={{
-            borderTop: '1px solid var(--border-subtle, #1e1e2e)',
+            borderTop: '1px solid var(--border-subtle, #0e0e12)',
             margin: '4px 12px 0',
           }} />
           <div style={{
             padding: '8px 12px 2px',
             fontSize: 11,
             fontWeight: 600,
-            color: 'var(--text-primary, #f5f5f7)',
+            color: 'var(--text-primary, #f0f0f2)',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
           }}>
-            <span style={{ fontSize: 14 }}>📉</span>
+            <TrendingDown size={12} color="var(--text-tertiary, #707088)" />
             Taxa de Variação (convergência)
           </div>
           <div style={{
             padding: '0 12px 4px',
             fontSize: 10,
-            color: 'var(--text-secondary, #c8c8d4)',
+            color: 'var(--text-secondary, #b0b0c0)',
             lineHeight: 1.4,
           }}>
             Norma L2 da derivada temporal de cada campo no eixo central.
@@ -676,7 +654,7 @@ function ConvergenceChart({
         <LineChart data={convergenceData} margin={{ top: 8, right: 16, bottom: 28, left: 16 }}>
           <CartesianGrid
             strokeDasharray="4 4"
-            stroke="var(--border-subtle, #1e1e2e)"
+            stroke="var(--border-subtle, #0e0e12)"
           />
           <XAxis
             dataKey="time"
@@ -712,7 +690,7 @@ function ConvergenceChart({
               const d = payload[0]?.payload;
               return (
                 <div style={{
-                  background: 'var(--bg-elevated, #16161e)',
+                  background: 'var(--bg-elevated, #0a0a0c)',
                   border: '1px solid var(--border-subtle)',
                   borderRadius: 6,
                   padding: '8px 10px',
@@ -723,30 +701,31 @@ function ConvergenceChart({
                   <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 4 }}>
                     t = {d?.time?.toFixed(3)}s (step {d?.step})
                   </div>
-                  <div style={{ color: '#2dd4bf' }}>Displacement: {d?.displacement?.toFixed(1)}%</div>
-                  <div style={{ color: '#30a46c' }}>Pressure: {d?.pressure?.toFixed(1)}%</div>
-                  <div style={{ color: '#f5a623' }}>Von Mises: {d?.vonMises?.toFixed(1)}%</div>
+                  <div style={{ color: 'var(--accent-primary, #2dd4bf)' }}>Displacement: {d?.displacement?.toFixed(1)}%</div>
+                  <div style={{ color: 'var(--status-success, #34d399)' }}>Pressure: {d?.pressure?.toFixed(1)}%</div>
+                  <div style={{ color: 'var(--accent-warm, #fbbf24)' }}>Von Mises: {d?.vonMises?.toFixed(1)}%</div>
                 </div>
               );
             }}
             cursor={{ stroke: 'var(--text-tertiary)', strokeDasharray: '4 4' }}
           />
 
-          {/* 5% threshold line — stabilization point */}
-          <Line
-            type="monotone"
-            dataKey={() => 5}
-            stroke="var(--status-error, #e5484d)"
-            strokeWidth={1}
+          <ReferenceLine
+            y={5}
+            stroke="var(--status-error, #f87171)"
             strokeDasharray="6 3"
-            dot={false}
-            isAnimationActive={false}
-            name="5% threshold"
+            label={{
+              value: 'limiar 5%',
+              position: 'insideBottomRight',
+              fill: 'var(--status-error, #f87171)',
+              fontSize: 9,
+              fontFamily: 'var(--font-mono, monospace)',
+            }}
           />
 
-          <Line type="monotone" dataKey="displacement" stroke="#2dd4bf" strokeWidth={2} dot={false} isAnimationActive={false} name="Displacement" />
-          <Line type="monotone" dataKey="pressure" stroke="#30a46c" strokeWidth={2} dot={false} isAnimationActive={false} name="Pressure" />
-          <Line type="monotone" dataKey="vonMises" stroke="#f5a623" strokeWidth={2} dot={false} isAnimationActive={false} name="Von Mises" />
+          <Line type="monotone" dataKey="displacement" stroke="var(--accent-primary, #2dd4bf)" strokeWidth={2} dot={false} isAnimationActive={false} name="Displacement" />
+          <Line type="monotone" dataKey="pressure" stroke="var(--status-success, #34d399)" strokeWidth={2} dot={false} isAnimationActive={false} name="Pressure" />
+          <Line type="monotone" dataKey="vonMises" stroke="var(--accent-warm, #fbbf24)" strokeWidth={2} dot={false} isAnimationActive={false} name="Von Mises" />
         </LineChart>
       </ResponsiveContainer>
 
@@ -756,12 +735,12 @@ function ConvergenceChart({
           padding: '4px 12px 8px',
           fontSize: 10,
           fontFamily: 'var(--font-mono)',
-          color: 'var(--status-success, #30a46c)',
+          color: 'var(--status-success, #34d399)',
           display: 'flex',
           alignItems: 'center',
           gap: 6,
         }}>
-          <span style={{ fontSize: 14 }}>✅</span>
+          <CheckCircle2 size={12} color="var(--status-success, #34d399)" />
           Estado estacionário atingido em t ≈ {stabilizationTime.toFixed(2)}s
           <span style={{ color: 'var(--text-tertiary)', marginLeft: 4 }}>
             (taxa &lt; 5% do máximo — simulação pode ser encurtada)

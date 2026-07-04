@@ -1105,12 +1105,7 @@ export default function SolverPage() {
     <div style={s.page}>
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* ── Header ── */}
-        <div
-          style={{
-            marginBottom: "32px",
-            animation: "slide-up 400ms ease both",
-          }}
-        >
+        <div style={{ marginBottom: "32px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "6px" }}>
             <FlaskConical size={24} style={{ color: "var(--accent-primary)" }} />
             <h1
@@ -1135,7 +1130,7 @@ export default function SolverPage() {
             }}
           >
             Solver de elementos finitos real usando DOLFINx/FEniCSx. Fallback analítico
-            (Terzaghi) quando FEniCSx não esta disponível. Resultados em tempo real.
+            (Terzaghi) quando FEniCSx não está disponível. Resultados em tempo real.
           </p>
         </div>
 
@@ -1311,17 +1306,17 @@ export default function SolverPage() {
               {selectedReservoir ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
                   Definido pelo reservatório: E ={" "}
-                  {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | v ={" "}
+                  {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | ν ={" "}
                   {selectedReservoir.material.poisson_ratio} | k ={" "}
-                  {selectedReservoir.material.permeability.toExponential(1)} m2 | alpha ={" "}
-                  {selectedReservoir.material.biot_coefficient} | phi ={" "}
+                  {selectedReservoir.material.permeability.toExponential(1)} m² | α ={" "}
+                  {selectedReservoir.material.biot_coefficient} | φ ={" "}
                   {selectedReservoir.material.porosity}
                 </div>
               ) : selectedRock ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
-                  E = {(selectedRock.properties.youngs_modulus.value / 1e9).toFixed(1)} GPa | v ={" "}
+                  E = {(selectedRock.properties.youngs_modulus.value / 1e9).toFixed(1)} GPa | ν ={" "}
                   {selectedRock.properties.poissons_ratio.value} | k ={" "}
-                  {selectedRock.properties.permeability.value.toExponential(1)} m2 | alpha ={" "}
+                  {selectedRock.properties.permeability.value.toExponential(1)} m² | α ={" "}
                   {selectedRock.properties.biot_coefficient.value}
                 </div>
               ) : null}
@@ -1368,13 +1363,13 @@ export default function SolverPage() {
               </div>
               {selectedReservoir ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
-                  Fluido: {selectedReservoir.fluidType} | mu ={" "}
-                  {selectedReservoir.material.fluid_viscosity.toExponential(1)} Pa.s
+                  Fluido: {selectedReservoir.fluidType} | μ ={" "}
+                  {selectedReservoir.material.fluid_viscosity.toExponential(1)} Pa·s
                 </div>
               ) : selectedFluid ? (
                 <div style={{ ...s.hint, marginTop: "8px" }}>
-                  mu = {selectedFluid.properties.viscosity.value.toExponential(1)} Pa.s | rho ={" "}
-                  {selectedFluid.properties.density.value} kg/m3 | K_f ={" "}
+                  μ = {selectedFluid.properties.viscosity.value.toExponential(1)} Pa·s | ρ ={" "}
+                  {selectedFluid.properties.density.value} kg/m³ | K_f ={" "}
                   {(selectedFluid.properties.bulk_modulus.value / 1e9).toFixed(1)} GPa
                 </div>
               ) : null}
@@ -1541,9 +1536,9 @@ export default function SolverPage() {
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "2px" }}>
                       <span style={{ fontFamily: "var(--font-mono)" }}>
-                        sigma_zz = -P0
+                        σ_zz = -P0
                       </span>{" "}
-                      (compressao) + drenada (p = 0)
+                      (compressão) + drenada (p = 0)
                     </div>
                   </div>
                 </div>
@@ -1566,7 +1561,7 @@ export default function SolverPage() {
                       Topo (z = H)
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "2px" }}>
-                      Fixa (engastada) — deslocamento nulo em todas as direcoes
+                      Fixa (engastada) — deslocamento nulo em todas as direções
                     </div>
                   </div>
                 </div>
@@ -1589,7 +1584,7 @@ export default function SolverPage() {
                       Laterais
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "2px" }}>
-                      Roller (confinamento lateral) + impermeavel (fluxo nulo)
+                      Roller (confinamento lateral) + impermeável (fluxo nulo)
                     </div>
                   </div>
                 </div>
@@ -2277,11 +2272,11 @@ export default function SolverPage() {
                       }}
                     >
                       {[
-                        { label: "cv", value: (results.parameters.cv ?? 0).toExponential(3), unit: "m2/s" },
+                        { label: "cv", value: (results.parameters.cv ?? 0).toExponential(3), unit: "m²/s" },
                         { label: "H", value: (results.parameters.H ?? 0).toFixed(2), unit: "m" },
                         { label: "dt", value: (results.parameters.num_steps ? results.parameters.total_time / results.parameters.num_steps : 0).toFixed(4), unit: "s" },
                         { label: "E", value: ((results.parameters.E ?? 0) / 1e9).toFixed(2), unit: "GPa" },
-                        { label: "nu", value: (results.parameters.nu ?? 0).toFixed(3), unit: "" },
+                        { label: "ν", value: (results.parameters.nu ?? 0).toFixed(3), unit: "" },
                         { label: "P0", value: ((results.parameters.P0 ?? 0) / 1e6).toFixed(2), unit: "MPa" },
                       ].map((p) => (
                         <div
@@ -2366,13 +2361,6 @@ export default function SolverPage() {
         </div>
       </div>
 
-      {/* Spinner keyframe animation */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
     </ErrorBoundary>
   );

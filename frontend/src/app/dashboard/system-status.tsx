@@ -26,7 +26,7 @@ export function SystemStatus() {
       : "var(--status-error)";
 
   const statusLabel = isChecking
-    ? "Checking..."
+    ? "Verificando…"
     : isOnline
       ? "Online"
       : "Offline";
@@ -39,7 +39,7 @@ export function SystemStatus() {
 
   const rows = [
     {
-      label: "API Status",
+      label: "Status da API",
       value: (
         <span className="flex items-center gap-2">
           <span
@@ -71,7 +71,7 @@ export function SystemStatus() {
       ),
     },
     {
-      label: "Version",
+      label: "Versão",
       value: (
         <span
           style={{
@@ -87,7 +87,7 @@ export function SystemStatus() {
     ...(data?.uptime !== undefined
       ? [
           {
-            label: "Uptime",
+            label: "Tempo ativo",
             value: (
               <span
                 style={{
@@ -126,7 +126,7 @@ export function SystemStatus() {
             color: "var(--text-primary)",
           }}
         >
-          System Status
+          Status do Sistema
         </h2>
       </div>
 

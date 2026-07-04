@@ -31,13 +31,13 @@ import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 
 function r2Color(score: number | undefined): string {
   if (score === undefined) return "var(--text-tertiary)";
-  if (score >= 0.95) return "var(--status-success, #00e68a)";
-  if (score >= 0.9) return "var(--status-warning, #f0c040)";
-  return "var(--status-error, #ff4060)";
+  if (score >= 0.95) return "var(--status-success, #34d399)";
+  if (score >= 0.9) return "var(--status-warning, #fbbf24)";
+  return "var(--status-error, #f87171)";
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
+  return new Date(iso).toLocaleDateString("pt-BR", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -297,8 +297,8 @@ export default function AnalyticsPage() {
             margin: "4px 0 0",
           }}
         >
-          Train surrogate models, inspect performance, and run sensitivity
-          analyses.
+          Treine modelos surrogate, inspecione o desempenho e execute análises
+          de sensibilidade.
         </p>
       </div>
 
@@ -346,7 +346,7 @@ export default function AnalyticsPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           {/* Surrogate Models table card */}
           <Card>
-            <CardTitle icon={BrainCircuit}>Surrogate Models</CardTitle>
+            <CardTitle icon={BrainCircuit}>Modelos Surrogate</CardTitle>
 
             {modelsLoading && (
               <div
@@ -375,7 +375,7 @@ export default function AnalyticsPage() {
                   padding: "32px 0",
                 }}
               >
-                No surrogate models trained yet.
+                Nenhum modelo surrogate treinado ainda.
               </p>
             )}
 
@@ -401,11 +401,11 @@ export default function AnalyticsPage() {
                       }}
                     >
                       {[
-                        "Name",
-                        "Type",
-                        "R\u00B2 Score",
-                        "Samples",
-                        "Created",
+                        "Nome",
+                        "Tipo",
+                        "R\u00B2",
+                        "Amostras",
+                        "Criado em",
                       ].map((col) => (
                         <th
                           key={col}
@@ -442,13 +442,13 @@ export default function AnalyticsPage() {
                             }}
                             accentColor={r2Color(model.r2_score)}
                             detail={
-                              <DrilldownSection title="Detailed Metrics" accentColor={r2Color(model.r2_score)}>
+                              <DrilldownSection title="Métricas Detalhadas" accentColor={r2Color(model.r2_score)}>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                                   {/* R2 Score */}
                                   <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                                       <span style={{ width: 6, height: 6, borderRadius: "50%", background: r2Color(model.r2_score), flexShrink: 0 }} />
-                                      <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>R2 Score</span>
+                                      <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>R²</span>
                                     </div>
                                     <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: r2Color(model.r2_score) }}>
                                       {model.r2_score?.toFixed(4) ?? "--"}
@@ -470,7 +470,7 @@ export default function AnalyticsPage() {
                                   </div>
                                   {/* Training Samples */}
                                   <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
-                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Training Samples</div>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Amostras de Treino</div>
                                     <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
                                       {model.training_samples?.toLocaleString() ?? "--"}
                                     </span>
@@ -491,14 +491,14 @@ export default function AnalyticsPage() {
                                   </div>
                                   {/* Input Parameters */}
                                   <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
-                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Input Params</div>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Parâmetros de Entrada</div>
                                     <span style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
                                       {model.input_parameters?.join(", ") || "--"}
                                     </span>
                                   </div>
                                   {/* Output Parameters */}
                                   <div style={{ padding: "10px 12px", borderRadius: 6, background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
-                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Output Params</div>
+                                    <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>Parâmetros de Saída</div>
                                     <span style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
                                       {model.output_parameters?.join(", ") || "--"}
                                     </span>
@@ -521,14 +521,13 @@ export default function AnalyticsPage() {
                             }
                           >
                             <div
+                              className="model-row"
                               style={{
                                 display: "grid",
                                 gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr",
                                 alignItems: "center",
                                 minHeight: 36,
                               }}
-                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--bg-hover)")}
-                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
                             >
                               <div style={{ fontSize: 13, fontWeight: 500, fontFamily: mono, color: "var(--text-primary)", padding: "0 12px" }}>
                                 {model.name}
@@ -578,7 +577,7 @@ export default function AnalyticsPage() {
                   padding: "7px 16px",
                   fontSize: 13,
                   fontWeight: 500,
-                  color: "#fff",
+                  color: "#000",
                   backgroundColor: "var(--accent-primary)",
                   border: "none",
                   borderRadius: 6,
@@ -588,14 +587,14 @@ export default function AnalyticsPage() {
                 }}
               >
                 <Sparkles size={13} />
-                {trainMutation.isPending ? "Training..." : "Train New Model"}
+                {trainMutation.isPending ? "Treinando..." : "Treinar Novo Modelo"}
               </button>
             </div>
           </Card>
 
           {/* Performance bar chart card */}
           <Card>
-            <CardTitle icon={Trophy}>Performance</CardTitle>
+            <CardTitle icon={Trophy}>Desempenho</CardTitle>
             {perfData.length > 0 ? (
               <ErrorBoundary name="Performance Chart">
               <div style={{ height: 240 }}>
@@ -632,7 +631,7 @@ export default function AnalyticsPage() {
                     />
                     <Bar
                       dataKey="r2"
-                      name="R\u00B2 Score"
+                      name={"R\u00B2"}
                       radius={[4, 4, 0, 0]}
                     >
                       {perfData.map((entry, idx) => (
@@ -652,7 +651,7 @@ export default function AnalyticsPage() {
                   padding: "24px 0",
                 }}
               >
-                No performance data available yet.
+                Nenhum dado de desempenho disponível ainda.
               </p>
             )}
           </Card>
@@ -667,7 +666,7 @@ export default function AnalyticsPage() {
               onToggle={() => setExpandedCard(expandedCard === "sensitivity" ? null : "sensitivity")}
               accentColor="var(--accent-primary)"
               detail={
-                <DrilldownSection title="Sensitivity Details" accentColor="var(--accent-primary)">
+                <DrilldownSection title="Detalhes de Sensibilidade" accentColor="var(--accent-primary)">
                   {/* Model selector */}
                   <div style={{ position: "relative", marginBottom: 16 }} onClick={(e) => e.stopPropagation()}>
                     <select
@@ -686,7 +685,7 @@ export default function AnalyticsPage() {
                         cursor: "pointer",
                       }}
                     >
-                      <option value="">Select a model...</option>
+                      <option value="">Selecione um modelo...</option>
                       {(models ?? []).map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name}
@@ -749,14 +748,14 @@ export default function AnalyticsPage() {
                           />
                           <Bar
                             dataKey="total_effect_index"
-                            name="Total Effect"
+                            name="Efeito Total"
                             fill="var(--accent-primary)"
                             fillOpacity={0.25}
                             radius={[0, 4, 4, 0]}
                           />
                           <Bar
                             dataKey="sensitivity_index"
-                            name="Sobol Index"
+                            name="Índice de Sobol"
                             fill="var(--accent-primary)"
                             radius={[0, 4, 4, 0]}
                           />
@@ -773,8 +772,8 @@ export default function AnalyticsPage() {
                       }}
                     >
                       {selectedModel
-                        ? "Loading sensitivity data..."
-                        : "Select a model to view sensitivity indices."}
+                        ? "Carregando dados de sensibilidade..."
+                        : "Selecione um modelo para ver os índices de sensibilidade."}
                     </p>
                   )}
 
@@ -816,11 +815,11 @@ export default function AnalyticsPage() {
                 </DrilldownSection>
               }
             >
-              <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
+              <CardTitle icon={Layers}>Análise de Sensibilidade</CardTitle>
               <p style={{ fontSize: 12, color: "var(--text-tertiary)", margin: 0 }}>
                 {sensData.length > 0
-                  ? `${sensData.length} parameters analyzed. Click to expand.`
-                  : "Click to select a model and view sensitivity indices."}
+                  ? `${sensData.length} parâmetros analisados. Clique para expandir.`
+                  : "Clique para selecionar um modelo e ver os índices de sensibilidade."}
               </p>
             </Drilldown>
           </Card>
@@ -830,36 +829,40 @@ export default function AnalyticsPage() {
             <Drilldown
               expanded={expandedCard === "quickstats"}
               onToggle={() => setExpandedCard(expandedCard === "quickstats" ? null : "quickstats")}
-              accentColor="var(--status-success, #00e68a)"
+              accentColor="var(--status-success, #34d399)"
               detail={
-                <DrilldownSection title="Stats Breakdown" accentColor="var(--status-success, #00e68a)">
+                <DrilldownSection title="Detalhamento" accentColor="var(--status-success, #34d399)">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                    <MiniStat icon={Layers} label="Total Models" value={String(totalModels)} />
+                    <MiniStat icon={Layers} label="Total de Modelos" value={String(totalModels)} />
                     <MiniStat
                       icon={Trophy}
-                      label="Best R\u00B2"
+                      label={"Melhor R\u00B2"}
                       value={bestR2 !== undefined && bestR2 > 0 ? bestR2.toFixed(4) : "--"}
                     />
-                    <MiniStat icon={Timer} label="Best Speedup" value={fmtSpeedup(bestSpeedup)} />
+                    <MiniStat icon={Timer} label="Melhor Speedup" value={fmtSpeedup(bestSpeedup)} />
                     <MiniStat
                       icon={BrainCircuit}
-                      label="Model Types"
+                      label="Tipos de Modelo"
                       value={String(new Set((models ?? []).map((m) => m.model_type)).size)}
                     />
                   </div>
                 </DrilldownSection>
               }
             >
-              <CardTitle icon={Timer}>Quick Stats</CardTitle>
+              <CardTitle icon={Timer}>{"Estat\u00EDsticas R\u00E1pidas"}</CardTitle>
               <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-secondary)" }}>
-                <span><strong>{totalModels}</strong> models</span>
-                <span>Best R2: <strong style={{ color: r2Color(bestR2) }}>{bestR2 > 0 ? bestR2.toFixed(4) : "--"}</strong></span>
+                <span><strong>{totalModels}</strong> modelos</span>
+                <span>Melhor R&#178;: <strong style={{ color: r2Color(bestR2) }}>{bestR2 > 0 ? bestR2.toFixed(4) : "--"}</strong></span>
                 <span>Speedup: <strong style={{ color: "var(--accent-primary)" }}>{fmtSpeedup(bestSpeedup)}</strong></span>
               </div>
             </Drilldown>
           </Card>
         </div>
       </div>
+
+      <style>{`
+        .model-row:hover { background-color: var(--bg-hover); }
+      `}</style>
     </div>
     </ErrorBoundary>
   );

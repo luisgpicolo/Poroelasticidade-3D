@@ -6,6 +6,7 @@ import { OrbitControls, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { interpolateTurbo } from "d3-scale-chromatic";
 import { apiClient } from "@/lib/api-client";
+import { Spinner } from "@/components/ui/loading";
 
 interface VtkViewerProps {
   simulationId: string;
@@ -373,12 +374,12 @@ function CompressionArrow({
             itemSize={3}
           />
         </bufferGeometry>
-        <lineBasicMaterial color="#f5a623" linewidth={3} />
+        <lineBasicMaterial color="#fbbf24" linewidth={3} />
       </line>
       {/* Arrowhead cone */}
       <mesh position={[x, y, tipEnd + length * 0.35]} rotation={[Math.PI, 0, 0]}>
         <coneGeometry args={[length * 0.12, length * 0.35, 8]} />
-        <meshBasicMaterial color="#f5a623" />
+        <meshBasicMaterial color="#fbbf24" />
       </mesh>
     </group>
   );
@@ -481,7 +482,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       {/* Bottom face label */}
       <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMin]}
-        lines={["\u03C3_zz = \u2013P\u2080 (compression)", "p = 0 (drained)"]}
+        lines={["\u03C3_zz = \u2013P\u2080 (compress\u00E3o)", "p = 0 (drenado)"]}
         borderColor="#2dd4bf"
       />
 
@@ -504,7 +505,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       {/* Top face label */}
       <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMax]}
-        lines={["Fixed (u = 0)"]}
+        lines={["Engastada (u = 0)"]}
         borderColor="#e5484d"
       />
 
@@ -639,7 +640,7 @@ export function VtkViewer({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load mesh");
+          setError(err instanceof Error ? err.message : "Falha ao carregar a malha");
         }
       })
       .finally(() => {
@@ -765,7 +766,7 @@ export function VtkViewer({
       {meshData && (meshData.vertices?.length ?? 0) > 0 && (
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1], near: 0.01, far: 5000 }}
-          style={{ background: "var(--bg-viewport, #0a0a0e)" }}
+          style={{ background: "var(--bg-viewport, #000000)" }}
           onCreated={({ gl }) => {
             // Per-material clipping planes (the cross-section) only run when
             // the renderer has local clipping on; harmless with no plane set.
@@ -833,16 +834,16 @@ export function VtkViewer({
               padding: "6px 12px",
               fontSize: 12,
               fontWeight: 500,
-              border: "1px solid var(--border-subtle, #1e1e2e)",
+              border: "1px solid var(--border-subtle, #0e0e12)",
               borderRadius: 6,
               cursor: "pointer",
               transition: "all 150ms ease",
               background: showWireframe
-                ? "var(--bg-active, #24243a)"
-                : "var(--bg-elevated, #1a1a24)",
+                ? "var(--bg-active, #0a1a17)"
+                : "var(--bg-elevated, #0a0a0c)",
               color: showWireframe
-                ? "var(--text-primary, #ededef)"
-                : "var(--text-tertiary, #555)",
+                ? "var(--text-primary, #f0f0f2)"
+                : "var(--text-tertiary, #707088)",
               borderLeft: showWireframe
                 ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
@@ -857,16 +858,16 @@ export function VtkViewer({
               padding: "6px 12px",
               fontSize: 12,
               fontWeight: 500,
-              border: "1px solid var(--border-subtle, #1e1e2e)",
+              border: "1px solid var(--border-subtle, #0e0e12)",
               borderRadius: 6,
               cursor: "pointer",
               transition: "all 150ms ease",
               background: showXray
-                ? "var(--bg-active, #24243a)"
-                : "var(--bg-elevated, #1a1a24)",
+                ? "var(--bg-active, #0a1a17)"
+                : "var(--bg-elevated, #0a0a0c)",
               color: showXray
-                ? "var(--text-primary, #ededef)"
-                : "var(--text-tertiary, #555)",
+                ? "var(--text-primary, #f0f0f2)"
+                : "var(--text-tertiary, #707088)",
               borderLeft: showXray
                 ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
@@ -881,16 +882,16 @@ export function VtkViewer({
               padding: "6px 12px",
               fontSize: 12,
               fontWeight: 500,
-              border: "1px solid var(--border-subtle, #1e1e2e)",
+              border: "1px solid var(--border-subtle, #0e0e12)",
               borderRadius: 6,
               cursor: "pointer",
               transition: "all 150ms ease",
               background: clipEnabled
-                ? "var(--bg-active, #24243a)"
-                : "var(--bg-elevated, #1a1a24)",
+                ? "var(--bg-active, #0a1a17)"
+                : "var(--bg-elevated, #0a0a0c)",
               color: clipEnabled
-                ? "var(--text-primary, #ededef)"
-                : "var(--text-tertiary, #555)",
+                ? "var(--text-primary, #f0f0f2)"
+                : "var(--text-tertiary, #707088)",
               borderLeft: clipEnabled
                 ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
@@ -910,16 +911,16 @@ export function VtkViewer({
               padding: "6px 12px",
               fontSize: 12,
               fontWeight: 500,
-              border: "1px solid var(--border-subtle, #1e1e2e)",
+              border: "1px solid var(--border-subtle, #0e0e12)",
               borderRadius: 6,
               cursor: "pointer",
               transition: "all 150ms ease",
               background: zScale > 1
-                ? "var(--bg-active, #24243a)"
-                : "var(--bg-elevated, #1a1a24)",
+                ? "var(--bg-active, #0a1a17)"
+                : "var(--bg-elevated, #0a0a0c)",
               color: zScale > 1
-                ? "var(--text-primary, #ededef)"
-                : "var(--text-tertiary, #555)",
+                ? "var(--text-primary, #f0f0f2)"
+                : "var(--text-tertiary, #707088)",
               borderLeft: zScale > 1
                 ? "2px solid var(--accent-primary, #2dd4bf)"
                 : "2px solid transparent",
@@ -934,12 +935,12 @@ export function VtkViewer({
               padding: "6px 12px",
               fontSize: 12,
               fontWeight: 500,
-              border: "1px solid var(--border-subtle, #1e1e2e)",
+              border: "1px solid var(--border-subtle, #0e0e12)",
               borderRadius: 6,
               cursor: "pointer",
               transition: "all 150ms ease",
-              background: "var(--bg-elevated, #1a1a24)",
-              color: "var(--text-secondary, #a1a1aa)",
+              background: "var(--bg-elevated, #0a0a0c)",
+              color: "var(--text-secondary, #b0b0c0)",
             }}
           >
             Enquadrar
@@ -950,8 +951,8 @@ export function VtkViewer({
           {clipEnabled && (
             <div
               style={{
-                background: "var(--bg-elevated, #1a1a24)",
-                border: "1px solid var(--border-subtle, #1e1e2e)",
+                background: "var(--bg-elevated, #0a0a0c)",
+                border: "1px solid var(--border-subtle, #0e0e12)",
                 borderRadius: 8,
                 padding: "8px 10px",
                 display: "flex",
@@ -966,7 +967,7 @@ export function VtkViewer({
                   textTransform: "uppercase",
                   letterSpacing: "0.08em",
                   fontWeight: 500,
-                  color: "var(--text-tertiary, #555)",
+                  color: "var(--text-tertiary, #707088)",
                 }}
               >
                 Plano de corte
@@ -975,7 +976,7 @@ export function VtkViewer({
                 <span
                   style={{
                     fontSize: 11,
-                    color: "var(--text-secondary, #a1a1aa)",
+                    color: "var(--text-secondary, #b0b0c0)",
                     minWidth: 44,
                   }}
                 >
@@ -993,16 +994,16 @@ export function VtkViewer({
                           fontSize: 11,
                           fontWeight: 500,
                           fontFamily: "var(--font-mono, monospace)",
-                          border: "1px solid var(--border-subtle, #1e1e2e)",
+                          border: "1px solid var(--border-subtle, #0e0e12)",
                           borderRadius: 4,
                           cursor: "pointer",
                           transition: "all 150ms ease",
                           background: isActive
-                            ? "var(--bg-active, #24243a)"
-                            : "var(--bg-elevated, #1a1a24)",
+                            ? "var(--bg-active, #0a1a17)"
+                            : "var(--bg-elevated, #0a0a0c)",
                           color: isActive
-                            ? "var(--text-primary, #ededef)"
-                            : "var(--text-tertiary, #555)",
+                            ? "var(--text-primary, #f0f0f2)"
+                            : "var(--text-tertiary, #707088)",
                           borderLeft: isActive
                             ? "2px solid var(--accent-primary, #2dd4bf)"
                             : "2px solid transparent",
@@ -1018,7 +1019,7 @@ export function VtkViewer({
                 <span
                   style={{
                     fontSize: 11,
-                    color: "var(--text-secondary, #a1a1aa)",
+                    color: "var(--text-secondary, #b0b0c0)",
                     minWidth: 44,
                   }}
                 >
@@ -1036,7 +1037,7 @@ export function VtkViewer({
                   style={{
                     fontFamily: "var(--font-mono, monospace)",
                     fontSize: 10,
-                    color: "var(--text-secondary, #a1a1aa)",
+                    color: "var(--text-secondary, #b0b0c0)",
                     minWidth: 30,
                     textAlign: "right",
                   }}
@@ -1058,7 +1059,7 @@ export function VtkViewer({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "var(--bg-base, #0c0c10)",
+            background: "var(--bg-base, #000000)",
           }}
         >
           <div
@@ -1069,27 +1070,17 @@ export function VtkViewer({
               gap: 10,
             }}
           >
-            <div
-              style={{
-                width: 28,
-                height: 28,
-                border: "3px solid var(--border-subtle, #1e1e2e)",
-                borderTopColor: "var(--accent-primary, #2dd4bf)",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
+            <Spinner size={28} />
             <span
               style={{
                 fontSize: 12,
-                color: "var(--text-tertiary, #555)",
+                color: "var(--text-tertiary, #707088)",
                 letterSpacing: "0.02em",
               }}
             >
-              Loading mesh...
+              Carregando malha…
             </span>
           </div>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
       )}
 
@@ -1102,7 +1093,7 @@ export function VtkViewer({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "var(--bg-base, #0c0c10)",
+            background: "var(--bg-base, #000000)",
           }}
         >
           <div style={{ textAlign: "center", maxWidth: 320 }}>
@@ -1111,7 +1102,7 @@ export function VtkViewer({
               height="32"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="var(--text-error, #e5484d)"
+              stroke="var(--status-error, #f87171)"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -1125,16 +1116,16 @@ export function VtkViewer({
               style={{
                 fontSize: 13,
                 fontWeight: 500,
-                color: "var(--text-error, #e5484d)",
+                color: "var(--status-error, #f87171)",
                 margin: "0 0 6px",
               }}
             >
-              Failed to load visualization
+              Falha ao carregar a visualização
             </p>
             <p
               style={{
                 fontSize: 11,
-                color: "var(--text-tertiary, #555)",
+                color: "var(--text-tertiary, #707088)",
                 margin: 0,
               }}
             >
@@ -1153,7 +1144,7 @@ export function VtkViewer({
             right: 12,
             fontFamily: "var(--font-mono, monospace)",
             fontSize: 10,
-            color: "var(--text-tertiary, #555)",
+            color: "var(--text-tertiary, #707088)",
             opacity: 0.5,
             lineHeight: 1.6,
             textAlign: "right",
@@ -1166,7 +1157,7 @@ export function VtkViewer({
           <div>{cellCount.toLocaleString()} faces</div>
           <div>{(meshData.time_steps?.length ?? 0)} frames</div>
           {zScale > 1 && (
-            <div style={{ color: "var(--status-warning, #f5a623)", opacity: 0.9 }}>
+            <div style={{ color: "var(--status-warning, #fbbf24)", opacity: 0.9 }}>
               exagero Z ×{zScale} (visual)
             </div>
           )}
@@ -1181,10 +1172,10 @@ export function VtkViewer({
             right: 12,
             top: "50%",
             transform: "translateY(-50%)",
-            background: "color-mix(in srgb, var(--bg-elevated, #1a1a24) 80%, transparent)",
+            background: "color-mix(in srgb, var(--bg-elevated, #0a0a0c) 80%, transparent)",
             backdropFilter: "blur(12px)",
             WebkitBackdropFilter: "blur(12px)",
-            border: "1px solid var(--border-subtle, #1e1e2e)",
+            border: "1px solid var(--border-subtle, #0e0e12)",
             borderRadius: 8,
             padding: "10px 10px 10px 10px",
             display: "flex",
@@ -1197,7 +1188,7 @@ export function VtkViewer({
             style={{
               fontSize: 10,
               textTransform: "uppercase",
-              color: "var(--text-tertiary, #555)",
+              color: "var(--text-tertiary, #707088)",
               letterSpacing: "0.08em",
               fontWeight: 500,
             }}
@@ -1225,7 +1216,7 @@ export function VtkViewer({
                 style={{
                   fontFamily: "var(--font-mono, monospace)",
                   fontSize: 10,
-                  color: "var(--text-secondary, #a1a1aa)",
+                  color: "var(--text-secondary, #b0b0c0)",
                 }}
               >
                 {fieldMax.toExponential(2)}
@@ -1234,7 +1225,7 @@ export function VtkViewer({
                 style={{
                   fontFamily: "var(--font-mono, monospace)",
                   fontSize: 10,
-                  color: "var(--text-secondary, #a1a1aa)",
+                  color: "var(--text-secondary, #b0b0c0)",
                 }}
               >
                 {fieldMin.toExponential(2)}
@@ -1252,8 +1243,8 @@ export function VtkViewer({
             bottom: 16,
             left: "50%",
             transform: "translateX(-50%)",
-            background: "var(--bg-elevated, #1a1a24)",
-            border: "1px solid var(--border-subtle, #1e1e2e)",
+            background: "var(--bg-elevated, #0a0a0c)",
+            border: "1px solid var(--border-subtle, #0e0e12)",
             borderRadius: 8,
             padding: 3,
             display: "flex",
@@ -1276,11 +1267,11 @@ export function VtkViewer({
                   cursor: "pointer",
                   transition: "all 150ms ease",
                   background: isActive
-                    ? "var(--bg-active, #24243a)"
+                    ? "var(--bg-active, #0a1a17)"
                     : "transparent",
                   color: isActive
-                    ? "var(--text-primary, #ededef)"
-                    : "var(--text-tertiary, #555)",
+                    ? "var(--text-primary, #f0f0f2)"
+                    : "var(--text-tertiary, #707088)",
                   borderLeft: isActive
                     ? "2px solid var(--accent-primary, #2dd4bf)"
                     : "2px solid transparent",
@@ -1288,13 +1279,13 @@ export function VtkViewer({
                 onMouseEnter={(e) => {
                   if (!isActive) {
                     e.currentTarget.style.color =
-                      "var(--text-secondary, #a1a1aa)";
+                      "var(--text-secondary, #b0b0c0)";
                   }
                 }}
                 onMouseLeave={(e) => {
                   if (!isActive) {
                     e.currentTarget.style.color =
-                      "var(--text-tertiary, #555)";
+                      "var(--text-tertiary, #707088)";
                   }
                 }}
               >

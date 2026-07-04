@@ -102,7 +102,7 @@ const styles = {
     padding: "8px 20px",
     fontSize: "13px",
     fontWeight: 600,
-    color: "#ffffff",
+    color: "#000000",
     background: "var(--accent-primary)",
     border: "none",
     borderRadius: "var(--radius-md)",
@@ -219,18 +219,18 @@ export default function SettingsPage() {
     <div style={styles.page}>
       <div style={{ maxWidth: "640px", margin: "0 auto" }}>
         {/* Header */}
-        <h1 style={styles.header}>Settings</h1>
+        <h1 style={styles.header}>Configurações</h1>
 
         {/* ── Connection ── */}
         <section style={{ ...styles.card, marginTop: "24px" }}>
           <h2 style={styles.sectionTitle}>
             <Globe style={styles.sectionIcon} />
-            Connection
+            Conexão
           </h2>
           <hr style={styles.divider} />
 
           <div>
-            <label style={styles.label}>API URL</label>
+            <label style={styles.label}>URL da API</label>
             <input
               type="url"
               value={settings.apiUrl}
@@ -242,7 +242,7 @@ export default function SettingsPage() {
           </div>
 
           <div style={{ marginTop: "16px" }}>
-            <label style={styles.label}>WebSocket URL</label>
+            <label style={styles.label}>URL do WebSocket</label>
             <input
               type="url"
               value={settings.wsUrl}
@@ -258,13 +258,13 @@ export default function SettingsPage() {
         <section style={{ ...styles.card, marginTop: "16px" }}>
           <h2 style={styles.sectionTitle}>
             <Cpu style={styles.sectionIcon} />
-            Solver Defaults
+            Padrões do Solver
           </h2>
           <hr style={styles.divider} />
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
             <div>
-              <label style={styles.label}>Time Steps</label>
+              <label style={styles.label}>Passos de Tempo</label>
               <input
                 type="number"
                 min={1}
@@ -276,7 +276,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label style={styles.label}>Tolerance</label>
+              <label style={styles.label}>Tolerância</label>
               <input
                 type="text"
                 value={settings.defaultTolerance}
@@ -287,7 +287,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label style={styles.label}>Solver Type</label>
+              <label style={styles.label}>Tipo de Solver</label>
               <select
                 value={settings.defaultSolver}
                 onChange={(e) => update("defaultSolver", e.target.value)}
@@ -295,13 +295,13 @@ export default function SettingsPage() {
                 onBlur={handleBlur as any}
                 style={styles.select}
               >
-                <option value="direct">Direct (LU)</option>
-                <option value="iterative">Iterative (CG)</option>
-                <option value="multigrid">Multigrid</option>
+                <option value="direct">Direto (LU)</option>
+                <option value="iterative">Iterativo (CG)</option>
+                <option value="multigrid">Multigrade</option>
               </select>
             </div>
             <div>
-              <label style={styles.label}>Mesh Elements</label>
+              <label style={styles.label}>Elementos da Malha</label>
               <input
                 type="number"
                 min={1}
@@ -319,13 +319,13 @@ export default function SettingsPage() {
         <section style={{ ...styles.card, marginTop: "16px" }}>
           <h2 style={styles.sectionTitle}>
             <Eye style={styles.sectionIcon} />
-            Visualization
+            Visualização
           </h2>
           <hr style={styles.divider} />
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
             <div>
-              <label style={styles.label}>Color Map</label>
+              <label style={styles.label}>Mapa de Cores</label>
               <select
                 value={settings.defaultColorMap}
                 onChange={(e) => update("defaultColorMap", e.target.value)}
@@ -340,7 +340,7 @@ export default function SettingsPage() {
               </select>
             </div>
             <div>
-              <label style={styles.label}>Default Field</label>
+              <label style={styles.label}>Campo Padrão</label>
               <input
                 type="text"
                 value={settings.defaultField}
@@ -379,13 +379,13 @@ export default function SettingsPage() {
         <section style={{ ...styles.card, marginTop: "16px" }}>
           <h2 style={styles.sectionTitle}>
             <Info style={styles.sectionIcon} />
-            About
+            Sobre
           </h2>
           <hr style={styles.divider} />
 
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Version</span>
+              <span style={styles.aboutLabel}>Versão</span>
               <span style={styles.aboutValue}>0.1.0</span>
             </div>
             <div style={styles.aboutRow}>
@@ -393,25 +393,25 @@ export default function SettingsPage() {
               <span style={styles.aboutValue}>2026.03.21-dev</span>
             </div>
             <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Documentation</span>
+              <span style={styles.aboutLabel}>Documentação</span>
               <a
                 href="https://github.com/luisg/Poroelasticidade-3D"
                 target="_blank"
                 rel="noopener noreferrer"
                 style={styles.aboutLink}
               >
-                View Docs
+                Ver documentação
               </a>
             </div>
             <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Source Code</span>
+              <span style={styles.aboutLabel}>Código-fonte</span>
               <a
                 href="https://github.com/luisg/Poroelasticidade-3D"
                 target="_blank"
                 rel="noopener noreferrer"
                 style={styles.aboutLink}
               >
-                GitHub Repository
+                Repositório no GitHub
               </a>
             </div>
           </div>
@@ -428,7 +428,7 @@ export default function SettingsPage() {
             paddingBottom: "32px",
           }}
         >
-          {saved && <span style={styles.savedMsg}>Settings saved.</span>}
+          {saved && <span style={styles.savedMsg}>Configurações salvas.</span>}
           <button
             onClick={handleSave}
             onMouseEnter={(e) => {
@@ -439,7 +439,7 @@ export default function SettingsPage() {
             }}
             style={styles.saveBtn}
           >
-            Save Changes
+            Salvar Alterações
           </button>
         </div>
       </div>

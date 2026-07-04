@@ -71,10 +71,10 @@ const OUTPUT_LABELS: Record<string, string> = {
 
 const PARAM_COLORS: Record<string, string> = {
   permeability: "var(--accent-primary, #2dd4bf)",
-  young_modulus: "var(--warning, #f0c040)",
-  biot_coefficient: "var(--status-success, #00e68a)",
-  porosity: "var(--status-error, #ff6b6b)",
-  poisson_ratio: "var(--text-tertiary, #888)",
+  young_modulus: "var(--status-warning, #fbbf24)",
+  biot_coefficient: "var(--status-success, #34d399)",
+  porosity: "var(--status-error, #f87171)",
+  poisson_ratio: "var(--text-tertiary, #707088)",
 };
 
 const PARAM_DESCRIPTIONS: Record<string, string> = {
@@ -91,8 +91,8 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
 
 function importanceColor(value: number): string {
   if (value >= 0.3) return "var(--accent-primary, #2dd4bf)";
-  if (value >= 0.15) return "var(--warning, #f0c040)";
-  return "var(--text-tertiary, #888)";
+  if (value >= 0.15) return "var(--status-warning, #fbbf24)";
+  return "var(--text-tertiary, #707088)";
 }
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -344,7 +344,7 @@ function BarWithErrorBar(props: {
             x2={barEnd + confPx}
             y1={safeY + safeH / 2}
             y2={safeY + safeH / 2}
-            stroke="var(--text-secondary, #ccc)"
+            stroke="var(--text-secondary, #b0b0c0)"
             strokeWidth={1.5}
           />
           <line
@@ -352,7 +352,7 @@ function BarWithErrorBar(props: {
             x2={barEnd - confPx}
             y1={safeY + safeH / 2 - 4}
             y2={safeY + safeH / 2 + 4}
-            stroke="var(--text-secondary, #ccc)"
+            stroke="var(--text-secondary, #b0b0c0)"
             strokeWidth={1.5}
           />
           <line
@@ -360,7 +360,7 @@ function BarWithErrorBar(props: {
             x2={barEnd + confPx}
             y1={safeY + safeH / 2 - 4}
             y2={safeY + safeH / 2 + 4}
-            stroke="var(--text-secondary, #ccc)"
+            stroke="var(--text-secondary, #b0b0c0)"
             strokeWidth={1.5}
           />
         </>
@@ -548,7 +548,7 @@ export default function SensitivityPage() {
             maxWidth: 640,
           }}
         >
-          Indices de Sobol quantificam a contribuicao de cada parâmetro de
+          Índices de Sobol quantificam a contribuicao de cada parâmetro de
           entrada na variancia das saidas do modelo. S1 mede o efeito direto e
           ST inclui interacoes com outros parâmetros.
         </p>
@@ -567,7 +567,7 @@ export default function SensitivityPage() {
                   Imagine que você tem 5 botoes que controlam o resultado da simulação (permeabilidade, rigidez, etc). A análise de sensibilidade responde: &ldquo;qual botao tem mais efeito?&rdquo; Se mexer na permeabilidade muda muito o resultado mas mexer no Poisson quase não muda, então a permeabilidade e o parâmetro mais &ldquo;sensivel&rdquo;.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Indices Sobol" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="Índices Sobol" accentColor="var(--accent-primary, #2dd4bf)">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
                   S1 (first-order) mede o efeito direto de cada parâmetro isoladamente. ST (total-order) inclui também as interacoes com outros parâmetros. Se ST &gt;&gt; S1, significa que este parâmetro interage fortemente com outros — seus efeitos dependem do contexto.
                 </p>
@@ -643,7 +643,7 @@ export default function SensitivityPage() {
               padding: "8px 20px",
               fontSize: 13,
               fontWeight: 500,
-              color: "#fff",
+              color: "#000",
               backgroundColor: "var(--accent-primary, #2dd4bf)",
               border: "none",
               borderRadius: 6,
@@ -678,7 +678,7 @@ export default function SensitivityPage() {
               display: "flex",
               alignItems: "center",
               gap: 6,
-              color: "var(--status-error, #ff4060)",
+              color: "var(--status-error, #f87171)",
               fontSize: 12,
             }}
           >
@@ -699,7 +699,7 @@ export default function SensitivityPage() {
           }}
         >
           Nenhum resultado disponível. Execute a análise para visualizar os
-          indices de Sobol.
+          índices de Sobol.
         </div>
       )}
 
@@ -722,7 +722,7 @@ export default function SensitivityPage() {
               {/* Sobol S1 + ST chart */}
               <Card>
                 <CardTitle icon={BarChart3}>
-                  Indices de Sobol (S1 e ST)
+                  Índices de Sobol (S1 e ST)
                 </CardTitle>
                 <p
                   style={{
@@ -799,7 +799,7 @@ export default function SensitivityPage() {
                     margin: "-8px 0 12px",
                   }}
                 >
-                  Clique em um parâmetro para ver indices, descrição e influência por saída.
+                  Clique em um parâmetro para ver índices, descrição e influência por saída.
                 </p>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   {s1Data.map((param) => {
@@ -811,9 +811,9 @@ export default function SensitivityPage() {
                         onToggle={() =>
                           setExpandedParam(expandedParam === paramKey ? null : paramKey)
                         }
-                        accentColor="#f472b6"
+                        accentColor="var(--accent-warm)"
                         detail={
-                          <DrilldownSection title="Indices e Influencia" accentColor="#f472b6">
+                          <DrilldownSection title="Índices e Influência" accentColor="var(--accent-warm)">
                             {/* S1/ST table */}
                             <table
                               style={{
@@ -826,7 +826,7 @@ export default function SensitivityPage() {
                             >
                               <thead>
                                 <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                                  <th style={{ textAlign: "left", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>Indice</th>
+                                  <th style={{ textAlign: "left", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>Índice</th>
                                   <th style={{ textAlign: "right", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>Valor</th>
                                   <th style={{ textAlign: "right", padding: "6px 8px", fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const }}>IC (95%)</th>
                                 </tr>
@@ -852,7 +852,7 @@ export default function SensitivityPage() {
 
                             {/* Influence per output */}
                             <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
-                              Influencia por Saida
+                              Influência por Saída
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                               {(results?.output_influence ?? []).map((oi) => {
@@ -868,7 +868,7 @@ export default function SensitivityPage() {
                                         style={{
                                           width: `${Math.min(100, val * 100)}%`,
                                           height: "100%",
-                                          backgroundColor: "#f472b6",
+                                          backgroundColor: "var(--accent-warm)",
                                           borderRadius: 4,
                                           transition: "width 0.3s ease",
                                         }}
@@ -892,7 +892,7 @@ export default function SensitivityPage() {
                             gap: 10,
                             padding: "8px 10px",
                             borderRadius: 6,
-                            backgroundColor: expandedParam === paramKey ? "rgba(244, 114, 182, 0.06)" : "transparent",
+                            backgroundColor: expandedParam === paramKey ? "rgba(251, 191, 36, 0.06)" : "transparent",
                             transition: "background-color 0.15s",
                           }}
                         >
@@ -932,7 +932,7 @@ export default function SensitivityPage() {
               {/* Output influence grouped bar chart */}
               <Card>
                 <CardTitle icon={BarChart3}>
-                  Influencia por Saida
+                  Influência por Saída
                 </CardTitle>
                 <p
                   style={{
@@ -1144,13 +1144,6 @@ export default function SensitivityPage() {
         </>
       )}
 
-      {/* Spin animation for loader */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
     </ErrorBoundary>
   );

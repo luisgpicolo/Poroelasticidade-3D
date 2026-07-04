@@ -13,16 +13,24 @@ import {
 import { useRouter } from 'next/navigation';
 import {
   Search,
+  BookOpen,
   LayoutDashboard,
   FlaskConical,
-  BrainCircuit,
-  Settings,
   Plus,
+  BrainCircuit,
+  LineChart,
+  BarChart3,
+  Database,
+  Target,
+  Settings,
   PanelLeft,
+  RefreshCw,
+  Copy,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSimulations } from '@/hooks/use-simulation';
 import { useSidebar } from '@/app/providers';
+import { useDeploymentMode, type DeploymentMode } from '@/components/deployment-mode';
 import type { SimulationStatus } from '@/types/simulation';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -59,6 +67,46 @@ interface CommandItem {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   Navigation destinations (mesmos 11 itens da sidebar)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+interface NavDestination {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  shortcut?: string;
+}
+
+const NAV_DESTINATIONS: NavDestination[] = [
+  { label: 'Guia da Plataforma', href: '/', icon: BookOpen },
+  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, shortcut: 'G D' },
+  { label: 'Simulações', href: '/simulations', icon: FlaskConical, shortcut: 'G S' },
+  { label: 'Nova Simulação', href: '/solver', icon: Plus },
+  { label: 'Analytics', href: '/analytics', icon: BrainCircuit, shortcut: 'G A' },
+  { label: 'Séries Temporais', href: '/timeseries', icon: LineChart },
+  { label: 'Sensibilidade', href: '/sensitivity', icon: BarChart3 },
+  { label: 'Experimentos', href: '/experiments', icon: Database },
+  { label: 'Otimização', href: '/optimization', icon: Target },
+  { label: 'Surrogate ML', href: '/surrogate', icon: BrainCircuit },
+  { label: 'Settings', href: '/settings', icon: Settings },
+];
+
+const CHORD_TARGETS: Record<string, string> = {
+  d: '/dashboard',
+  s: '/simulations',
+  a: '/analytics',
+};
+
+const CHORD_BUFFER_MS = 800;
+const EXIT_DURATION_MS = 120;
+
+const NEXT_MODE: Record<DeploymentMode, DeploymentMode> = {
+  local: 'tunnel',
+  tunnel: 'cloud',
+  cloud: 'local',
+};
+
+/* ═══════════════════════════════════════════════════════════════════════════
    Status dot color mapping
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -70,19 +118,32 @@ const statusColors: Record<SimulationStatus, string> = {
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Fuzzy match — simple substring match (case-insensitive)
+   Fuzzy match — subsequence match (case-insensitive) returning matched indices
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function fuzzyMatch(query: string, text: string): boolean {
-  if (!query) return true;
+function fuzzyMatchIndices(query: string, text: string): number[] | null {
+  if (!query) return [];
   const lowerQuery = query.toLowerCase();
   const lowerText = text.toLowerCase();
-  // Match if all query characters appear in order
+  const indices: number[] = [];
   let qi = 0;
   for (let ti = 0; ti < lowerText.length && qi < lowerQuery.length; ti++) {
-    if (lowerText[ti] === lowerQuery[qi]) qi++;
+    if (lowerText[ti] === lowerQuery[qi]) {
+      indices.push(ti);
+      qi++;
+    }
   }
-  return qi === lowerQuery.length;
+  return qi === lowerQuery.length ? indices : null;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  );
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -91,28 +152,66 @@ function fuzzyMatch(query: string, text: string): boolean {
 
 export function CommandPalette({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const closingRef = useRef(false);
+  const isOpenRef = useRef(false);
   const router = useRouter();
   const { data: simulations } = useSimulations();
   const { toggle: toggleSidebar } = useSidebar();
+  const { mode, setMode, routeLabel } = useDeploymentMode();
 
-  const open = useCallback(() => setIsOpen(true), []);
-  const close = useCallback(() => {
-    setIsOpen(false);
-    setQuery('');
-    setSelectedIndex(0);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  const open = useCallback(() => {
+    if (closingRef.current) {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+      closingRef.current = false;
+      setIsClosing(false);
+    }
+    if (!isOpenRef.current) {
+      prevFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    setIsOpen(true);
   }, []);
+
+  const close = useCallback(() => {
+    if (closingRef.current || !isOpenRef.current) return;
+    closingRef.current = true;
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closingRef.current = false;
+      setIsClosing(false);
+      setIsOpen(false);
+      setQuery('');
+      setSelectedIndex(0);
+      const prev = prevFocusRef.current;
+      prevFocusRef.current = null;
+      prev?.focus();
+    }, EXIT_DURATION_MS);
+  }, []);
+
   const toggle = useCallback(() => {
-    setIsOpen((prev) => {
-      if (prev) {
-        setQuery('');
-        setSelectedIndex(0);
-      }
-      return !prev;
-    });
+    if (isOpenRef.current && !closingRef.current) {
+      close();
+    } else {
+      open();
+    }
+  }, [close, open]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
   }, []);
 
   // Global Cmd+K / Ctrl+K listener
@@ -127,6 +226,31 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [toggle]);
 
+  // Global chords: G+D (dashboard), G+S (simulações), G+A (analytics)
+  useEffect(() => {
+    let chordStartedAt = 0;
+    function handleChordKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+      const key = e.key.toLowerCase();
+      const now = Date.now();
+      if (key === 'g') {
+        chordStartedAt = now;
+        return;
+      }
+      if (chordStartedAt > 0 && now - chordStartedAt <= CHORD_BUFFER_MS) {
+        const dest = CHORD_TARGETS[key];
+        if (dest) {
+          e.preventDefault();
+          router.push(dest);
+        }
+      }
+      chordStartedAt = 0;
+    }
+    window.addEventListener('keydown', handleChordKeyDown);
+    return () => window.removeEventListener('keydown', handleChordKeyDown);
+  }, [router]);
+
   // Autofocus input when opened
   useEffect(() => {
     if (isOpen) {
@@ -137,77 +261,64 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   /* ── Build command items ── */
 
   const items = useMemo<CommandItem[]>(() => {
-    const nav: CommandItem[] = [
-      {
-        id: 'nav-dashboard',
-        label: 'Dashboard',
-        category: 'Navigation',
-        icon: LayoutDashboard,
-        shortcut: 'G D',
-        onSelect: () => { router.push('/'); close(); },
-      },
-      {
-        id: 'nav-simulations',
-        label: 'Simulations',
-        category: 'Navigation',
-        icon: FlaskConical,
-        shortcut: 'G S',
-        onSelect: () => { router.push('/simulations'); close(); },
-      },
-      {
-        id: 'nav-analytics',
-        label: 'Analytics',
-        category: 'Navigation',
-        icon: BrainCircuit,
-        shortcut: 'G A',
-        onSelect: () => { router.push('/analytics'); close(); },
-      },
-      {
-        id: 'nav-settings',
-        label: 'Settings',
-        category: 'Navigation',
-        icon: Settings,
-        shortcut: 'G ,',
-        onSelect: () => { router.push('/settings'); close(); },
-      },
-    ];
+    const nav: CommandItem[] = NAV_DESTINATIONS.map((dest) => ({
+      id: `nav-${dest.href === '/' ? 'guide' : dest.href.slice(1)}`,
+      label: dest.label,
+      category: 'Navegação',
+      icon: dest.icon,
+      shortcut: dest.shortcut,
+      onSelect: () => { router.push(dest.href); close(); },
+    }));
 
     const sims: CommandItem[] = (simulations ?? []).map((sim) => ({
       id: `sim-${sim.id}`,
       label: sim.name,
-      category: 'Simulations',
+      category: 'Simulações',
       statusColor: statusColors[sim.status],
       onSelect: () => { router.push(`/simulations/${sim.id}`); close(); },
     }));
 
     const actions: CommandItem[] = [
       {
-        id: 'action-new-sim',
-        label: 'New Simulation',
-        category: 'Actions',
-        icon: Plus,
-        shortcut: 'N',
-        onSelect: () => { router.push('/simulations/new'); close(); },
-      },
-      {
         id: 'action-toggle-sidebar',
-        label: 'Toggle Sidebar',
-        category: 'Actions',
+        label: 'Alternar barra lateral',
+        category: 'Ações',
         icon: PanelLeft,
         shortcut: '[',
         onSelect: () => { toggleSidebar(); close(); },
       },
+      {
+        id: 'action-toggle-solver',
+        label: 'Alternar solver',
+        category: 'Ações',
+        icon: RefreshCw,
+        onSelect: () => { setMode(NEXT_MODE[mode]); close(); },
+      },
+      {
+        id: 'action-copy-route',
+        label: 'Copiar rota do backend',
+        category: 'Ações',
+        icon: Copy,
+        onSelect: () => {
+          navigator.clipboard.writeText(routeLabel).catch(() => {});
+          close();
+        },
+      },
     ];
 
     return [...nav, ...sims, ...actions];
-  }, [simulations, router, close, toggleSidebar]);
+  }, [simulations, router, close, toggleSidebar, mode, setMode, routeLabel]);
 
   /* ── Filter items ── */
 
-  const filtered = useMemo(
-    () => items.filter((item) => fuzzyMatch(query, item.label)),
-    [items, query],
-  );
+  const filtered = useMemo(() => {
+    const result: { item: CommandItem; indices: number[] }[] = [];
+    for (const item of items) {
+      const indices = fuzzyMatchIndices(query, item.label);
+      if (indices !== null) result.push({ item, indices });
+    }
+    return result;
+  }, [items, query]);
 
   // Reset selected index when results change
   useEffect(() => {
@@ -217,18 +328,18 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   /* ── Group filtered items by category ── */
 
   const grouped = useMemo(() => {
-    const map = new Map<string, CommandItem[]>();
-    const categoryOrder = ['Navigation', 'Simulations', 'Actions'];
-    for (const item of filtered) {
-      const group = map.get(item.category) ?? [];
-      group.push(item);
-      map.set(item.category, group);
+    const map = new Map<string, { item: CommandItem; indices: number[] }[]>();
+    const categoryOrder = ['Navegação', 'Simulações', 'Ações'];
+    for (const entry of filtered) {
+      const group = map.get(entry.item.category) ?? [];
+      group.push(entry);
+      map.set(entry.item.category, group);
     }
-    const result: { category: string; items: CommandItem[] }[] = [];
+    const result: { category: string; entries: { item: CommandItem; indices: number[] }[] }[] = [];
     for (const cat of categoryOrder) {
       const group = map.get(cat);
       if (group && group.length > 0) {
-        result.push({ category: cat, items: group });
+        result.push({ category: cat, entries: group });
       }
     }
     return result;
@@ -237,11 +348,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   /* ── Keyboard navigation within the palette ── */
 
   function handleInputKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-      return;
-    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((prev) => (prev + 1) % Math.max(filtered.length, 1));
@@ -255,9 +361,39 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (filtered[selectedIndex]) {
-        filtered[selectedIndex].onSelect();
+        filtered[selectedIndex].item.onSelect();
       }
       return;
+    }
+  }
+
+  /* ── Dialog-level keyboard: Esc fecha, Tab cicla (focus trap) ── */
+
+  function handleDialogKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'button, input, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || active === panel) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   }
 
@@ -284,148 +420,209 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       {children}
 
       {isOpen && (
-        /* Overlay */
-        <div
-          onClick={close}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'var(--bg-overlay)',
-            backdropFilter: 'blur(4px)',
-            WebkitBackdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'center',
-            paddingTop: '20vh',
-            animation: 'fade-in 150ms ease',
-          }}
-        >
-          {/* Palette container */}
+        <>
+          <style>{`
+            .cp-overlay { animation: fade-in 150ms ease; }
+            .cp-overlay.cp-closing { animation: cp-fade-out ${EXIT_DURATION_MS}ms ease forwards; }
+            .cp-panel { animation: scale-in 150ms ease; }
+            .cp-closing .cp-panel { animation: cp-scale-out ${EXIT_DURATION_MS}ms ease forwards; }
+            .cp-mark { background: transparent; color: var(--accent-primary); font-weight: 600; }
+            @keyframes cp-fade-out {
+              from { opacity: 1; }
+              to { opacity: 0; }
+            }
+            @keyframes cp-scale-out {
+              from { opacity: 1; transform: scale(1); }
+              to { opacity: 0; transform: scale(0.97); }
+            }
+          `}</style>
+
+          {/* Overlay */}
           <div
-            onClick={(e) => e.stopPropagation()}
+            className={isClosing ? 'cp-overlay cp-closing' : 'cp-overlay'}
+            onClick={close}
             style={{
-              width: '100%',
-              maxWidth: 560,
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-xl)',
-              boxShadow: 'var(--shadow-lg)',
-              overflow: 'hidden',
-              animation: 'scale-in 150ms ease',
+              position: 'fixed',
+              inset: 0,
+              zIndex: 9999,
+              background: 'var(--bg-overlay)',
+              backdropFilter: 'blur(4px)',
+              WebkitBackdropFilter: 'blur(4px)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'center',
+              paddingTop: '20vh',
             }}
           >
-            {/* Search input area */}
+            {/* Palette container */}
             <div
+              ref={panelRef}
+              className="cp-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Paleta de comandos"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={handleDialogKeyDown}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                height: 48,
-                padding: '0 16px',
-                gap: 10,
-                borderBottom: '1px solid var(--border-subtle)',
+                width: '100%',
+                maxWidth: 560,
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-xl)',
+                boxShadow: 'var(--shadow-lg)',
+                overflow: 'hidden',
               }}
             >
-              <Search
-                size={16}
-                style={{ flexShrink: 0, color: 'var(--text-tertiary)' }}
-              />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder="Type a command or search..."
+              {/* Search input area */}
+              <div
                 style={{
-                  flex: 1,
-                  height: '100%',
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: 16,
-                  color: 'var(--text-primary)',
-                  fontFamily: 'var(--font-sans)',
-                }}
-              />
-              <kbd
-                style={{
-                  flexShrink: 0,
-                  fontSize: 10,
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--text-disabled)',
-                  background: 'var(--bg-base)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-sm)',
-                  padding: '2px 6px',
-                  lineHeight: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  height: 48,
+                  padding: '0 16px',
+                  gap: 10,
+                  borderBottom: '1px solid var(--border-subtle)',
                 }}
               >
-                ESC
-              </kbd>
-            </div>
-
-            {/* Results list */}
-            <div
-              ref={listRef}
-              style={{
-                maxHeight: 320,
-                overflowY: 'auto',
-                padding: '8px 0',
-              }}
-            >
-              {grouped.length === 0 && (
-                <div
+                <Search
+                  size={16}
+                  style={{ flexShrink: 0, color: 'var(--text-tertiary)' }}
+                />
+                <input
+                  ref={inputRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="Digite um comando ou busque…"
+                  aria-label="Buscar comandos"
                   style={{
-                    padding: '24px 16px',
-                    textAlign: 'center',
-                    fontSize: 13,
-                    color: 'var(--text-tertiary)',
+                    flex: 1,
+                    height: '100%',
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    fontSize: 16,
+                    color: 'var(--text-primary)',
+                    fontFamily: 'var(--font-sans)',
+                  }}
+                />
+                <kbd
+                  style={{
+                    flexShrink: 0,
+                    fontSize: 10,
+                    fontFamily: 'var(--font-mono)',
+                    color: 'var(--text-disabled)',
+                    background: 'var(--bg-base)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '2px 6px',
+                    lineHeight: '16px',
                   }}
                 >
-                  No results found.
-                </div>
-              )}
+                  ESC
+                </kbd>
+              </div>
 
-              {grouped.map(({ category, items: groupItems }) => (
-                <div key={category}>
-                  {/* Section header */}
+              {/* Results list */}
+              <div
+                ref={listRef}
+                style={{
+                  maxHeight: 320,
+                  overflowY: 'auto',
+                  padding: '8px 0',
+                }}
+              >
+                {grouped.length === 0 && (
                   <div
                     style={{
-                      padding: '8px 16px 4px',
-                      fontSize: 10,
-                      fontWeight: 600,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
+                      padding: '24px 16px',
+                      textAlign: 'center',
+                      fontSize: 13,
                       color: 'var(--text-tertiary)',
                     }}
                   >
-                    {category}
+                    Nenhum resultado.
                   </div>
+                )}
 
-                  {/* Items */}
-                  {groupItems.map((item) => {
-                    flatIndex++;
-                    const isSelected = flatIndex === selectedIndex;
-                    const currentFlatIndex = flatIndex;
+                {grouped.map(({ category, entries }) => (
+                  <div key={category}>
+                    {/* Section header */}
+                    <div
+                      style={{
+                        padding: '8px 16px 4px',
+                        fontSize: 10,
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: 'var(--text-tertiary)',
+                      }}
+                    >
+                      {category}
+                    </div>
 
-                    return (
-                      <ResultItem
-                        key={item.id}
-                        item={item}
-                        isSelected={isSelected}
-                        onSelect={item.onSelect}
-                        onHover={() => setSelectedIndex(currentFlatIndex)}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
+                    {/* Items */}
+                    {entries.map(({ item, indices }) => {
+                      flatIndex++;
+                      const isSelected = flatIndex === selectedIndex;
+                      const currentFlatIndex = flatIndex;
+
+                      return (
+                        <ResultItem
+                          key={item.id}
+                          item={item}
+                          indices={indices}
+                          isSelected={isSelected}
+                          onSelect={item.onSelect}
+                          onHover={() => setSelectedIndex(currentFlatIndex)}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
     </CommandPaletteContext.Provider>
   );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Highlighted label — <mark> nos caracteres casados pelo fuzzy
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+function HighlightedLabel({ label, indices }: { label: string; indices: number[] }) {
+  if (indices.length === 0) return <>{label}</>;
+  const matched = new Set(indices);
+  const nodes: ReactNode[] = [];
+  let buffer = '';
+  let bufferMarked = matched.has(0);
+  for (let i = 0; i < label.length; i++) {
+    const isMarked = matched.has(i);
+    if (isMarked === bufferMarked) {
+      buffer += label[i];
+    } else {
+      nodes.push(
+        bufferMarked ? (
+          <mark key={`m-${nodes.length}`} className="cp-mark">{buffer}</mark>
+        ) : (
+          buffer
+        ),
+      );
+      buffer = label[i];
+      bufferMarked = isMarked;
+    }
+  }
+  nodes.push(
+    bufferMarked ? (
+      <mark key={`m-${nodes.length}`} className="cp-mark">{buffer}</mark>
+    ) : (
+      buffer
+    ),
+  );
+  return <>{nodes}</>;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -434,11 +631,13 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
 function ResultItem({
   item,
+  indices,
   isSelected,
   onSelect,
   onHover,
 }: {
   item: CommandItem;
+  indices: number[];
   isSelected: boolean;
   onSelect: () => void;
   onHover: () => void;
@@ -494,7 +693,7 @@ function ResultItem({
           whiteSpace: 'nowrap',
         }}
       >
-        {item.label}
+        <HighlightedLabel label={item.label} indices={indices} />
       </span>
 
       {/* Shortcut badge */}

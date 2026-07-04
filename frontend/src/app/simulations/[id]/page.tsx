@@ -4,10 +4,11 @@ import { useState, useEffect, useRef, useCallback, useMemo, Component, type Reac
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3 } from 'lucide-react';
+import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { Spinner } from '@/components/ui/loading';
 
 /* ------------------------------------------------------------------ */
 /*  FEM Element type presets (must match _store.ts IDs)                */
@@ -70,8 +71,8 @@ interface ProbeLineData {
 /* ------------------------------------------------------------------ */
 
 const Fallback = () => (
-  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', background: 'var(--bg-base, #0a0a0f)' }}>
-    <div style={{ width: 24, height: 24, border: '3px solid var(--accent-primary, #00d4ff)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', background: 'var(--bg-base, #000000)' }}>
+    <Spinner size={24} />
   </div>
 );
 
@@ -101,10 +102,10 @@ class SafeBoundary extends Component<{ name: string; children: ReactNode }, { ha
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 16, background: 'var(--bg-surface, #111118)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 16, background: 'var(--bg-surface, #050506)' }}>
           <div style={{ textAlign: 'center' }}>
-            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--status-warning, #ffb020)' }}>{this.props.name} unavailable</p>
-            <p style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)', marginTop: 4 }}>{this.state.msg}</p>
+            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--status-warning, #fbbf24)' }}>{this.props.name} indisponível</p>
+            <p style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)', marginTop: 4 }}>{this.state.msg}</p>
           </div>
         </div>
       );
@@ -140,10 +141,10 @@ function PanelToggle({ onClick, title, children, style }: {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        border: '1px solid var(--border-subtle, #1e1e2a)',
+        border: '1px solid var(--border-subtle, #0e0e12)',
         borderRadius: 4,
-        background: 'var(--bg-elevated, #1a1a24)',
-        color: 'var(--text-secondary, #a0a0b0)',
+        background: 'var(--bg-elevated, #0a0a0c)',
+        color: 'var(--text-secondary, #b0b0c0)',
         cursor: 'pointer',
         padding: 0,
         flexShrink: 0,
@@ -289,7 +290,7 @@ export default function SimulationViewerPage() {
         if (cancelled) return;
         console.error('[ProbeData] API failed, checking localStorage:', err);
         if (!loadProbesFromLocalStorage()) {
-          setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
+          setProbeError(err instanceof Error ? err.message : 'Falha ao carregar dados da sonda');
           setProbeData(null);
         }
       }
@@ -374,11 +375,11 @@ export default function SimulationViewerPage() {
     return (
       <div style={{
         height: 36, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8,
-        padding: '0 12px', background: 'var(--bg-surface, #0f0f14)',
-        borderBottom: '1px solid var(--border-subtle, #1a1a28)',
+        padding: '0 12px', background: 'var(--bg-surface, #050506)',
+        borderBottom: '1px solid var(--border-subtle, #0e0e12)',
       }}>
-        <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #8888a0)', flexShrink: 0 }} />
-        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'nowrap' }}>
+        <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #707088)', flexShrink: 0 }} />
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', whiteSpace: 'nowrap' }}>
           Elemento FEM:
         </span>
         <div style={{ display: 'flex', gap: 3 }}>
@@ -389,9 +390,9 @@ export default function SimulationViewerPage() {
               style={{
                 padding: '4px 10px', fontSize: 11, fontFamily: 'var(--font-mono)',
                 fontWeight: v.isActive ? 600 : 400,
-                color: v.isActive ? '#fff' : 'var(--text-secondary, #c8c8d4)',
-                background: v.isActive ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #16161e)',
-                border: v.isActive ? '1px solid var(--accent-primary, #2dd4bf)' : '1px solid var(--border-subtle, #1a1a28)',
+                color: v.isActive ? '#fff' : 'var(--text-secondary, #b0b0c0)',
+                background: v.isActive ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #0a0a0c)',
+                border: v.isActive ? '1px solid var(--accent-primary, #2dd4bf)' : '1px solid var(--border-subtle, #0e0e12)',
                 borderRadius: 4, cursor: v.isActive ? 'default' : 'pointer',
                 transition: 'all 150ms ease', whiteSpace: 'nowrap',
               }}
@@ -399,7 +400,7 @@ export default function SimulationViewerPage() {
           ))}
         </div>
         {activeElem && (
-          <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #8888a0)' }}>
+          <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #707088)' }}>
             {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
           </span>
         )}
@@ -410,13 +411,12 @@ export default function SimulationViewerPage() {
   /* ---- Loading state ---- */
   if (isPending) {
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
-        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #000000)' }}>
         {renderElementBar()}
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ width: 40, height: 40, border: '4px solid var(--accent-primary, #00d4ff)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto' }} />
-            <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #606070)' }}>Loading simulation...</p>
+            <Spinner size={40} />
+            <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #707088)' }}>Carregando simulação…</p>
           </div>
         </div>
       </div>
@@ -439,23 +439,23 @@ export default function SimulationViewerPage() {
     const debugText = JSON.stringify(debugInfo, null, 2);
 
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #0a0a0f)' }}>
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #000000)' }}>
         {renderElementBar()}
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <div style={{ textAlign: 'center', maxWidth: 600 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #ff4060)' }}>Simulation not found or failed to load.</p>
-            {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #606070)' }}>{error.message}</p>}
+            <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #f87171)' }}>Simulação não encontrada ou falha ao carregar.</p>
+            {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #707088)' }}>{error.message}</p>}
             <details style={{ marginTop: 16, textAlign: 'left' }}>
-              <summary style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)', cursor: 'pointer', userSelect: 'none' }}>
-                Debug Info (copy and paste this)
+              <summary style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)', cursor: 'pointer', userSelect: 'none' }}>
+                Informações de depuração (copie e cole)
               </summary>
               <pre
                 onClick={(e) => {
                   const el = e.currentTarget;
                   if (typeof window !== 'undefined') {
                     navigator.clipboard.writeText(el.textContent ?? '').then(() => {
-                      el.style.borderColor = '#22c55e';
-                      setTimeout(() => { el.style.borderColor = '#1e1e2a'; }, 1500);
+                      el.style.borderColor = 'var(--status-success, #34d399)';
+                      setTimeout(() => { el.style.borderColor = 'var(--border-subtle, #0e0e12)'; }, 1500);
                     });
                   }
                 }}
@@ -463,11 +463,11 @@ export default function SimulationViewerPage() {
                   marginTop: 8,
                   padding: 12,
                   background: 'rgba(0,0,0,0.4)',
-                  border: '1px solid #1e1e2a',
+                  border: '1px solid var(--border-subtle, #0e0e12)',
                   borderRadius: 6,
                   fontSize: 10,
                   fontFamily: 'var(--font-mono, monospace)',
-                  color: 'var(--text-secondary, #a0a0b0)',
+                  color: 'var(--text-secondary, #b0b0c0)',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-all',
                   cursor: 'pointer',
@@ -475,7 +475,7 @@ export default function SimulationViewerPage() {
                   maxHeight: 200,
                   overflow: 'auto',
                 }}
-                title="Click to copy"
+                title="Clique para copiar"
               >
                 {debugText}
               </pre>
@@ -489,7 +489,7 @@ export default function SimulationViewerPage() {
   const statusDetail = simulation.status === 'running' && simulation.progress != null
     ? `${simulation.progress}%`
     : simulation.status === 'completed' && simulation.completed_at
-      ? `Finished ${new Date(simulation.completed_at).toLocaleDateString()}`
+      ? `Concluída em ${new Date(simulation.completed_at).toLocaleDateString('pt-BR')}`
       : undefined;
 
   const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? probeData?.[0] ?? null;
@@ -508,12 +508,10 @@ export default function SimulationViewerPage() {
       overflow: 'hidden',
       display: 'flex',
       flexDirection: 'column',
-      background: 'var(--bg-base, #0a0a0f)',
+      background: 'var(--bg-base, #000000)',
     }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-
       {/* ======== TOP BAR (44px) ======== */}
-      <div style={{ height: 44, flexShrink: 0, borderBottom: '1px solid var(--border-subtle, #1e1e2a)' }}>
+      <div style={{ height: 44, flexShrink: 0, borderBottom: '1px solid var(--border-subtle, #0e0e12)' }}>
         <SafeBoundary name="TopBar">
           <TopBar simulationName={simulation.name} status={simulation.status} detail={statusDetail} />
         </SafeBoundary>
@@ -536,8 +534,8 @@ export default function SimulationViewerPage() {
           flexShrink: 0,
           overflow: 'hidden',
           transition: 'width 0.2s ease',
-          background: 'var(--bg-surface, #111118)',
-          borderRight: leftPanelOpen ? '1px solid var(--border-subtle, #1e1e2a)' : 'none',
+          background: 'var(--bg-surface, #050506)',
+          borderRight: leftPanelOpen ? '1px solid var(--border-subtle, #0e0e12)' : 'none',
           display: 'flex',
           flexDirection: 'column',
         }}>
@@ -549,12 +547,12 @@ export default function SimulationViewerPage() {
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '0 8px',
-            borderBottom: '1px solid var(--border-subtle, #1e1e2a)',
+            borderBottom: '1px solid var(--border-subtle, #0e0e12)',
           }}>
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #a0a0b0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Simulation Tree
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Árvore da Simulação
             </span>
-            <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Collapse left panel">
+            <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Recolher painel esquerdo">
               <PanelLeft size={14} />
             </PanelToggle>
           </div>
@@ -574,10 +572,10 @@ export default function SimulationViewerPage() {
             alignItems: 'flex-start',
             justifyContent: 'center',
             paddingTop: 8,
-            background: 'var(--bg-surface, #111118)',
-            borderRight: '1px solid var(--border-subtle, #1e1e2a)',
+            background: 'var(--bg-surface, #050506)',
+            borderRight: '1px solid var(--border-subtle, #0e0e12)',
           }}>
-            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expand left panel">
+            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expandir painel esquerdo">
               <PanelLeft size={14} />
             </PanelToggle>
           </div>
@@ -622,17 +620,17 @@ export default function SimulationViewerPage() {
                 background: 'rgba(9,9,11,0.90)',
                 backdropFilter: 'blur(12px)',
                 borderRadius: 'var(--radius-lg, 8px)',
-                border: '1px solid var(--border-subtle, #1a1a28)',
+                border: '1px solid var(--border-subtle, #0e0e12)',
                 padding: '10px 14px',
                 animation: 'fade-in 0.5s ease',
               }}
             >
-              <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary, #f5f5f7)', cursor: 'pointer', marginBottom: 6, listStyle: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary, #f0f0f2)', cursor: 'pointer', marginBottom: 6, listStyle: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>▼</span>
                 {simulation.name}
               </summary>
-              <div style={{ fontSize: 11, lineHeight: 1.7, color: 'var(--text-secondary, #c8c8d4)', whiteSpace: 'pre-line' }}>
-                {simulation.description || 'No description provided.'}
+              <div style={{ fontSize: 11, lineHeight: 1.7, color: 'var(--text-secondary, #b0b0c0)', whiteSpace: 'pre-line' }}>
+                {simulation.description || 'Sem descrição.'}
               </div>
               {/* Boundary conditions summary — structured display */}
               {(() => {
@@ -656,7 +654,7 @@ export default function SimulationViewerPage() {
                   fontWeight: 700,
                   textTransform: 'uppercase',
                   letterSpacing: '0.08em',
-                  color: 'var(--text-tertiary, #606070)',
+                  color: 'var(--text-tertiary, #707088)',
                   marginBottom: 3,
                   marginTop: 8,
                 };
@@ -668,11 +666,11 @@ export default function SimulationViewerPage() {
                 };
 
                 // Colors
-                const fixed  = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
-                const sealed = { bg: 'rgba(229,72,77,0.12)',  fg: '#e5484d' };
-                const drained = { bg: 'rgba(48,164,108,0.12)', fg: '#30a46c' };
-                const roller = { bg: 'rgba(45,212,191,0.12)',   fg: '#2dd4bf' };
-                const compression = { bg: 'rgba(245,166,35,0.12)', fg: '#f5a623' };
+                const fixed  = { bg: 'rgba(248,113,113,0.12)',  fg: 'var(--status-error, #f87171)' };
+                const sealed = { bg: 'rgba(248,113,113,0.12)',  fg: 'var(--status-error, #f87171)' };
+                const drained = { bg: 'rgba(52,211,153,0.12)', fg: 'var(--status-success, #34d399)' };
+                const roller = { bg: 'rgba(45,212,191,0.12)',   fg: 'var(--accent-primary, #2dd4bf)' };
+                const compression = { bg: 'rgba(251,191,36,0.12)', fg: 'var(--accent-warm, #fbbf24)' };
 
                 // Extract traction BCs (loading)
                 const tractionBcs = bcs.displacement?.filter(bc => bc.type === 'traction') ?? [];
@@ -709,14 +707,14 @@ export default function SimulationViewerPage() {
                     {/* LOADING */}
                     {tractionBcs.length > 0 && (
                       <>
-                        <div style={sectionLabel}>Loading</div>
+                        <div style={sectionLabel}>Carregamento</div>
                         <div style={rowStyle}>
                           {tractionBcs.map((bc, i) => {
                             const val = typeof bc.value === 'number' ? bc.value : 0;
-                            const label = val < 0 ? 'compression' : 'traction';
+                            const label = val < 0 ? 'compressão' : 'tração';
                             return (
                               <span key={`t${i}`} style={badgeStyle(compression.bg, compression.fg)}>
-                                {`\u03C3_zz = ${val.toExponential(2)} Pa (${label} at ${bc.face})`}
+                                {`σ_zz = ${val.toExponential(2)} Pa (${label} em ${bc.face})`}
                               </span>
                             );
                           })}
@@ -727,21 +725,21 @@ export default function SimulationViewerPage() {
                     {/* DISPLACEMENT BCs */}
                     {dispBcs.length > 0 && (
                       <>
-                        <div style={sectionLabel}>Displacement BCs</div>
+                        <div style={sectionLabel}>BCs de Deslocamento</div>
                         <div style={rowStyle}>
                           {fixedFaces.length > 0 && collapseLaterals(fixedFaces.map(b => b.face)).map((face, i) => (
                             <span key={`fix${i}`} style={badgeStyle(fixed.bg, fixed.fg)}>
-                              {'\uD83D\uDD12'} {face}: fixed (engastada)
+                              <Lock size={10} /> {face}: fixa (engastada)
                             </span>
                           ))}
                           {rollerFaces.length > 0 && collapseLaterals(rollerFaces.map(b => b.face)).map((face, i) => (
                             <span key={`rol${i}`} style={badgeStyle(roller.bg, roller.fg)}>
-                              {'\u2194\uFE0F'} {face}: roller (confinement)
+                              <MoveHorizontal size={10} /> {face}: roller (confinamento)
                             </span>
                           ))}
                           {freeFaces.length > 0 && collapseLaterals(freeFaces).map((face, i) => (
                             <span key={`free${i}`} style={badgeStyle(compression.bg, compression.fg)}>
-                              {'\u2195\uFE0F'} {face}: free (settlement)
+                              <MoveVertical size={10} /> {face}: livre (recalque)
                             </span>
                           ))}
                         </div>
@@ -751,16 +749,16 @@ export default function SimulationViewerPage() {
                     {/* FLUID BCs */}
                     {(drainedFaces.length > 0 || sealedFaces.length > 0) && (
                       <>
-                        <div style={sectionLabel}>Fluid BCs</div>
+                        <div style={sectionLabel}>BCs de Fluido</div>
                         <div style={rowStyle}>
                           {drainedFaces.length > 0 && collapseLaterals(drainedFaces.map(b => b.face)).map((face, i) => (
                             <span key={`dr${i}`} style={badgeStyle(drained.bg, drained.fg)}>
-                              {'\uD83D\uDCA7'} {face}: drained (p=0, fluid exits)
+                              <Droplets size={10} /> {face}: drenada (p = 0, fluido sai)
                             </span>
                           ))}
                           {sealedFaces.length > 0 && collapseLaterals(sealedFaces.map(b => b.face)).map((face, i) => (
                             <span key={`sl${i}`} style={badgeStyle(sealed.bg, sealed.fg)}>
-                              {'\uD83D\uDEAB'} {face}: sealed (impermeable)
+                              <Ban size={10} /> {face}: selada (impermeável)
                             </span>
                           ))}
                         </div>
@@ -770,12 +768,12 @@ export default function SimulationViewerPage() {
                 );
               })()}
               {/* Time + mesh info */}
-              <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f5f5f7)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <span>⏱ {simulation.solver_settings?.total_time}s</span>
-                <span>📐 {simulation.solver_settings?.time_steps} steps</span>
-                <span title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado neste viewer.">🔢 {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)</span>
-                <span title="Malha de visualização efetivamente exibida no navegador (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM; os campos são 1-D na profundidade (uniformes em x,y).">👁 {shownMesh.nodes.toLocaleString()} nós · {shownMesh.faces.toLocaleString()} faces (exibidos)</span>
-                <span>📏 tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
+              <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f0f0f2)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Timer size={11} /> {simulation.solver_settings?.total_time}s</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Ruler size={11} /> {simulation.solver_settings?.time_steps} passos</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado neste viewer."><Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Malha de visualização efetivamente exibida no navegador (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM; os campos são 1-D na profundidade (uniformes em x,y)."><Eye size={11} /> {shownMesh.nodes.toLocaleString()} nós · {shownMesh.faces.toLocaleString()} faces (exibidos)</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
             </details>
 
@@ -790,10 +788,10 @@ export default function SimulationViewerPage() {
             }}>
               <PanelToggle
                 onClick={() => setProbesPanelOpen(v => !v)}
-                title={probesPanelOpen ? 'Hide probe chart' : 'Show probe chart'}
+                title={probesPanelOpen ? 'Ocultar gráfico de sondas' : 'Mostrar gráfico de sondas'}
                 style={{
-                  background: probesPanelOpen ? 'var(--accent-primary, #00d4ff)' : 'var(--bg-elevated, #1a1a24)',
-                  color: probesPanelOpen ? 'var(--bg-base, #0a0a0f)' : 'var(--text-secondary, #a0a0b0)',
+                  background: probesPanelOpen ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #0a0a0c)',
+                  color: probesPanelOpen ? 'var(--bg-base, #000000)' : 'var(--text-secondary, #b0b0c0)',
                 }}
               >
                 <BarChart3 size={14} />
@@ -801,12 +799,12 @@ export default function SimulationViewerPage() {
             </div>
           </div>
 
-          {/* Timeline (44px) */}
+          {/* Timeline (48px) */}
           <div style={{
-            height: 44,
+            height: 48,
             flexShrink: 0,
-            borderTop: '1px solid var(--border-subtle, #1e1e2a)',
-            background: 'var(--bg-surface, #111118)',
+            borderTop: '1px solid var(--border-subtle, #0e0e12)',
+            background: 'var(--bg-surface, #050506)',
           }}>
             <SafeBoundary name="Timeline">
               <TimelineScrubber
@@ -834,8 +832,8 @@ export default function SimulationViewerPage() {
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
-            borderLeft: '1px solid var(--border-subtle, #1e1e2a)',
-            background: 'var(--bg-surface, #111118)',
+            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
+            background: 'var(--bg-surface, #050506)',
           }}>
             {/* Probe header */}
             <div style={{
@@ -845,10 +843,10 @@ export default function SimulationViewerPage() {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '0 8px 0 12px',
-              borderBottom: '1px solid var(--border-subtle, #1e1e2a)',
+              borderBottom: '1px solid var(--border-subtle, #0e0e12)',
             }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #a0a0b0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Probe Analysis
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Análise de Sondas
               </span>
               {probeData && probeData.length > 0 && (
                 <select
@@ -858,9 +856,9 @@ export default function SimulationViewerPage() {
                     fontSize: 11,
                     padding: '2px 6px',
                     borderRadius: 4,
-                    border: '1px solid var(--border-subtle, #1e1e2a)',
-                    background: 'var(--bg-elevated, #1a1a24)',
-                    color: 'var(--text-secondary, #a0a0b0)',
+                    border: '1px solid var(--border-subtle, #0e0e12)',
+                    background: 'var(--bg-elevated, #0a0a0c)',
+                    color: 'var(--text-secondary, #b0b0c0)',
                   }}
                 >
                   {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
@@ -873,13 +871,13 @@ export default function SimulationViewerPage() {
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   height: '100%', padding: 16,
-                  color: 'var(--status-error, #e5484d)',
+                  color: 'var(--status-error, #f87171)',
                   fontFamily: 'var(--font-mono, monospace)', fontSize: 12,
                   textAlign: 'center', lineHeight: 1.6,
                 }}>
                   <div>
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Error loading probe data</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-tertiary, #606070)' }}>{probeError}</div>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Erro ao carregar dados da sonda</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)' }}>{probeError}</div>
                   </div>
                 </div>
               ) : (
@@ -905,8 +903,8 @@ export default function SimulationViewerPage() {
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
-            borderLeft: '1px solid var(--border-subtle, #1e1e2a)',
-            background: 'var(--bg-surface, #111118)',
+            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
+            background: 'var(--bg-surface, #050506)',
           }}>
             {/* Properties header with collapse toggle */}
             <div style={{
@@ -916,12 +914,12 @@ export default function SimulationViewerPage() {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '0 8px',
-              borderBottom: '1px solid var(--border-subtle, #1e1e2a)',
+              borderBottom: '1px solid var(--border-subtle, #0e0e12)',
             }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #a0a0b0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Properties
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Propriedades
               </span>
-              <PanelToggle onClick={() => setRightPanelOpen(false)} title="Collapse right panel">
+              <PanelToggle onClick={() => setRightPanelOpen(false)} title="Recolher painel direito">
                 <PanelRight size={14} />
               </PanelToggle>
             </div>
@@ -950,10 +948,10 @@ export default function SimulationViewerPage() {
             alignItems: 'flex-start',
             justifyContent: 'center',
             paddingTop: 8,
-            background: 'var(--bg-surface, #111118)',
-            borderLeft: '1px solid var(--border-subtle, #1e1e2a)',
+            background: 'var(--bg-surface, #050506)',
+            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
           }}>
-            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expand right panel">
+            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expandir painel direito">
               <PanelRight size={14} />
             </PanelToggle>
           </div>
@@ -965,8 +963,8 @@ export default function SimulationViewerPage() {
         height: bottomHeight,
         flexShrink: 0,
         overflow: 'hidden',
-        borderTop: '1px solid var(--border-subtle, #1e1e2a)',
-        background: 'var(--bg-surface, #111118)',
+        borderTop: '1px solid var(--border-subtle, #0e0e12)',
+        background: 'var(--bg-surface, #050506)',
         transition: 'height 0.2s ease',
         display: 'flex',
         flexDirection: 'column',
@@ -985,12 +983,12 @@ export default function SimulationViewerPage() {
             userSelect: 'none',
           }}
         >
-          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #a0a0b0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Output Log
+          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Log de Saída
           </span>
           <PanelToggle
             onClick={() => { setBottomPanelCollapsed(v => !v); }}
-            title={bottomPanelCollapsed ? 'Expand log panel' : 'Collapse log panel'}
+            title={bottomPanelCollapsed ? 'Expandir painel de log' : 'Recolher painel de log'}
           >
             {bottomPanelCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </PanelToggle>

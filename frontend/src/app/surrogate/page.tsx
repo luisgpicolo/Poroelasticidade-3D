@@ -88,8 +88,8 @@ const MODEL_LABELS: Record<string, string> = {
 
 const MODEL_COLORS: Record<string, string> = {
   gaussian_process: "var(--accent-primary, #2dd4bf)",
-  mlp_neural_network: "var(--status-warning, #f59e0b)",
-  random_forest: "var(--status-success, #10b981)",
+  mlp_neural_network: "var(--status-warning, #fbbf24)",
+  random_forest: "var(--status-success, #34d399)",
 };
 
 const TARGET_LABELS: Record<string, string> = {
@@ -122,9 +122,9 @@ function fmtSpeedup(v: number | undefined | null): string {
 }
 
 function r2Color(score: number): string {
-  if (score >= 0.95) return "var(--status-success, #00e68a)";
-  if (score >= 0.9) return "var(--status-warning, #f0c040)";
-  return "var(--status-error, #ff4060)";
+  if (score >= 0.95) return "var(--status-success, #34d399)";
+  if (score >= 0.9) return "var(--status-warning, #fbbf24)";
+  return "var(--status-error, #f87171)";
 }
 
 /* ------------------------------------------------------------------ */
@@ -450,7 +450,7 @@ export default function SurrogatePage() {
               borderRadius: 8,
               border: "none",
               background: training ? "var(--bg-hover)" : "var(--accent-primary)",
-              color: training ? "var(--text-tertiary)" : "#fff",
+              color: training ? "var(--text-tertiary)" : "#000",
               fontWeight: 600,
               fontSize: 14,
               cursor: training ? "not-allowed" : "pointer",
@@ -497,14 +497,14 @@ export default function SurrogatePage() {
           )}
 
           {results && !training && (
-            <Badge color="var(--status-success, #00e68a)">
+            <Badge color="var(--status-success, #34d399)">
               <Trophy size={12} />
               Treinamento concluído
             </Badge>
           )}
         </div>
         {error && (
-          <p style={{ color: "var(--status-error, #ff4060)", fontSize: 13, marginTop: 8 }}>{error}</p>
+          <p style={{ color: "var(--status-error, #f87171)", fontSize: 13, marginTop: 8 }}>{error}</p>
         )}
       </Card>
 
@@ -694,7 +694,7 @@ export default function SurrogatePage() {
                                     display: "grid",
                                     gridTemplateColumns: "1fr 1fr 1fr 1fr",
                                     alignItems: "center",
-                                    background: isBest ? "var(--accent-primary)11" : undefined,
+                                    background: isBest ? "rgba(45,212,191,0.08)" : undefined,
                                   }}
                                 >
                                   <div style={{ padding: "10px 8px", display: "flex", alignItems: "center", gap: 8 }}>
@@ -710,7 +710,7 @@ export default function SurrogatePage() {
                                     <span style={{ fontFamily: "inherit", fontWeight: isBest ? 700 : 400 }}>
                                       {MODEL_LABELS[name] || name}
                                     </span>
-                                    {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
+                                    {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
                                   </div>
                                   <div
                                     style={{
@@ -750,7 +750,7 @@ export default function SurrogatePage() {
               {results.best_model && results.models[results.best_model] && (
                 <Card
                   style={{
-                    background: "linear-gradient(135deg, var(--bg-surface) 0%, var(--accent-primary)15 100%)",
+                    background: "linear-gradient(135deg, var(--bg-surface) 0%, rgba(45,212,191,0.08) 100%)",
                     textAlign: "center",
                   }}
                 >
@@ -871,7 +871,7 @@ export default function SurrogatePage() {
                           fontSize: 11,
                           borderRadius: 4,
                           border: "1px solid " + (activeTarget === t ? "var(--accent-primary)" : "var(--border-subtle)"),
-                          background: activeTarget === t ? "var(--accent-primary)22" : "transparent",
+                          background: activeTarget === t ? "var(--accent-subtle)" : "transparent",
                           color: activeTarget === t ? "var(--accent-primary)" : "var(--text-tertiary)",
                           cursor: "pointer",
                           fontWeight: activeTarget === t ? 600 : 400,
@@ -1067,7 +1067,7 @@ export default function SurrogatePage() {
                     padding: "10px 20px",
                     borderRadius: 8,
                     border: "1px solid var(--accent-primary)",
-                    background: "var(--accent-primary)18",
+                    background: "var(--accent-subtle)",
                     color: "var(--accent-primary)",
                     fontWeight: 600,
                     fontSize: 13,
@@ -1098,8 +1098,8 @@ export default function SurrogatePage() {
                           style={{
                             padding: 14,
                             borderRadius: 8,
-                            background: isBest ? "var(--accent-primary)11" : "var(--bg-elevated)",
-                            border: `1px solid ${isBest ? "var(--accent-primary)44" : "var(--border-subtle)"}`,
+                            background: isBest ? "rgba(45,212,191,0.08)" : "var(--bg-elevated)",
+                            border: `1px solid ${isBest ? "var(--accent-glow)" : "var(--border-subtle)"}`,
                           }}
                         >
                           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
@@ -1114,7 +1114,7 @@ export default function SurrogatePage() {
                             <span style={{ fontSize: 13, fontWeight: 600 }}>
                               {MODEL_LABELS[modelName] || modelName}
                             </span>
-                            {isBest && <Badge color="var(--status-success, #00e68a)">Best</Badge>}
+                            {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
                           </div>
 
                           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -1156,7 +1156,7 @@ export default function SurrogatePage() {
                                     <span style={{ color: "var(--text-tertiary)" }}>
                                       {TARGET_LABELS[k]?.split(" ")[0] || k}
                                     </span>
-                                    <span style={{ fontFamily: mono, color: "var(--status-warning, #f0c040)" }}>
+                                    <span style={{ fontFamily: mono, color: "var(--status-warning, #fbbf24)" }}>
                                       +/- {fmt(v)}
                                     </span>
                                   </div>
@@ -1184,14 +1184,14 @@ export default function SurrogatePage() {
                       <div style={{ display: "flex", justifyContent: "center", gap: 24, alignItems: "baseline" }}>
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Surrogate</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-success, #00e68a)" }}>
+                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-success, #34d399)" }}>
                             {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
                           </div>
                         </div>
                         <div style={{ fontSize: 16, color: "var(--text-tertiary)" }}>vs</div>
                         <div>
                           <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>FEM</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-error, #ff4060)" }}>
+                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-error, #f87171)" }}>
                             10s
                           </div>
                         </div>
@@ -1228,15 +1228,7 @@ export default function SurrogatePage() {
         </>
       )}
 
-      {/* CSS for spin animation */}
       <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        .animate-spin {
-          animation: spin 1s linear infinite;
-        }
         input[type="range"] {
           -webkit-appearance: none;
           appearance: none;

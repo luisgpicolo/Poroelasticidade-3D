@@ -1,5 +1,16 @@
 # PREMIUM-REDESIGN-PLAN.md — Plano executável de redesign premium do frontend
 
+> **STATUS (2026-07-04):** Fases **1, 2 e 3 IMPLEMENTADAS** (identidade/cores/PT-BR/científica;
+> tokens v2 + `@theme` + kit de primitivos `ui/` + chart kit `charts/`; transições de rota,
+> status bar de instrumento, sidebar seccionada, ⌘K com chords/dialog, hero spec-readout).
+> Verificado sem compilador (contratos de tipo, exports, testes, framer-motion, integração
+> cross-agente) e validado por CI/Vercel. **PENDENTE:** Fase 4 (solver: log-console, readout,
+> osciloscópio, BC-diagram, galeria de reservatórios), Fase 5 (rollout do chart kit, tornado
+> Sobol, Pareto Turbo, tabelas numéricas, OfflineInstrument), Fase 6 (viewer: gizmo/screenshot,
+> legenda com ticks, HUD, viewfinder, câmera com damping, timeline LCD), Fase 7 (responsivo,
+> split do solver/page, a11y, migração dos ~1.2k `style={{}}` e hovers residuais→CSS) e a
+> **Fase 0 (ESLint)** — exige Node local para zerar o backlog. Retomar por essas fases.
+
 > **Para o modelo executor:** este plano foi escrito após uma auditoria profunda de design
 > (6 auditores paralelos sobre todo o `frontend/src`, commit base `b062a12`). Ele contém
 > TUDO o que você precisa: arquivos, linhas, valores exatos e critérios de aceite.

@@ -10,12 +10,11 @@ import { RecentSimulations } from "./recent-simulations";
 import { SystemStatus } from "./system-status";
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const weekday = date.toLocaleDateString("pt-BR", { weekday: "long" });
+  return `${yyyy}-${mm}-${dd} · ${weekday}`;
 }
 
 export default function DashboardPage() {
@@ -49,12 +48,7 @@ export default function DashboardPage() {
         style={{ maxWidth: "1400px" }}
       >
         {/* Header */}
-        <div
-          className="flex items-center justify-between mb-8"
-          style={{
-            animation: "slide-up 400ms ease both",
-          }}
-        >
+        <div className="flex items-center justify-between mb-8">
           <div>
             <h1
               className="font-semibold tracking-tight"
@@ -96,7 +90,7 @@ export default function DashboardPage() {
             }}
           >
             <Plus size={15} strokeWidth={2} />
-            New Simulation
+            Nova Simulação
             <kbd
               style={{
                 fontSize: "11px",

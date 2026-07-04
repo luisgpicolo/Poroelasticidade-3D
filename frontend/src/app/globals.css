@@ -31,8 +31,8 @@
   /* ── Text — high contrast against pure black, AAA compliant ── */
   --text-primary: #f0f0f2;
   --text-secondary: #b0b0c0;
-  --text-tertiary: #707088;
-  --text-disabled: #404054;
+  --text-tertiary: #8a8aa3;
+  --text-disabled: #55556b;
   --text-link: #5eead4;
 
   /* ── Accent — instrument teal (fluid-in-rock identity; see DESIGN.md).
@@ -84,6 +84,119 @@
   --transition-fast: 100ms ease;
   --transition-base: 150ms ease;
   --transition-slow: 250ms ease;
+
+  /* ── Tipografia — escala única (usar SEMPRE via classes/vars, nunca
+        fontSize solto) ── */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --tracking-label: 0.08em; /* microlabels uppercase mono */
+
+  /* ── Movimento — assinatura do instrumento.
+        Regras do sistema de motion:
+        · anima apenas opacity/transform (nunca width/height/color em listas);
+        · hover/active/focus = 80–140ms;
+        · entrance = 320ms, 1× por navegação, por camadas
+          (cromo → dados → detalhe) com delay calc(var(--stagger-step) * N);
+        · leituras numéricas nunca fazem slide (fade 80ms ou count-up);
+        · animação infinita só em dots/LEDs ≤ 8px. ── */
+  --ease-out-instrument: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-entrance: 320ms;
+  --stagger-step: 30ms;
+
+  /* ── Materialidade AMOLED (elevação = borda + luz interna, nunca cinza) ── */
+  --surface-inset-light: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --glow-warm: rgba(251, 191, 36, 0.22);
+  --z-dropdown: 50;
+  --z-overlay: 100;
+  --z-toast: 200;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1b. Pipeline Tailwind v4 — mapeia os tokens acima para classes utilitárias
+   (bg-surface, text-tertiary, border-subtle, rounded-md, shadow-glow…).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* Fundos → bg-base, bg-surface, bg-elevated, bg-hover, bg-active,
+     bg-overlay, bg-viewport */
+  --color-base: var(--bg-base);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-overlay: var(--bg-overlay);
+  --color-viewport: var(--bg-viewport);
+
+  /* Bordas → border-subtle, border-default, border-strong, border-focus */
+  --color-subtle: var(--border-subtle);
+  --color-default: var(--border-default);
+  --color-strong: var(--border-strong);
+  --color-focus: var(--border-focus);
+
+  /* Texto → text-primary, text-secondary, text-tertiary, text-disabled,
+     text-link */
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-tertiary: var(--text-tertiary);
+  --color-disabled: var(--text-disabled);
+  --color-link: var(--text-link);
+
+  /* Acentos → bg-accent, text-accent, border-accent… */
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-glow: var(--accent-glow);
+  --color-accent-warm: var(--accent-warm);
+  --color-accent-warm-subtle: var(--accent-warm-subtle);
+
+  /* Status → bg-success, text-warning, border-error… */
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-error: var(--status-error);
+  --color-running: var(--status-running);
+  --color-queued: var(--status-queued);
+  --color-pending: var(--status-pending);
+
+  /* Raios → rounded-sm/md/lg/xl. Valores literais espelhando os tokens de
+     :root — referenciar var(--radius-*) aqui criaria ciclo (mesmo nome). */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* Sombras → shadow-sm/md/lg/glow (mesma regra dos raios) */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.8);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8);
+  --shadow-glow: 0 0 0 1px var(--accent-primary), 0 0 24px var(--accent-glow);
+
+  /* Espaçamentos → p-1…p-10, gap-2, m-4… (idênticos à escala dinâmica) */
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-10: var(--space-10);
+
+  /* Fontes: font-sans/font-mono já resolvem para as variáveis do next/font
+     (--font-sans/--font-mono no <body>); remapear aqui criaria ciclo. */
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -104,7 +217,7 @@ body {
   background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-feature-settings: 'ss01' on, 'cv01' on;
+  font-feature-settings: 'ss01' on;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -303,6 +416,15 @@ body {
   }
 }
 
+@keyframes chart-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    8. Utility Classes
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -312,9 +434,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.text-gradient {
-  background: linear-gradient(to right, var(--accent-primary), var(--accent-hover), #8b8bf5);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+/* Card interativo — hover: borda strong + luz interna + leve elevação;
+   active retorna ao plano. */
+.card-interactive {
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md), var(--surface-inset-light);
+  transform: translateY(-1px);
+}
+
+.card-interactive:active {
+  transform: translateY(0);
+}
+
+/* Aquisição de sinal — o gráfico "plota" da esquerda para a direita na
+   primeira montagem. */
+.chart-reveal {
+  animation: chart-reveal 500ms var(--ease-out-instrument) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-reveal {
+    animation: none;
+    clip-path: none;
+  }
 }
