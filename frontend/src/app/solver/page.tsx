@@ -1386,6 +1386,8 @@ export default function SolverPage() {
         .solver-stop-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-glow); }
         .solver-batch-btn:not(:disabled):hover { background: var(--accent-subtle); }
         .solver-batch-btn:not(:disabled):focus-visible { outline: none; box-shadow: var(--shadow-glow); }
+        .solver-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+        @media (max-width: 1180px) { .solver-layout { grid-template-columns: minmax(0, 1fr); } }
       `}</style>
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* ── Header ── */}
@@ -1419,14 +1421,7 @@ export default function SolverPage() {
         </div>
 
         {/* ── Two-column layout ── */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: "24px",
-            alignItems: "start",
-          }}
-        >
+        <div className="solver-layout">
           {/* ══════════════════════════════════════════════════════════════════
              LEFT COLUMN — Configuration
              ══════════════════════════════════════════════════════════════════ */}
@@ -1506,7 +1501,7 @@ export default function SolverPage() {
               >
                 Geometria
               </p>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: "12px" }}>
                 {(["length", "width", "height"] as const).map((dim) => (
                   <div key={dim}>
                     <label style={s.label}>
@@ -1652,7 +1647,7 @@ export default function SolverPage() {
               >
                 Tipo de Elemento
               </p>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
                 {ELEMENT_TYPES.map((el) => {
                   const active = config.elementType === el.id;
                   return (
@@ -1714,7 +1709,7 @@ export default function SolverPage() {
               >
                 Parâmetros do Solver
               </p>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)", gap: "12px" }}>
                 <div>
                   <label style={s.label}>Time steps</label>
                   <input
@@ -2594,7 +2589,7 @@ export default function SolverPage() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "1fr 1fr 1fr",
+                        gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
                         gap: "8px",
                       }}
                     >
