@@ -27,6 +27,9 @@ import {
   Gauge,
   Sliders,
 } from "lucide-react";
+import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
+import { gridProps, axisProps, crosshairCursor, barCursor } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -153,7 +156,15 @@ function Card({
   );
 }
 
-function Badge({ children, color }: { children: React.ReactNode; color: string }) {
+function Badge({
+  children,
+  color,
+  background,
+}: {
+  children: React.ReactNode;
+  color: string;
+  background?: string;
+}) {
   return (
     <span
       style={{
@@ -164,7 +175,7 @@ function Badge({ children, color }: { children: React.ReactNode; color: string }
         fontWeight: 700,
         padding: "3px 8px",
         borderRadius: 4,
-        background: color + "22",
+        background: background ?? "rgba(52, 211, 153, 0.15)",
         color,
         letterSpacing: "0.02em",
       }}
@@ -439,27 +450,10 @@ export default function SurrogatePage() {
       {/* ── Training controls ── */}
       <Card>
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <button
-            onClick={startTraining}
-            disabled={training}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 20px",
-              borderRadius: 8,
-              border: "none",
-              background: training ? "var(--bg-hover)" : "var(--accent-primary)",
-              color: training ? "var(--text-tertiary)" : "#000",
-              fontWeight: 600,
-              fontSize: 14,
-              cursor: training ? "not-allowed" : "pointer",
-              transition: "all 150ms",
-            }}
-          >
+          <Button variant="primary" size="lg" onClick={startTraining} disabled={training}>
             {training ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
             {training ? "Treinando..." : "Treinar Modelos"}
-          </button>
+          </Button>
 
           {training && (
             <div style={{ flex: 1, minWidth: 200 }}>
@@ -473,13 +467,12 @@ export default function SurrogatePage() {
                 }}
               >
                 <span>{progressMsg}</span>
-                <span style={{ fontFamily: mono }}>{(progress ?? 0).toFixed(1)}%</span>
+                <span style={{ fontFamily: mono, fontVariantNumeric: "tabular-nums" }}>{(progress ?? 0).toFixed(1)}%</span>
               </div>
               <div
                 style={{
-                  height: 6,
-                  borderRadius: 3,
-                  background: "var(--bg-elevated)",
+                  height: 2,
+                  background: "var(--border-default)",
                   overflow: "hidden",
                 }}
               >
@@ -487,8 +480,7 @@ export default function SurrogatePage() {
                   style={{
                     height: "100%",
                     width: `${progress}%`,
-                    background: "var(--accent-primary)",
-                    borderRadius: 3,
+                    background: "var(--status-running, #22d3ee)",
                     transition: "width 300ms ease",
                   }}
                 />
@@ -538,16 +530,16 @@ export default function SurrogatePage() {
                   >
                     <thead>
                       <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                        <th style={{ textAlign: "left", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
+                        <th style={{ textAlign: "left", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                           Modelo
                         </th>
-                        <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
-                          R2 (médio)
+                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                          R² (médio)
                         </th>
-                        <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
+                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                           MAE (médio)
                         </th>
-                        <th style={{ textAlign: "center", padding: "8px 4px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11 }}>
+                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                           Speedup
                         </th>
                       </tr>
@@ -694,43 +686,62 @@ export default function SurrogatePage() {
                                     display: "grid",
                                     gridTemplateColumns: "1fr 1fr 1fr 1fr",
                                     alignItems: "center",
+                                    minHeight: 32,
                                     background: isBest ? "rgba(45,212,191,0.08)" : undefined,
+                                    borderLeft: isBest
+                                      ? "2px solid var(--accent-primary)"
+                                      : "2px solid transparent",
                                   }}
                                 >
-                                  <div style={{ padding: "10px 8px", display: "flex", alignItems: "center", gap: 8 }}>
+                                  <div style={{ padding: "0 8px", display: "flex", alignItems: "center", gap: 8 }}>
                                     <span
                                       style={{
                                         width: 8,
                                         height: 8,
                                         borderRadius: "50%",
-                                        background: MODEL_COLORS[name] || "#888",
+                                        background: MODEL_COLORS[name] || "var(--text-tertiary)",
                                         flexShrink: 0,
                                       }}
                                     />
-                                    <span style={{ fontFamily: "inherit", fontWeight: isBest ? 700 : 400 }}>
+                                    <span style={{ fontFamily: "inherit", fontWeight: isBest ? 600 : 400 }}>
                                       {MODEL_LABELS[name] || name}
                                     </span>
-                                    {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
                                   </div>
                                   <div
                                     style={{
-                                      textAlign: "center",
-                                      padding: "10px 4px",
+                                      textAlign: "right",
+                                      padding: "0 8px",
                                       color: r2Color(avgR2),
                                       fontWeight: 600,
+                                      fontVariantNumeric: "tabular-nums",
+                                      position: "relative",
                                     }}
                                   >
-                                    {(avgR2 ?? 0).toFixed(4)}
+                                    <span
+                                      aria-hidden="true"
+                                      style={{
+                                        position: "absolute",
+                                        left: 8,
+                                        bottom: 4,
+                                        height: 3,
+                                        width: `calc((100% - 16px) * ${Math.max(0, Math.min(1, avgR2))})`,
+                                        background: r2Color(avgR2),
+                                        opacity: 0.25,
+                                        borderRadius: 1,
+                                      }}
+                                    />
+                                    <span style={{ position: "relative" }}>{(avgR2 ?? 0).toFixed(4)}</span>
                                   </div>
-                                  <div style={{ textAlign: "center", padding: "10px 4px" }}>
-                                    {fmt(avgMAE)}
+                                  <div style={{ textAlign: "right", padding: "0 8px", fontVariantNumeric: "tabular-nums" }}>
+                                    {avgMAE.toExponential(3)}
                                   </div>
                                   <div
                                     style={{
-                                      textAlign: "center",
-                                      padding: "10px 4px",
+                                      textAlign: "right",
+                                      padding: "0 8px",
                                       color: "var(--accent-primary)",
                                       fontWeight: 600,
+                                      fontVariantNumeric: "tabular-nums",
                                     }}
                                   >
                                     {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
@@ -827,7 +838,8 @@ export default function SurrogatePage() {
                                   right: 4,
                                   fontSize: 10,
                                   fontFamily: mono,
-                                  color: "#fff",
+                                  fontVariantNumeric: "tabular-nums",
+                                  color: "var(--text-primary)",
                                   fontWeight: 600,
                                 }}
                               >
@@ -884,35 +896,29 @@ export default function SurrogatePage() {
                 </div>
 
                 {/* Scatter plot */}
-                <div style={{ height: 320 }}>
+                <div className="chart-reveal" style={{ height: 320 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                      <CartesianGrid {...gridProps} />
                       <XAxis
                         dataKey="actual"
                         type="number"
-                        name="Actual"
-                        tick={{ fill: "var(--text-tertiary)", fontSize: 10 }}
-                        label={{ value: "Actual", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
+                        name="Real"
+                        {...axisProps}
+                        label={{ value: "Real", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
                         tickFormatter={(v: number) => v.toExponential(1)}
                       />
                       <YAxis
                         dataKey="predicted"
                         type="number"
-                        name="Predicted"
-                        tick={{ fill: "var(--text-tertiary)", fontSize: 10 }}
-                        label={{ value: "Predicted", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
+                        name="Previsto"
+                        {...axisProps}
+                        label={{ value: "Previsto", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
                         tickFormatter={(v: number) => v.toExponential(1)}
                       />
                       <Tooltip
-                        contentStyle={{
-                          background: "var(--bg-elevated)",
-                          border: "1px solid var(--border-subtle)",
-                          borderRadius: 6,
-                          fontSize: 12,
-                          color: "var(--text-primary)",
-                        }}
-                        formatter={(val: number) => fmt(val)}
+                        content={<InstrumentTooltip />}
+                        cursor={crosshairCursor}
                       />
                       {/* y=x perfect line */}
                       <ReferenceLine
@@ -951,29 +957,22 @@ export default function SurrogatePage() {
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
                   Distribuição de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
                 </h3>
-                <div style={{ height: 200 }}>
+                <div className="chart-reveal" style={{ height: 200 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={buildResidualData(targetIdx)}
                       margin={{ top: 5, right: 10, bottom: 20, left: 10 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                      <CartesianGrid {...gridProps} />
                       <XAxis
                         dataKey="range"
-                        tick={{ fill: "var(--text-tertiary)", fontSize: 9 }}
+                        {...axisProps}
+                        tick={{ ...axisProps.tick, fontSize: 9 }}
                         angle={-30}
                         textAnchor="end"
                       />
-                      <YAxis tick={{ fill: "var(--text-tertiary)", fontSize: 10 }} />
-                      <Tooltip
-                        contentStyle={{
-                          background: "var(--bg-elevated)",
-                          border: "1px solid var(--border-subtle)",
-                          borderRadius: 6,
-                          fontSize: 12,
-                          color: "var(--text-primary)",
-                        }}
-                      />
+                      <YAxis {...axisProps} />
+                      <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar dataKey="count" radius={[3, 3, 0, 0]}>
                         {buildResidualData(targetIdx).map((_, i) => (
                           <Cell
@@ -1056,24 +1055,11 @@ export default function SurrogatePage() {
                   );
                 })}
 
-                <button
+                <Button
+                  variant="outline"
                   onClick={() => predict(params)}
                   disabled={predicting}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 8,
-                    padding: "10px 20px",
-                    borderRadius: 8,
-                    border: "1px solid var(--accent-primary)",
-                    background: "var(--accent-subtle)",
-                    color: "var(--accent-primary)",
-                    fontWeight: 600,
-                    fontSize: 13,
-                    cursor: predicting ? "not-allowed" : "pointer",
-                    marginTop: 8,
-                  }}
+                  style={{ marginTop: 8 }}
                 >
                   {predicting ? (
                     <Loader2 size={14} className="animate-spin" />
@@ -1081,7 +1067,7 @@ export default function SurrogatePage() {
                     <Zap size={14} />
                   )}
                   Prever
-                </button>
+                </Button>
               </div>
 
               {/* Prediction results */}
@@ -1108,7 +1094,7 @@ export default function SurrogatePage() {
                                 width: 8,
                                 height: 8,
                                 borderRadius: "50%",
-                                background: MODEL_COLORS[modelName] || "#888",
+                                background: MODEL_COLORS[modelName] || "var(--text-tertiary)",
                               }}
                             />
                             <span style={{ fontSize: 13, fontWeight: 600 }}>

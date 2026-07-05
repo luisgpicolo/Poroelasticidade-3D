@@ -24,6 +24,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
+import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
+import { gridProps, axisProps, barCursor } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -157,57 +160,6 @@ function MiniStat({
       >
         {value}
       </span>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Custom dark tooltip for recharts                                   */
-/* ------------------------------------------------------------------ */
-
-function DarkTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: Array<{ name: string; value: number; color?: string }>;
-  label?: string;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 6,
-        padding: "8px 12px",
-        fontSize: 12,
-        fontFamily: mono,
-        boxShadow:
-          "0 4px 6px -1px rgba(0,0,0,0.3), 0 2px 4px -2px rgba(0,0,0,0.2)",
-      }}
-    >
-      <div
-        style={{
-          color: "var(--text-secondary)",
-          marginBottom: 4,
-          fontFamily: mono,
-        }}
-      >
-        {label}
-      </div>
-      {payload.map((p, i) => (
-        <div
-          key={i}
-          style={{
-            color: p.color || "var(--text-primary)",
-            fontFamily: mono,
-          }}
-        >
-          {p.name}: {p.value?.toFixed(4)}
-        </div>
-      ))}
     </div>
   );
 }
@@ -401,14 +353,14 @@ export default function AnalyticsPage() {
                       }}
                     >
                       {[
-                        "Nome",
-                        "Tipo",
-                        "R\u00B2",
-                        "Amostras",
-                        "Criado em",
+                        { label: "Nome", align: "left" as const },
+                        { label: "Tipo", align: "left" as const },
+                        { label: "R\u00B2", align: "right" as const },
+                        { label: "Amostras", align: "right" as const },
+                        { label: "Criado em", align: "right" as const },
                       ].map((col) => (
                         <th
-                          key={col}
+                          key={col.label}
                           style={{
                             fontSize: 10,
                             fontWeight: 500,
@@ -416,11 +368,11 @@ export default function AnalyticsPage() {
                             letterSpacing: "0.06em",
                             color: "var(--text-tertiary)",
                             padding: "8px 12px",
-                            textAlign: "left",
+                            textAlign: col.align,
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {col}
+                          {col.label}
                         </th>
                       ))}
                     </tr>
@@ -535,13 +487,30 @@ export default function AnalyticsPage() {
                               <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-secondary)", padding: "0 12px" }}>
                                 {model.model_type}
                               </div>
-                              <div style={{ fontSize: 13, fontFamily: mono, color: r2Color(model.r2_score), padding: "0 12px", fontWeight: 500 }}>
-                                {model.r2_score?.toFixed(4) ?? "--"}
+                              <div style={{ position: "relative", padding: "0 12px", display: "flex", alignItems: "center", justifyContent: "flex-end", overflow: "hidden" }}>
+                                {model.r2_score !== undefined && (
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      position: "absolute",
+                                      left: 12,
+                                      bottom: 4,
+                                      height: 3,
+                                      width: `calc((100% - 24px) * ${Math.max(0, Math.min(1, model.r2_score))})`,
+                                      background: r2Color(model.r2_score),
+                                      opacity: 0.25,
+                                      borderRadius: 1,
+                                    }}
+                                  />
+                                )}
+                                <span style={{ position: "relative", fontSize: 13, fontFamily: mono, fontVariantNumeric: "tabular-nums", color: r2Color(model.r2_score), fontWeight: 500 }}>
+                                  {model.r2_score?.toFixed(4) ?? "—"}
+                                </span>
                               </div>
-                              <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-secondary)", padding: "0 12px" }}>
-                                {model.training_samples?.toLocaleString() ?? "--"}
+                              <div style={{ fontSize: 13, fontFamily: mono, fontVariantNumeric: "tabular-nums", color: "var(--text-secondary)", padding: "0 12px", textAlign: "right" }}>
+                                {model.training_samples?.toLocaleString() ?? "—"}
                               </div>
-                              <div style={{ fontSize: 13, fontFamily: mono, color: "var(--text-tertiary)", padding: "0 12px", whiteSpace: "nowrap" }}>
+                              <div style={{ fontSize: 13, fontFamily: mono, fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", padding: "0 12px", whiteSpace: "nowrap", textAlign: "right" }}>
                                 {formatDate(model.created_at)}
                               </div>
                             </div>
@@ -562,7 +531,8 @@ export default function AnalyticsPage() {
                 justifyContent: "flex-end",
               }}
             >
-              <button
+              <Button
+                variant="primary"
                 onClick={() =>
                   trainMutation.mutate({
                     model_type: "gaussian_process",
@@ -570,25 +540,10 @@ export default function AnalyticsPage() {
                   })
                 }
                 disabled={trainMutation.isPending}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "7px 16px",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  color: "#000",
-                  backgroundColor: "var(--accent-primary)",
-                  border: "none",
-                  borderRadius: 6,
-                  cursor: trainMutation.isPending ? "not-allowed" : "pointer",
-                  opacity: trainMutation.isPending ? 0.6 : 1,
-                  transition: "opacity 0.15s",
-                }}
               >
                 <Sparkles size={13} />
                 {trainMutation.isPending ? "Treinando..." : "Treinar Novo Modelo"}
-              </button>
+              </Button>
             </div>
           </Card>
 
@@ -597,37 +552,15 @@ export default function AnalyticsPage() {
             <CardTitle icon={Trophy}>Desempenho</CardTitle>
             {perfData.length > 0 ? (
               <ErrorBoundary name="Performance Chart">
-              <div style={{ height: 240 }}>
+              <div className="chart-reveal" style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={perfData} barCategoryGap="30%">
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="name"
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 11,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      domain={[0, 1]}
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 11,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
+                    <CartesianGrid {...gridProps} />
+                    <XAxis dataKey="name" {...axisProps} />
+                    <YAxis domain={[0, 1]} {...axisProps} />
                     <Tooltip
-                      content={<DarkTooltip />}
-                      cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                      content={<InstrumentTooltip />}
+                      cursor={barCursor}
                     />
                     <Bar
                       dataKey="r2"
@@ -707,44 +640,24 @@ export default function AnalyticsPage() {
 
                   {/* Sensitivity bar chart */}
                   {sensData.length > 0 ? (
-                    <div style={{ height: 260 }}>
+                    <div className="chart-reveal" style={{ height: 260 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
                           data={sensData}
                           layout="vertical"
                           barCategoryGap="24%"
                         >
-                          <CartesianGrid
-                            strokeDasharray="3 3"
-                            stroke="var(--border-subtle)"
-                            horizontal={false}
-                          />
-                          <XAxis
-                            type="number"
-                            domain={[0, 1]}
-                            tick={{
-                              fill: "var(--text-tertiary)",
-                              fontSize: 11,
-                              fontFamily: mono,
-                            }}
-                            axisLine={{ stroke: "var(--border-subtle)" }}
-                            tickLine={false}
-                          />
+                          <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
+                          <XAxis type="number" domain={[0, 1]} {...axisProps} />
                           <YAxis
                             type="category"
                             dataKey="name"
                             width={110}
-                            tick={{
-                              fill: "var(--text-secondary)",
-                              fontSize: 12,
-                              fontFamily: mono,
-                            }}
-                            axisLine={{ stroke: "var(--border-subtle)" }}
-                            tickLine={false}
+                            {...axisProps}
                           />
                           <Tooltip
-                            content={<DarkTooltip />}
-                            cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                            content={<InstrumentTooltip />}
+                            cursor={barCursor}
                           />
                           <Bar
                             dataKey="total_effect_index"

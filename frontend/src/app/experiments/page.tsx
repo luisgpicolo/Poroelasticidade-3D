@@ -16,11 +16,11 @@ import {
   CheckSquare,
   Square,
   BarChart3,
-  Zap,
   Target,
-  BrainCircuit,
   AlertCircle,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -264,21 +264,14 @@ export default function ExperimentsPage() {
             <p style={styles.subtitle}>MLOps — registro de simulações, treinamento e otimização</p>
           </div>
         </div>
-        <button
-          onClick={handleSync}
-          disabled={syncing}
-          style={{
-            ...styles.btn,
-            opacity: syncing ? 0.6 : 1,
-          }}
-        >
+        <Button variant="outline" onClick={handleSync} disabled={syncing}>
           {syncing ? (
             <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
           ) : (
             <RefreshCw size={14} />
           )}
           {syncing ? "Sincronizando..." : "Sincronizar Resultados"}
-        </button>
+        </Button>
       </div>
 
       {/* Educational explainer */}
@@ -356,19 +349,20 @@ export default function ExperimentsPage() {
           <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>
             {selectedIds.size} experimentos selecionados
           </span>
-          <button onClick={handleCompare} disabled={comparing} style={styles.btnCompare}>
+          <Button variant="outline" size="sm" onClick={handleCompare} disabled={comparing}>
             {comparing ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <BarChart3 size={14} />}
             Comparar
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               setSelectedIds(new Set());
               setComparisonData(null);
             }}
-            style={{ ...styles.btnCompare, background: "rgba(248,113,113,0.15)", color: "var(--status-error)" }}
           >
             Limpar
-          </button>
+          </Button>
         </div>
       )}
 
@@ -419,8 +413,12 @@ export default function ExperimentsPage() {
           <tbody>
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={9} style={{ ...styles.td, textAlign: "center", padding: 32, color: "var(--text-tertiary)" }}>
-                  Nenhum experimento encontrado. Clique em "Sincronizar Resultados" para indexar.
+                <td colSpan={9} style={{ padding: 20, borderBottom: "none" }}>
+                  <OfflineInstrument
+                    resource="Rastreamento de Experimentos (MLflow)"
+                    message="Nenhum experimento no índice. O rastreamento de experimentos (MLflow) requer o backend Python; os resultados locais aparecem aqui quando indexados."
+                    alternative='sincronizar resultados locais pelo botão acima'
+                  />
                 </td>
               </tr>
             )}
@@ -613,77 +611,6 @@ function SummaryCard({
       <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text-primary)", fontFamily: "var(--font-mono)" }}>
         {value}
       </div>
-    </div>
-  );
-}
-
-function ExpandedDetail({ detail }: { detail: ExperimentDetail | null }) {
-  if (!detail) {
-    return (
-      <div style={{ padding: "16px 24px", color: "var(--text-tertiary)", fontSize: 13 }}>
-        <Loader2 size={14} style={{ animation: "spin 1s linear infinite", display: "inline", marginRight: 8 }} />
-        Carregando detalhes...
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ padding: "16px 24px", background: "rgba(0,0,0,0.15)", borderTop: "1px solid var(--border-subtle)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
-        {/* Parameters */}
-        <div>
-          <h4 style={{ fontSize: 12, fontWeight: 600, color: "var(--text-tertiary)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Parâmetros
-          </h4>
-          <div style={styles.detailTable}>
-            {Object.entries(detail.params || {}).map(([k, v]) => (
-              <div key={k} style={styles.detailRow}>
-                <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
-                <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                  {JSON.stringify(v)}
-                </span>
-              </div>
-            ))}
-            {Object.keys(detail.params || {}).length === 0 && (
-              <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhum parâmetro registrado</span>
-            )}
-          </div>
-        </div>
-
-        {/* Metrics */}
-        <div>
-          <h4 style={{ fontSize: 12, fontWeight: 600, color: "var(--text-tertiary)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Métricas
-          </h4>
-          <div style={styles.detailTable}>
-            {Object.entries(detail.metrics || {}).map(([k, v]) => (
-              <div key={k} style={styles.detailRow}>
-                <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
-                <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                  {typeof v === "number" ? v.toFixed(6) : JSON.stringify(v)}
-                </span>
-              </div>
-            ))}
-            {Object.keys(detail.metrics || {}).length === 0 && (
-              <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhuma métrica registrada</span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Artifacts */}
-      {(detail.artifacts ?? []).length > 0 && (
-        <div style={{ marginTop: 16 }}>
-          <h4 style={{ fontSize: 12, fontWeight: 600, color: "var(--text-tertiary)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Artefatos
-          </h4>
-          {(detail.artifacts ?? []).map((a, i) => (
-            <div key={i} style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", padding: "2px 0" }}>
-              {a}
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

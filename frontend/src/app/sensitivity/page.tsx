@@ -15,6 +15,9 @@ import {
   Scatter,
 } from "recharts";
 import { BarChart3, Play, Loader2, AlertCircle, Zap, Hash, FlaskConical } from "lucide-react";
+import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
+import { gridProps, axisProps, barCursor } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -88,12 +91,6 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
-
-function importanceColor(value: number): string {
-  if (value >= 0.3) return "var(--accent-primary, #2dd4bf)";
-  if (value >= 0.15) return "var(--status-warning, #fbbf24)";
-  return "var(--text-tertiary, #707088)";
-}
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -216,156 +213,232 @@ function MetricCard({
   );
 }
 
-function DarkTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: Array<{ name: string; value: number; color?: string }>;
-  label?: string;
-}) {
-  if (!active || !payload?.length) return null;
+function ProgressBar({ progress }: { progress: number }) {
+  const pct = Math.min(100, Math.max(0, progress));
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 6,
-        padding: "8px 12px",
-        fontSize: 12,
-        fontFamily: mono,
-        boxShadow:
-          "0 4px 6px -1px rgba(0,0,0,0.3), 0 2px 4px -2px rgba(0,0,0,0.2)",
-      }}
-    >
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div
         style={{
-          color: "var(--text-secondary)",
-          marginBottom: 4,
-          fontFamily: mono,
+          flex: 1,
+          height: 2,
+          backgroundColor: "var(--border-default)",
+          overflow: "hidden",
         }}
       >
-        {label}
-      </div>
-      {payload.map((p, i) => (
         <div
-          key={i}
           style={{
-            color: p.color || "var(--text-primary)",
-            fontFamily: mono,
+            width: `${pct}%`,
+            height: "100%",
+            backgroundColor: "var(--status-running, #22d3ee)",
+            transition: "width 0.3s ease",
           }}
-        >
-          {p.name}: {p.value?.toFixed(4)}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ProgressBar({ progress }: { progress: number }) {
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: 6,
-        backgroundColor: "var(--bg-elevated)",
-        borderRadius: 3,
-        overflow: "hidden",
-      }}
-    >
-      <div
+        />
+      </div>
+      <span
         style={{
-          width: `${Math.min(100, Math.max(0, progress))}%`,
-          height: "100%",
-          backgroundColor: "var(--accent-primary, #2dd4bf)",
-          borderRadius: 3,
-          transition: "width 0.3s ease",
+          fontFamily: mono,
+          fontSize: 11,
+          fontVariantNumeric: "tabular-nums",
+          color: "var(--text-secondary)",
+          minWidth: 44,
+          textAlign: "right",
         }}
-      />
+      >
+        {pct.toFixed(1)}%
+      </span>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Custom bar shape with error bars                                   */
+/*  Tornado chart custom (SVG) para os índices de Sobol                */
 /* ------------------------------------------------------------------ */
 
-function BarWithErrorBar(props: {
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  payload?: ParameterIndex;
-  dataKey?: string;
-}) {
-  const { x = 0, y = 0, width = 0, height = 0, payload, dataKey } = props;
-  if (!payload) return null;
+function SobolTornado({ data }: { data: ParameterIndex[] }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
 
-  const conf = dataKey === "ST" ? payload.ST_conf : payload.S1_conf;
-  const value = dataKey === "ST" ? payload.ST : payload.S1;
-  const fill =
-    dataKey === "ST"
-      ? "var(--accent-primary, #2dd4bf)"
-      : importanceColor(value);
-  const opacity = dataKey === "ST" ? 0.35 : 1;
+  const labelW = 116;
+  const valueW = 52;
+  const rowH = 28;
+  const rulerH = 22;
+  const rightPad = 12;
+  const width = 480;
+  const trackX = labelW;
+  const trackW = width - labelW - valueW - rightPad;
+  const height = rulerH + data.length * rowH + 4;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
 
-  // Guard against NaN values (no data loaded yet)
-  const safeX = Number.isFinite(x) ? x : 0;
-  const safeY = Number.isFinite(y) ? y : 0;
-  const safeW = Number.isFinite(width) && width > 0 ? width : 0;
-  const safeH = Number.isFinite(height) && height > 0 ? height : 0;
-  const safeValue = Number.isFinite(value) && value > 0 ? value : 1;
-
-  // Error bar position: end of bar
-  const barEnd = safeX + safeW;
-  const chartScale = safeW / safeValue;
-  const confPx = Number.isFinite(conf) ? conf * chartScale : 0;
-
-  if (safeW === 0) return null;
+  const scale = (v: number) =>
+    trackX + Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0)) * trackW;
 
   return (
-    <g>
-      <rect
-        x={safeX}
-        y={safeY}
-        width={safeW}
-        height={safeH}
-        fill={fill}
-        opacity={opacity}
-        rx={3}
-        ry={3}
-      />
-      {/* Error bar */}
-      {confPx > 0 && safeH > 0 && (
-        <>
-          <line
-            x1={barEnd - confPx}
-            x2={barEnd + confPx}
-            y1={safeY + safeH / 2}
-            y2={safeY + safeH / 2}
-            stroke="var(--text-secondary, #b0b0c0)"
-            strokeWidth={1.5}
-          />
-          <line
-            x1={barEnd - confPx}
-            x2={barEnd - confPx}
-            y1={safeY + safeH / 2 - 4}
-            y2={safeY + safeH / 2 + 4}
-            stroke="var(--text-secondary, #b0b0c0)"
-            strokeWidth={1.5}
-          />
-          <line
-            x1={barEnd + confPx}
-            x2={barEnd + confPx}
-            y1={safeY + safeH / 2 - 4}
-            y2={safeY + safeH / 2 + 4}
-            stroke="var(--text-secondary, #b0b0c0)"
-            strokeWidth={1.5}
-          />
-        </>
-      )}
-    </g>
+    <div style={{ position: "relative", width: "100%" }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        preserveAspectRatio="xMidYMid meet"
+        style={{ display: "block", fontFamily: mono }}
+      >
+        {/* Régua 0–1 */}
+        {ticks.map((t) => (
+          <g key={t}>
+            <line
+              x1={scale(t)}
+              x2={scale(t)}
+              y1={rulerH - 4}
+              y2={height - 4}
+              stroke="rgba(255, 255, 255, 0.05)"
+              strokeWidth={1}
+            />
+            <text
+              x={scale(t)}
+              y={10}
+              textAnchor="middle"
+              fill="var(--text-tertiary)"
+              fontSize={9}
+            >
+              {t.toFixed(2)}
+            </text>
+          </g>
+        ))}
+
+        {data.map((p, i) => {
+          const rowY = rulerH + i * rowH;
+          const cy = rowY + rowH / 2;
+          const barH = 12;
+          const barY = cy - barH / 2;
+          const s1End = scale(p.S1);
+          const stEnd = scale(p.ST);
+          const isHover = hovered === p.name;
+          const confPx = Number.isFinite(p.S1_conf) ? p.S1_conf * trackW : 0;
+          return (
+            <g
+              key={p.name}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+                if (rect) setTip({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+                setHovered(p.name);
+              }}
+              onMouseLeave={() => {
+                setHovered(null);
+                setTip(null);
+              }}
+              style={{ cursor: "default" }}
+            >
+              {/* Faixa de hover invisível */}
+              <rect x={0} y={rowY} width={width} height={rowH} fill="transparent" />
+              {/* Rótulo do parâmetro */}
+              <text
+                x={labelW - 10}
+                y={cy + 4}
+                textAnchor="end"
+                fill={isHover ? "var(--text-primary)" : "var(--text-secondary)"}
+                fontSize={12}
+              >
+                {p.label ?? PARAM_LABELS[p.name] ?? p.name}
+              </text>
+              {/* Trilha ST */}
+              <rect
+                x={trackX}
+                y={barY}
+                width={Math.max(0, stEnd - trackX)}
+                height={barH}
+                fill="rgba(45, 212, 191, 0.12)"
+                rx={2}
+              />
+              {/* Barra S1 */}
+              <rect
+                x={trackX}
+                y={barY}
+                width={Math.max(0, s1End - trackX)}
+                height={barH}
+                fill={isHover ? "var(--accent-hover)" : "var(--accent-primary)"}
+                rx={2}
+              />
+              {/* Whiskers IC */}
+              {confPx > 0 && (
+                <>
+                  <line
+                    x1={Math.max(trackX, s1End - confPx)}
+                    x2={Math.min(trackX + trackW, s1End + confPx)}
+                    y1={cy}
+                    y2={cy}
+                    stroke="var(--text-secondary)"
+                    strokeWidth={1}
+                  />
+                  <line
+                    x1={Math.max(trackX, s1End - confPx)}
+                    x2={Math.max(trackX, s1End - confPx)}
+                    y1={cy - 4}
+                    y2={cy + 4}
+                    stroke="var(--text-secondary)"
+                    strokeWidth={1}
+                  />
+                  <line
+                    x1={Math.min(trackX + trackW, s1End + confPx)}
+                    x2={Math.min(trackX + trackW, s1End + confPx)}
+                    y1={cy - 4}
+                    y2={cy + 4}
+                    stroke="var(--text-secondary)"
+                    strokeWidth={1}
+                  />
+                </>
+              )}
+              {/* Valor S1 */}
+              <text
+                x={width - rightPad}
+                y={cy + 4}
+                textAnchor="end"
+                fill="var(--text-primary)"
+                fontSize={11}
+              >
+                {Number.isFinite(p.S1) ? p.S1.toFixed(3) : "—"}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      {hovered && tip && (() => {
+        const p = data.find((d) => d.name === hovered);
+        if (!p) return null;
+        return (
+          <div
+            style={{
+              position: "absolute",
+              left: Math.min(tip.x + 12, 340),
+              top: tip.y + 12,
+              pointerEvents: "none",
+              backgroundColor: "var(--bg-elevated)",
+              border: "1px solid var(--border-default)",
+              borderRadius: "var(--radius-sm)",
+              padding: "8px 10px",
+              fontFamily: mono,
+              fontSize: 11,
+              minWidth: 132,
+              boxShadow: "var(--shadow-md, 0 4px 16px rgba(0,0,0,0.7))",
+              zIndex: 10,
+            }}
+          >
+            <div style={{ color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em", fontSize: 10, marginBottom: 6 }}>
+              {p.label ?? PARAM_LABELS[p.name] ?? p.name}
+            </div>
+            {[
+              { k: "S1", v: p.S1, c: "var(--accent-primary)" },
+              { k: "ST", v: p.ST, c: "var(--text-secondary)" },
+              { k: "IC", v: p.S1_conf, c: "var(--text-tertiary)", prefix: "±" },
+            ].map((row) => (
+              <div key={row.k} style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+                <span style={{ color: "var(--text-secondary)" }}>{row.k}</span>
+                <span style={{ color: row.c, fontVariantNumeric: "tabular-nums" }}>
+                  {row.prefix ?? ""}{Number.isFinite(row.v) ? row.v.toFixed(4) : "—"}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+    </div>
   );
 }
 
@@ -633,25 +706,10 @@ export default function SensitivityPage() {
             </div>
           </div>
 
-          <button
+          <Button
+            variant="primary"
             onClick={handleRunAnalysis}
             disabled={status === "running"}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "8px 20px",
-              fontSize: 13,
-              fontWeight: 500,
-              color: "#000",
-              backgroundColor: "var(--accent-primary, #2dd4bf)",
-              border: "none",
-              borderRadius: 6,
-              cursor: status === "running" ? "not-allowed" : "pointer",
-              opacity: status === "running" ? 0.6 : 1,
-              transition: "opacity 0.15s",
-              whiteSpace: "nowrap",
-            }}
           >
             {status === "running" ? (
               <Loader2
@@ -662,7 +720,7 @@ export default function SensitivityPage() {
               <Play size={14} />
             )}
             {status === "running" ? "Executando..." : "Executar Análise"}
-          </button>
+          </Button>
         </div>
 
         {status === "running" && (
@@ -731,61 +789,11 @@ export default function SensitivityPage() {
                     margin: "-8px 0 12px",
                   }}
                 >
-                  Barras solidas: S1 (primeira ordem). Barras translucidas: ST
-                  (ordem total). Tracos indicam intervalo de confiança.
+                  Barra teal solida: S1 (primeira ordem). Trilha translucida: ST
+                  (ordem total). Whiskers indicam intervalo de confiança.
                 </p>
-                <div style={{ height: 280 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={s1Data}
-                      layout="vertical"
-                      barCategoryGap="20%"
-                      barGap={-8}
-                    >
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--border-subtle)"
-                        horizontal={false}
-                      />
-                      <XAxis
-                        type="number"
-                        domain={[0, 1]}
-                        tick={{
-                          fill: "var(--text-tertiary)",
-                          fontSize: 11,
-                          fontFamily: mono,
-                        }}
-                        axisLine={{ stroke: "var(--border-subtle)" }}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        type="category"
-                        dataKey="label"
-                        width={110}
-                        tick={{
-                          fill: "var(--text-secondary)",
-                          fontSize: 12,
-                          fontFamily: mono,
-                        }}
-                        axisLine={{ stroke: "var(--border-subtle)" }}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        content={<DarkTooltip />}
-                        cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                      />
-                      <Bar
-                        dataKey="ST"
-                        name="ST (Total)"
-                        shape={<BarWithErrorBar dataKey="ST" />}
-                      />
-                      <Bar
-                        dataKey="S1"
-                        name="S1 (1a Ordem)"
-                        shape={<BarWithErrorBar dataKey="S1" />}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div className="chart-reveal">
+                  <SobolTornado data={s1Data} />
                 </div>
               </Card>
 
@@ -944,40 +952,18 @@ export default function SensitivityPage() {
                   Contribuicao de cada parâmetro para cada metrica de saída.
                 </p>
                 {outputInfluenceData.length > 0 ? (
-                  <div style={{ height: 280 }}>
+                  <div className="chart-reveal" style={{ height: 280 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={outputInfluenceData}
                         barCategoryGap="20%"
                       >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="var(--border-subtle)"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="output"
-                          tick={{
-                            fill: "var(--text-tertiary)",
-                            fontSize: 10,
-                            fontFamily: mono,
-                          }}
-                          axisLine={{ stroke: "var(--border-subtle)" }}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          domain={[0, 1]}
-                          tick={{
-                            fill: "var(--text-tertiary)",
-                            fontSize: 11,
-                            fontFamily: mono,
-                          }}
-                          axisLine={{ stroke: "var(--border-subtle)" }}
-                          tickLine={false}
-                        />
+                        <CartesianGrid {...gridProps} />
+                        <XAxis dataKey="output" {...axisProps} />
+                        <YAxis domain={[0, 1]} {...axisProps} />
                         <Tooltip
-                          content={<DarkTooltip />}
-                          cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                          content={<InstrumentTooltip />}
+                          cursor={barCursor}
                         />
                         {Object.entries(PARAM_LABELS).map(([key, label]) => (
                           <Bar
@@ -1098,32 +1084,8 @@ export default function SensitivityPage() {
                                 left: 4,
                               }}
                             >
-                              <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke="var(--border-subtle)"
-                              />
-                              <XAxis
-                                type="number"
-                                dataKey="x"
-                                tick={{
-                                  fill: "var(--text-tertiary)",
-                                  fontSize: 9,
-                                  fontFamily: mono,
-                                }}
-                                axisLine={{ stroke: "var(--border-subtle)" }}
-                                tickLine={false}
-                              />
-                              <YAxis
-                                type="number"
-                                dataKey="y"
-                                tick={{
-                                  fill: "var(--text-tertiary)",
-                                  fontSize: 9,
-                                  fontFamily: mono,
-                                }}
-                                axisLine={{ stroke: "var(--border-subtle)" }}
-                                tickLine={false}
-                              />
+                              <XAxis type="number" dataKey="x" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} />
+                              <YAxis type="number" dataKey="y" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} />
                               <Tooltip content={<ScatterTooltip />} />
                               <Scatter
                                 data={points}

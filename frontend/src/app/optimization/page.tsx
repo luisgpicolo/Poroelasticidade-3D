@@ -4,17 +4,19 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import {
-  ScatterChart,
   Scatter,
   LineChart,
   Line,
+  ComposedChart,
   BarChart,
   Bar,
   XAxis,
   YAxis,
+  ZAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  ReferenceDot,
   Cell,
 } from "recharts";
 import { interpolateTurbo } from "d3-scale-chromatic";
@@ -29,6 +31,10 @@ import {
   Hash,
   Clock,
 } from "lucide-react";
+import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
+import { gridProps, axisProps, barCursor, crosshairCursor } from "@/components/charts/theme";
+import { Button } from "@/components/ui/button";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -128,6 +134,52 @@ function formatParam(name: string, value: number): string {
   return value.toFixed(4);
 }
 
+/** Legenda-gradiente horizontal gerada do MESMO interpolador Turbo. */
+function TurboLegend({ maxTrial }: { maxTrial: number }) {
+  const stops = Array.from({ length: 24 }, (_, i) => {
+    const t = i / 23;
+    return `${interpolateTurbo(t)} ${(t * 100).toFixed(0)}%`;
+  }).join(", ");
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+      <span style={{ fontFamily: mono, fontSize: 10, color: "var(--text-tertiary)" }}>
+        trial 0
+      </span>
+      <div
+        style={{
+          width: 120,
+          height: 6,
+          borderRadius: 3,
+          background: `linear-gradient(90deg, ${stops})`,
+        }}
+      />
+      <span style={{ fontFamily: mono, fontSize: 10, color: "var(--text-tertiary)" }}>
+        {maxTrial}
+      </span>
+    </div>
+  );
+}
+
+interface DiamondProps {
+  cx?: number;
+  cy?: number;
+}
+
+/** Losango âmbar para os pontos Pareto-ótimos. */
+function ParetoDiamond({ cx, cy }: DiamondProps) {
+  if (cx == null || cy == null) return null;
+  const s = 6;
+  return (
+    <path
+      d={`M ${cx} ${cy - s} L ${cx + s} ${cy} L ${cx} ${cy + s} L ${cx - s} ${cy} Z`}
+      fill="var(--accent-warm)"
+      stroke="var(--accent-warm)"
+      strokeWidth={1}
+      style={{ filter: "drop-shadow(0 0 4px rgba(251, 191, 36, 0.4))" }}
+    />
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
@@ -186,66 +238,38 @@ function CardTitle({
 }
 
 function ProgressBar({ progress }: { progress: number }) {
+  const pct = Math.min(100, Math.max(0, progress));
   return (
-    <div
-      style={{
-        width: "100%",
-        height: 6,
-        backgroundColor: "var(--bg-elevated)",
-        borderRadius: 3,
-        overflow: "hidden",
-      }}
-    >
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div
         style={{
-          width: `${Math.min(100, Math.max(0, progress))}%`,
-          height: "100%",
-          backgroundColor: "var(--accent-primary, #2dd4bf)",
-          borderRadius: 3,
-          transition: "width 0.3s ease",
+          flex: 1,
+          height: 2,
+          backgroundColor: "var(--border-default)",
+          overflow: "hidden",
         }}
-      />
-    </div>
-  );
-}
-
-function DarkTooltipContent({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{
-    name: string;
-    value: number;
-    color?: string;
-    payload?: Record<string, unknown>;
-  }>;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 6,
-        padding: "8px 12px",
-        fontSize: 11,
-        fontFamily: mono,
-        boxShadow:
-          "0 4px 6px -1px rgba(0,0,0,0.3), 0 2px 4px -2px rgba(0,0,0,0.2)",
-      }}
-    >
-      {payload.map((p, i) => (
+      >
         <div
-          key={i}
           style={{
-            color: p.color || "var(--text-primary)",
-            fontFamily: mono,
+            width: `${pct}%`,
+            height: "100%",
+            backgroundColor: "var(--status-running, #22d3ee)",
+            transition: "width 0.3s ease",
           }}
-        >
-          {p.name}: {typeof p.value === "number" ? formatSci(p.value) : p.value}
-        </div>
-      ))}
+        />
+      </div>
+      <span
+        style={{
+          fontFamily: mono,
+          fontSize: 11,
+          fontVariantNumeric: "tabular-nums",
+          color: "var(--text-secondary)",
+          minWidth: 44,
+          textAlign: "right",
+        }}
+      >
+        {pct.toFixed(1)}%
+      </span>
     </div>
   );
 }
@@ -462,6 +486,19 @@ export default function OptimizationPage() {
 
   const maxTrial = results?.n_trials ?? 1;
 
+  // Pontos não-Pareto (coloridos por recência) e Pareto (losango) separados
+  const nonParetoData = scatterData.filter((d) => !d.isPareto);
+  const paretoData = scatterData
+    .filter((d) => d.isPareto)
+    .sort((a, b) => a.x - b.x);
+
+  const bestMinPoint = paretoData.length
+    ? paretoData.reduce((m, d) => (d.x < m.x ? d : m), paretoData[0])
+    : null;
+  const bestMaxPoint = paretoData.length
+    ? paretoData.reduce((m, d) => (d.y > m.y ? d : m), paretoData[0])
+    : null;
+
   // Importance bar data
   const importanceData = (objective: "displacement" | "consolidation_time") => {
     const raw = results?.parameter_importance?.[objective];
@@ -608,25 +645,10 @@ export default function OptimizationPage() {
             </div>
           </div>
 
-          <button
+          <Button
+            variant="primary"
             onClick={handleRun}
             disabled={status === "running"}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "8px 20px",
-              fontSize: 13,
-              fontWeight: 500,
-              color: "#000",
-              backgroundColor: "var(--accent-primary, #2dd4bf)",
-              border: "none",
-              borderRadius: 6,
-              cursor: status === "running" ? "not-allowed" : "pointer",
-              opacity: status === "running" ? 0.6 : 1,
-              transition: "opacity 0.15s",
-              whiteSpace: "nowrap",
-            }}
           >
             {status === "running" ? (
               <Loader2
@@ -639,7 +661,7 @@ export default function OptimizationPage() {
             {status === "running"
               ? "Executando..."
               : "Executar Otimização"}
-          </button>
+          </Button>
         </div>
 
         {status === "running" && (
@@ -664,6 +686,27 @@ export default function OptimizationPage() {
           </div>
         )}
       </Card>
+
+      {/* Canais que requerem backend Python */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 20,
+          marginBottom: 20,
+        }}
+      >
+        <OfflineInstrument
+          resource="Otimização Bayesiana (BoTorch)"
+          message="A otimização bayesiana (BoTorch) requer o backend Python; indisponível nesta implantação."
+          alternative="busca determinística /api/v1/optimization"
+        />
+        <OfflineInstrument
+          resource="Otimização Evolutiva (NSGA-II)"
+          message="A otimização evolutiva (NSGA-II) requer o backend Python; indisponível nesta implantação."
+          alternative="busca determinística /api/v1/optimization"
+        />
+      </div>
 
       {/* Idle state */}
       {status === "idle" && !results && (
@@ -705,28 +748,20 @@ export default function OptimizationPage() {
                 Cada ponto é um trial. Pontos Pareto-ótimos destacados com borda
                 e tamanho maior.
               </p>
-              <div style={{ height: 320 }}>
+              <div className="chart-reveal" style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart
+                  <ComposedChart
                     margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
                   >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                    />
+                    <CartesianGrid {...gridProps} />
                     <XAxis
                       type="number"
                       dataKey="x"
                       name="Deslocamento Max"
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
+                      domain={["dataMin", "dataMax"]}
+                      {...axisProps}
                       label={{
-                        value: "Max Displacement",
+                        value: "Deslocamento Máx.",
                         position: "insideBottom",
                         offset: -10,
                         style: {
@@ -740,15 +775,9 @@ export default function OptimizationPage() {
                       type="number"
                       dataKey="y"
                       name="T. Consolidação"
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
+                      {...axisProps}
                       label={{
-                        value: "Consolidation Time (s)",
+                        value: "T. Consolidação (s)",
                         angle: -90,
                         position: "insideLeft",
                         offset: 10,
@@ -759,28 +788,53 @@ export default function OptimizationPage() {
                         },
                       }}
                     />
-                    <Tooltip content={<DarkTooltipContent />} />
-                    <Scatter data={scatterData} name="Trials">
-                      {scatterData.map((entry, index) => (
+                    <ZAxis range={[36, 36]} />
+                    <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
+                    {/* Trials não-Pareto coloridos por recência */}
+                    <Scatter data={nonParetoData} name="Trials" isAnimationActive={false}>
+                      {nonParetoData.map((entry, index) => (
                         <Cell
                           key={index}
-                          fill={
-                            entry.isPareto
-                              ? "var(--accent-primary, #2dd4bf)"
-                              : interpolateTurbo(entry.trial / maxTrial)
-                          }
-                          r={entry.isPareto ? 6 : 3}
-                          stroke={
-                            entry.isPareto ? "#fff" : "none"
-                          }
-                          strokeWidth={entry.isPareto ? 1.5 : 0}
-                          fillOpacity={entry.isPareto ? 1 : 0.6}
+                          fill={interpolateTurbo(entry.trial / maxTrial)}
+                          fillOpacity={0.6}
                         />
                       ))}
                     </Scatter>
-                  </ScatterChart>
+                    {/* Frente de Pareto: pontos losango âmbar ligados por linha teal tracejada */}
+                    <Scatter
+                      data={paretoData}
+                      name="Pareto"
+                      shape={<ParetoDiamond />}
+                      line={{ stroke: "var(--accent-primary)", strokeWidth: 1.5, strokeDasharray: "4 4" }}
+                      lineType="joint"
+                      isAnimationActive={false}
+                    />
+                    {bestMinPoint && (
+                      <ReferenceDot
+                        x={bestMinPoint.x}
+                        y={bestMinPoint.y}
+                        r={4}
+                        fill="var(--status-success)"
+                        stroke="var(--bg-base)"
+                        strokeWidth={1}
+                        label={{ value: "min desl.", position: "top", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                      />
+                    )}
+                    {bestMaxPoint && (
+                      <ReferenceDot
+                        x={bestMaxPoint.x}
+                        y={bestMaxPoint.y}
+                        r={4}
+                        fill="var(--accent-primary)"
+                        stroke="var(--bg-base)"
+                        strokeWidth={1}
+                        label={{ value: "max consol.", position: "bottom", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                      />
+                    )}
+                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
+              <TurboLegend maxTrial={maxTrial} />
             </Card>
 
             {/* Optimization History (convergence) */}
@@ -797,25 +851,16 @@ export default function OptimizationPage() {
               >
                 Melhor deslocamento encontrado ao longo dos trials.
               </p>
-              <div style={{ height: 320 }}>
+              <div className="chart-reveal" style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={Array.isArray(results.optimization_history) ? results.optimization_history : []}
                     margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
                   >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                    />
+                    <CartesianGrid {...gridProps} />
                     <XAxis
                       dataKey="trial"
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
+                      {...axisProps}
                       label={{
                         value: "Trial",
                         position: "insideBottom",
@@ -828,15 +873,9 @@ export default function OptimizationPage() {
                       }}
                     />
                     <YAxis
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
+                      {...axisProps}
                       label={{
-                        value: "Best Displacement",
+                        value: "Melhor Deslocamento",
                         angle: -90,
                         position: "insideLeft",
                         offset: 10,
@@ -847,12 +886,12 @@ export default function OptimizationPage() {
                         },
                       }}
                     />
-                    <Tooltip content={<DarkTooltipContent />} />
+                    <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
                     <Line
                       type="stepAfter"
                       dataKey="best_displacement"
-                      name="Best Displacement"
-                      stroke="var(--accent-primary, #2dd4bf)"
+                      name="Melhor Deslocamento"
+                      stroke="var(--accent-primary)"
                       strokeWidth={2}
                       dot={false}
                     />
@@ -906,46 +945,21 @@ export default function OptimizationPage() {
               <CardTitle icon={BarChart3}>
                 Importancia - Deslocamento
               </CardTitle>
-              <div style={{ height: 220 }}>
+              <div className="chart-reveal" style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={importanceData("displacement")}
                     layout="vertical"
                     barCategoryGap="20%"
                   >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                      horizontal={false}
-                    />
-                    <XAxis
-                      type="number"
-                      domain={[0, 1]}
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{
-                        fill: "var(--text-secondary)",
-                        fontSize: 11,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <Tooltip content={<DarkTooltipContent />} />
+                    <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
+                    <XAxis type="number" domain={[0, 1]} {...axisProps} />
+                    <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                    <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                     <Bar
                       dataKey="value"
-                      name="Importancia"
-                      fill="var(--accent-primary, #2dd4bf)"
+                      name="Importância"
+                      fill="var(--accent-primary)"
                       radius={[0, 3, 3, 0]}
                     />
                   </BarChart>
@@ -957,46 +971,21 @@ export default function OptimizationPage() {
               <CardTitle icon={BarChart3}>
                 Importancia - T. Consolidação
               </CardTitle>
-              <div style={{ height: 220 }}>
+              <div className="chart-reveal" style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={importanceData("consolidation_time")}
                     layout="vertical"
                     barCategoryGap="20%"
                   >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="var(--border-subtle)"
-                      horizontal={false}
-                    />
-                    <XAxis
-                      type="number"
-                      domain={[0, 1]}
-                      tick={{
-                        fill: "var(--text-tertiary)",
-                        fontSize: 10,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{
-                        fill: "var(--text-secondary)",
-                        fontSize: 11,
-                        fontFamily: mono,
-                      }}
-                      axisLine={{ stroke: "var(--border-subtle)" }}
-                      tickLine={false}
-                    />
-                    <Tooltip content={<DarkTooltipContent />} />
+                    <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
+                    <XAxis type="number" domain={[0, 1]} {...axisProps} />
+                    <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                    <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                     <Bar
                       dataKey="value"
-                      name="Importancia"
-                      fill="var(--status-success, #34d399)"
+                      name="Importância"
+                      fill="var(--status-success)"
                       radius={[0, 3, 3, 0]}
                     />
                   </BarChart>
@@ -1073,9 +1062,9 @@ export default function OptimizationPage() {
                     <th style={thStyle}>alpha</th>
                     <th style={thStyle}>phi</th>
                     <th style={thStyle}>nu</th>
-                    <th style={thStyle}>Displacement</th>
+                    <th style={thStyle}>Deslocamento</th>
                     <th style={thStyle}>T. Consol. (s)</th>
-                    <th style={thStyle}>Estado</th>
+                    <th style={{ ...thStyle, textAlign: "left" }}>Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1122,7 +1111,7 @@ export default function OptimizationPage() {
                           <td style={tdStyle}>
                             {formatSci(t.consolidation_time)}
                           </td>
-                          <td style={tdStyle}>
+                          <td style={tdStateStyle}>
                             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                               <span
                                 style={{
@@ -1252,31 +1241,34 @@ export default function OptimizationPage() {
                   marginTop: 12,
                 }}
               >
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setTrialPage(Math.max(0, trialPage - 1))}
                   disabled={trialPage === 0}
-                  style={paginationBtnStyle}
                 >
                   Anterior
-                </button>
+                </Button>
                 <span
                   style={{
                     fontSize: 11,
                     color: "var(--text-tertiary)",
                     fontFamily: mono,
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 >
                   {trialPage + 1} / {totalPages}
                 </span>
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() =>
                     setTrialPage(Math.min(totalPages - 1, trialPage + 1))
                   }
                   disabled={trialPage >= totalPages - 1}
-                  style={paginationBtnStyle}
                 >
-                  Proximo
-                </button>
+                  Próximo
+                </Button>
               </div>
             )}
           </Card>
@@ -1293,7 +1285,7 @@ export default function OptimizationPage() {
 /* ------------------------------------------------------------------ */
 
 const thStyle: React.CSSProperties = {
-  textAlign: "left",
+  textAlign: "right",
   padding: "8px 6px",
   fontSize: 10,
   fontWeight: 600,
@@ -1307,14 +1299,11 @@ const tdStyle: React.CSSProperties = {
   padding: "6px 6px",
   color: "var(--text-secondary)",
   whiteSpace: "nowrap",
+  textAlign: "right",
+  fontVariantNumeric: "tabular-nums",
 };
 
-const paginationBtnStyle: React.CSSProperties = {
-  padding: "4px 12px",
-  fontSize: 11,
-  color: "var(--text-secondary)",
-  backgroundColor: "var(--bg-elevated)",
-  border: "1px solid var(--border-subtle)",
-  borderRadius: 4,
-  cursor: "pointer",
+const tdStateStyle: React.CSSProperties = {
+  ...tdStyle,
+  textAlign: "left",
 };

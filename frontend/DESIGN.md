@@ -41,6 +41,12 @@ arco-íris em dados, cores fora dos tokens.
   perceptualmente). A legenda DEVE ser gerada do mesmo interpolador do mesh.
 - Viewer 3D: faces de BC usam teal (drenado) e vermelho (engastado); setas de
   carga em âmbar. Exagero vertical sempre rotulado "(visual)".
+- **Exceção cartesiana (única permitida fora dos tokens):** a tríade de eixos
+  X/Y/Z do gizmo de orientação e dos rótulos de eixo usa vermelho/verde/azul
+  (`#e5484d`/`#4ade80`/`#60a5fa`) — convenção universal de visualização
+  científica (ParaView, Blender). São literais porque vão para materiais WebGL,
+  que não resolvem `var(--...)`. Fonte única: `AXIS_TRIAD` em `vtk-viewer.tsx`.
+  Não usar esses valores em cromo/dados/UI — apenas na semântica de eixos 3D.
 
 ## 5. Regras de implementação
 

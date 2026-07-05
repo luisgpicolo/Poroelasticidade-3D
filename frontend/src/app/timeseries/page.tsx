@@ -13,7 +13,6 @@ import {
   Legend,
   ResponsiveContainer,
   ReferenceLine,
-  ScatterChart,
   Scatter,
   ComposedChart,
 } from "recharts";
@@ -27,6 +26,10 @@ import {
   Gauge,
   Search,
 } from "lucide-react";
+import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
+import { gridProps, axisProps, crosshairCursor } from "@/components/charts/theme";
+import { SERIES } from "@/components/charts/theme";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -77,14 +80,25 @@ interface TimeSeriesResult {
 const mono = "var(--font-mono, monospace)";
 
 const COLORS = {
-  primary: "#2dd4bf",
-  forecast: "#fbbf24",
-  fit: "#22d3ee",
-  scatter: "#5eead4",
-  changePoint: "#f87171",
-  grid: "rgba(255,255,255,0.06)",
+  primary: SERIES[0],
+  forecast: SERIES[1],
+  fit: SERIES[2],
+  scatter: SERIES[3],
+  changePoint: SERIES[4],
+  grid: gridProps.stroke,
   axisText: "var(--text-tertiary)",
 };
+
+const tsTooltip = (
+  <InstrumentTooltip
+    labelFormatter={(l) =>
+      `t = ${typeof l === "number" ? l.toFixed(3) : l}`
+    }
+    valueFormatter={(v) =>
+      Number.isFinite(v) ? v.toExponential(3) : String(v)
+    }
+  />
+);
 
 /* ------------------------------------------------------------------ */
 /*  Sub-components                                                     */
@@ -196,44 +210,6 @@ function MetricCard({
   );
 }
 
-function DarkTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: Array<{ name: string; value: number; color: string }>;
-  label?: string | number;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 6,
-        padding: "8px 12px",
-        fontSize: 11,
-      }}
-    >
-      <div
-        style={{
-          fontFamily: mono,
-          color: "var(--text-tertiary)",
-          marginBottom: 4,
-        }}
-      >
-        t = {typeof label === "number" ? label.toFixed(3) : label}
-      </div>
-      {payload.map((p, i) => (
-        <div key={i} style={{ color: p.color, fontFamily: mono }}>
-          {p.name}: {p.value?.toExponential?.(3) ?? p.value}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /*  Simulation selector                                                */
 /* ------------------------------------------------------------------ */
@@ -316,12 +292,12 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
       <CardTitle icon={Activity}>
         Pressão no Ponto Médio &mdash; Previsão ARIMA
       </CardTitle>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} className="chart-reveal">
         <LineChart data={chartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <CartesianGrid {...gridProps} />
           <XAxis
             dataKey="time"
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             label={{
               value: "Tempo (s)",
               position: "insideBottomRight",
@@ -331,7 +307,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             }}
           />
           <YAxis
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             tickFormatter={(v: number) => v.toExponential(1)}
             label={{
               value: "p (Pa)",
@@ -341,7 +317,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
               fill: COLORS.axisText,
             }}
           />
-          <Tooltip content={<DarkTooltip />} />
+          <Tooltip content={tsTooltip} cursor={crosshairCursor} />
           <Legend
             wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
           />
@@ -394,12 +370,12 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
       <CardTitle icon={TrendingDown}>
         Deslocamento u_z(t) na Base &mdash; Pontos de Mudança
       </CardTitle>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} className="chart-reveal">
         <LineChart data={chartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <CartesianGrid {...gridProps} />
           <XAxis
             dataKey="time"
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             label={{
               value: "Tempo (s)",
               position: "insideBottomRight",
@@ -409,7 +385,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
             }}
           />
           <YAxis
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             tickFormatter={(v: number) => v.toExponential(1)}
             label={{
               value: "u_z (m)",
@@ -419,7 +395,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
               fill: COLORS.axisText,
             }}
           />
-          <Tooltip content={<DarkTooltip />} />
+          <Tooltip content={tsTooltip} cursor={crosshairCursor} />
           <Legend
             wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
           />
@@ -476,12 +452,12 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
       <CardTitle icon={Gauge}>
         Ajuste de Decaimento Exponencial &mdash; Pressão
       </CardTitle>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} className="chart-reveal">
         <LineChart data={chartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <CartesianGrid {...gridProps} />
           <XAxis
             dataKey="time"
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             label={{
               value: "Tempo (s)",
               position: "insideBottomRight",
@@ -491,7 +467,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             }}
           />
           <YAxis
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             tickFormatter={(v: number) => v.toExponential(1)}
             label={{
               value: "p (Pa)",
@@ -501,7 +477,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
               fill: COLORS.axisText,
             }}
           />
-          <Tooltip content={<DarkTooltip />} />
+          <Tooltip content={tsTooltip} cursor={crosshairCursor} />
           <Legend
             wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
           />
@@ -554,12 +530,12 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
       <CardTitle icon={Sigma}>
         Regressão Log-Linear &mdash; ln(p) vs t
       </CardTitle>
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={300} className="chart-reveal">
         <ComposedChart data={chartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} />
+          <CartesianGrid {...gridProps} />
           <XAxis
             dataKey="time"
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             label={{
               value: "Tempo (s)",
               position: "insideBottomRight",
@@ -569,7 +545,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
             }}
           />
           <YAxis
-            tick={{ fontSize: 10, fill: COLORS.axisText }}
+            {...axisProps}
             label={{
               value: "ln(p)",
               angle: -90,
@@ -578,7 +554,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
               fill: COLORS.axisText,
             }}
           />
-          <Tooltip content={<DarkTooltip />} />
+          <Tooltip content={tsTooltip} cursor={crosshairCursor} />
           <Legend
             wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
           />
@@ -719,7 +695,7 @@ export default function TimeSeriesPage() {
               </DrilldownSection>
               <DrilldownSection title="Modelos Usados">
                 <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-                  LSTM (Long Short-Term Memory): rede neural recorrente que &apos;lembra&apos; padrões de longo prazo na série. Ideal para sequências complexas. SARIMAX: modelo estatístico clássico que captura sazonalidade e tendências. Mais interpretável que redes neurais.
+                  Esta implantação executa ARIMA (previsão estatística), detecção de pontos de mudança, ajuste de decaimento exponencial e regressão log-linear sobre os dados de sonda. Modelos neurais como LSTM e SARIMAX requerem o backend Python e aparecem abaixo como canais indisponíveis.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Como Interpretar">
@@ -742,6 +718,27 @@ export default function TimeSeriesPage() {
           value={selectedId}
           onChange={handleSelect}
           simulations={simulations}
+        />
+      </div>
+
+      {/* Canais neurais que requerem backend Python */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 16,
+          marginBottom: 24,
+        }}
+      >
+        <OfflineInstrument
+          resource="Previsão por LSTM (PyTorch)"
+          message="A previsão por LSTM requer o backend Python (PyTorch); indisponível nesta implantação."
+          alternative="previsão ARIMA (nesta página)"
+        />
+        <OfflineInstrument
+          resource="Análise SARIMAX (statsmodels)"
+          message="A análise SARIMAX requer o backend Python (statsmodels); indisponível nesta implantação."
+          alternative="previsão ARIMA (nesta página)"
         />
       </div>
 
@@ -859,7 +856,7 @@ export default function TimeSeriesPage() {
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                     <div>
                       <span style={{ color: "var(--text-tertiary)" }}>Modelo: </span>
-                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ARIMA/SARIMAX</span>
+                      <span style={{ color: "var(--text-primary)", fontFamily: mono }}>ARIMA</span>
                     </div>
                     <div>
                       <span style={{ color: "var(--text-tertiary)" }}>Ordem: </span>

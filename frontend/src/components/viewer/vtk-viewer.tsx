@@ -1,12 +1,25 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
-import { OrbitControls, Html } from "@react-three/drei";
+import {
+  OrbitControls,
+  Html,
+  GizmoHelper,
+  GizmoViewport,
+} from "@react-three/drei";
 import * as THREE from "three";
 import { interpolateTurbo } from "d3-scale-chromatic";
+import { Camera, Maximize, Minus, Plus } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { Spinner } from "@/components/ui/loading";
+import { ViewerToggle } from "@/components/ui/viewer-toggle";
 
 interface VtkViewerProps {
   simulationId: string;
@@ -79,6 +92,15 @@ function fieldMinMax(data: number[]): { min: number; max: number } {
     if (v > max) max = v;
   }
   return { min, max };
+}
+
+/** Physical unit for each known field (used in the legend title). */
+function fieldUnit(field: string): string {
+  const f = field.toLowerCase();
+  if (f.includes("displacement")) return "m";
+  if (f.includes("pressure") || f.includes("von_mises") || f.includes("stress"))
+    return "Pa";
+  return "";
 }
 
 /** The 3D mesh rendered inside the Canvas */
@@ -273,6 +295,12 @@ function SimulationMesh({
     </group>
   );
 }
+
+/* Convenção cartesiana X=vermelho / Y=verde / Z=azul (padrão de visualização
+   científica: ParaView, Blender). Exceção documentada à paleta no DESIGN.md §4 —
+   valores literais porque vão para materiais WebGL (não aceitam var(--...)). */
+const AXIS_TRIAD = ["#e5484d", "#4ade80", "#60a5fa"] as const;
+const AXIS_LABEL_COLOR = "#f0f0f2"; /* = var(--text-primary) */
 
 /** Axis label rendered as an HTML overlay in the 3D scene */
 function AxisLabel({
@@ -510,9 +538,9 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       />
 
       {/* ---- Axis labels ---- */}
-      <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color="#e5484d" />
-      <AxisLabel position={[0, axisLen + 0.15, 0]} label="Y" color="#4ade80" />
-      <AxisLabel position={[0, 0, axisLen + 0.15]} label="Z" color="#60a5fa" />
+      <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color={AXIS_TRIAD[0]} />
+      <AxisLabel position={[0, axisLen + 0.15, 0]} label="Y" color={AXIS_TRIAD[1]} />
+      <AxisLabel position={[0, 0, axisLen + 0.15]} label="Z" color={AXIS_TRIAD[2]} />
     </group>
   );
 }
@@ -527,7 +555,27 @@ function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as ControlsLike;
 
-  // Frame the geometry whenever the mesh changes or the user clicks "Enquadrar".
+  // Target camera position/look-at we ease toward (instead of snapping). The
+  // OrbitControls target is the physical thing we animate; the camera position
+  // follows so the framing move reads as a smooth dolly, not a cut.
+  const desiredPos = useRef<THREE.Vector3 | null>(null);
+  const desiredTarget = useRef<THREE.Vector3 | null>(null);
+  const reducedMotion = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotion.current = mq.matches;
+    const onChange = () => {
+      reducedMotion.current = mq.matches;
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  // Compute the framing target whenever the mesh changes or the user clicks
+  // "Enquadrar". prefers-reduced-motion snaps immediately; otherwise useFrame
+  // eases toward the stored target over ~600ms.
   useEffect(() => {
     if (!bounds) return;
     const { center, radius } = bounds;
@@ -538,25 +586,60 @@ function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }
 
     // Isometric-ish viewing direction (world is z-up).
     const dir = new THREE.Vector3(1, -1, 0.75).normalize();
-    camera.position.set(
+    const pos = new THREE.Vector3(
       center[0] + dir.x * dist,
       center[1] + dir.y * dist,
       center[2] + dir.z * dist,
     );
+    const target = new THREE.Vector3(center[0], center[1], center[2]);
+
     camera.near = Math.max(r * 0.01, dist - r * 2);
     camera.far = dist + r * 4;
     camera.updateProjectionMatrix();
 
-    if (controls) {
-      controls.target.set(center[0], center[1], center[2]);
-      controls.update();
+    if (reducedMotion.current) {
+      camera.position.copy(pos);
+      if (controls) {
+        controls.target.copy(target);
+        controls.update();
+      } else {
+        camera.lookAt(target);
+      }
+      desiredPos.current = null;
+      desiredTarget.current = null;
     } else {
-      camera.lookAt(center[0], center[1], center[2]);
+      desiredPos.current = pos;
+      desiredTarget.current = target;
     }
   }, [bounds, fitKey, camera, controls]);
 
-  // Keep near/far bracketing the geometry on every zoom so nothing is clipped.
-  useFrame(() => {
+  // Ease the camera toward the framing target with an exponential-decay lerp
+  // (frame-rate independent). Converges then releases control back to the user.
+  useFrame((_, delta) => {
+    if (desiredPos.current && desiredTarget.current) {
+      const k = 1 - Math.exp(-6 * Math.min(delta, 0.1));
+      camera.position.lerp(desiredPos.current, k);
+      if (controls) {
+        controls.target.lerp(desiredTarget.current, k);
+        controls.update();
+      } else {
+        camera.lookAt(desiredTarget.current);
+      }
+      const settled =
+        camera.position.distanceTo(desiredPos.current) < 1e-3 &&
+        (!controls ||
+          controls.target.distanceTo(desiredTarget.current) < 1e-3);
+      if (settled) {
+        camera.position.copy(desiredPos.current);
+        if (controls) {
+          controls.target.copy(desiredTarget.current);
+          controls.update();
+        }
+        desiredPos.current = null;
+        desiredTarget.current = null;
+      }
+    }
+
     if (!bounds) return;
     const r = Math.max(bounds.radius, 1e-3);
     const tx = controls?.target.x ?? bounds.center[0];
@@ -609,10 +692,42 @@ export function VtkViewer({
   const Z_SCALE_STEPS = [1, 5, 10, 20] as const;
   const [zScale, setZScale] = useState<number>(1);
 
+  // Wrapper (for fullscreen) + WebGL canvas (for the PNG screenshot).
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
   // Use external props if provided, otherwise use internal state
   const activeField = externalField ?? internalField;
   const currentStepIndex = externalStep ?? internalStep;
   const setActiveField = onFieldChange ?? setInternalField;
+
+  const handleScreenshot = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const url = canvas.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.download = `${simulationId}-${activeField}-f${currentStepIndex}.png`;
+    link.href = url;
+    link.click();
+  }, [simulationId, activeField, currentStepIndex]);
+
+  const handleFullscreen = useCallback(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else {
+      el.requestFullscreen?.();
+    }
+  }, []);
+
+  const stepZScale = useCallback((dir: 1 | -1) => {
+    setZScale((v) => {
+      const i = Z_SCALE_STEPS.indexOf(v as (typeof Z_SCALE_STEPS)[number]);
+      const next = (i + dir + Z_SCALE_STEPS.length) % Z_SCALE_STEPS.length;
+      return Z_SCALE_STEPS[next];
+    });
+  }, []);
 
   // Reset local state immediately when simulation changes to avoid stale data
   useEffect(() => {
@@ -753,24 +868,77 @@ export function VtkViewer({
     return { fieldMin: gMin, fieldMax: gMax };
   }, [meshData, activeField]);
 
+  // Min/max of the CURRENT frame only — the live readout the legend marker
+  // slides to inside the global range. Reuses the same fieldData already read
+  // for colouring; O(nVertices) once per frame change.
+  const { frameMin, frameMax } = useMemo(() => {
+    if (!meshData) return { frameMin: null as number | null, frameMax: null as number | null };
+    const fieldSteps = meshData.fields[activeField];
+    if (!fieldSteps || fieldSteps.length === 0)
+      return { frameMin: null as number | null, frameMax: null as number | null };
+    const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
+    const fieldData = fieldSteps[stepIdx];
+    if (!fieldData || fieldData.length === 0)
+      return { frameMin: null as number | null, frameMax: null as number | null };
+    const { min, max } = fieldMinMax(fieldData);
+    return { frameMin: min, frameMax: max };
+  }, [meshData, activeField, currentStepIndex]);
+
+  // Position (0 = bottom/min, 1 = top/max) of a value within the global range,
+  // used to slide the frame min/max markers along the legend bar.
+  const legendFrac = (v: number) => {
+    const range = fieldMax - fieldMin;
+    if (!Number.isFinite(range) || range === 0) return 0.5;
+    return Math.max(0, Math.min(1, (v - fieldMin) / range));
+  };
+
+  const unit = fieldUnit(activeField);
+  const legendTitle = `${activeField.replace(/_/g, " ").toUpperCase()}${
+    unit ? ` [${unit}]` : ""
+  }`;
+
+  // Five intermediate legend ticks (max → min, top to bottom).
+  const legendTicks = useMemo(() => {
+    const n = 5;
+    return Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1);
+      return fieldMax - t * (fieldMax - fieldMin);
+    });
+  }, [fieldMin, fieldMax]);
+
+  // Physical position of the cross-section plane along its axis (metres).
+  // The scaledBounds are in the Z-exaggerated world, so undo the exaggeration
+  // on the z axis to report the true reservoir coordinate.
+  const clipRealPos = useMemo(() => {
+    if (!clipEnabled || !bounds) return null;
+    const idx = CLIP_AXES.indexOf(clipAxis);
+    const extent = Math.max(bounds.max[idx] - bounds.min[idx], 0);
+    return bounds.min[idx] + clipPos * extent;
+  }, [clipEnabled, clipAxis, clipPos, bounds]);
+
   return (
     <div
+      ref={wrapperRef}
       style={{
         position: "relative",
         height: "100%",
         width: "100%",
         minHeight: 400,
+        background: "var(--bg-viewport, #000000)",
       }}
     >
       {/* Three.js Canvas */}
       {meshData && (meshData.vertices?.length ?? 0) > 0 && (
         <Canvas
           camera={{ position: [3, 2.5, 3], fov: 45, up: [0, 0, 1], near: 0.01, far: 5000 }}
+          gl={{ preserveDrawingBuffer: true }}
           style={{ background: "var(--bg-viewport, #000000)" }}
           onCreated={({ gl }) => {
             // Per-material clipping planes (the cross-section) only run when
             // the renderer has local clipping on; harmless with no plane set.
             gl.localClippingEnabled = true;
+            // Keep the drawing buffer so the screenshot button can read pixels.
+            canvasRef.current = gl.domElement;
           }}
         >
           <ambientLight intensity={0.5} />
@@ -803,14 +971,75 @@ export function VtkViewer({
               rotation={[Math.PI / 2, 0, 0]}
             />
           )}
-          <axesHelper
-            args={[
-              scaledBounds
-                ? Math.max(scaledBounds.size[0], scaledBounds.size[1], scaledBounds.size[2]) * 0.6
-                : 2,
-            ]}
-          />
+          {/* Orientation triad (replaces the raw axesHelper): clicking a face
+              snaps the camera to that orthographic view. Colours match the
+              HTML AxisLabel triad (X red, Y green, Z blue). */}
+          <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
+            <GizmoViewport
+              axisColors={[AXIS_TRIAD[0], AXIS_TRIAD[1], AXIS_TRIAD[2]]}
+              labelColor={AXIS_LABEL_COLOR}
+            />
+          </GizmoHelper>
         </Canvas>
+      )}
+
+      {/* Viewfinder frame + vignette: turns the raw canvas into an instrument
+          viewport. Pure decoration — never intercepts pointer events. */}
+      {meshData && (
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            boxShadow: "inset 0 0 120px rgba(0,0,0,0.55)",
+          }}
+        >
+          {(
+            [
+              { top: 10, left: 10, borderTop: true, borderLeft: true },
+              { top: 10, right: 10, borderTop: true, borderRight: true },
+              { bottom: 10, left: 10, borderBottom: true, borderLeft: true },
+              { bottom: 10, right: 10, borderBottom: true, borderRight: true },
+            ] as const
+          ).map((c, i) => {
+            const line =
+              "1px solid color-mix(in srgb, var(--accent-primary, #2dd4bf) 40%, transparent)";
+            return (
+              <span
+                key={i}
+                style={{
+                  position: "absolute",
+                  width: 12,
+                  height: 12,
+                  top: "top" in c ? c.top : undefined,
+                  bottom: "bottom" in c ? c.bottom : undefined,
+                  left: "left" in c ? c.left : undefined,
+                  right: "right" in c ? c.right : undefined,
+                  borderTop: "borderTop" in c ? line : undefined,
+                  borderBottom: "borderBottom" in c ? line : undefined,
+                  borderLeft: "borderLeft" in c ? line : undefined,
+                  borderRight: "borderRight" in c ? line : undefined,
+                }}
+              />
+            );
+          })}
+          <span
+            style={{
+              position: "absolute",
+              right: 12,
+              bottom: 10,
+              fontFamily: "var(--font-mono, monospace)",
+              fontSize: 9,
+              letterSpacing: "0.08em",
+              color: "var(--text-tertiary, #8a8aa3)",
+              opacity: 0.7,
+              userSelect: "none",
+            }}
+          >
+            PERSP 45° · Z-UP · Z×{zScale}
+          </span>
+        </div>
       )}
 
       {/* View controls (top-left): mesh wireframe toggle + re-fit camera */}
@@ -826,125 +1055,104 @@ export function VtkViewer({
             gap: 6,
           }}
         >
-          <div style={{ display: "flex", gap: 6 }}>
-          <button
-            onClick={() => setShowWireframe((v) => !v)}
-            title="Mostrar/ocultar a malha de elementos finitos"
+          {/* Segmented instrument bar: one chassis, 1px dividers between the
+              toggles. LED-lit ViewerToggle primitives; hover/focus in CSS. */}
+          <div
             style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 500,
-              border: "1px solid var(--border-subtle, #0e0e12)",
-              borderRadius: 6,
-              cursor: "pointer",
-              transition: "all 150ms ease",
-              background: showWireframe
-                ? "var(--bg-active, #0a1a17)"
-                : "var(--bg-elevated, #0a0a0c)",
-              color: showWireframe
-                ? "var(--text-primary, #f0f0f2)"
-                : "var(--text-tertiary, #707088)",
-              borderLeft: showWireframe
-                ? "2px solid var(--accent-primary, #2dd4bf)"
-                : "2px solid transparent",
-            }}
-          >
-            Malha
-          </button>
-          <button
-            onClick={() => setShowXray((v) => !v)}
-            title="Raio-X: deixa a superfície translúcida para ver os elementos por dentro"
-            style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 500,
-              border: "1px solid var(--border-subtle, #0e0e12)",
-              borderRadius: 6,
-              cursor: "pointer",
-              transition: "all 150ms ease",
-              background: showXray
-                ? "var(--bg-active, #0a1a17)"
-                : "var(--bg-elevated, #0a0a0c)",
-              color: showXray
-                ? "var(--text-primary, #f0f0f2)"
-                : "var(--text-tertiary, #707088)",
-              borderLeft: showXray
-                ? "2px solid var(--accent-primary, #2dd4bf)"
-                : "2px solid transparent",
-            }}
-          >
-            Raio-X
-          </button>
-          <button
-            onClick={() => setClipEnabled((v) => !v)}
-            title="Plano de corte: oculta parte da geometria ao longo de um eixo para ver o interior do campo"
-            style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 500,
-              border: "1px solid var(--border-subtle, #0e0e12)",
-              borderRadius: 6,
-              cursor: "pointer",
-              transition: "all 150ms ease",
-              background: clipEnabled
-                ? "var(--bg-active, #0a1a17)"
-                : "var(--bg-elevated, #0a0a0c)",
-              color: clipEnabled
-                ? "var(--text-primary, #f0f0f2)"
-                : "var(--text-tertiary, #707088)",
-              borderLeft: clipEnabled
-                ? "2px solid var(--accent-primary, #2dd4bf)"
-                : "2px solid transparent",
-            }}
-          >
-            Corte
-          </button>
-          <button
-            onClick={() =>
-              setZScale((v) => {
-                const i = Z_SCALE_STEPS.indexOf(v as (typeof Z_SCALE_STEPS)[number]);
-                return Z_SCALE_STEPS[(i + 1) % Z_SCALE_STEPS.length];
-              })
-            }
-            title="Exagero vertical (apenas visual): reservatórios reais são muito mais largos do que espessos; multiplicar Z facilita ver a estrutura. Não altera a física."
-            style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 500,
-              border: "1px solid var(--border-subtle, #0e0e12)",
-              borderRadius: 6,
-              cursor: "pointer",
-              transition: "all 150ms ease",
-              background: zScale > 1
-                ? "var(--bg-active, #0a1a17)"
-                : "var(--bg-elevated, #0a0a0c)",
-              color: zScale > 1
-                ? "var(--text-primary, #f0f0f2)"
-                : "var(--text-tertiary, #707088)",
-              borderLeft: zScale > 1
-                ? "2px solid var(--accent-primary, #2dd4bf)"
-                : "2px solid transparent",
-            }}
-          >
-            Z ×{zScale}
-          </button>
-          <button
-            onClick={() => setFitKey((k) => k + 1)}
-            title="Reenquadrar a câmera na geometria"
-            style={{
-              padding: "6px 12px",
-              fontSize: 12,
-              fontWeight: 500,
-              border: "1px solid var(--border-subtle, #0e0e12)",
-              borderRadius: 6,
-              cursor: "pointer",
-              transition: "all 150ms ease",
+              display: "flex",
+              alignItems: "center",
               background: "var(--bg-elevated, #0a0a0c)",
-              color: "var(--text-secondary, #b0b0c0)",
+              border: "1px solid var(--border-default, #161620)",
+              borderRadius: 4,
+              overflow: "hidden",
             }}
           >
-            Enquadrar
-          </button>
+            <ViewerToggle
+              active={showWireframe}
+              onClick={() => setShowWireframe((v) => !v)}
+              title="Mostrar/ocultar a malha de elementos finitos"
+            >
+              Malha
+            </ViewerToggle>
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+            <ViewerToggle
+              active={showXray}
+              onClick={() => setShowXray((v) => !v)}
+              title="Raio-X: deixa a superfície translúcida para ver os elementos por dentro"
+            >
+              Raio-X
+            </ViewerToggle>
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+            <ViewerToggle
+              active={clipEnabled}
+              onClick={() => setClipEnabled((v) => !v)}
+              title="Plano de corte: oculta parte da geometria ao longo de um eixo para ver o interior do campo"
+            >
+              Corte
+            </ViewerToggle>
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+
+            {/* Z exaggeration stepper: [−] value [+] cycling {1,5,10,20}. */}
+            <div
+              style={{ display: "flex", alignItems: "center" }}
+              title="Exagero vertical (apenas visual): reservatórios reais são muito mais largos do que espessos; multiplicar Z facilita ver a estrutura. Não altera a física."
+            >
+              <ViewerToggle
+                showLed={false}
+                onClick={() => stepZScale(-1)}
+                aria-label="Diminuir exagero vertical"
+                style={{ paddingLeft: 8, paddingRight: 8 }}
+              >
+                <Minus size={12} />
+              </ViewerToggle>
+              <span
+                style={{
+                  fontFamily: "var(--font-mono, monospace)",
+                  fontSize: 10,
+                  letterSpacing: "0.06em",
+                  minWidth: 34,
+                  textAlign: "center",
+                  color:
+                    zScale > 1
+                      ? "var(--accent-primary, #2dd4bf)"
+                      : "var(--text-tertiary, #8a8aa3)",
+                }}
+              >
+                Z ×{zScale}
+              </span>
+              <ViewerToggle
+                showLed={false}
+                onClick={() => stepZScale(1)}
+                aria-label="Aumentar exagero vertical"
+                style={{ paddingLeft: 8, paddingRight: 8 }}
+              >
+                <Plus size={12} />
+              </ViewerToggle>
+            </div>
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+            <ViewerToggle
+              showLed={false}
+              onClick={() => setFitKey((k) => k + 1)}
+              title="Reenquadrar a câmera na geometria"
+            >
+              Enquadrar
+            </ViewerToggle>
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+            <ViewerToggle
+              showLed={false}
+              icon={<Camera size={14} />}
+              onClick={handleScreenshot}
+              title="Baixar captura PNG do quadro atual"
+              aria-label="Baixar captura PNG"
+            />
+            <span style={{ width: 1, alignSelf: "stretch", background: "var(--border-default, #161620)" }} />
+            <ViewerToggle
+              showLed={false}
+              icon={<Maximize size={14} />}
+              onClick={handleFullscreen}
+              title="Tela cheia"
+              aria-label="Tela cheia"
+            />
           </div>
 
           {/* Cross-section controls — visible only while the plane is on */}
@@ -1045,6 +1253,21 @@ export function VtkViewer({
                   {Math.round(clipPos * 100)}%
                 </span>
               </div>
+              {clipRealPos !== null && (
+                <span
+                  style={{
+                    fontFamily: "var(--font-mono, monospace)",
+                    fontSize: 10,
+                    color: "var(--accent-primary, #2dd4bf)",
+                    textAlign: "right",
+                  }}
+                >
+                  {clipAxis} = {clipRealPos.toLocaleString("pt-BR", {
+                    maximumFractionDigits: 3,
+                  })}{" "}
+                  m
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -1188,48 +1411,98 @@ export function VtkViewer({
             style={{
               fontSize: 10,
               textTransform: "uppercase",
-              color: "var(--text-tertiary, #707088)",
+              color: "var(--text-tertiary, #8a8aa3)",
               letterSpacing: "0.08em",
               fontWeight: 500,
             }}
           >
-            {activeField.replace(/_/g, " ")}
+            {legendTitle}
           </span>
 
           <div style={{ display: "flex", alignItems: "stretch", gap: 6 }}>
-            <div
-              style={{
-                height: 120,
-                width: 14,
-                borderRadius: 4,
-                background: TURBO_LEGEND_GRADIENT,
-              }}
-            />
+            {/* Gradient bar (same Turbo interpolator as the mesh) with the
+                frame min/max markers sliding along the global range. */}
+            <div style={{ position: "relative", height: 120, width: 10 }}>
+              <div
+                style={{
+                  height: "100%",
+                  width: "100%",
+                  borderRadius: 2,
+                  border: "1px solid var(--border-strong, #1e1e2c)",
+                  background: TURBO_LEGEND_GRADIENT,
+                }}
+              />
+              {frameMax !== null && (
+                <span
+                  aria-hidden
+                  style={{
+                    position: "absolute",
+                    left: -6,
+                    top: `${(1 - legendFrac(frameMax)) * 100}%`,
+                    transform: "translateY(-50%)",
+                    width: 0,
+                    height: 0,
+                    borderTop: "4px solid transparent",
+                    borderBottom: "4px solid transparent",
+                    borderLeft: "5px solid var(--accent-warm, #fbbf24)",
+                  }}
+                />
+              )}
+              {frameMin !== null && (
+                <span
+                  aria-hidden
+                  style={{
+                    position: "absolute",
+                    left: -6,
+                    top: `${(1 - legendFrac(frameMin)) * 100}%`,
+                    transform: "translateY(-50%)",
+                    width: 0,
+                    height: 0,
+                    borderTop: "4px solid transparent",
+                    borderBottom: "4px solid transparent",
+                    borderLeft: "5px solid var(--accent-primary, #2dd4bf)",
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Five interpolated ticks (max → min) with a short dash. */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                height: 120,
               }}
             >
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  fontSize: 10,
-                  color: "var(--text-secondary, #b0b0c0)",
-                }}
-              >
-                {fieldMax.toExponential(2)}
-              </span>
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  fontSize: 10,
-                  color: "var(--text-secondary, #b0b0c0)",
-                }}
-              >
-                {fieldMin.toExponential(2)}
-              </span>
+              {legendTicks.map((v, i) => (
+                <div
+                  key={i}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 3,
+                    lineHeight: 1,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 4,
+                      height: 1,
+                      background: "var(--border-strong, #1e1e2c)",
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontFamily: "var(--font-mono, monospace)",
+                      fontSize: 9,
+                      color: "var(--text-tertiary, #8a8aa3)",
+                    }}
+                  >
+                    {v.toExponential(2)}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

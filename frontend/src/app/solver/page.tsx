@@ -23,14 +23,18 @@ import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
+  ReferenceLine,
   ResponsiveContainer,
 } from "recharts";
+import { BcDiagram } from "@/components/ui/bc-diagram";
+import { ReservoirGallery } from "@/components/ui/reservoir-gallery";
+import TimelineScrubber from "@/components/timeline-scrubber";
 import { useSimulationProgress } from "@/hooks/use-simulation-progress";
 import { ConnectionStatus } from "@/components/connection-status";
 import type { ProgressPayload } from "@/types/websocket";
@@ -466,6 +470,38 @@ function persistResultsToLocalStorage(
   }
 }
 
+/** Elapsed seconds → "mm:ss.d" with stable width for a non-jumping readout. */
+function formatElapsed(seconds: number): string {
+  const s = Math.max(0, seconds);
+  const mm = Math.floor(s / 60);
+  const rest = s - mm * 60;
+  const ss = Math.floor(rest);
+  const tenth = Math.floor((rest - ss) * 10);
+  return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${tenth}`;
+}
+
+type LogLevel = "info" | "step" | "warn" | "error" | "meta";
+
+/** Classify a raw log line into a level + its chip color token. */
+function classifyLogLine(line: string): { level: LogLevel; label: string; color: string } {
+  if (line.startsWith("#") || line.startsWith("━") || line.trim() === "") {
+    return { level: "meta", label: "····", color: "var(--text-disabled)" };
+  }
+  if (line.includes("[ERROR]") || line.includes("ERROR")) {
+    return { level: "error", label: "ERROR", color: "var(--status-error)" };
+  }
+  if (line.includes("[AVISO]") || line.includes("[WS ERROR]")) {
+    return { level: "warn", label: "AVISO", color: "var(--status-warning)" };
+  }
+  if (line.startsWith("[STEP")) {
+    return { level: "step", label: "STEP", color: "var(--accent-primary)" };
+  }
+  if (line.includes("completa") || line.includes("Completed") || line.includes("completo")) {
+    return { level: "info", label: "OK", color: "var(--status-success)" };
+  }
+  return { level: "info", label: "INFO", color: "var(--text-tertiary)" };
+}
+
 function formatSolverType(type: string): { label: string; color: string } {
   if (type === "analytical_terzaghi" || type?.includes("terzaghi") || type?.includes("analytical")) {
     return { label: "Solução Analítica (Terzaghi)", color: "var(--status-warning)" };
@@ -474,6 +510,179 @@ function formatSolverType(type: string): { label: string; color: string } {
     return { label: "FEM Real (FEniCSx)", color: "var(--status-success)" };
   }
   return { label: type || "Desconhecido", color: "var(--text-tertiary)" };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Sub-components
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** Segmented gauge (repeating-linear-gradient) + % readout. */
+function SegmentedGauge({
+  progress,
+  completed,
+}: {
+  progress: number;
+  completed: boolean;
+}) {
+  const pct = Math.max(0, Math.min(100, progress));
+  const fillColor = completed ? "var(--status-success)" : "var(--accent-primary)";
+  return (
+    <div style={{ marginBottom: "16px" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "6px",
+        }}
+      >
+        <span
+          style={{
+            fontSize: "11px",
+            fontWeight: 600,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: "var(--text-tertiary)",
+          }}
+        >
+          Progresso
+        </span>
+        <span
+          style={{
+            fontFamily: "var(--font-mono)",
+            fontSize: "20px",
+            fontVariantNumeric: "tabular-nums",
+            color: completed ? "var(--status-success)" : "var(--text-primary)",
+          }}
+        >
+          {pct.toFixed(0)}%
+        </span>
+      </div>
+      <div
+        style={{
+          position: "relative",
+          height: "10px",
+          borderRadius: "var(--radius-sm)",
+          overflow: "hidden",
+          background:
+            "repeating-linear-gradient(90deg, var(--bg-elevated) 0, var(--bg-elevated) 4px, transparent 4px, transparent 6px)",
+          border: "1px solid var(--border-subtle)",
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: `${pct}%`,
+            background: `repeating-linear-gradient(90deg, ${fillColor} 0, ${fillColor} 4px, transparent 4px, transparent 6px)`,
+            transition: "width 300ms var(--ease-out-instrument, ease)",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Single ruler of readouts separated by vertical hairlines. */
+function ReadoutRuler({
+  step,
+  elapsed,
+  solver,
+  solverColor,
+}: {
+  step: string;
+  elapsed: string;
+  solver: string;
+  solverColor: string;
+}) {
+  const cell = (label: string, value: React.ReactNode, color: string, width?: string) => (
+    <div style={{ flex: 1, textAlign: "center", padding: "4px 6px" }}>
+      <div
+        style={{
+          fontSize: "10px",
+          textTransform: "uppercase",
+          letterSpacing: "0.06em",
+          color: "var(--text-tertiary)",
+          marginBottom: "4px",
+        }}
+      >
+        {label}
+      </div>
+      <div
+        style={{
+          fontFamily: "var(--font-mono)",
+          fontSize: "22px",
+          fontWeight: 600,
+          fontVariantNumeric: "tabular-nums",
+          color,
+          minWidth: width,
+          display: "inline-block",
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+  const hairline = (
+    <div style={{ width: "1px", alignSelf: "stretch", background: "var(--border-subtle)" }} />
+  );
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "stretch",
+        marginBottom: "16px",
+        padding: "8px 0",
+        background: "var(--bg-viewport)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-sm)",
+      }}
+    >
+      {cell("Step", step, "var(--text-primary)")}
+      {hairline}
+      {cell("Tempo", elapsed, "var(--text-primary)", "7ch")}
+      {hairline}
+      {cell("Solver", <span style={{ fontSize: "14px" }}>{solver}</span>, solverColor)}
+    </div>
+  );
+}
+
+/** Isometric wireframe of the sample block (12 edges) for the empty state. */
+function IsoWireframe() {
+  // Vertices of a tall block projected isometrically into 2D.
+  const V: Record<string, [number, number]> = {
+    a: [40, 78],
+    b: [92, 96],
+    c: [140, 78],
+    d: [88, 60],
+    e: [40, 30],
+    f: [92, 48],
+    g: [140, 30],
+    h: [88, 12],
+  };
+  const edges: [keyof typeof V, keyof typeof V][] = [
+    ["a", "b"], ["b", "c"], ["c", "d"], ["d", "a"],
+    ["e", "f"], ["f", "g"], ["g", "h"], ["h", "e"],
+    ["a", "e"], ["b", "f"], ["c", "g"], ["d", "h"],
+  ];
+  return (
+    <svg viewBox="0 0 180 108" width={180} height={108} aria-hidden="true">
+      {edges.map(([p, q], i) => (
+        <line
+          key={i}
+          x1={V[p][0]}
+          y1={V[p][1]}
+          x2={V[q][0]}
+          y2={V[q][1]}
+          stroke="var(--border-strong)"
+          strokeWidth={1}
+        />
+      ))}
+      {Object.values(V).map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={1.6} fill="var(--text-disabled)" />
+      ))}
+    </svg>
+  );
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -504,6 +713,11 @@ export default function SolverPage() {
   const [simId, setSimId] = useState<string | null>(null);
   const [results, setResults] = useState<SolverResults | null>(null);
   const [viewerStepIndex, setViewerStepIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const rafRef = useRef<number | null>(null);
+  const rafAccumRef = useRef<number>(0);
+  const rafLastRef = useRef<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Analytical fallback — when the Docker/FEniCSx API is offline we solve the
@@ -539,6 +753,66 @@ export default function SolverPage() {
       if (pollingRef.current) clearInterval(pollingRef.current);
     };
   }, []);
+
+  const timeSteps = results?.mesh?.time_steps ?? [];
+  const lastStepIndex = Math.max(0, timeSteps.length - 1);
+
+  // ── Viewer playback (requestAnimationFrame, ~2 fps × velocidade) ──
+  useEffect(() => {
+    if (!isPlaying || lastStepIndex < 1) {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+    rafLastRef.current = 0;
+    rafAccumRef.current = 0;
+    const frameInterval = 500 / playbackSpeed;
+    const tick = (now: number) => {
+      if (rafLastRef.current === 0) rafLastRef.current = now;
+      rafAccumRef.current += now - rafLastRef.current;
+      rafLastRef.current = now;
+      if (rafAccumRef.current >= frameInterval) {
+        rafAccumRef.current = 0;
+        setViewerStepIndex((prev) => {
+          if (prev >= lastStepIndex) {
+            setIsPlaying(false);
+            return prev;
+          }
+          return prev + 1;
+        });
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [isPlaying, playbackSpeed, lastStepIndex]);
+
+  const handlePlayPause = useCallback(() => {
+    setIsPlaying((prev) => {
+      if (!prev) setViewerStepIndex((idx) => (idx >= lastStepIndex ? 0 : idx));
+      return !prev;
+    });
+  }, [lastStepIndex]);
+  const handleStepForward = useCallback(() => {
+    setIsPlaying(false);
+    setViewerStepIndex((p) => Math.min(lastStepIndex, p + 1));
+  }, [lastStepIndex]);
+  const handleStepBackward = useCallback(() => {
+    setIsPlaying(false);
+    setViewerStepIndex((p) => Math.max(0, p - 1));
+  }, []);
+  const handleStepChange = useCallback((i: number) => {
+    setIsPlaying(false);
+    setViewerStepIndex(i);
+  }, []);
+  const handleSpeedChange = useCallback((sp: number) => setPlaybackSpeed(sp), []);
 
   // ── WebSocket-based progress (preferred over polling) ──
   const [convergenceHistory, setConvergenceHistory] = useState<
@@ -1103,6 +1377,16 @@ export default function SolverPage() {
   return (
     <ErrorBoundary name="Solver">
     <div style={s.page}>
+      <style>{`
+        @keyframes solver-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        @keyframes solver-run-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+        .solver-run-btn:not(:disabled):hover { background: var(--accent-hover); }
+        .solver-run-btn:not(:disabled):focus-visible { outline: none; box-shadow: var(--shadow-glow); }
+        .solver-stop-btn:hover { background: var(--status-error); }
+        .solver-stop-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-glow); }
+        .solver-batch-btn:not(:disabled):hover { background: var(--accent-subtle); }
+        .solver-batch-btn:not(:disabled):focus-visible { outline: none; box-shadow: var(--shadow-glow); }
+      `}</style>
       <div style={{ maxWidth: "1400px", margin: "0 auto" }}>
         {/* ── Header ── */}
         <div style={{ marginBottom: "32px" }}>
@@ -1167,31 +1451,10 @@ export default function SolverPage() {
               >
                 Reservatório (exemplo real)
               </p>
-              <div style={{ position: "relative" }}>
-                <select
-                  value={config.reservoirId ?? ""}
-                  onChange={(e) => selectReservoir(e.target.value)}
-                  style={s.select}
-                >
-                  <option value="">Personalizado (definir manualmente)</option>
-                  {RESERVOIR_EXAMPLES.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.country})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={14}
-                  style={{
-                    position: "absolute",
-                    right: "12px",
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: "var(--text-tertiary)",
-                    pointerEvents: "none",
-                  }}
-                />
-              </div>
+              <ReservoirGallery
+                selectedId={config.reservoirId}
+                onSelect={(r) => selectReservoir(r?.id ?? "")}
+              />
               {selectedReservoir && (
                 <div
                   style={{
@@ -1403,8 +1666,9 @@ export default function SolverPage() {
                         borderRadius: "var(--radius-md)",
                         border: `1px solid ${active ? "var(--accent-primary)" : "var(--border-default)"}`,
                         background: active ? "var(--accent-subtle)" : "var(--bg-elevated)",
+                        boxShadow: active ? "var(--shadow-glow)" : "none",
                         cursor: "pointer",
-                        transition: "border-color 100ms ease, background 100ms ease",
+                        transition: "border-color 100ms ease, background 100ms ease, box-shadow 100ms ease",
                       }}
                     >
                       <input
@@ -1516,7 +1780,8 @@ export default function SolverPage() {
                 Condições de Contorno
               </h2>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", gap: "16px", alignItems: "stretch" }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "10px" }}>
                 {/* Bottom BC */}
                 <div
                   style={{
@@ -1529,7 +1794,7 @@ export default function SolverPage() {
                     border: "1px solid var(--border-subtle)",
                   }}
                 >
-                  <ArrowDown size={16} style={{ color: "var(--status-warning)", flexShrink: 0 }} />
+                  <ArrowDown size={16} style={{ color: "var(--accent-warm)", flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: "13px", color: "var(--text-primary)", fontWeight: 500 }}>
                       Base (z = 0)
@@ -1589,6 +1854,21 @@ export default function SolverPage() {
                   </div>
                 </div>
               </div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  padding: "4px 8px",
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--bg-viewport)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <BcDiagram loadMagnitude={config.loadMagnitude} />
+              </div>
+              </div>
 
               <hr style={s.divider} />
 
@@ -1645,6 +1925,7 @@ export default function SolverPage() {
 
             {/* ── Run Button ── */}
             <button
+              className="solver-run-btn"
               onClick={() => handleRun()}
               disabled={status === "running" || isBatchRunning}
               style={{
@@ -1661,13 +1942,7 @@ export default function SolverPage() {
                 border: status === "running" || isBatchRunning ? "1px solid var(--border-default)" : "none",
                 borderRadius: "var(--radius-lg)",
                 cursor: status === "running" || isBatchRunning ? "not-allowed" : "pointer",
-                transition: "background 150ms ease",
-              }}
-              onMouseEnter={(e) => {
-                if (status !== "running" && !isBatchRunning) e.currentTarget.style.background = "var(--accent-hover)";
-              }}
-              onMouseLeave={(e) => {
-                if (status !== "running" && !isBatchRunning) e.currentTarget.style.background = "var(--accent-primary)";
+                transition: "background 150ms ease, box-shadow 150ms ease",
               }}
             >
               {status === "running" ? (
@@ -1709,6 +1984,7 @@ export default function SolverPage() {
                     setLogLines((prev) => [...prev, "[ERROR] Falha ao enviar sinal de parada"]);
                   }
                 }}
+                className="solver-stop-btn"
                 style={{
                   width: "100%",
                   display: "flex",
@@ -1719,14 +1995,12 @@ export default function SolverPage() {
                   fontSize: 14,
                   fontWeight: 600,
                   color: "#fff",
-                  background: "var(--status-error, #e5484d)",
+                  background: "var(--status-error)",
                   border: "none",
-                  borderRadius: "var(--radius-md, 6px)",
+                  borderRadius: "var(--radius-md)",
                   cursor: "pointer",
-                  transition: "background 150ms ease",
+                  transition: "background 150ms ease, box-shadow 150ms ease",
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "#d13438"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "var(--status-error, #e5484d)"; }}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
                 Parar Simulação
@@ -1735,6 +2009,7 @@ export default function SolverPage() {
 
             {/* ── Run All 4 Elements Button ── */}
             <button
+              className="solver-batch-btn"
               onClick={handleRunAll}
               disabled={status === "running" || isBatchRunning}
               style={{
@@ -1752,17 +2027,7 @@ export default function SolverPage() {
                 border: `1px solid ${isBatchRunning ? "var(--border-default)" : "var(--accent-primary)"}`,
                 borderRadius: "var(--radius-lg)",
                 cursor: isBatchRunning || status === "running" ? "not-allowed" : "pointer",
-                transition: "background 150ms ease, color 150ms ease",
-              }}
-              onMouseEnter={(e) => {
-                if (!isBatchRunning && status !== "running") {
-                  e.currentTarget.style.background = "var(--accent-subtle)";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isBatchRunning && status !== "running") {
-                  e.currentTarget.style.background = "transparent";
-                }
+                transition: "background 150ms ease, color 150ms ease, box-shadow 150ms ease",
               }}
             >
               <Layers size={16} />
@@ -1907,15 +2172,68 @@ export default function SolverPage() {
               </h2>
 
               {status === "idle" && (
-                <div
-                  style={{
-                    padding: "32px 20px",
-                    textAlign: "center",
-                    color: "var(--text-tertiary)",
-                    fontSize: "13px",
-                  }}
-                >
-                  Aguardando configuração...
+                <div>
+                  {/* Gauge vazio + rótulo STANDBY */}
+                  <div style={{ marginBottom: "16px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          letterSpacing: "0.08em",
+                          textTransform: "uppercase",
+                          color: "var(--accent-warm)",
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: "7px",
+                            height: "7px",
+                            borderRadius: "50%",
+                            background: "var(--accent-warm)",
+                            animation: "breathing-dot 2s ease-in-out infinite",
+                          }}
+                        />
+                        Standby
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: "var(--font-mono)",
+                          fontSize: "20px",
+                          fontVariantNumeric: "tabular-nums",
+                          color: "var(--text-disabled)",
+                        }}
+                      >
+                        ——%
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: "10px",
+                        borderRadius: "var(--radius-sm)",
+                        background:
+                          "repeating-linear-gradient(90deg, var(--bg-elevated) 0, var(--bg-elevated) 4px, transparent 4px, transparent 6px)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    />
+                  </div>
+                  {/* Régua de leituras zerada */}
+                  <ReadoutRuler
+                    step="——"
+                    elapsed="——:——.—"
+                    solver="——"
+                    solverColor="var(--text-disabled)"
+                  />
                 </div>
               )}
 
@@ -1938,129 +2256,30 @@ export default function SolverPage() {
                     </div>
                   )}
 
-                  {/* Progress bar */}
-                  <div style={{ marginBottom: "16px" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        marginBottom: "6px",
-                        fontSize: "12px",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <span>Progresso</span>
-                      <span style={{ fontFamily: "var(--font-mono)" }}>{progress.toFixed(1)}%</span>
-                    </div>
-                    <div
-                      style={{
-                        width: "100%",
-                        height: "6px",
-                        background: "var(--bg-elevated)",
-                        borderRadius: "3px",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${progress}%`,
-                          height: "100%",
-                          background:
-                            status === "completed"
-                              ? "var(--status-success)"
-                              : "var(--accent-primary)",
-                          borderRadius: "3px",
-                          transition: "width 300ms ease",
-                        }}
-                      />
-                    </div>
-                  </div>
+                  {/* Gauge segmentado */}
+                  <SegmentedGauge progress={progress} completed={status === "completed"} />
 
-                  {/* Metrics row */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr 1fr",
-                      gap: "12px",
-                      marginBottom: "16px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: "10px",
-                        background: "var(--bg-elevated)",
-                        borderRadius: "var(--radius-md)",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
-                        Step
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "16px",
-                          fontWeight: 600,
-                          fontFamily: "var(--font-mono)",
-                          color: "var(--text-primary)",
-                        }}
-                      >
-                        {currentStep}/{totalSteps}
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: "10px",
-                        background: "var(--bg-elevated)",
-                        borderRadius: "var(--radius-md)",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
-                        Tempo decorrido
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "16px",
-                          fontWeight: 600,
-                          fontFamily: "var(--font-mono)",
-                          color: "var(--text-primary)",
-                        }}
-                      >
-                        {elapsed.toFixed(1)}s
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: "10px",
-                        background: "var(--bg-elevated)",
-                        borderRadius: "var(--radius-md)",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
-                        Solver
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          fontFamily: "var(--font-mono)",
-                          color:
-                            status === "completed"
-                              ? "var(--status-success)"
-                              : "var(--text-primary)",
-                        }}
-                      >
-                        {solverType
-                          ? solverType.includes("terzaghi")
-                            ? "Analítico"
-                            : "FEniCSx"
-                          : "--"}
-                      </div>
-                    </div>
-                  </div>
+                  {/* Régua de leituras */}
+                  <ReadoutRuler
+                    step={`${currentStep}/${totalSteps}`}
+                    elapsed={formatElapsed(elapsed)}
+                    solver={
+                      solverType
+                        ? solverType.includes("terzaghi")
+                          ? "Analítico"
+                          : "FEniCSx"
+                        : "——"
+                    }
+                    solverColor={
+                      status === "completed"
+                        ? "var(--status-success)"
+                        : solverType
+                          ? "var(--text-primary)"
+                          : "var(--text-disabled)"
+                    }
+                  />
 
-                  {/* Live convergence chart */}
+                  {/* Convergência — osciloscópio */}
                   {convergenceHistory.length > 1 && (
                     <div style={{ marginBottom: "16px" }}>
                       <div
@@ -2073,17 +2292,33 @@ export default function SolverPage() {
                           gap: 6,
                         }}
                       >
-                        <Activity size={13} style={{ color: "var(--accent-primary)" }} />
-                        Live Convergence
+                        {status === "running" && (
+                          <span
+                            style={{
+                              width: "7px",
+                              height: "7px",
+                              borderRadius: "50%",
+                              background: "var(--status-running)",
+                              animation: "solver-run-dot 1.4s ease-in-out infinite",
+                            }}
+                          />
+                        )}
+                        Convergência · resíduo
                       </div>
                       <div style={{ height: 120, width: "100%" }}>
                         <ResponsiveContainer width="100%" height="100%">
-                          <LineChart
+                          <AreaChart
                             data={convergenceHistory}
                             margin={{ top: 4, right: 12, bottom: 4, left: 8 }}
                           >
+                            <defs>
+                              <linearGradient id="conv-fill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity={0.25} />
+                                <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity={0} />
+                              </linearGradient>
+                            </defs>
                             <CartesianGrid
-                              strokeDasharray="3 3"
+                              vertical={false}
                               stroke="var(--border-subtle)"
                             />
                             <XAxis
@@ -2108,71 +2343,162 @@ export default function SolverPage() {
                               tickLine={{ stroke: "var(--border-subtle)" }}
                               tickFormatter={(v: number) => (v != null && isFinite(v) && v > 0) ? v.toExponential(0) : "0"}
                             />
+                            {config.tolerance > 0 && (
+                              <ReferenceLine
+                                y={config.tolerance}
+                                stroke="var(--accent-warm)"
+                                strokeDasharray="4 3"
+                                strokeWidth={1}
+                                label={{
+                                  value: "tol",
+                                  position: "insideTopRight",
+                                  fill: "var(--accent-warm)",
+                                  fontSize: 9,
+                                  fontFamily: "var(--font-mono)",
+                                }}
+                              />
+                            )}
                             <Tooltip
+                              cursor={{ stroke: "var(--accent-primary)", strokeOpacity: 0.3 }}
                               contentStyle={{
-                                background: "var(--bg-elevated)",
+                                background: "var(--bg-overlay)",
                                 border: "1px solid var(--border-subtle)",
-                                borderRadius: 6,
+                                borderRadius: 4,
                                 fontSize: 11,
                                 fontFamily: "var(--font-mono)",
                                 color: "var(--text-primary)",
                               }}
                               formatter={(value: number) => [
                                 (value != null && isFinite(value)) ? value.toExponential(2) : "N/A",
-                                "Residual",
+                                "Resíduo",
                               ]}
                               labelFormatter={(label: number) => `Step ${label}`}
                             />
-                            <Line
+                            <Area
                               type="monotone"
                               dataKey="residual"
                               stroke="var(--accent-primary)"
                               strokeWidth={1.5}
+                              fill="url(#conv-fill)"
                               dot={false}
                               isAnimationActive={false}
                             />
-                          </LineChart>
+                          </AreaChart>
                         </ResponsiveContainer>
                       </div>
                     </div>
                   )}
 
-                  {/* Log output */}
-                  <div
-                    ref={logRef}
-                    style={{
-                      maxHeight: "240px",
-                      overflowY: "auto",
-                      background: "var(--bg-viewport)",
-                      border: "1px solid var(--border-subtle)",
-                      borderRadius: "var(--radius-md)",
-                      padding: "12px",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: "11px",
-                      lineHeight: 1.7,
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    {logLines.map((line, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          color: line.startsWith("#")
-                            ? "var(--text-tertiary)"
-                            : line.includes("completa") || line.includes("Completed")
-                              ? "var(--status-success)"
-                              : line.includes("ERROR") || line.includes("[ERROR]")
-                                ? "var(--status-error)"
-                                : line.startsWith("[STEP")
-                                  ? "var(--accent-primary)"
-                                  : line.startsWith("━")
-                                    ? "var(--status-warning)"
-                                    : "var(--text-secondary)",
-                        }}
-                      >
-                        {line}
-                      </div>
-                    ))}
+                  {/* Console de instrumento */}
+                  <div style={{ position: "relative" }}>
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: "16px",
+                        background:
+                          "linear-gradient(var(--bg-viewport), transparent)",
+                        pointerEvents: "none",
+                        zIndex: 1,
+                        borderTopLeftRadius: "var(--radius-sm)",
+                        borderTopRightRadius: "var(--radius-sm)",
+                      }}
+                    />
+                    <div
+                      ref={logRef}
+                      style={{
+                        maxHeight: status === "running" ? "320px" : "240px",
+                        overflowY: "auto",
+                        background: "var(--bg-viewport)",
+                        border: "1px solid var(--border-subtle)",
+                        borderRadius: "var(--radius-sm)",
+                        padding: "10px 0",
+                        fontFamily: "var(--font-mono)",
+                        fontSize: "11px",
+                        lineHeight: 1.7,
+                        transition: "max-height 200ms var(--ease-out-instrument, ease)",
+                      }}
+                    >
+                      {logLines.map((line, i) => {
+                        const { level, label, color } = classifyLogLine(line);
+                        const isLast = i === logLines.length - 1;
+                        return (
+                          <div
+                            key={i}
+                            style={{
+                              display: "flex",
+                              alignItems: "baseline",
+                              gap: "8px",
+                              padding: "0 12px 0 0",
+                            }}
+                          >
+                            <span
+                              style={{
+                                flexShrink: 0,
+                                width: "34px",
+                                textAlign: "right",
+                                paddingRight: "8px",
+                                borderRight: "1px solid var(--border-subtle)",
+                                fontSize: "10px",
+                                color: "var(--text-disabled)",
+                                fontVariantNumeric: "tabular-nums",
+                                userSelect: "none",
+                              }}
+                            >
+                              {String(i + 1).padStart(3, "0")}
+                            </span>
+                            {level === "meta" ? (
+                              <span style={{ width: "56px", flexShrink: 0 }} />
+                            ) : (
+                              <span
+                                style={{
+                                  flexShrink: 0,
+                                  width: "48px",
+                                  textAlign: "center",
+                                  fontSize: "9px",
+                                  fontWeight: 600,
+                                  letterSpacing: "0.04em",
+                                  color,
+                                  background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                  borderRadius: "var(--radius-sm)",
+                                  padding: "1px 0",
+                                }}
+                              >
+                                {label}
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                color:
+                                  level === "meta"
+                                    ? "var(--text-disabled)"
+                                    : level === "step"
+                                      ? "var(--accent-primary)"
+                                      : "var(--text-secondary)",
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {line || " "}
+                              {isLast && status === "running" && (
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    marginLeft: "2px",
+                                    color: "var(--accent-primary)",
+                                    animation: "solver-cursor 1s steps(2, start) infinite",
+                                  }}
+                                >
+                                  ▮
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </>
               )}
@@ -2213,20 +2539,21 @@ export default function SolverPage() {
                   </span>
                 </h2>
 
-                {/* Time step slider */}
+                {/* Time step scrubber */}
                 {(results.mesh?.time_steps?.length ?? 0) > 1 && (
                   <div style={{ marginBottom: "12px" }}>
-                    <label style={s.label}>
-                      Time step: {viewerStepIndex} / {(results.mesh?.time_steps?.length ?? 1) - 1} (t ={" "}
-                      {results.mesh?.time_steps?.[viewerStepIndex]?.toFixed(4) ?? "?"}s)
-                    </label>
-                    <input
-                      type="range"
-                      min={0}
-                      max={(results.mesh?.time_steps?.length ?? 1) - 1}
-                      value={viewerStepIndex}
-                      onChange={(e) => setViewerStepIndex(parseInt(e.target.value))}
-                      style={{ width: "100%", accentColor: "var(--accent-primary)" }}
+                    <TimelineScrubber
+                      timeSteps={timeSteps}
+                      currentStepIndex={viewerStepIndex}
+                      isPlaying={isPlaying}
+                      playbackSpeed={playbackSpeed}
+                      solverSteps={config.timeSteps}
+                      totalTime={config.totalTime}
+                      onStepChange={handleStepChange}
+                      onPlayPause={handlePlayPause}
+                      onStepForward={handleStepForward}
+                      onStepBackward={handleStepBackward}
+                      onSpeedChange={handleSpeedChange}
                     />
                   </div>
                 )}
@@ -2347,13 +2674,25 @@ export default function SolverPage() {
                 </h2>
                 <div
                   style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "16px",
                     padding: "32px 20px",
-                    textAlign: "center",
-                    color: "var(--text-tertiary)",
-                    fontSize: "13px",
                   }}
                 >
-                  Execute uma simulação para visualizar os resultados 3D e probe charts.
+                  <IsoWireframe />
+                  <span
+                    style={{
+                      fontFamily: "var(--font-mono)",
+                      fontSize: "11px",
+                      letterSpacing: "0.04em",
+                      color: "var(--text-disabled)",
+                    }}
+                  >
+                    sem dados · execute uma simulação
+                  </span>
                 </div>
               </div>
             )}

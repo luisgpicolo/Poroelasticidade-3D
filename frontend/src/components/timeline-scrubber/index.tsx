@@ -9,6 +9,7 @@ import {
   ChevronRight,
   SkipForward,
 } from 'lucide-react';
+import styles from './styles.module.css';
 
 interface TimelineScrubberProps {
   timeSteps: number[];
@@ -27,6 +28,15 @@ interface TimelineScrubberProps {
 }
 
 const SPEED_OPTIONS = [1, 2, 5, 10];
+
+function formatTime(value: number): string {
+  return value < 0.01 ? value.toExponential(2) : value.toFixed(4);
+}
+
+function padFrame(value: number, total: number): string {
+  const width = String(total).length;
+  return String(value).padStart(width, '0');
+}
 
 export default function TimelineScrubber({
   timeSteps,
@@ -50,196 +60,138 @@ export default function TimelineScrubber({
   const noSteps = timeSteps.length === 0;
   const currentTime = timeSteps[currentStepIndex] ?? 0;
   const fillPercent = lastIndex > 0 ? (currentStepIndex / lastIndex) * 100 : 0;
+  const tickSpacing = lastIndex > 0 ? 100 / lastIndex : 100;
 
-  const sliderId = 'timeline-scrubber-range';
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (noSteps) return;
+    if (e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      onPlayPause();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (!isAtStart) onStepBackward();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (!isAtEnd) onStepForward();
+    }
+  };
+
+  const frameLabel = `F ${padFrame(currentStepIndex, lastIndex)}/${padFrame(
+    lastIndex,
+    lastIndex,
+  )}`;
+  const timeLabel = `t = ${formatTime(currentTime)} s`;
 
   return (
-    <>
-      <style>{`
-        #${sliderId} {
-          -webkit-appearance: none;
-          appearance: none;
-          height: 3px;
-          border-radius: 1.5px;
-          outline: none;
-          cursor: pointer;
-          flex: 1;
-          min-width: 120px;
-          background: linear-gradient(
-            to right,
-            color-mix(in srgb, var(--accent-primary) 60%, transparent) 0%,
-            color-mix(in srgb, var(--accent-primary) 60%, transparent) ${fillPercent}%,
-            var(--bg-elevated) ${fillPercent}%,
-            var(--bg-elevated) 100%
-          );
-        }
-        #${sliderId}::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          appearance: none;
-          width: 12px;
-          height: 12px;
-          border-radius: 50%;
-          background: var(--accent-primary);
-          border: none;
-          cursor: pointer;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.25);
-          transition: transform 150ms ease;
-        }
-        #${sliderId}:hover::-webkit-slider-thumb {
-          transform: scale(1.15);
-        }
-        #${sliderId}::-moz-range-thumb {
-          width: 12px;
-          height: 12px;
-          border-radius: 50%;
-          background: var(--accent-primary);
-          border: none;
-          cursor: pointer;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.25);
-          transition: transform 150ms ease;
-        }
-        #${sliderId}:hover::-moz-range-thumb {
-          transform: scale(1.15);
-        }
-        #${sliderId}::-moz-range-track {
-          height: 3px;
-          border-radius: 1.5px;
-          background: transparent;
-        }
-      `}</style>
-
-      <div
-        style={{
-          height: 48,
-          display: 'flex',
-          alignItems: 'center',
-          paddingLeft: 16,
-          paddingRight: 16,
-          gap: 12,
-          background: 'var(--bg-surface)',
-          borderTop: '1px solid var(--border-subtle)',
-        }}
-      >
-        {/* Transport controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <TransportButton
-            onClick={() => onStepChange(0)}
-            disabled={isAtStart || noSteps}
-            aria-label="Go to first step"
-          >
-            <SkipBack size={16} />
-          </TransportButton>
-
-          <TransportButton
-            onClick={onStepBackward}
-            disabled={isAtStart || noSteps}
-            aria-label="Step backward"
-          >
-            <ChevronLeft size={16} />
-          </TransportButton>
-
-          <TransportButton
-            onClick={onPlayPause}
-            disabled={noSteps}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-          >
-            {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-          </TransportButton>
-
-          <TransportButton
-            onClick={onStepForward}
-            disabled={isAtEnd || noSteps}
-            aria-label="Step forward"
-          >
-            <ChevronRight size={16} />
-          </TransportButton>
-
-          <TransportButton
-            onClick={() => onStepChange(lastIndex)}
-            disabled={isAtEnd || noSteps}
-            aria-label="Go to last step"
-          >
-            <SkipForward size={16} />
-          </TransportButton>
-        </div>
-
-        {/* Step display */}
-        <span
-          style={{
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 12,
-            color: 'var(--text-secondary)',
-            whiteSpace: 'nowrap',
-          }}
+    <div
+      className={styles.container}
+      tabIndex={0}
+      role="group"
+      aria-label="Controle de reprodução da linha do tempo"
+      onKeyDown={handleKeyDown}
+    >
+      {/* Controles de transporte */}
+      <div className={styles.transportGroup}>
+        <TransportButton
+          onClick={() => onStepChange(0)}
+          disabled={isAtStart || noSteps}
+          aria-label="Ir para o primeiro quadro"
         >
-          Frame {currentStepIndex}/{lastIndex}{isSampled ? ` (${realSteps.toLocaleString()} steps)` : ''}
-        </span>
+          <SkipBack size={16} />
+        </TransportButton>
 
-        {/* Slider */}
+        <TransportButton
+          onClick={onStepBackward}
+          disabled={isAtStart || noSteps}
+          aria-label="Quadro anterior"
+        >
+          <ChevronLeft size={16} />
+        </TransportButton>
+
+        <TransportButton
+          onClick={onPlayPause}
+          disabled={noSteps}
+          aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+        >
+          {isPlaying ? <Pause size={16} /> : <Play size={16} />}
+        </TransportButton>
+
+        <TransportButton
+          onClick={onStepForward}
+          disabled={isAtEnd || noSteps}
+          aria-label="Próximo quadro"
+        >
+          <ChevronRight size={16} />
+        </TransportButton>
+
+        <TransportButton
+          onClick={() => onStepChange(lastIndex)}
+          disabled={isAtEnd || noSteps}
+          aria-label="Ir para o último quadro"
+        >
+          <SkipForward size={16} />
+        </TransportButton>
+      </div>
+
+      {/* Leitura LCD do quadro */}
+      <span className={`${styles.lcd} ${styles.lcdFrame}`}>
+        {frameLabel}
+        {isSampled ? ` · ${realSteps.toLocaleString('pt-BR')} passos` : ''}
+      </span>
+
+      {/* Trilha com marcas por quadro */}
+      <div className={styles.trackWrap}>
         <input
-          id={sliderId}
+          className={styles.range}
           type="range"
           min={0}
           max={lastIndex}
           value={currentStepIndex}
           onChange={(e) => onStepChange(Number(e.target.value))}
+          aria-label="Posição na linha do tempo"
+          aria-valuetext={`${frameLabel}, ${timeLabel}`}
+          style={
+            {
+              '--fill-percent': `${fillPercent}%`,
+              '--tick-spacing': `${tickSpacing}%`,
+            } as React.CSSProperties
+          }
         />
-
-        {/* Time display */}
-        <span
-          style={{
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 12,
-            color: 'var(--text-primary)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          t = {currentTime < 0.01 ? currentTime.toExponential(2) : currentTime.toFixed(4)}s
-        </span>
-
-        {/* dt display — shows the REAL solver dt, not the visualization frame dt */}
-        {realDt !== null && (
-          <span
-            style={{
-              fontFamily: 'var(--font-mono, monospace)',
-              fontSize: 10,
-              color: 'var(--text-tertiary)',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            dt = {realDt < 0.01 ? realDt.toExponential(2) : realDt.toFixed(4)}s
-          </span>
-        )}
-
-        {/* Speed selector */}
-        <select
-          value={playbackSpeed}
-          onChange={(e) => onSpeedChange(Number(e.target.value))}
-          style={{
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 11,
-            color: 'var(--text-secondary)',
-            background: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 6,
-            padding: '2px 6px',
-            height: 24,
-            cursor: 'pointer',
-            outline: 'none',
-          }}
-        >
-          {SPEED_OPTIONS.map((s) => (
-            <option key={s} value={s}>
-              {s}x
-            </option>
-          ))}
-        </select>
       </div>
-    </>
+
+      {/* Leitura LCD do tempo */}
+      <span className={`${styles.lcd} ${styles.lcdTime}`}>{timeLabel}</span>
+
+      {/* dt real do solver, não o dt do quadro de visualização */}
+      {realDt !== null && (
+        <span className={`${styles.lcd} ${styles.lcdDt}`}>
+          dt = {formatTime(realDt)} s
+        </span>
+      )}
+
+      {/* Velocidade segmentada */}
+      <div className={styles.speedGroup} role="group" aria-label="Velocidade de reprodução">
+        {SPEED_OPTIONS.map((s) => {
+          const active = playbackSpeed === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onSpeedChange(s)}
+              className={`${styles.speedButton}${active ? ` ${styles.speedButtonActive}` : ''}`}
+              aria-label={`Velocidade ${s} vezes`}
+              aria-pressed={active}
+            >
+              ×{s}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
-/* ---- Transport button ---- */
+/* ---- Botão de transporte ---- */
 
 function TransportButton({
   onClick,
@@ -256,33 +208,8 @@ function TransportButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      className={styles.transportButton}
       {...rest}
-      style={{
-        width: 28,
-        height: 28,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'transparent',
-        border: 'none',
-        borderRadius: 6,
-        color: disabled ? 'var(--text-disabled)' : 'var(--text-tertiary)',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        padding: 0,
-        transition: 'background 150ms ease, color 150ms ease',
-      }}
-      onMouseEnter={(e) => {
-        if (!disabled) {
-          const el = e.currentTarget as HTMLButtonElement;
-          el.style.background = 'var(--bg-hover)';
-          el.style.color = 'var(--text-primary)';
-        }
-      }}
-      onMouseLeave={(e) => {
-        const el = e.currentTarget as HTMLButtonElement;
-        el.style.background = 'transparent';
-        el.style.color = disabled ? 'var(--text-disabled)' : 'var(--text-tertiary)';
-      }}
     >
       {children}
     </button>
