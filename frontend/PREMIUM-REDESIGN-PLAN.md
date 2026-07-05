@@ -1,15 +1,17 @@
 # PREMIUM-REDESIGN-PLAN.md — Plano executável de redesign premium do frontend
 
-> **STATUS (2026-07-04):** Fases **1, 2 e 3 IMPLEMENTADAS** (identidade/cores/PT-BR/científica;
-> tokens v2 + `@theme` + kit de primitivos `ui/` + chart kit `charts/`; transições de rota,
-> status bar de instrumento, sidebar seccionada, ⌘K com chords/dialog, hero spec-readout).
-> Verificado sem compilador (contratos de tipo, exports, testes, framer-motion, integração
-> cross-agente) e validado por CI/Vercel. **PENDENTE:** Fase 4 (solver: log-console, readout,
-> osciloscópio, BC-diagram, galeria de reservatórios), Fase 5 (rollout do chart kit, tornado
-> Sobol, Pareto Turbo, tabelas numéricas, OfflineInstrument), Fase 6 (viewer: gizmo/screenshot,
-> legenda com ticks, HUD, viewfinder, câmera com damping, timeline LCD), Fase 7 (responsivo,
-> split do solver/page, a11y, migração dos ~1.2k `style={{}}` e hovers residuais→CSS) e a
-> **Fase 0 (ESLint)** — exige Node local para zerar o backlog. Retomar por essas fases.
+> **STATUS (2026-07-04):** Fases **1–6 IMPLEMENTADAS** (commits `0436dbd` = F1-3, `e286d1c` = F4-6).
+> F1-3: identidade/cores/PT-BR/científica; tokens v2 + `@theme` + primitivos `ui/` + chart kit;
+> transições de rota, status bar, sidebar seccionada, ⌘K, hero spec-readout. F4-6: galeria de
+> reservatórios com minimapa Turbo, log-console, readout STANDBY, osciloscópio, BC-diagram
+> (solver); gizmo/screenshot/fullscreen, viewfinder, legenda com marcador de frame, câmera com
+> damping, timeline LCD (viewer); tornado Sobol, Pareto ligado, tabelas numéricas,
+> OfflineInstrument (analytics). Tudo verificado sem compilador (3 agentes adversariais:
+> TS/design/testes) e validado por CI/Vercel. **PENDENTE:** Fase 7 (responsividade — 33+ grids
+> `1fr 1fr` fixos → breakpoints, sidebar drawer <lg; split do `solver/page.tsx`; a11y; migração
+> dos ~1.2k `style={{}}` residuais→classes) e **Fase 0 (ESLint)** — exige Node local. Notas:
+> `settings/page.tsx` ficou fora do rollout de analytics (ainda em inglês, hover via JS); o
+> grid de dispersão Sobol teve só o essencial (não virou matriz de canais completa).
 
 > **Para o modelo executor:** este plano foi escrito após uma auditoria profunda de design
 > (6 auditores paralelos sobre todo o `frontend/src`, commit base `b062a12`). Ele contém
