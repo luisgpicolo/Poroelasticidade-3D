@@ -375,11 +375,22 @@ def run_case(
         settlement_t: list[float] = []
         settlement_fem: list[float] = []
 
-        def _callback(step, t, u_array, p_array, info, _s=None):
-            if is_longest:
-                uz = _eval_uz_point(solver, 0.5, 0.5, 0.0)
-                settlement_t.append(t)
-                settlement_fem.append(abs(uz))
+        def _callback(
+            step,
+            t,
+            u_array,
+            p_array,
+            info,
+            _solver=solver,
+            _longest=is_longest,
+            _st=settlement_t,
+            _sf=settlement_fem,
+        ):
+            # Loop variables bound via defaults (ruff B023).
+            if _longest:
+                uz = _eval_uz_point(_solver, 0.5, 0.5, 0.0)
+                _st.append(t)
+                _sf.append(abs(uz))
 
         wall0 = _time.perf_counter()
         solver.run_pipeline(callback=_callback)
