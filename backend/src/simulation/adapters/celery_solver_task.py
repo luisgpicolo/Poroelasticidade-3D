@@ -146,36 +146,99 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
         results = biot.solve(callback=on_step)
 
-        # Extract mesh vertices
-        vertices = biot.domain.geometry.x.flatten().tolist() if biot.domain else []
-        n_pts = len(vertices) // 3
+        # ---- Post-process results into the frontend mesh payload ------ #
+        from dolfinx import fem
+
+        from solver.results_exporter import (
+            build_von_mises_expression,
+            extract_surface_cells,
+            geometry_node_to_dof_map,
+        )
+
+        domain = biot.domain
+        coords = domain.geometry.x
+        n_pts = coords.shape[0]
+        vertices = coords.flatten().tolist()
+
+        # Real mesh connectivity: exterior surface facets in the flat
+        # VTK-style format [n, i0, i1, ..., n, j0, ...] the viewer expects.
+        cells = extract_surface_cells(domain)
+
         time_steps_arr = [round(i * dt, 8) for i in range(num_steps + 1)]
 
-        # Process results per step (round to reduce JSON size — all 1000 steps kept)
+        # -- Reusable FEM objects (built once, updated per step) -------- #
+        # P2 displacement holder matching the per-step arrays in `results`
+        V_sub, _ = biot.W.sub(0).collapse()
+        u_p2 = fem.Function(V_sub)
+
+        # P1 vector space to bring displacement down to mesh vertices
+        V1 = fem.functionspace(domain, ("Lagrange", 1, (3,)))
+        u_p1 = fem.Function(V1)
+        u_bs = V1.dofmap.index_map_bs
+        node_to_udof = geometry_node_to_dof_map(domain, V1)
+
+        # Map for the collapsed P1 pressure space (aligns dofs to vertices)
+        Q_sub, _ = biot.W.sub(1).collapse()
+        node_to_pdof = geometry_node_to_dof_map(domain, Q_sub)
+
+        # Real Von Mises stress: DG0 projection (as in results_exporter),
+        # compiled once and re-interpolated per step.
+        W_dg = fem.functionspace(domain, ("DG", 0))
+        vm_expr = build_von_mises_expression(u_p2, biot.mat, W_dg)
+        vm_func = fem.Function(W_dg)
+
+        tdim = domain.topology.dim
+        num_cells = domain.topology.index_map(tdim).size_local
+        cell_nodes = np.asarray(domain.geometry.dofmap)[:num_cells]
+        vm_cell_dofs = np.array(
+            [W_dg.dofmap.cell_dofs(c)[0] for c in range(num_cells)],
+            dtype=np.int64,
+        )
+        nodes_per_cell = cell_nodes.shape[1]
+        node_cell_count = np.zeros(n_pts)
+        np.add.at(node_cell_count, cell_nodes.ravel(), 1.0)
+        node_cell_count = np.maximum(node_cell_count, 1.0)
+
+        # Process results per step (round to reduce JSON size — all steps kept)
         def _compact(arr, decimals=6):
             """Round array values to N decimals for compact JSON."""
             a = np.asarray(arr, dtype=np.float64)
             return np.round(a, decimals).tolist()
 
-        displacement_steps = []
-        pressure_steps = []
-        von_mises_steps = []
+        # Step 0 = initial (unloaded) state, so field arrays line up with
+        # time_steps_arr (num_steps + 1 entries), like the analytical
+        # fallback payload in src/api/routers/solver.py.
+        zeros = np.zeros(n_pts)
+        displacement_steps = [_compact(zeros)]
+        pressure_steps = [_compact(zeros)]
+        von_mises_steps = [_compact(zeros)]
 
         for res in results:
-            u_raw = res.get("u", np.zeros(n_pts))
-            p_raw = res.get("p", np.zeros(n_pts))
+            # (c) Displacement: interpolate P2 -> P1 vertices so the array
+            # is aligned with the mesh vertices (len == n_pts).
+            u_p2.x.array[:] = np.asarray(res["u"], dtype=np.float64)
+            u_p1.interpolate(u_p2)
+            u_verts = u_p1.x.array.reshape(-1, u_bs)[node_to_udof]
+            u_mag = np.linalg.norm(u_verts, axis=1)
 
-            if hasattr(u_raw, '__len__') and len(u_raw) == n_pts * 3:
-                u_reshaped = np.array(u_raw).reshape(-1, 3)
-                u_mag = np.linalg.norm(u_reshaped, axis=1)
-            else:
-                u_mag = np.asarray(u_raw)
+            # Pressure: reorder collapsed P1 dofs to vertex order
+            p_raw = np.asarray(res["p"], dtype=np.float64)
+            p_verts = p_raw[node_to_pdof] if len(p_raw) == n_pts else p_raw
 
-            vm = np.abs(np.asarray(p_raw)) * 0.5
+            # (b) Real Von Mises via DG0 projection, averaged to vertices
+            vm_func.interpolate(vm_expr)
+            vm_cells = vm_func.x.array[vm_cell_dofs]
+            vm_verts = np.zeros(n_pts)
+            np.add.at(
+                vm_verts,
+                cell_nodes.ravel(),
+                np.repeat(vm_cells, nodes_per_cell),
+            )
+            vm_verts /= node_cell_count
 
             displacement_steps.append(_compact(u_mag))
-            pressure_steps.append(_compact(p_raw))
-            von_mises_steps.append(_compact(vm))
+            pressure_steps.append(_compact(p_verts))
+            von_mises_steps.append(_compact(vm_verts))
 
         elapsed = round(_time.time() - t_start, 2)
 
@@ -187,7 +250,7 @@ def run_fenicsx_task(self, payload: dict) -> dict:
             "elapsed_seconds": elapsed,
             "mesh": {
                 "vertices": vertices,
-                "cells": [],
+                "cells": cells,
                 "time_steps": time_steps_arr,
                 "fields": {
                     "displacement": displacement_steps,

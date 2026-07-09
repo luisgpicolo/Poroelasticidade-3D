@@ -32,6 +32,29 @@ def _numpy_to_list(obj: Any) -> Any:
     return obj
 
 
+def build_von_mises_expression(
+    u_func: fem.Function, mat, W_dg: fem.FunctionSpace
+) -> fem.Expression:
+    """Build a compiled DG0 Von Mises expression bound to ``u_func``.
+
+    The returned :class:`fem.Expression` references ``u_func``
+    symbolically, so it can be compiled once and re-interpolated after
+    every update of ``u_func.x.array`` (useful for per-time-step
+    post-processing).
+    """
+    import ufl
+
+    lam = mat.lame_lambda
+    mu = mat.lame_mu
+
+    eps = ufl.sym(ufl.grad(u_func))
+    sig = lam * ufl.tr(eps) * ufl.Identity(3) + 2.0 * mu * eps
+    s = sig - (1.0 / 3.0) * ufl.tr(sig) * ufl.Identity(3)
+    von_mises_expr = ufl.sqrt(3.0 / 2.0 * ufl.inner(s, s))
+
+    return fem.Expression(von_mises_expr, W_dg.element.interpolation_points())
+
+
 def _compute_von_mises(u_func: fem.Function, domain: dmesh.Mesh, mat) -> np.ndarray:
     """Compute Von Mises stress at mesh vertices (approximate, via interpolation).
 
@@ -40,24 +63,70 @@ def _compute_von_mises(u_func: fem.Function, domain: dmesh.Mesh, mat) -> np.ndar
     Von Mises value.  This is *not* a proper L2-projection but is
     sufficient for visualisation purposes.
     """
-    import ufl
-
-    lam = mat.lame_lambda
-    mu = mat.lame_mu
-
     # Build a DG0 Von-Mises field (cell-wise constant)
     W_dg = fem.functionspace(domain, ("DG", 0))
 
-    eps = ufl.sym(ufl.grad(u_func))
-    sig = lam * ufl.tr(eps) * ufl.Identity(3) + 2.0 * mu * eps
-    s = sig - (1.0 / 3.0) * ufl.tr(sig) * ufl.Identity(3)
-    von_mises_expr = ufl.sqrt(3.0 / 2.0 * ufl.inner(s, s))
-
-    vm_expr = fem.Expression(von_mises_expr, W_dg.element.interpolation_points())
+    vm_expr = build_von_mises_expression(u_func, mat, W_dg)
     vm_func = fem.Function(W_dg)
     vm_func.interpolate(vm_expr)
 
     return vm_func.x.array.copy()
+
+
+def extract_surface_cells(domain: dmesh.Mesh) -> list[int]:
+    """Extract the exterior boundary facets as a flat VTK-style list.
+
+    Format: ``[n0, i0, i1, ..., n1, j0, j1, ...]`` where each facet is
+    preceded by its node count (3 for triangles on tet meshes, 4 for
+    quads on hex meshes) and the indices point into
+    ``domain.geometry.x``.  This is the connectivity format consumed by
+    the frontend 3-D viewer (``MeshPayload.cells``).
+    """
+    tdim = domain.topology.dim
+    fdim = tdim - 1
+    domain.topology.create_connectivity(fdim, tdim)
+    exterior_facets = dmesh.exterior_facet_indices(domain.topology)
+
+    # Map facets to geometry node indices (rows: facets, cols: nodes)
+    facet_nodes = dmesh.entities_to_geometry(domain, fdim, exterior_facets)
+
+    cells: list[int] = []
+    for nodes in facet_nodes:
+        cells.append(int(len(nodes)))
+        cells.extend(int(n) for n in nodes)
+    return cells
+
+
+def geometry_node_to_dof_map(domain: dmesh.Mesh, space: fem.FunctionSpace) -> np.ndarray:
+    """Map geometry-node indices to (block) dof indices of a P1 space.
+
+    Works for scalar or blocked (vector) Lagrange P1 spaces, including
+    collapsed sub-spaces of a mixed space.  Relies on the fact that for
+    degree-1 Lagrange elements the cell-local dof ordering follows the
+    reference-cell vertex ordering, which is also the ordering of the
+    degree-1 geometry dofmap.
+
+    Returns
+    -------
+    np.ndarray
+        ``node_to_dof[i]`` is the block-dof index of ``space`` located at
+        geometry node ``i`` (row ``i`` of ``domain.geometry.x``).  For a
+        blocked space with block size ``bs``, the values of node ``i``
+        live at ``x.array[node_to_dof[i]*bs : (node_to_dof[i]+1)*bs]``.
+    """
+    tdim = domain.topology.dim
+    num_cells = domain.topology.index_map(tdim).size_local
+    geom_dm = np.asarray(domain.geometry.dofmap)
+    dofmap = space.dofmap
+
+    n_nodes = domain.geometry.x.shape[0]
+    node_to_dof = np.full(n_nodes, -1, dtype=np.int64)
+    for c in range(num_cells):
+        dofs = dofmap.cell_dofs(c)
+        nodes = geom_dm[c]
+        for local, node in enumerate(nodes):
+            node_to_dof[node] = dofs[local]
+    return node_to_dof
 
 
 def export_to_json(
