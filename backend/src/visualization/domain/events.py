@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
-from src.simulation.domain.events import DomainEvent
+from src.shared.events import DomainEvent
 
 # ---------------------------------------------------------------------------
 # Visualization lifecycle events

@@ -4,9 +4,21 @@ Sets up:
 - **TracerProvider** with OTLP gRPC exporter  -> Tempo (via OTel Collector)
 - **MeterProvider** with OTLP gRPC exporter   -> Prometheus (via OTel Collector)
 - **LoggerProvider** with OTLP gRPC exporter   -> Loki (via OTel Collector)
-- FastAPI auto-instrumentation
+- FastAPI auto-instrumentation (when an app instance is provided)
+- Celery auto-instrumentation (producer AND consumer side)
 
-Call ``init_telemetry(app)`` from the application lifespan.
+Call ``init_telemetry(app)`` from the FastAPI application lifespan, or
+``init_telemetry()`` (no app) from a Celery ``worker_process_init`` signal
+handler.
+
+End-to-end trace propagation (API -> solver worker):
+``CeleryInstrumentor`` is applied on both sides of the broker.  On the API
+process it wraps ``send_task``/``apply_async`` so the current trace context
+(``traceparent``) is injected into the task message headers; on the worker
+process it extracts those headers and opens the task span as a child of the
+API request span.  Both hooks are guarded by ``ImportError`` and by the
+``OTEL_ENABLED`` setting, so environments without the OTel packages keep
+working unchanged.
 """
 
 from __future__ import annotations
@@ -30,11 +42,16 @@ _INITIALISED = False
 # ---------------------------------------------------------------------------
 
 
-def init_telemetry(app: Any) -> None:
-    """Bootstrap OpenTelemetry providers and instrument FastAPI.
+def init_telemetry(app: Any | None = None) -> None:
+    """Bootstrap OpenTelemetry providers and instrument FastAPI/Celery.
 
     Reads ``OTelSettings`` from config (env prefix ``OTEL_``).
     When ``OTEL_ENABLED`` is false the function returns immediately.
+
+    Args:
+        app: Optional FastAPI application.  Pass ``None`` in non-HTTP
+            processes (e.g. the Celery solver worker) to configure the
+            providers and Celery instrumentation without FastAPI.
     """
     global _INITIALISED  # noqa: PLW0603
     if _INITIALISED:
@@ -54,14 +71,20 @@ def init_telemetry(app: Any) -> None:
         logger.warning("Failed to configure OTel providers", exc_info=True)
         return
 
-    # Instrument FastAPI
-    try:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    # Instrument FastAPI (API process only)
+    if app is not None:
+        try:
+            from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-        FastAPIInstrumentor.instrument_app(app)
-        logger.info("FastAPI OpenTelemetry instrumentation enabled")
-    except ImportError:
-        logger.debug("opentelemetry-instrumentation-fastapi not installed")
+            FastAPIInstrumentor.instrument_app(app)
+            logger.info("FastAPI OpenTelemetry instrumentation enabled")
+        except ImportError:
+            logger.debug("opentelemetry-instrumentation-fastapi not installed")
+
+    # Instrument Celery (both producer and consumer side).  On the API this
+    # wraps send_task/apply_async so the traceparent is injected into task
+    # headers; on the worker it links task spans to the originating request.
+    instrument_celery()
 
     _INITIALISED = True
     logger.info(
@@ -69,6 +92,83 @@ def init_telemetry(app: Any) -> None:
         settings.otel.service_name,
         settings.otel.exporter_endpoint,
     )
+
+
+def instrument_celery() -> bool:
+    """Enable Celery trace instrumentation/propagation if possible.
+
+    Preferred path: :class:`CeleryInstrumentor` (package
+    ``opentelemetry-instrumentation-celery``), which creates producer/consumer
+    spans and propagates ``traceparent`` through task message headers.
+
+    Fallback path (producer only): when the instrumentation package is not
+    installed — e.g. the API image, whose dependencies come from pyproject
+    main deps + ``[explainability]`` and do not include it — a lightweight
+    ``before_task_publish`` hook injects the current trace context into the
+    task headers using ``opentelemetry.propagate.inject``.  The worker side
+    (which ships ``CeleryInstrumentor`` in ``Dockerfile.worker``) extracts
+    those headers, so API -> worker traces stay connected either way.
+
+    Idempotent and safe in environments without any OTel packages
+    (returns ``False`` instead of raising).
+
+    Returns:
+        True when some form of Celery trace propagation is active.
+    """
+    try:
+        from opentelemetry.instrumentation.celery import CeleryInstrumentor
+    except ImportError:
+        logger.debug(
+            "opentelemetry-instrumentation-celery not installed; "
+            "falling back to manual traceparent header injection"
+        )
+        return _register_producer_propagation_fallback()
+
+    try:
+        instrumentor = CeleryInstrumentor()
+        if not instrumentor.is_instrumented_by_opentelemetry:
+            instrumentor.instrument()
+            logger.info("Celery OpenTelemetry instrumentation enabled")
+        return True
+    except Exception:
+        logger.warning("Failed to instrument Celery", exc_info=True)
+        return False
+
+
+_PRODUCER_FALLBACK_REGISTERED = False
+
+
+def _register_producer_propagation_fallback() -> bool:
+    """Inject ``traceparent`` into Celery task headers on ``send_task``.
+
+    Requires only ``celery`` and ``opentelemetry-api`` (both part of the
+    backend main dependencies).  Mirrors what ``CeleryInstrumentor`` does on
+    the producer side, minus the PUBLISH span: the active span context (the
+    FastAPI request span) is injected, so the worker task span becomes its
+    direct child.
+    """
+    global _PRODUCER_FALLBACK_REGISTERED  # noqa: PLW0603
+    if _PRODUCER_FALLBACK_REGISTERED:
+        return True
+
+    try:
+        from celery.signals import before_task_publish
+        from opentelemetry.propagate import inject
+    except ImportError:
+        logger.debug("celery/opentelemetry-api not installed; no propagation")
+        return False
+
+    def _inject_traceparent(headers: dict | None = None, **_kwargs: Any) -> None:
+        if headers is not None:
+            try:
+                inject(headers)
+            except Exception:
+                logger.debug("traceparent injection failed", exc_info=True)
+
+    before_task_publish.connect(_inject_traceparent, weak=False)
+    _PRODUCER_FALLBACK_REGISTERED = True
+    logger.info("Celery producer traceparent propagation enabled (fallback)")
+    return True
 
 
 def shutdown_telemetry() -> None:

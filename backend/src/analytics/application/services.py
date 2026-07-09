@@ -12,10 +12,13 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from src.shared.contracts import SimulationCompletedContract
+
 from ..domain.entities import (
     Prediction,
     SensitivityResult,
     SurrogateModelType,
+    TrainingCandidate,
     TrainingRun,
     TrainingStatus,
 )
@@ -23,10 +26,67 @@ from ..domain.ports import (
     MLModelPort,
     ModelRegistryPort,
     SensitivityAnalysisPort,
+    TrainingCandidatePort,
     TrainingDataPort,
 )
 
 logger = logging.getLogger(__name__)
+
+
+class TrainingDataCollectionService:
+    """Registers completed simulations as surrogate training candidates.
+
+    This service is the Analytics-side consumer of the
+    ``SimulationCompletedContract`` published language: when the Simulation
+    context reports a completed run, the simulation is persisted as a
+    candidate sample for future surrogate training datasets. The effect is
+    observable through ``list_candidates`` (and testable without any
+    external infrastructure when backed by the in-memory adapter).
+
+    Args:
+        candidates: Port used to persist training candidates.
+    """
+
+    def __init__(self, candidates: TrainingCandidatePort) -> None:
+        self._candidates = candidates
+
+    async def register_completed_simulation(
+        self, contract: SimulationCompletedContract
+    ) -> TrainingCandidate:
+        """Record a completed simulation as a pending training candidate.
+
+        Args:
+            contract: Published contract describing the completed simulation.
+
+        Returns:
+            The persisted ``TrainingCandidate``.
+        """
+        candidate = TrainingCandidate(
+            simulation_id=str(contract.simulation_id),
+            elapsed_seconds=contract.elapsed_seconds,
+            result_summary=dict(contract.result_summary),
+            status="pending",
+        )
+        stored = await self._candidates.add(candidate)
+        logger.info(
+            "Simulation %s registered as training candidate %s",
+            contract.simulation_id,
+            stored.id,
+        )
+        return stored
+
+    async def list_candidates(
+        self, *, status: str | None = None
+    ) -> list[TrainingCandidate]:
+        """Return the stored training candidates.
+
+        Args:
+            status: Optional status filter (e.g. "pending").
+
+        Returns:
+            List of candidates ordered by registration time.
+        """
+        return await self._candidates.list_candidates(status=status)
 
 
 class SurrogateTrainingService:

@@ -110,6 +110,65 @@ class AnalyticsResultContract:
         }
 
 
+@dataclass(frozen=True)
+class SurrogateModelTrainedContract:
+    """Published when the Analytics context finishes training a surrogate.
+
+    This is the published-language translation of the internal
+    ``SurrogateTrainingCompleted`` analytics event. Consumers (e.g. the
+    Simulation context updating metadata, or the model registry handler)
+    must depend on this contract, never on the analytics-internal event.
+
+    Attributes:
+        model_id: Identifier of the trained surrogate model.
+        metrics: Evaluation metrics (e.g. MSE, R2, relative L2 error).
+        elapsed_seconds: Wall-clock training time in seconds.
+        timestamp: When training completed.
+    """
+
+    model_id: str
+    metrics: dict[str, float] = field(default_factory=dict)
+    elapsed_seconds: float = 0.0
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "metrics": self.metrics,
+            "elapsed_seconds": self.elapsed_seconds,
+            "timestamp": self.timestamp.isoformat(),
+        }
+
+
+@dataclass(frozen=True)
+class AnalyticsOptimizationCompletedContract:
+    """Published when the Analytics context finishes an optimisation run.
+
+    Published-language translation of the internal ``OptimizationCompleted``
+    analytics event (NSGA-II / Bayesian optimisation). Consumed by other
+    contexts, e.g. the Simulation context generating optimisation reports.
+
+    Attributes:
+        optimization_id: Unique identifier of the optimisation run.
+        pareto_front: List of Pareto-optimal solution dictionaries.
+        hypervolume: Hypervolume indicator of the Pareto front.
+        timestamp: When the optimisation completed.
+    """
+
+    optimization_id: str
+    pareto_front: list[dict[str, Any]] = field(default_factory=list)
+    hypervolume: float = 0.0
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "optimization_id": self.optimization_id,
+            "pareto_front": self.pareto_front,
+            "hypervolume": self.hypervolume,
+            "timestamp": self.timestamp.isoformat(),
+        }
+
+
 # ---------------------------------------------------------------------------
 # Visualization -> other contexts contracts
 # ---------------------------------------------------------------------------

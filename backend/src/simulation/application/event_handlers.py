@@ -7,6 +7,13 @@ report generation.
 
 All handlers are async functions that accept a single domain event.
 They are registered with the ``EventBus`` at application startup.
+
+Cross-context note: this module never imports analytics-internal domain
+events. Information coming from the Analytics context is consumed through
+the published-language contracts in ``src.shared.contracts``
+(``SurrogateModelTrainedContract``, ``AnalyticsOptimizationCompletedContract``),
+which the Analytics context publishes via
+``src.analytics.application.event_publishers``.
 """
 
 from __future__ import annotations
@@ -14,9 +21,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from src.analytics.domain.events import (
-    OptimizationCompleted,
-    SurrogateTrainingCompleted,
+from src.shared.contracts import (
+    AnalyticsOptimizationCompletedContract,
+    SurrogateModelTrainedContract,
 )
 from src.simulation.domain.events import (
     DomainEvent,
@@ -151,16 +158,17 @@ async def on_simulation_failed_notify(event: DomainEvent) -> None:
 # Handler: Update model registry when a surrogate is trained
 # ---------------------------------------------------------------------------
 
-async def on_surrogate_trained_update_registry(event: DomainEvent) -> None:
+async def on_surrogate_trained_update_registry(event: Any) -> None:
     """Update the model registry when surrogate training completes.
 
     Registers the newly trained model version in the ML model registry
     (e.g. MLflow) and optionally promotes it to a staging stage.
 
     Args:
-        event: A ``SurrogateTrainingCompleted`` domain event.
+        event: A ``SurrogateModelTrainedContract`` published by the
+            Analytics context (published language, not the internal event).
     """
-    if not isinstance(event, SurrogateTrainingCompleted):
+    if not isinstance(event, SurrogateModelTrainedContract):
         return
 
     logger.info(
@@ -183,16 +191,18 @@ async def on_surrogate_trained_update_registry(event: DomainEvent) -> None:
 # Handler: Generate report when optimisation completes
 # ---------------------------------------------------------------------------
 
-async def on_optimization_completed_report(event: DomainEvent) -> None:
+async def on_optimization_completed_report(event: Any) -> None:
     """Generate an optimisation report when NSGA-II / BO completes.
 
     Creates a summary report with the Pareto front, hypervolume
     indicator, and recommended design points.
 
     Args:
-        event: An ``OptimizationCompleted`` domain event.
+        event: An ``AnalyticsOptimizationCompletedContract`` published by
+            the Analytics context (published language, not the internal
+            event).
     """
-    if not isinstance(event, OptimizationCompleted):
+    if not isinstance(event, AnalyticsOptimizationCompletedContract):
         return
 
     logger.info(
@@ -226,8 +236,6 @@ def register_simulation_event_handlers(event_bus: Any) -> None:
     Args:
         event_bus: An ``EventBus`` instance.
     """
-    from src.analytics.domain.events import OptimizationCompleted as OC
-    from src.analytics.domain.events import SurrogateTrainingCompleted as STC
     from src.simulation.domain.events import SimulationCompleted as SC
     from src.simulation.domain.events import SimulationFailed as SF
 
@@ -235,7 +243,15 @@ def register_simulation_event_handlers(event_bus: Any) -> None:
     event_bus.subscribe(SC, on_simulation_completed_update_stats)
     event_bus.subscribe(SC, on_simulation_completed_notify)
     event_bus.subscribe(SF, on_simulation_failed_notify)
-    event_bus.subscribe(STC, on_surrogate_trained_update_registry)
-    event_bus.subscribe(OC, on_optimization_completed_report)
+    # Cross-context: consume the Analytics published-language contracts
+    # (subscribed by type name, the EventBus dispatches on __name__).
+    event_bus.subscribe(
+        SurrogateModelTrainedContract.__name__,
+        on_surrogate_trained_update_registry,
+    )
+    event_bus.subscribe(
+        AnalyticsOptimizationCompletedContract.__name__,
+        on_optimization_completed_report,
+    )
 
     logger.info("Registered %d simulation event handlers", 6)

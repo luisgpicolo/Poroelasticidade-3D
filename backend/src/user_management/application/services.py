@@ -2,16 +2,37 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime
+from typing import Any
 
 from passlib.context import CryptContext
 
 from src.shared.exceptions import AuthorizationError, DomainError
 from src.user_management.domain.entities import Project, Role, User
+from src.user_management.domain.events import (
+    UserDeactivated,
+    UserRegistered,
+    UserRoleAssigned,
+)
 from src.user_management.domain.ports import AuthPort, UserRepositoryPort
 
+logger = logging.getLogger(__name__)
+
 _pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+async def _safe_publish(event_bus: Any | None, event: Any) -> None:
+    """Publish a domain event, never letting event errors break the use-case."""
+    if event_bus is None:
+        return
+    try:
+        await event_bus.publish(event)
+    except Exception:
+        logger.exception(
+            "Failed to publish %s event", type(event).__name__
+        )
 
 
 class AuthService:
@@ -35,10 +56,23 @@ class AuthService:
 
 
 class UserService:
-    """Orchestrates user CRUD use-cases."""
+    """Orchestrates user CRUD use-cases.
 
-    def __init__(self, user_repo: UserRepositoryPort) -> None:
+    Args:
+        user_repo: Persistence port for users.
+        event_bus: Optional ``EventBus`` used to publish User Management
+            domain events (``UserRegistered``, ``UserRoleAssigned``,
+            ``UserDeactivated``). When ``None`` the service works exactly
+            as before, without event emission.
+    """
+
+    def __init__(
+        self,
+        user_repo: UserRepositoryPort,
+        event_bus: Any | None = None,
+    ) -> None:
         self._repo = user_repo
+        self._event_bus = event_bus
 
     async def register(
         self,
@@ -48,7 +82,7 @@ class UserService:
         password: str,
         role: Role = Role.VIEWER,
     ) -> User:
-        """Register a new user."""
+        """Register a new user and emit ``UserRegistered``."""
         existing = await self._repo.get_by_username(username)
         if existing is not None:
             raise DomainError(f"Username '{username}' is already taken.")
@@ -60,7 +94,19 @@ class UserService:
             hashed_password=_pwd_ctx.hash(password),
             role=role,
         )
-        return await self._repo.create(user)
+        created = await self._repo.create(user)
+
+        await _safe_publish(
+            self._event_bus,
+            UserRegistered(
+                user_id=created.id,
+                username=created.username,
+                email=str(created.email),
+                role=created.role.value,
+                auth_provider="local",
+            ),
+        )
+        return created
 
     async def get_user(self, user_id: uuid.UUID) -> User | None:
         """Get a user by ID."""
@@ -79,10 +125,17 @@ class UserService:
         role: Role | None = None,
         is_active: bool | None = None,
     ) -> User:
-        """Partially update a user."""
+        """Partially update a user.
+
+        Emits ``UserRoleAssigned`` when the role changes and
+        ``UserDeactivated`` when the account is disabled.
+        """
         user = await self._repo.get(user_id)
         if user is None:
             raise DomainError(f"User {user_id} not found.")
+
+        previous_role = user.role
+        was_active = user.is_active
 
         if full_name is not None:
             user.full_name = full_name
@@ -94,7 +147,23 @@ class UserService:
             user.is_active = is_active
 
         user.updated_at = datetime.utcnow()
-        return await self._repo.update(user)
+        updated = await self._repo.update(user)
+
+        if role is not None and role != previous_role:
+            await _safe_publish(
+                self._event_bus,
+                UserRoleAssigned(
+                    user_id=updated.id,
+                    previous_role=previous_role.value,
+                    new_role=updated.role.value,
+                ),
+            )
+        if was_active and is_active is False:
+            await _safe_publish(
+                self._event_bus,
+                UserDeactivated(user_id=updated.id, reason="deactivated via update"),
+            )
+        return updated
 
     async def delete_user(
         self,

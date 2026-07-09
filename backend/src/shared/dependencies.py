@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.shared.bootstrap import get_event_bus
 from src.shared.config import get_settings
 from src.user_management.adapters.jwt_auth import JWTAuthAdapter
 from src.user_management.adapters.keycloak_auth import KeycloakAuthAdapter
@@ -24,12 +25,17 @@ async def get_user_repository(
 async def get_keycloak_auth_adapter(
     session: AsyncSession,
 ) -> AsyncGenerator[KeycloakAuthAdapter, None]:
-    """Provide a KeycloakAuthAdapter wired to Keycloak and Postgres user repo."""
+    """Provide a KeycloakAuthAdapter wired to Keycloak and Postgres user repo.
+
+    The application-wide EventBus (when bootstrapped) is injected so that
+    JIT-provisioned accounts emit ``UserRegistered`` domain events.
+    """
     settings = get_settings()
     repo = PostgresUserRepository(session)
     adapter = KeycloakAuthAdapter(
         user_repo=repo,
         settings=settings.keycloak,
+        event_bus=get_event_bus(),
     )
     yield adapter
 
@@ -50,6 +56,7 @@ async def get_auth_service(
         auth_adapter = KeycloakAuthAdapter(
             repo,
             settings=settings.keycloak,
+            event_bus=get_event_bus(),
         )
     else:
         auth_adapter = JWTAuthAdapter(
@@ -65,9 +72,13 @@ async def get_auth_service(
 async def get_user_service(
     session: AsyncSession,
 ) -> AsyncGenerator[UserService, None]:
-    """Provide a UserService wired to Postgres."""
+    """Provide a UserService wired to Postgres and the application EventBus.
+
+    User Management domain events (``UserRegistered``, ``UserRoleAssigned``,
+    ``UserDeactivated``) are published on the bus set during API bootstrap.
+    """
     repo = PostgresUserRepository(session)
-    yield UserService(user_repo=repo)
+    yield UserService(user_repo=repo, event_bus=get_event_bus())
 
 
 async def get_simulation_service():

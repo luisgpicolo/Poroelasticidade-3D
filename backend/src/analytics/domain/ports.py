@@ -13,7 +13,56 @@ from typing import Any, Protocol
 import numpy as np
 import numpy.typing as npt
 
-from .entities import Prediction, SensitivityResult, SurrogateModel, TrainingRun
+from .entities import (
+    Prediction,
+    SensitivityResult,
+    SurrogateModel,
+    TrainingCandidate,
+    TrainingRun,
+)
+
+
+class TrainingCandidatePort(Protocol):
+    """Port for persisting completed simulations as training-data candidates.
+
+    Implementations (in-memory, SQL) store the Analytics context's intent
+    to reuse a completed FEM simulation as surrogate training data.
+    """
+
+    async def add(self, candidate: TrainingCandidate) -> TrainingCandidate:
+        """Persist a new training candidate.
+
+        Args:
+            candidate: The candidate record to store.
+
+        Returns:
+            The stored candidate (with generated fields populated).
+        """
+        ...
+
+    async def get(self, candidate_id: str) -> TrainingCandidate | None:
+        """Retrieve a candidate by its identifier.
+
+        Args:
+            candidate_id: Identifier of the candidate.
+
+        Returns:
+            The candidate, or ``None`` when not found.
+        """
+        ...
+
+    async def list_candidates(
+        self, *, status: str | None = None
+    ) -> list[TrainingCandidate]:
+        """List stored candidates, optionally filtered by status.
+
+        Args:
+            status: When given, only candidates with this status.
+
+        Returns:
+            List of matching candidates ordered by registration time.
+        """
+        ...
 
 
 class MLModelPort(Protocol):

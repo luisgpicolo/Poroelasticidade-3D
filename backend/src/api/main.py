@@ -85,11 +85,39 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Cross-context event handler wiring ---------------------------------
     try:
-        from src.shared.bootstrap import register_cross_context_handlers
+        from src.shared.bootstrap import register_cross_context_handlers, set_event_bus
 
         bus = getattr(app.state, "event_bus", None)
         if bus is not None:
-            register_cross_context_handlers(bus)
+            # Simulation -> Analytics: persist completed simulations as
+            # surrogate-training candidates (SQL-backed when the database
+            # session factory is available; falls back to in-memory).
+            training_collection_service = None
+            try:
+                from src.analytics.adapters.training_candidates import (
+                    SqlTrainingCandidateRepository,
+                )
+                from src.analytics.application.services import (
+                    TrainingDataCollectionService,
+                )
+                from src.shared.database import create_session_factory
+
+                training_collection_service = TrainingDataCollectionService(
+                    SqlTrainingCandidateRepository(create_session_factory())
+                )
+            except Exception:
+                logger.warning(
+                    "SQL training-candidate repository unavailable; "
+                    "using in-memory default",
+                    exc_info=True,
+                )
+
+            app.state.training_collection_service = register_cross_context_handlers(
+                bus, training_collection_service=training_collection_service
+            )
+            # Expose the bus application-wide so dependency providers
+            # (src.shared.dependencies) can publish domain events.
+            set_event_bus(bus)
             logger.info("Cross-context event handlers registered on EventBus")
         else:
             logger.warning(
@@ -108,6 +136,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # --- Shutdown -----------------------------------------------------------
     logger.info("Shutting down Poroelasticidade 3D API...")
+
+    try:
+        from src.shared.bootstrap import set_event_bus
+
+        set_event_bus(None)
+    except Exception:
+        pass
 
     try:
         from src.shared.telemetry import shutdown_telemetry

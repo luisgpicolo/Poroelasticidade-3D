@@ -17,12 +17,20 @@ import numpy.typing as npt
 
 
 class SurrogateModelType(str, Enum):
-    """Supported surrogate model architectures."""
+    """Supported surrogate model architectures.
+
+    Includes both neural operators (FNO, PINN, DeepONet, POD) and the
+    classical regressors trained by the MLOps pipeline (Gaussian Process
+    with Matern kernel, MLP, Random Forest).
+    """
 
     FNO = "fno"
     PINN = "pinn"
     DEEPONET = "deeponet"
     POD = "pod"
+    GAUSSIAN_PROCESS = "gaussian_process"
+    MLP = "mlp"
+    RANDOM_FOREST = "random_forest"
 
 
 class TrainingStatus(str, Enum):
@@ -108,6 +116,32 @@ class Prediction:
     pressure_field: npt.NDArray[np.float64] | None = None
     inference_time_ms: float = 0.0
     created_at: datetime = field(default_factory=datetime.utcnow)
+
+
+@dataclass
+class TrainingCandidate:
+    """A completed simulation registered as candidate training data.
+
+    When the Simulation context publishes a ``SimulationCompletedContract``,
+    the Analytics context records the simulation as a candidate sample for
+    future surrogate training datasets. The candidate is persisted through
+    ``TrainingCandidatePort`` so the intent is observable and testable.
+
+    Attributes:
+        id: Unique identifier of the candidate record.
+        simulation_id: Identifier of the completed simulation.
+        elapsed_seconds: Wall-clock time of the FEM run [s].
+        result_summary: Summary statistics of the simulation results.
+        status: Candidate lifecycle status ("pending", "ingested", "rejected").
+        registered_at: When the candidate was recorded.
+    """
+
+    id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    simulation_id: str = ""
+    elapsed_seconds: float = 0.0
+    result_summary: dict[str, Any] = field(default_factory=dict)
+    status: str = "pending"
+    registered_at: datetime = field(default_factory=datetime.utcnow)
 
 
 @dataclass

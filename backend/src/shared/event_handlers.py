@@ -5,21 +5,31 @@ events from one context and invoking operations in another. They translate
 between contexts using the published contracts defined in ``contracts.py``,
 ensuring no direct coupling between bounded-context internals.
 
-All handlers are async functions that accept a single ``DomainEvent`` argument
-and are registered with the ``EventBus`` during application bootstrap.
+All handlers are async functions that accept a single event argument and are
+registered with the ``EventBus`` during application bootstrap
+(``src.shared.bootstrap``).
+
+The ``SimulationCompleted -> Analytics`` integration is real: the handler
+built by ``make_simulation_completed_analytics_handler`` translates the
+event into a ``SimulationCompletedContract`` and calls the Analytics
+application service, which persists the simulation as a surrogate-training
+candidate through ``TrainingCandidatePort`` (observable side effect, not a
+log stub).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from src.shared.contracts import (
-    AnalyticsResultContract,
     SimulationCompletedContract,
+    SurrogateModelTrainedContract,
     UserNotificationContract,
 )
+from src.shared.events import DomainEvent
 from src.simulation.domain.events import (
-    DomainEvent,
     SimulationCompleted,
     SimulationFailed,
 )
@@ -28,18 +38,62 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# SimulationCompleted -> Analytics context
+# SimulationCompleted -> Analytics context (real handler factory)
 # ---------------------------------------------------------------------------
 
-async def on_simulation_completed_trigger_analytics(event: DomainEvent) -> None:
-    """When a simulation completes, notify the Analytics context.
+def make_simulation_completed_analytics_handler(
+    training_collection_service: Any,
+) -> Callable[[DomainEvent], Coroutine[Any, Any, None]]:
+    """Build the handler that feeds completed simulations to Analytics.
 
-    This handler translates the ``SimulationCompleted`` domain event into a
-    ``SimulationCompletedContract`` and logs the trigger for surrogate model
-    training and sensitivity analysis. In a full implementation, this would
-    invoke the ``SurrogateTrainingService`` and ``SensitivityService``.
+    The handler translates ``SimulationCompleted`` into a
+    ``SimulationCompletedContract`` (published language) and calls
+    ``TrainingDataCollectionService.register_completed_simulation`` so the
+    simulation is persisted as a surrogate-training candidate.
+
+    Args:
+        training_collection_service: An Analytics
+            ``TrainingDataCollectionService`` instance.
+
+    Returns:
+        An async event handler suitable for ``EventBus.subscribe``.
     """
-    assert isinstance(event, SimulationCompleted)
+
+    async def on_simulation_completed_register_training_candidate(
+        event: DomainEvent,
+    ) -> None:
+        if not isinstance(event, SimulationCompleted):
+            return
+
+        contract = SimulationCompletedContract(
+            simulation_id=event.simulation_id,
+            elapsed_seconds=event.elapsed_seconds,
+            result_summary=event.result_summary,
+        )
+        candidate = await training_collection_service.register_completed_simulation(
+            contract
+        )
+        logger.info(
+            "Analytics registered training candidate %s for simulation %s "
+            "(elapsed=%.1fs)",
+            candidate.id,
+            contract.simulation_id,
+            contract.elapsed_seconds,
+        )
+
+    return on_simulation_completed_register_training_candidate
+
+
+async def on_simulation_completed_trigger_analytics(event: DomainEvent) -> None:
+    """Translate ``SimulationCompleted`` into the Analytics published contract.
+
+    Kept as a lightweight, dependency-free handler for observability. The
+    persisted side effect (training-candidate registration) is performed by
+    the handler returned from ``make_simulation_completed_analytics_handler``,
+    registered in ``src.shared.bootstrap``.
+    """
+    if not isinstance(event, SimulationCompleted):
+        return
 
     contract = SimulationCompletedContract(
         simulation_id=event.simulation_id,
@@ -54,10 +108,6 @@ async def on_simulation_completed_trigger_analytics(event: DomainEvent) -> None:
         contract.elapsed_seconds,
     )
 
-    # In production this would call:
-    #   await surrogate_training_service.queue_training(contract)
-    #   await sensitivity_service.queue_analysis(contract)
-
 
 # ---------------------------------------------------------------------------
 # SimulationCompleted -> Visualization context
@@ -70,7 +120,8 @@ async def on_simulation_completed_trigger_visualization(event: DomainEvent) -> N
     ``SimulationCompletedContract`` and initiates visualization data
     preparation (thumbnail, glTF export, streaming data).
     """
-    assert isinstance(event, SimulationCompleted)
+    if not isinstance(event, SimulationCompleted):
+        return
 
     contract = SimulationCompletedContract(
         simulation_id=event.simulation_id,
@@ -101,7 +152,8 @@ async def on_simulation_failed_notify_user(event: DomainEvent) -> None:
     Translates ``SimulationFailed`` into a ``UserNotificationContract`` for
     the User Management context to deliver (email, in-app notification, etc.).
     """
-    assert isinstance(event, SimulationFailed)
+    if not isinstance(event, SimulationFailed):
+        return
 
     notification = UserNotificationContract(
         simulation_id=event.simulation_id,
@@ -123,34 +175,28 @@ async def on_simulation_failed_notify_user(event: DomainEvent) -> None:
 
 
 # ---------------------------------------------------------------------------
-# SurrogateModelTrained (Analytics) -> Simulation metadata update
+# SurrogateModelTrainedContract (Analytics) -> Simulation metadata update
 # ---------------------------------------------------------------------------
 
-async def on_surrogate_trained_update_simulation(event: DomainEvent) -> None:
+async def on_surrogate_trained_update_simulation(event: Any) -> None:
     """When a surrogate model is trained, update the related simulation metadata.
 
-    Translates ``SurrogateTrainingCompleted`` into an ``AnalyticsResultContract``
-    and updates the simulation with the surrogate model information.
+    Consumes the ``SurrogateModelTrainedContract`` published by the
+    Analytics context (see ``src.analytics.application.event_publishers``).
+    This module never imports analytics-internal domain events.
     """
-    from src.analytics.domain.events import SurrogateTrainingCompleted
-
-    assert isinstance(event, SurrogateTrainingCompleted)
-
-    contract = AnalyticsResultContract(
-        result_type="surrogate_trained",
-        model_id=event.model_id,
-        metrics=event.metrics,
-    )
+    if not isinstance(event, SurrogateModelTrainedContract):
+        return
 
     logger.info(
         "Simulation metadata update triggered: surrogate model %s trained "
         "(metrics: %s)",
-        contract.model_id,
-        contract.metrics,
+        event.model_id,
+        event.metrics,
     )
 
     # In production this would call:
     #   await simulation_repository.update_metadata(
-    #       simulation_id=contract.simulation_id,
-    #       metadata={"surrogate_model_id": contract.model_id, **contract.metrics},
+    #       simulation_id=...,
+    #       metadata={"surrogate_model_id": event.model_id, **event.metrics},
     #   )

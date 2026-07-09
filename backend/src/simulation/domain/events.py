@@ -12,58 +12,34 @@ round-trip to support JSON serialisation in the Event Store.
 from __future__ import annotations
 
 import uuid
-from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
 from typing import Any
 
 # ---------------------------------------------------------------------------
-# Base event
+# Base event (shared kernel)
 # ---------------------------------------------------------------------------
+# The ``DomainEvent`` base class now lives in ``src.shared.events`` so that
+# the other bounded contexts (analytics, visualization, user_management) no
+# longer depend on the Simulation context internals. The import below is a
+# deliberate backwards-compatible re-export: existing consumers and persisted
+# Event Store rows that reference ``src.simulation.domain.events.DomainEvent``
+# keep working unchanged.
+from src.shared.events import DomainEvent
 
-@dataclass(frozen=True)
-class DomainEvent:
-    """Base class for all domain events.
-
-    Provides a common structure with ``event_id``, ``timestamp``, and
-    serialisation helpers used by the Event Store.
-    """
-
-    event_id: uuid.UUID = field(default_factory=uuid.uuid4)
-    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialise the event to a JSON-compatible dictionary."""
-        data = asdict(self)
-        # Convert non-serialisable types
-        for key, value in data.items():
-            if isinstance(value, uuid.UUID):
-                data[key] = str(value)
-            elif isinstance(value, datetime):
-                data[key] = value.isoformat()
-        return data
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> DomainEvent:
-        """Reconstruct an event from a dictionary.
-
-        Sub-classes should override this if they contain complex nested types.
-        """
-        converted = dict(data)
-        # Attempt UUID conversion for fields ending with ``_id``
-        for key in list(converted.keys()):
-            if key.endswith("_id") and isinstance(converted[key], str):
-                try:
-                    converted[key] = uuid.UUID(converted[key])
-                except ValueError:
-                    pass
-            if key == "timestamp" and isinstance(converted[key], str):
-                converted[key] = datetime.fromisoformat(converted[key])
-        return cls(**converted)
-
-    @property
-    def event_type(self) -> str:
-        """Return the fully-qualified event type name."""
-        return self.__class__.__name__
+__all__ = [
+    "DomainEvent",  # re-exported from src.shared.events (backwards compat)
+    "SimulationCreated",
+    "SimulationStarted",
+    "SimulationProgressUpdated",
+    "SimulationCompleted",
+    "SimulationFailed",
+    "SimulationCancelled",
+    "MeshGenerated",
+    "BoundaryConditionsApplied",
+    "SolverStepCompleted",
+    "TimeStepCompleted",
+    "SIMULATION_EVENT_REGISTRY",
+]
 
 
 # ---------------------------------------------------------------------------

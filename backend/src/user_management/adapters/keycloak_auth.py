@@ -101,9 +101,11 @@ class KeycloakAuthAdapter(AuthPort):
         self,
         user_repo: UserRepositoryPort,
         settings: KeycloakSettings | None = None,
+        event_bus: Any | None = None,
     ) -> None:
         self._user_repo = user_repo
         self._settings = settings or get_settings().keycloak
+        self._event_bus = event_bus
         self._jwks_cache = JWKSCache(
             jwks_url=self._settings.jwks_url,
             ttl=self._settings.jwks_cache_ttl,
@@ -197,7 +199,29 @@ class KeycloakAuthAdapter(AuthPort):
             role=token_role,
             is_active=True,
         )
-        return await self._user_repo.create(user)
+        created = await self._user_repo.create(user)
+
+        # Emit the UserRegistered domain event for JIT-provisioned accounts.
+        if self._event_bus is not None:
+            try:
+                from src.user_management.domain.events import UserRegistered
+
+                await self._event_bus.publish(
+                    UserRegistered(
+                        user_id=created.id,
+                        username=created.username,
+                        email=str(created.email),
+                        role=created.role.value,
+                        auth_provider="keycloak",
+                    )
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to publish UserRegistered for JIT-provisioned user %s",
+                    created.id,
+                )
+
+        return created
 
     # ------------------------------------------------------------------
     # Internal helpers

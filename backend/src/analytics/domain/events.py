@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from src.simulation.domain.events import DomainEvent
+from src.shared.events import DomainEvent
 
 # ---------------------------------------------------------------------------
 # Surrogate training events
