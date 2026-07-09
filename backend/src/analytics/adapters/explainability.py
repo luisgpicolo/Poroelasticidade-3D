@@ -9,19 +9,20 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 from typing import Any
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Ensure the solver package is importable
+# Filesystem location of the solver package (used only to resolve the
+# default model artefact directory). The solver code itself is imported
+# as a regular package (``from solver.model_explainability import ...``),
+# same pattern as src/simulation/adapters/fenicsx_solver.py — no sys.path
+# manipulation.
 _SOLVER_DIR = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "solver")
 )
-if _SOLVER_DIR not in sys.path:
-    sys.path.insert(0, _SOLVER_DIR)
 
 
 class ExplainabilityAdapter:
@@ -43,7 +44,7 @@ class ExplainabilityAdapter:
 
     def _build_wrapper(self) -> Any:
         """Create a ``SklearnWrapper`` from the solver module."""
-        from model_explainability import SklearnWrapper
+        from solver.model_explainability import SklearnWrapper
 
         return SklearnWrapper(self._model_dir)
 
@@ -52,7 +53,7 @@ class ExplainabilityAdapter:
         """Return background data for SHAP (use *X* or synthetic fallback)."""
         if X is not None and X.shape[0] > 0:
             return X
-        from model_explainability import load_background_data
+        from solver.model_explainability import load_background_data
 
         return load_background_data("")
 
@@ -77,7 +78,7 @@ class ExplainabilityAdapter:
             Dictionary with ``shap_values``, ``feature_importance``,
             ``expected_values``, ``feature_names``, and ``target_names``.
         """
-        from model_explainability import SHAPAnalyser
+        from solver.model_explainability import SHAPAnalyser
 
         wrapper = self._build_wrapper()
         bg = self._make_background(background)
@@ -113,7 +114,7 @@ class ExplainabilityAdapter:
             Dictionary with ``target``, ``local_prediction``,
             ``feature_weights``, ``intercept``, and ``r2_score``.
         """
-        from model_explainability import LIMEAnalyser
+        from solver.model_explainability import LIMEAnalyser
 
         wrapper = self._build_wrapper()
         bg = self._make_background(background)
@@ -145,7 +146,7 @@ class ExplainabilityAdapter:
         Returns:
             List of file paths to the generated PNG images.
         """
-        from model_explainability import SHAPAnalyser
+        from solver.model_explainability import SHAPAnalyser
 
         wrapper = self._build_wrapper()
         bg = self._make_background(background)

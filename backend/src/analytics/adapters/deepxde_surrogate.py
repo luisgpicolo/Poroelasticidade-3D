@@ -9,12 +9,6 @@ from __future__ import annotations
 
 import io
 import logging
-import os
-
-# ---------------------------------------------------------------------------
-# Import FNO architecture and physics loss from solver module
-# ---------------------------------------------------------------------------
-import sys
 import time
 import uuid
 from datetime import datetime
@@ -34,15 +28,38 @@ from ..domain.entities import (
     TrainingStatus,
 )
 
-_SOLVER_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "..", "solver")
-)
-if _SOLVER_DIR not in sys.path:
-    sys.path.insert(0, _SOLVER_DIR)
-
-from fno_model import FNO1d  # noqa: E402
-
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Import the FNO architecture from the solver package; flag availability.
+# Same pattern as src/simulation/adapters/fenicsx_solver.py — no sys.path
+# manipulation, the ``solver`` package is imported like any other module.
+# ---------------------------------------------------------------------------
+
+_FNO_AVAILABLE = True
+try:
+    from solver.fno_model import FNO1d
+except ImportError:
+    _FNO_AVAILABLE = False
+    FNO1d = None  # type: ignore[assignment, misc]
+    logger.warning(
+        "solver.fno_model not importable — FNO training/inference in "
+        "DeepXDESurrogate is unavailable."
+    )
+
+
+def is_fno_available() -> bool:
+    """Return True when the solver FNO architecture is importable."""
+    return _FNO_AVAILABLE
+
+
+def _require_fno() -> None:
+    """Raise a clear error when the FNO architecture is missing."""
+    if not _FNO_AVAILABLE:
+        raise RuntimeError(
+            "solver.fno_model.FNO1d is not importable; install the backend "
+            "'solver' package to use FNO surrogates."
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -75,6 +92,7 @@ class FNO1dMCDropout(nn.Module):
         dropout_p: float = 0.1,
     ) -> None:
         super().__init__()
+        _require_fno()
         self.in_channels = in_channels
         self.out_channels = out_channels
         self.modes = modes
@@ -505,6 +523,7 @@ class DeepXDESurrogate:
         cfg = checkpoint.get("config", {})
 
         if model_type == "fno":
+            _require_fno()
             use_mc = checkpoint.get("mc_dropout", False)
             if use_mc:
                 model = FNO1dMCDropout(

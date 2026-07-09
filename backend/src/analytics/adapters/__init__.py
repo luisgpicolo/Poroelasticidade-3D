@@ -6,10 +6,18 @@ and uncertainty quantification (GP posterior, MC-Dropout).
 """
 
 from .explainability import ExplainabilityAdapter
+from .sklearn_surrogate import SklearnSurrogateAdapter
+from .training_candidates import (
+    InMemoryTrainingCandidateRepository,
+    SqlTrainingCandidateRepository,
+)
 from .uncertainty import FNOUncertaintyAdapter, GPUncertaintyAdapter
 
 __all__ = [
     "ExplainabilityAdapter",
     "FNOUncertaintyAdapter",
     "GPUncertaintyAdapter",
+    "InMemoryTrainingCandidateRepository",
+    "SklearnSurrogateAdapter",
+    "SqlTrainingCandidateRepository",
 ]

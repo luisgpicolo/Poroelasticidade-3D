@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -20,11 +19,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Filesystem location of the solver package (used only to resolve the
+# default model artefact directory — no sys.path manipulation).
 _SOLVER_DIR = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "solver")
 )
-if _SOLVER_DIR not in sys.path:
-    sys.path.insert(0, _SOLVER_DIR)
 
 # Target names must match those used in surrogate_model.py training
 _GP_TARGET_NAMES = ["max_displacement", "max_pressure", "consolidation_time"]
