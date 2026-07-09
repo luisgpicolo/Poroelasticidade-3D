@@ -114,7 +114,9 @@ class TestTerzaghiConvergence:
         params = {
             "material": mat,
             "geometry": {"lx": self.H, "ly": self.H, "lz": self.H},
-            "mesh": {"element_type": element_type, "n_elements": [n_elements, 1, 1]},
+            # Refinement must follow the physics: consolidation is 1-D in z
+            # (drained bottom z=0, load in z), so refine the z direction.
+            "mesh": {"element_type": element_type, "n_elements": [1, 1, n_elements]},
             "time": {"T": T, "num_steps": num_steps, "dt": T / num_steps},
             "loading": {"P0": self.P0},
         }
