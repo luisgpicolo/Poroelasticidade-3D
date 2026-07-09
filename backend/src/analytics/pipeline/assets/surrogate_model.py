@@ -79,14 +79,20 @@ def trained_surrogate_models(
         [permeability, young_modulus, biot_coefficient, porosity, poisson_ratio]
     The targets are:
         [max_displacement, max_pressure, consolidation_time]
+
+    Estimator construction and metric computation are shared with the
+    hexagonal adapter (``src.analytics.adapters.sklearn_surrogate``) so the
+    hyperparameters are defined in a single place.
     """
-    from sklearn.ensemble import RandomForestRegressor
-    from sklearn.gaussian_process import GaussianProcessRegressor
-    from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
-    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
     from sklearn.model_selection import train_test_split
-    from sklearn.neural_network import MLPRegressor
     from sklearn.preprocessing import StandardScaler
+
+    from src.analytics.adapters.sklearn_surrogate import (
+        build_gp_regressor,
+        build_mlp_regressor,
+        build_random_forest_regressor,
+        compute_regression_metrics,
+    )
 
     target_names = ["max_displacement", "max_pressure", "consolidation_time"]
 
@@ -122,9 +128,6 @@ def trained_surrogate_models(
 
     fem_baseline_ms, fem_baseline_source = _load_fem_baseline_ms()
     context.log.info("FEM speedup baseline: %s", fem_baseline_source)
-
-    def _gp_kernel():
-        return ConstantKernel(1.0) * Matern(length_scale=1.0, nu=2.5) + WhiteKernel(0.1)
 
     # ── Model definitions ────────────────────────────────────────────
     model_specs: dict[str, dict[str, Any]] = {
@@ -199,17 +202,15 @@ def trained_surrogate_models(
             t0 = time.perf_counter()
 
             # ── Train ────────────────────────────────────────────
+            # Estimators come from the shared builders in
+            # src.analytics.adapters.sklearn_surrogate (single source of
+            # hyperparameters for pipeline + hexagonal adapter).
             if name == "gaussian_process":
                 predictions = np.zeros_like(Y_test)
                 predictions_val = np.zeros_like(Y_val)
                 per_target_models = []
                 for t_idx in range(len(target_names)):
-                    gp = GaussianProcessRegressor(
-                        kernel=_gp_kernel(),
-                        n_restarts_optimizer=5,
-                        random_state=42,
-                        normalize_y=True,
-                    )
+                    gp = build_gp_regressor()
                     gp.fit(X_train_s, Y_train[:, t_idx])
                     predictions_val[:, t_idx] = gp.predict(X_val_s)
                     predictions[:, t_idx] = gp.predict(X_test_s)
@@ -218,17 +219,7 @@ def trained_surrogate_models(
                 train_time = time.perf_counter() - t0
 
             elif name == "mlp_neural_network":
-                model_obj = MLPRegressor(
-                    hidden_layer_sizes=(128, 64, 32),
-                    activation="relu",
-                    solver="adam",
-                    max_iter=2000,
-                    random_state=42,
-                    early_stopping=True,
-                    validation_fraction=0.15,
-                    learning_rate="adaptive",
-                    learning_rate_init=0.001,
-                )
+                model_obj = build_mlp_regressor()
                 model_obj.fit(X_train_s, Y_train_s)
                 train_time = time.perf_counter() - t0
                 predictions_val = scaler_Y.inverse_transform(model_obj.predict(X_val_s))
@@ -240,13 +231,7 @@ def trained_surrogate_models(
                         run.log_metric("train_loss", loss_val, step=step)
 
             else:  # random_forest
-                model_obj = RandomForestRegressor(
-                    n_estimators=200,
-                    max_depth=20,
-                    min_samples_split=3,
-                    random_state=42,
-                    n_jobs=-1,
-                )
+                model_obj = build_random_forest_regressor()
                 model_obj.fit(X_train_s, Y_train)
                 train_time = time.perf_counter() - t0
                 predictions_val = model_obj.predict(X_val_s)
@@ -259,42 +244,35 @@ def trained_surrogate_models(
             val_r2_values = []
 
             for t_idx, t_name in enumerate(target_names):
-                y_true = Y_test[:, t_idx]
-                y_pred = predictions[:, t_idx]
-
-                r2_val = float(r2_score(y_true, y_pred))
-                mae_val = float(mean_absolute_error(y_true, y_pred))
-                mse_val = float(mean_squared_error(y_true, y_pred))
-                rmse_val = float(np.sqrt(mse_val))
-
+                test_m = compute_regression_metrics(
+                    Y_test[:, t_idx], predictions[:, t_idx]
+                )
                 metrics_per_target[t_name] = {
-                    "r2": round(r2_val, 6),
-                    "mae": round(mae_val, 8),
-                    "mse": round(mse_val, 8),
-                    "rmse": round(rmse_val, 8),
+                    "r2": round(test_m["r2"], 6),
+                    "mae": round(test_m["mae"], 8),
+                    "mse": round(test_m["mse"], 8),
+                    "rmse": round(test_m["rmse"], 8),
                 }
-                r2_values.append(r2_val)
+                r2_values.append(test_m["r2"])
 
                 # Validation metrics (used for model selection)
-                y_true_v = Y_val[:, t_idx]
-                y_pred_v = predictions_val[:, t_idx]
-                r2_v = float(r2_score(y_true_v, y_pred_v))
-                mae_v = float(mean_absolute_error(y_true_v, y_pred_v))
-                rmse_v = float(np.sqrt(mean_squared_error(y_true_v, y_pred_v)))
+                val_m = compute_regression_metrics(
+                    Y_val[:, t_idx], predictions_val[:, t_idx]
+                )
                 val_metrics_per_target[t_name] = {
-                    "r2": round(r2_v, 6),
-                    "mae": round(mae_v, 8),
-                    "rmse": round(rmse_v, 8),
+                    "r2": round(val_m["r2"], 6),
+                    "mae": round(val_m["mae"], 8),
+                    "rmse": round(val_m["rmse"], 8),
                 }
-                val_r2_values.append(r2_v)
+                val_r2_values.append(val_m["r2"])
 
                 # Log per-target metrics to MLflow
-                run.log_metric(f"r2_{t_name}", r2_val)
-                run.log_metric(f"mae_{t_name}", mae_val)
-                run.log_metric(f"mse_{t_name}", mse_val)
-                run.log_metric(f"rmse_{t_name}", rmse_val)
-                run.log_metric(f"val_r2_{t_name}", r2_v)
-                run.log_metric(f"val_rmse_{t_name}", rmse_v)
+                run.log_metric(f"r2_{t_name}", test_m["r2"])
+                run.log_metric(f"mae_{t_name}", test_m["mae"])
+                run.log_metric(f"mse_{t_name}", test_m["mse"])
+                run.log_metric(f"rmse_{t_name}", test_m["rmse"])
+                run.log_metric(f"val_r2_{t_name}", val_m["r2"])
+                run.log_metric(f"val_rmse_{t_name}", val_m["rmse"])
 
             avg_r2 = float(np.mean(r2_values))
             avg_val_r2 = float(np.mean(val_r2_values))
