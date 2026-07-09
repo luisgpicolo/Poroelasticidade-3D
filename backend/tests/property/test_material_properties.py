@@ -21,6 +21,8 @@ except ImportError:
 if not HAS_HYPOTHESIS:
     pytest.skip("hypothesis not installed", allow_module_level=True)
 
+pytestmark = pytest.mark.hypothesis
+
 # -- Strategies for valid material parameter ranges --
 
 # Poisson ratio: (0, 0.5) exclusive

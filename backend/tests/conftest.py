@@ -16,7 +16,7 @@ from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 
 from src.analytics.domain.entities import (
     SurrogateModel,
@@ -70,6 +70,29 @@ except ImportError:
     HAS_HYPOTHESIS = False
 
 
+def _docker_available() -> bool:
+    """Return True when a Docker daemon is reachable.
+
+    Testcontainers needs a live daemon, not just the installed package;
+    without this check the container-backed tests would error out
+    (instead of skipping) on machines where Docker is not running.
+    """
+    try:
+        import docker
+
+        client = docker.from_env()
+        try:
+            client.ping()
+        finally:
+            client.close()
+        return True
+    except Exception:
+        return False
+
+
+HAS_DOCKER = _docker_available()
+
+
 # ---------------------------------------------------------------------------
 # Skip markers
 # ---------------------------------------------------------------------------
@@ -80,18 +103,18 @@ requires_fenicsx = pytest.mark.skipif(
 )
 
 requires_testcontainers_pg = pytest.mark.skipif(
-    not HAS_TESTCONTAINERS_PG,
-    reason="testcontainers[postgres] not installed",
+    not (HAS_TESTCONTAINERS_PG and HAS_DOCKER),
+    reason="testcontainers[postgres] not installed or Docker daemon unavailable",
 )
 
 requires_testcontainers_redis = pytest.mark.skipif(
-    not HAS_TESTCONTAINERS_REDIS,
-    reason="testcontainers[redis] not installed",
+    not (HAS_TESTCONTAINERS_REDIS and HAS_DOCKER),
+    reason="testcontainers[redis] not installed or Docker daemon unavailable",
 )
 
 requires_testcontainers_minio = pytest.mark.skipif(
-    not HAS_TESTCONTAINERS_MINIO,
-    reason="testcontainers[minio] not installed",
+    not (HAS_TESTCONTAINERS_MINIO and HAS_DOCKER),
+    reason="testcontainers[minio] not installed or Docker daemon unavailable",
 )
 
 requires_hypothesis = pytest.mark.skipif(
@@ -240,19 +263,25 @@ def mock_redis() -> MagicMock:
 
 
 @pytest.fixture()
-async def async_client() -> AsyncGenerator[AsyncClient, None]:
-    """Create an async HTTP client against the FastAPI app.
+def fastapi_app():
+    """Build a fresh FastAPI application instance for a single test.
 
-    NOTE: Uncomment and update the import once the FastAPI app instance exists.
+    A per-test instance keeps ``dependency_overrides`` isolated between
+    tests. ``ASGITransport`` never runs the lifespan, so no external
+    infrastructure (PostgreSQL, Redis, MinIO) is touched; endpoints that
+    require those services must override their dependencies.
     """
-    # from src.api.main import app
-    #
-    # transport = ASGITransport(app=app)
-    # async with AsyncClient(transport=transport, base_url="http://test") as client:
-    #     yield client
+    from src.api.main import create_app
 
-    # Placeholder until the app is wired up
-    yield AsyncClient(base_url="http://test")  # type: ignore[arg-type]
+    return create_app()
+
+
+@pytest.fixture()
+async def async_client(fastapi_app) -> AsyncGenerator[AsyncClient, None]:
+    """Async HTTP client bound to the real FastAPI app via ASGITransport."""
+    transport = ASGITransport(app=fastapi_app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
 
 
 # ---------------------------------------------------------------------------
@@ -302,8 +331,8 @@ def postgres_url():
 
     Skipped if testcontainers[postgres] is not installed.
     """
-    if not HAS_TESTCONTAINERS_PG:
-        pytest.skip("testcontainers[postgres] not installed")
+    if not (HAS_TESTCONTAINERS_PG and HAS_DOCKER):
+        pytest.skip("testcontainers[postgres] not installed or Docker daemon unavailable")
 
     from testcontainers.postgres import PostgresContainer
 
@@ -318,8 +347,8 @@ def redis_url():
 
     Skipped if testcontainers[redis] is not installed.
     """
-    if not HAS_TESTCONTAINERS_REDIS:
-        pytest.skip("testcontainers[redis] not installed")
+    if not (HAS_TESTCONTAINERS_REDIS and HAS_DOCKER):
+        pytest.skip("testcontainers[redis] not installed or Docker daemon unavailable")
 
     from testcontainers.redis import RedisContainer
 
@@ -334,8 +363,8 @@ def minio_url():
 
     Skipped if testcontainers[minio] is not installed.
     """
-    if not HAS_TESTCONTAINERS_MINIO:
-        pytest.skip("testcontainers[minio] not installed")
+    if not (HAS_TESTCONTAINERS_MINIO and HAS_DOCKER):
+        pytest.skip("testcontainers[minio] not installed or Docker daemon unavailable")
 
     from testcontainers.minio import MinioContainer
 

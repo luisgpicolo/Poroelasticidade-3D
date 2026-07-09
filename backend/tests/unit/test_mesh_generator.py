@@ -7,6 +7,7 @@ import pytest
 from tests.conftest import requires_fenicsx
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestMeshGenerator:
     """Test the mesh_generator.create_box_mesh function."""

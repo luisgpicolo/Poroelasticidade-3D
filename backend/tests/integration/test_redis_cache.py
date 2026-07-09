@@ -13,7 +13,10 @@ import pytest
 
 from tests.conftest import requires_testcontainers_redis
 
+pytestmark = pytest.mark.integration
 
+
+@pytest.mark.containers
 @requires_testcontainers_redis
 class TestRedisCache:
     """Test Redis caching operations against a real Redis instance."""

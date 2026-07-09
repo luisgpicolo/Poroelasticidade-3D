@@ -50,8 +50,8 @@ fem-dataset: ## Generate the FEniCSx FEM training dataset inside the worker imag
 # Testing
 # ---------------------------------------------------------------------------
 
-test: ## Run backend and frontend tests
-	cd backend && pytest -v
+test: ## Run backend (with coverage) and frontend tests
+	cd backend && pytest -q --cov=src --cov-report=term
 	cd frontend && npm test
 
 # ---------------------------------------------------------------------------

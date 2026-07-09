@@ -25,6 +25,8 @@ except ImportError:
 API_BASE = "http://localhost:8000/api/v1"
 WS_BASE = "ws://localhost:8000/api/v1"
 
+pytestmark = pytest.mark.e2e
+
 
 def _api_available() -> bool:
     if not HAS_DEPS:

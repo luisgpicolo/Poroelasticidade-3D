@@ -8,10 +8,12 @@ Tests:
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from tests.conftest import requires_fenicsx
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestMassConservation:
     """Verify that the Biot solver conserves fluid mass."""

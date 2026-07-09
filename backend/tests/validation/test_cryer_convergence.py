@@ -245,6 +245,7 @@ class TestCryerAnalytical:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestCryerConvergence:
     """Compare FEM vs Cryer 3D spherical analytical solution."""

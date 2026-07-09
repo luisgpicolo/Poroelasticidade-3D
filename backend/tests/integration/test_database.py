@@ -14,7 +14,10 @@ import pytest
 
 from tests.conftest import requires_testcontainers_pg
 
+pytestmark = pytest.mark.integration
 
+
+@pytest.mark.containers
 @requires_testcontainers_pg
 class TestDatabaseIntegration:
     """Test SQLAlchemy models against a real PostgreSQL instance."""

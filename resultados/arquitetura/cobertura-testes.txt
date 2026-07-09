@@ -1,0 +1,61 @@
+Cobertura de testes do backend — Fase 3 (validação arquitetural)
+=================================================================
+Data: 2026-07-09
+Ambiente: container python:3.12-slim (WSL/Docker), pip install -e ".[dev]" + aiosqlite
+          SEM FEniCSx/DOLFINx, SEM PostgreSQL/Redis/MinIO, SEM Docker-in-Docker,
+          SEM hypothesis/torch — comprova o critério do TCC: os testes unitários
+          do domínio executam sem FEniCSx instalado e sem infraestrutura externa.
+
+Comando executado
+-----------------
+wsl -d poro3d -u root bash -c 'docker run --rm \
+  -v /mnt/d/Projetos/Poroelasticidade-3D/backend:/app -w /app python:3.12-slim \
+  bash -lc "pip install -q -e .[dev] aiosqlite && \
+            pytest -q --cov=src --cov-report=term"'
+
+Resultado da suíte
+------------------
+313 passed, 59 skipped, 6 xfailed, 2 xpassed, 11 warnings in 68.40s
+- 0 falhas: suíte completa verde.
+- skips automáticos: FEniCSx ausente (validação Terzaghi/Mandel/Cryer, malha),
+  testcontainers sem daemon Docker (PostgreSQL/Redis/MinIO), hypothesis ausente,
+  stack docker-compose ausente (e2e full-workflow/websocket).
+
+Cobertura (coverage.py, source=src)
+-----------------------------------
+TOTAL: 8133 statements, 5729 miss -> 29.6%
+
+Módulos centrais da validação arquitetural:
+  src/shared/contracts.py                 100.0%   (published language entre contextos)
+  src/shared/cqrs.py                      100.0%   (read model CQRS)
+  src/simulation/domain/events.py         100.0%   (eventos de domínio)
+  src/simulation/domain/ports.py          100.0%   (ports hexagonais)
+  src/simulation/domain/entities.py        94.7%   (agregado Simulation)
+  src/simulation/adapters/solver_factory.py 95.8%  (Factory/Strategy do solver)
+  src/simulation/adapters/analytical_solver.py 88.3%
+  src/shared/event_store.py                85.6%   (Event Store, concorrência otimista)
+  src/shared/events.py                     84.2%   (base DomainEvent compartilhada)
+  src/shared/bootstrap.py                  82.1%   (wiring cross-context)
+  src/shared/event_bus.py                  70.1%   (EventBus in-process + caminho Redis)
+  src/shared/event_handlers.py             68.6%
+(0% concentra-se em adapters de infraestrutura que exigem serviços externos:
+ celery_tasks, minio, pubsub, telemetry, websocket_manager etc.)
+
+Markers pytest registrados (pyproject.toml [tool.pytest.ini_options])
+---------------------------------------------------------------------
+fenicsx, containers, hypothesis, integration, e2e
+
+Verificação de seleção por marker (pytest --collect-only, mesmo container):
+  suíte completa ..................................... 378 testes coletados
+  -m "not fenicsx" ................................... 349/378 (29 deselected)
+  -m "not (fenicsx or containers or hypothesis
+           or integration or e2e)" ................... 299/378 (79 deselected)
+
+Observações
+-----------
+- EventStore testado com SQLite assíncrono (aiosqlite): a tabela domain_events
+  usa apenas tipos portáveis. O read model (tabela simulations, JSONB/UUID) tem
+  testes de integração marcados com "containers" (skip automático sem Docker)
+  e testes unitários de projeção sem banco (sessão fake).
+- Fixture async_client agora instancia o app FastAPI real via ASGITransport
+  (sem lifespan => sem infraestrutura); e2e/test_api_health roda sem stack.

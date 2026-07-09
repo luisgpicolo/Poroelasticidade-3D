@@ -82,6 +82,7 @@ def compute_poroelastic_params(E, nu, k, alpha, phi, mu_f, K_f=2.2e9, K_s=36e9):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestTerzaghiConvergence:
     """Compare FEM solution against Terzaghi analytical for 1D column."""

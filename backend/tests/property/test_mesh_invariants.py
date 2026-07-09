@@ -30,6 +30,8 @@ if not HAS_HYPOTHESIS or not HAS_FENICSX:
         _reason.append("FEniCSx not installed")
     pytest.skip("; ".join(_reason), allow_module_level=True)
 
+pytestmark = [pytest.mark.hypothesis, pytest.mark.fenicsx]
+
 
 # Strategies for mesh dimensions and element counts
 dim_strategy = st.floats(min_value=0.1, max_value=100.0, allow_nan=False, allow_infinity=False)

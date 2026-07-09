@@ -18,6 +18,8 @@ from src.simulation.domain.entities import (
 )
 from tests.conftest import make_simulation
 
+pytestmark = pytest.mark.integration
+
 # =========================================================================
 # Simulation creation flow
 # =========================================================================

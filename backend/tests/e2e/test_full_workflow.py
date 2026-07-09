@@ -42,6 +42,8 @@ skip_no_api = pytest.mark.skipif(
     reason="API not available (is Docker Compose running?)",
 )
 
+pytestmark = pytest.mark.e2e
+
 
 @skip_no_api
 class TestFullWorkflow:

@@ -235,6 +235,7 @@ class TestMandelAnalytical:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestMandelConvergence:
     """Compare FEM vs Mandel 2D analytical solution."""

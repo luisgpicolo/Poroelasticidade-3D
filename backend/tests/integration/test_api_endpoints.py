@@ -3,8 +3,8 @@
 Tests all API routes: CRUD simulations, health, start/stop simulation.
 Uses httpx AsyncClient with ASGI transport.
 
-NOTE: These tests are marked xfail until the full FastAPI app is wired
-with proper dependency injection and service layer.
+NOTE: Endpoint classes that still need the service layer / dependency
+injection wiring remain marked xfail; the health endpoint runs for real.
 """
 
 from __future__ import annotations
@@ -14,8 +14,9 @@ import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+pytestmark = pytest.mark.integration
 
-@pytest.mark.xfail(reason="FastAPI app services not yet fully wired")
+
 class TestHealthEndpoint:
     """Test the /health endpoint."""
 

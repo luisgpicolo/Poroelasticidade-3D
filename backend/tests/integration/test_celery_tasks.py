@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.skip(reason="Celery worker infrastructure not yet wired for testing")
 class TestCeleryTasks:

@@ -33,6 +33,7 @@ dependencies = [
     "opentelemetry-api",
     "opentelemetry-sdk",
     "opentelemetry-instrumentation-fastapi",
+    "opentelemetry-instrumentation-celery",
     "opentelemetry-exporter-otlp-proto-grpc",
     "prometheus-client",
     "python-jose[cryptography]",
@@ -90,6 +91,7 @@ dev = [
     "mypy",
     "ruff>=0.8",
     "testcontainers",
+    "aiosqlite",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -114,7 +116,6 @@ ignore = [
 "solver/test_wang_validation.py" = ["S101"]
 "solver/lstm_forecasting.py" = ["S101"]
 "src/analytics/adapters/mlflow_tracking.py" = ["S101"]
-"src/shared/event_handlers.py" = ["S101"]
 "**/__init__.py" = ["F401"]
 "dashboard/**" = ["E402"]
 "solver/fno_inference.py" = ["E402"]
@@ -148,3 +149,21 @@ ignore_errors = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "fenicsx: requires the FEniCSx/DOLFINx FEM stack (deselect with -m 'not fenicsx')",
+    "containers: requires Docker via testcontainers (PostgreSQL/Redis/MinIO)",
+    "hypothesis: property-based tests requiring the hypothesis library",
+    "integration: exercises multiple components or external services together",
+    "e2e: end-to-end tests against a running application stack",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "dashboard/*",
+    "tests/*",
+]
+
+[tool.coverage.report]
+precision = 1
+show_missing = false

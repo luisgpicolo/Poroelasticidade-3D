@@ -9,6 +9,7 @@ Tests:
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from tests.conftest import requires_fenicsx
 from tests.validation.test_terzaghi_convergence import (
@@ -18,6 +19,7 @@ from tests.validation.test_terzaghi_convergence import (
 )
 
 
+@pytest.mark.fenicsx
 @requires_fenicsx
 class TestConvergenceOrder:
     """Verify spatial convergence rates for Biot solver."""
