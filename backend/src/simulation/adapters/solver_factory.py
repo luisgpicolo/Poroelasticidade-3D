@@ -13,7 +13,10 @@ import logging
 
 from src.shared.config import get_settings
 from src.simulation.adapters.analytical_solver import AnalyticalSolverAdapter
-from src.simulation.adapters.fenicsx_solver import FEniCSxSolver, is_fenicsx_available
+from src.simulation.adapters.fenicsx_solver import (
+    FEniCSxSolverAdapter,
+    is_fenicsx_available,
+)
 from src.simulation.domain.ports import SolverPort
 
 logger = logging.getLogger(__name__)
@@ -54,7 +57,7 @@ class SolverFactory:
                     "Solver backend 'fenicsx' requested but FEniCSx/DOLFINx "
                     "is not installed"
                 )
-            return FEniCSxSolver()
+            return FEniCSxSolverAdapter()
 
         if backend == SOLVER_ANALYTICAL:
             return AnalyticalSolverAdapter()

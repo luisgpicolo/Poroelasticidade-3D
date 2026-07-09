@@ -9,7 +9,11 @@ Terzaghi-style 1-D consolidation approximation so that the pipeline can
 still be exercised without a full FEM environment.
 
 Integration path:
-    API -> SimulationService -> Celery task -> FEniCSxSolver adapter -> BiotSolver -> results
+    API -> SimulationService -> Celery task -> FEniCSxSolverAdapter -> BiotSolver -> results
+
+The class is exported both as ``FEniCSxSolverAdapter`` (canonical name, as
+cited in the research project) and as the backwards-compatible alias
+``FEniCSxSolver``.
 """
 
 from __future__ import annotations
@@ -39,8 +43,8 @@ try:
 except ImportError:
     _FENICSX_AVAILABLE = False
     logger.warning(
-        "FEniCSx / DOLFINx not available — FEniCSxSolver will use the "
-        "analytical fallback."
+        "FEniCSx / DOLFINx not available — FEniCSxSolverAdapter will use "
+        "the analytical fallback."
     )
 
 
@@ -123,17 +127,18 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
 # ---------------------------------------------------------------------------
 
 
-class FEniCSxSolver(SolverPort):
-    """FEniCSx-based solver for 3D Biot poroelasticity.
+class FEniCSxSolverAdapter(SolverPort):
+    """FEniCSx-based solver adapter for 3D Biot poroelasticity.
 
-    Implements the SolverPort interface by delegating to the real
-    ``BiotSolver`` (backend/solver/biot_solver.py).  When the FEniCSx
-    stack is not importable the solver falls back to the analytical
-    Terzaghi adapter (AnalyticalSolverAdapter).
+    This is the ``FEniCSxSolverAdapter`` cited in the research project:
+    the hexagonal-architecture adapter that implements the SolverPort by
+    delegating to the real ``BiotSolver`` (backend/solver/biot_solver.py).
+    When the FEniCSx stack is not importable the solver falls back to the
+    analytical Terzaghi adapter (AnalyticalSolverAdapter).
 
     Usage from the service layer::
 
-        solver = FEniCSxSolver()
+        solver = FEniCSxSolverAdapter()
         async for step in solver.solve(config):
             ...  # process each TimeStep
     """
@@ -303,3 +308,12 @@ class FEniCSxSolver(SolverPort):
         except Exception as exc:
             logger.error("Mesh dry-run failed: %s", exc)
             return False
+
+
+# ---------------------------------------------------------------------------
+# Backwards-compatible alias
+# ---------------------------------------------------------------------------
+# The class was renamed to ``FEniCSxSolverAdapter`` (the name cited in the
+# research project). Existing consumers (celery tasks, tests, factory) that
+# import ``FEniCSxSolver`` keep working through this alias.
+FEniCSxSolver = FEniCSxSolverAdapter
