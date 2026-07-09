@@ -537,12 +537,14 @@ class BiotSolver:
             if len(cells) > 0:
                 cell = cells[0]
                 pt = points[:, i].reshape(1, 3)
-                u_val = u_sub.eval(pt, [cell])
-                p_val = p_sub.eval(pt, [cell])
-                ux[i] = u_val[0, 0]
-                uy[i] = u_val[0, 1]
-                uz[i] = u_val[0, 2]
-                p_arr[i] = p_val[0, 0]
+                # eval() returns a 1-D array for a single point in
+                # DOLFINx 0.9 — flatten to be shape-robust.
+                u_val = np.asarray(u_sub.eval(pt, [cell])).reshape(-1)
+                p_val = np.asarray(p_sub.eval(pt, [cell])).reshape(-1)
+                ux[i] = u_val[0]
+                uy[i] = u_val[1]
+                uz[i] = u_val[2]
+                p_arr[i] = p_val[0]
 
         return {
             "z": z_vals.tolist(),
@@ -569,9 +571,20 @@ class BiotSolver:
         u_sub.name = "displacement"
         p_sub.name = "pressure"
 
-        with io.XDMFFile(self.comm, f"{filename}_displacement.xdmf", "w") as xf:
-            xf.write_mesh(self.domain)
-            xf.write_function(u_sub)
+        try:
+            with io.XDMFFile(self.comm, f"{filename}_displacement.xdmf", "w") as xf:
+                xf.write_mesh(self.domain)
+                xf.write_function(u_sub)
+        except RuntimeError:
+            # XDMF requires the function degree to match the mesh geometry
+            # (linear for create_box) — interpolate P2 onto vector P1.
+            V1 = fem.functionspace(self.domain, ("Lagrange", 1, (3,)))
+            u1 = fem.Function(V1)
+            u1.name = "displacement"
+            u1.interpolate(u_sub)
+            with io.XDMFFile(self.comm, f"{filename}_displacement.xdmf", "w") as xf:
+                xf.write_mesh(self.domain)
+                xf.write_function(u1)
 
         with io.XDMFFile(self.comm, f"{filename}_pressure.xdmf", "w") as xf:
             xf.write_mesh(self.domain)
