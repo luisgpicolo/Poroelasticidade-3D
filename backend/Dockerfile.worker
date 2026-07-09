@@ -34,6 +34,17 @@ RUN pip install --no-cache-dir \
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.4" && \
     pip install --no-cache-dir "shap>=0.45" "lime>=0.2" "scikit-learn>=1.5"
 
+# Observability (LGTM stack): OpenTelemetry SDK + OTLP gRPC exporter + Celery
+# auto-instrumentation for end-to-end traces (API -> solver worker).
+# Versions track the unpinned opentelemetry-* entries in backend/pyproject.toml;
+# instrumentation-celery is worker-specific (consumed by celery_tasks.py via
+# the worker_process_init signal, guarded by OTEL_ENABLED / ImportError).
+RUN pip install --no-cache-dir \
+        opentelemetry-api \
+        opentelemetry-sdk \
+        opentelemetry-exporter-otlp-proto-grpc \
+        opentelemetry-instrumentation-celery
+
 # Verify dolfinx still works after pip install
 RUN python -c "import dolfinx; print(f'DOLFINx {dolfinx.__version__} still OK after pip install')"
 

@@ -156,6 +156,11 @@ def run_fenicsx_task(self, payload: dict) -> dict:
         )
 
         domain = biot.domain
+        if domain is None or biot.W is None:
+            raise RuntimeError(
+                "BiotSolver mesh/function space not initialised after run"
+            )
+        W_mixed = biot.W
         coords = domain.geometry.x
         n_pts = coords.shape[0]
         vertices = coords.flatten().tolist()
@@ -168,7 +173,7 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
         # -- Reusable FEM objects (built once, updated per step) -------- #
         # P2 displacement holder matching the per-step arrays in `results`
-        V_sub, _ = biot.W.sub(0).collapse()
+        V_sub, _ = W_mixed.sub(0).collapse()
         u_p2 = fem.Function(V_sub)
 
         # P1 vector space to bring displacement down to mesh vertices
@@ -178,7 +183,7 @@ def run_fenicsx_task(self, payload: dict) -> dict:
         node_to_udof = geometry_node_to_dof_map(domain, V1)
 
         # Map for the collapsed P1 pressure space (aligns dofs to vertices)
-        Q_sub, _ = biot.W.sub(1).collapse()
+        Q_sub, _ = W_mixed.sub(1).collapse()
         node_to_pdof = geometry_node_to_dof_map(domain, Q_sub)
 
         # Real Von Mises stress: DG0 projection (as in results_exporter),

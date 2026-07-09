@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator
 
 import redis
 from celery import Celery
+from celery.signals import worker_process_init
 
 from src.shared.pubsub import (
     NOTIFICATION_CHANNEL,
@@ -60,6 +61,56 @@ celery_app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
 )
+
+# ---------------------------------------------------------------------------
+# OpenTelemetry worker bootstrap (LGTM stack: end-to-end API -> worker traces)
+# ---------------------------------------------------------------------------
+
+
+@worker_process_init.connect(weak=False)
+def _init_worker_telemetry(**_kwargs: object) -> None:
+    """Initialise OpenTelemetry in each Celery worker child process.
+
+    Runs on the ``worker_process_init`` signal (once per prefork child) so
+    that the TracerProvider and the OTLP exporter are created *after* the
+    fork, as recommended by opentelemetry-instrumentation-celery.
+
+    ``CeleryInstrumentor`` extracts the ``traceparent`` injected into the
+    task headers by the API producer, making the solver task span a child of
+    the originating HTTP request span (TCC requirement: end-to-end tracing
+    API -> solver worker).
+
+    Guarded twice so the worker keeps functioning without observability:
+    - ``OTEL_ENABLED`` env toggle (also honoured inside ``init_telemetry``);
+    - ``ImportError`` when the OTel packages are not installed.
+    """
+    if os.getenv("OTEL_ENABLED", "false").strip().lower() not in ("1", "true", "yes"):
+        logger.info("OTEL_ENABLED not set; worker telemetry disabled")
+        return
+
+    try:
+        from opentelemetry.instrumentation.celery import CeleryInstrumentor
+
+        from src.shared.telemetry import init_telemetry
+    except ImportError:
+        logger.info(
+            "OpenTelemetry packages not installed; worker runs without tracing"
+        )
+        return
+
+    try:
+        # Configures providers/exporters and instruments Celery (idempotent).
+        init_telemetry()
+
+        # Defensive: ensure the consumer-side instrumentor is active even if
+        # init_telemetry bailed out early (e.g. provider setup failure).
+        instrumentor = CeleryInstrumentor()
+        if not instrumentor.is_instrumented_by_opentelemetry:
+            instrumentor.instrument()
+        logger.info("Worker OpenTelemetry instrumentation initialised")
+    except Exception:
+        logger.warning("Worker OpenTelemetry init failed", exc_info=True)
+
 
 # ---------------------------------------------------------------------------
 # Redis Pub/Sub helpers (synchronous, for use inside Celery tasks)
