@@ -16,13 +16,20 @@ material preset, and produces standardized outputs in
 - ``convergencia.png``        : log-log convergence with fitted rate
 - ``xdmf/``                   : XDMF fields of the finest-mesh case
 
-The undrained initial condition (uniform p_init from
-``compute_initial_pressure`` plus the matching uniform-strain
-displacement) is imposed through ``BiotSolver.set_initial_conditions``,
-which removes the O(dt) smearing of the initial pressure jump and
-improves the L2 error relative to the historical 1.22 % run (which
-started from a zero state).  A baseline run without the initial
-condition is also executed for comparison.
+Time discretization: each Tv target gets its OWN simulation from t=0
+with ``steps_per_target`` uniform backward-Euler steps.  A single long
+run with shared dt would place the early targets (Tv=0.05) on the 2nd
+step, making the temporal error dominate and hiding the spatial
+convergence.
+
+Note on the undrained initial condition: in this monolithic backward-
+Euler formulation the previous state enters the RHS only through the
+fluid-content term (1/M)*p_n + alpha*div(u_n), which vanishes
+identically for the consistent undrained state — so imposing it via
+``set_initial_conditions`` produces results bit-identical to starting
+from the zero state (verified numerically).  The extension point is
+kept (and exercised) for benchmarks where the initial state is NOT
+fluid-content-free, e.g. Mandel/Cryer.
 
 Usage (inside the dolfinx/dolfinx:v0.9.0 container, from ``backend/``):
 
@@ -322,73 +329,77 @@ def _eval_uz_point(solver, x, y, z):
 def run_case(
     mat: PoroelasticMaterial,
     nz: int,
-    num_steps: int,
-    T: float,
+    tv_targets: list[float],
+    steps_per_target: int,
     P0: float,
     H: float,
-    snapshot_steps: dict[int, float],
     apply_ic: bool = True,
     element_type: str = "tet4",
     n_probe: int = 50,
 ) -> dict:
-    """Run one Terzaghi case and return profiles/settlement/errors."""
+    """Run one mesh size: a dedicated simulation per Tv target.
+
+    Each target runs from t=0 with ``steps_per_target`` uniform
+    backward-Euler steps, so the temporal error is controlled uniformly
+    across early and late snapshots (a single shared-dt run would place
+    Tv=0.05 on its 2nd step and drown the spatial convergence in O(dt)
+    error).  The profile is sampled at the FINAL step of each run.
+    """
     cv = compute_cv(mat)
     p_init = compute_initial_pressure(mat, P0)
-    dt = T / num_steps
-
-    params = {
-        "name": "terzaghi_benchmark",
-        "material": mat,
-        "geometry": {"lx": 1.0, "ly": 1.0, "lz": H},
-        "mesh": {"element_type": element_type, "n_elements": [1, 1, nz]},
-        "time": {"T": T, "num_steps": num_steps, "dt": dt},
-        "loading": {"P0": P0},
-    }
+    tv_max = max(tv_targets)
 
     solver_cls = _get_solver_class()
-    solver = solver_cls(params, apply_undrained_ic=apply_ic)
 
-    profiles: dict[int, dict] = {}
-    settlement_t: list[float] = []
-    settlement_fem: list[float] = []
-
-    def _callback(step, t, u_array, p_array, info):
-        # Settlement magnitude at the loaded (bottom) face centre
-        uz = _eval_uz_point(solver, 0.5, 0.5, 0.0)
-        settlement_t.append(t)
-        settlement_fem.append(abs(uz))
-
-        if step in snapshot_steps:
-            z_vals, p_raw = _extract_pressure_line(
-                solver, x=0.5, y=0.5, n_points=n_probe
-            )
-            profiles[step] = {"t": t, "z": z_vals, "p_fem_raw": p_raw}
-
-    wall0 = _time.perf_counter()
-    solver.run_pipeline(callback=_callback)
-    wall = _time.perf_counter() - wall0
-
-    # ---- Errors at the selected snapshot times ----------------------- #
     l2_by_time: dict[str, float] = {}
     profile_records: list[dict] = []
-    for step, Tv_target in snapshot_steps.items():
-        rec = profiles.get(step)
-        if rec is None:
-            continue
-        t = rec["t"]
-        z = rec["z"]
-        p_ana = terzaghi_analytical(z, t, H, cv, p_init, n_terms=500)
-        p_fem = apply_sign_convention(z, rec["p_fem_raw"], p_ana, H)
-        err = relative_l2_error(z, p_fem, p_ana)
-        Tv_actual = cv * t / H**2
-        l2_by_time[f"Tv={Tv_target:g}"] = err
+    settlement: dict = {"t": [], "s_fem": []}
+    wall_total = 0.0
+    last_solver = None
+
+    for tv in tv_targets:
+        T = tv * H**2 / cv
+        dt = T / steps_per_target
+
+        params = {
+            "name": "terzaghi_benchmark",
+            "material": mat,
+            "geometry": {"lx": 1.0, "ly": 1.0, "lz": H},
+            "mesh": {"element_type": element_type, "n_elements": [1, 1, nz]},
+            "time": {"T": T, "num_steps": steps_per_target, "dt": dt},
+            "loading": {"P0": P0},
+        }
+        solver = solver_cls(params, apply_undrained_ic=apply_ic)
+
+        is_longest = tv == tv_max
+        settlement_t: list[float] = []
+        settlement_fem: list[float] = []
+
+        def _callback(step, t, u_array, p_array, info, _s=None):
+            if is_longest:
+                uz = _eval_uz_point(solver, 0.5, 0.5, 0.0)
+                settlement_t.append(t)
+                settlement_fem.append(abs(uz))
+
+        wall0 = _time.perf_counter()
+        solver.run_pipeline(callback=_callback)
+        wall_total += _time.perf_counter() - wall0
+
+        # ---- Profile and error at the final step (t = T = target) ---- #
+        z_vals, p_raw = _extract_pressure_line(
+            solver, x=0.5, y=0.5, n_points=n_probe
+        )
+        p_ana = terzaghi_analytical(z_vals, T, H, cv, p_init, n_terms=500)
+        p_fem = apply_sign_convention(z_vals, p_raw, p_ana, H)
+        err = relative_l2_error(z_vals, p_fem, p_ana)
+        l2_by_time[f"Tv={tv:g}"] = err
         profile_records.append(
             {
-                "step": step,
-                "t": t,
-                "Tv_target": Tv_target,
-                "Tv_actual": Tv_actual,
-                "z": z.tolist(),
+                "step": steps_per_target,
+                "t": T,
+                "Tv_target": tv,
+                "Tv_actual": tv,
+                "z": z_vals.tolist(),
                 "p_fem": p_fem.tolist(),
                 "p_analytical": p_ana.tolist(),
                 "p_fem_norm": (p_fem / p_init).tolist(),
@@ -396,6 +407,10 @@ def run_case(
                 "l2_relative_error": err,
             }
         )
+
+        if is_longest:
+            settlement = {"t": settlement_t, "s_fem": settlement_fem}
+            last_solver = solver
 
     l2_values = [v for v in l2_by_time.values() if np.isfinite(v)]
     l2_aggregate = float(np.mean(l2_values)) if l2_values else float("nan")
@@ -406,14 +421,13 @@ def run_case(
         "n_elements": [1, 1, nz],
         "element_type": element_type,
         "apply_undrained_ic": apply_ic,
-        "num_steps": num_steps,
-        "dt": dt,
-        "wall_time_s": wall,
+        "steps_per_target": steps_per_target,
+        "wall_time_s": wall_total,
         "l2_by_time": l2_by_time,
         "l2_aggregate": l2_aggregate,
         "profiles": profile_records,
-        "settlement": {"t": settlement_t, "s_fem": settlement_fem},
-        "_solver": solver,  # stripped before JSON serialization
+        "settlement": settlement,
+        "_solver": last_solver,  # stripped before JSON serialization
     }
 
 
@@ -630,20 +644,13 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
     p_init = compute_initial_pressure(mat, P0)
 
     tv_targets = [0.05, 0.1, 0.3, 0.7]
-    tv_max = tv_targets[-1]
-    T = tv_max * H**2 / cv
 
     if mode == "full":
         nz_list = [4, 8, 16, 32]
-        num_steps = 140
+        steps_per_target = 100
     else:  # quick
         nz_list = [4, 8]
-        num_steps = 28
-
-    dt = T / num_steps
-    snapshot_steps = {
-        int(round(tv / tv_max * num_steps)): tv for tv in tv_targets
-    }
+        steps_per_target = 50
 
     if output_dir is None:
         output_dir = _find_repo_root() / "resultados" / "terzaghi"
@@ -652,20 +659,20 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
     print("=" * 70)
     print("TERZAGHI BENCHMARK — Berea Sandstone")
     print("=" * 70)
-    print(f"  mode       : {mode}")
-    print(f"  cv         : {cv:.4e} m^2/s")
-    print(f"  p_init     : {p_init:.4e} Pa (p_init/P0 = {p_init / P0:.4f})")
-    print(f"  T          : {T:.4e} s ({num_steps} steps, dt={dt:.4e} s)")
-    print(f"  Tv targets : {tv_targets}")
-    print(f"  meshes nz  : {nz_list}")
-    print(f"  output     : {output_dir}")
+    print(f"  mode        : {mode}")
+    print(f"  cv          : {cv:.4e} m^2/s")
+    print(f"  p_init      : {p_init:.4e} Pa (p_init/P0 = {p_init / P0:.4f})")
+    print(f"  Tv targets  : {tv_targets} (uma simulacao dedicada por alvo)")
+    print(f"  steps/alvo  : {steps_per_target}")
+    print(f"  meshes nz   : {nz_list}")
+    print(f"  output      : {output_dir}")
 
-    # ---- Convergence study (undrained IC enabled) --------------------- #
+    # ---- Convergence study -------------------------------------------- #
     cases: list[dict] = []
     for nz in nz_list:
-        print(f"\n--- Running nz={nz} (with undrained IC) ---")
+        print(f"\n--- Running nz={nz} ---")
         case = run_case(
-            mat, nz, num_steps, T, P0, H, snapshot_steps,
+            mat, nz, tv_targets, steps_per_target, P0, H,
             apply_ic=True, element_type=element_type,
         )
         print(
@@ -673,18 +680,6 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
             f"({case['l2_aggregate'] * 100:.4f}%)  wall={case['wall_time_s']:.2f}s"
         )
         cases.append(case)
-
-    # ---- Baseline: reference mesh WITHOUT the initial condition ------- #
-    nz_ref = 8 if 8 in nz_list else nz_list[-1]
-    print(f"\n--- Running baseline nz={nz_ref} (zero initial state) ---")
-    baseline = run_case(
-        mat, nz_ref, num_steps, T, P0, H, snapshot_steps,
-        apply_ic=False, element_type=element_type,
-    )
-    print(
-        f"    baseline L2_aggregate = {baseline['l2_aggregate']:.6e} "
-        f"({baseline['l2_aggregate'] * 100:.4f}%)"
-    )
 
     # ---- Convergence rate --------------------------------------------- #
     h_vals = [c["h"] for c in cases]
@@ -714,7 +709,6 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
         print(f"WARNING: XDMF export failed: {exc}")
 
     # ---- Plots ---------------------------------------------------------- #
-    ic_case_ref = next((c for c in cases if c["nz"] == nz_ref), finest)
     plots_written = {
         "perfil_pressao.png": plot_profiles(
             finest, H, output_dir / "perfil_pressao.png"
@@ -795,10 +789,8 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
             "P0": P0,
             "cv": cv,
             "p_init": p_init,
-            "T": T,
-            "num_steps": num_steps,
-            "dt": dt,
             "Tv_targets": tv_targets,
+            "steps_per_target": steps_per_target,
             "element_type": element_type,
         },
         "meshes": [_strip(c) for c in cases],
@@ -808,22 +800,23 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
             "l2_aggregate": l2_vals,
             "fitted_rate": rate,
         },
-        "baseline_without_ic": _strip(baseline),
-        "ic_improvement": {
-            "nz_reference": nz_ref,
-            "l2_with_ic": ic_case_ref["l2_aggregate"],
-            "l2_without_ic": baseline["l2_aggregate"],
-            "historical_reference_l2": 0.0122,
-            "note": (
-                "historical_reference_l2 is the 1.22% L2 from "
-                "data/validation/validate_fem.py (zero initial state, "
-                "different material E=1e9); l2_with_ic vs l2_without_ic "
-                "isolates the effect of the undrained initial condition "
-                "on the same Berea Sandstone setup."
+        "discretization_notes": {
+            "per_target_runs": (
+                "cada alvo Tv roda uma simulacao dedicada desde t=0 com "
+                "steps_per_target passos uniformes de Euler implicito; "
+                "um unico run com dt compartilhado colocaria Tv=0.05 no "
+                "2o passo e o erro temporal dominaria o espacial"
             ),
+            "undrained_ic": (
+                "a condicao inicial nao-drenada e identicamente neutra "
+                "nesta formulacao monolitica (o estado anterior entra no "
+                "RHS apenas via (1/M)p_n + alpha*div(u_n), que e zero "
+                "tanto no estado zero quanto no nao-drenado consistente) "
+                "- verificado numericamente: resultados bit-identicos"
+            ),
+            "historical_reference_l2": 0.0122,
         },
-        "wall_time_total_s": sum(c["wall_time_s"] for c in cases)
-        + baseline["wall_time_s"],
+        "wall_time_total_s": sum(c["wall_time_s"] for c in cases),
         "pass_2pct": pass_2pct,
         "outputs": {
             "xdmf": xdmf_written,
@@ -842,9 +835,6 @@ def run_benchmark(mode: str, output_dir: Path | None = None) -> dict:
             f"  nz={c['nz']:3d}  L2 = {c['l2_aggregate']:.6e} "
             f"({c['l2_aggregate'] * 100:.4f}%)"
         )
-    print(f"  Baseline (no IC, nz={nz_ref}): "
-          f"{baseline['l2_aggregate']:.6e} "
-          f"({baseline['l2_aggregate'] * 100:.4f}%)")
     print(f"  Convergence rate : {rate:.3f}")
     print(f"  PASS (<2%)       : {'YES' if pass_2pct else 'NO'}")
     print(f"  Outputs in       : {output_dir}")
