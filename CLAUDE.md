@@ -23,8 +23,14 @@ offline, o frontend resolve analiticamente no navegador (`terzaghi-solver.ts`).
   FEM com as BCs atuais; ver comentários em `terzaghi-solver.ts`.
 - Resultados persistem em `localStorage` com poda/evicção por cota
   (`solver/page.tsx`) — não remover.
-- CI: os jobs de backend falham por um `requirements.txt` ausente (problema
-  pré-existente); o sinal verde relevante é o build do frontend/Vercel.
+- CI: verde — os jobs de backend instalam as dependências via
+  `pip install -e '.[dev]'` a partir do `backend/pyproject.toml`
+  (não existe `requirements.txt` e ele não é necessário).
+- Docker nesta máquina: o Docker Desktop do Windows está quebrado — use a
+  distro WSL `poro3d`: `wsl -d poro3d -u root bash -c 'docker ...'` (repo em
+  `/mnt/d/Projetos/Poroelasticidade-3D`). Um container `fem-dataset500` pode
+  estar gerando dataset em background: não pará-lo nem rodar
+  `docker system prune`.
 
 ## Fluxo de git deste repositório
 

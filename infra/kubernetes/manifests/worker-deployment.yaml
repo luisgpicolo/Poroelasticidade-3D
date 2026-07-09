@@ -45,9 +45,10 @@ spec:
                 topologyKey: kubernetes.io/hostname
       containers:
         - name: worker
-          image: ghcr.io/luisgpicolo/poroelasticidade-3d/worker:latest
+          image: ghcr.io/luisgpicolo/poroelasticidade-3d-worker:latest
           imagePullPolicy: Always
-          command: ["celery", "-A", "app.celery_app", "worker", "--loglevel=info", "--concurrency=4"]
+          # Must match backend/Dockerfile.worker CMD (module path of the Celery app)
+          command: ["celery", "-A", "src.simulation.adapters.celery_tasks:celery_app", "worker", "--loglevel=info", "--concurrency=4"]
           envFrom:
             - configMapRef:
                 name: poroelasticidade-3d-config

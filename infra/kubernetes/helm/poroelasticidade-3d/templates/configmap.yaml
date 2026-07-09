@@ -14,6 +14,9 @@ data:
   MINIO_ENDPOINT: {{ .Values.config.minioEndpoint | quote }}
   MINIO_USE_SSL: {{ .Values.config.minioUseSsl | quote }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otelEndpoint | quote }}
+  # App settings (pydantic OTelSettings, prefix OTEL_): endpoint + enable flag
+  OTEL_EXPORTER_ENDPOINT: {{ .Values.config.otelEndpoint | quote }}
+  OTEL_ENABLED: {{ .Values.config.otelEnabled | default true | quote }}
   OTEL_SERVICE_NAME: {{ include "poroelasticidade-3d.fullname" . | quote }}
   NEXT_PUBLIC_API_URL: {{ .Values.config.nextPublicApiUrl | quote }}
   GF_SERVER_ROOT_URL: {{ .Values.config.grafanaRootUrl | quote }}

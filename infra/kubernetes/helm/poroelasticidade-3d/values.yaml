@@ -206,6 +206,8 @@ config:
   minioEndpoint: minio:9000
   minioUseSsl: "false"
   otelEndpoint: http://otel-collector:4317
+  # Feeds OTEL_ENABLED (pydantic OTelSettings) for API and solver worker
+  otelEnabled: "true"
   nextPublicApiUrl: /api
   grafanaRootUrl: /grafana/
   grafanaServeFromSubPath: "true"

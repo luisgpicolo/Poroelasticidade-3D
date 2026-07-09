@@ -1,0 +1,116 @@
+# Evidencia — validacao dos manifests Kubernetes puros (TCC Fase 3)
+# Data: 2026-07-09T16:23:16Z
+# Ambiente: Docker via WSL (distro poro3d), imagem ghcr.io/yannh/kubeconform:latest
+# Alvo: infra/kubernetes/manifests (inclui monitoring/)
+
+## kubeconform -v
+v0.8.0
+
+## Passo 1: kubeconform -strict -summary -verbose (schema padrao upstream)
+$ kubeconform -strict -summary -verbose /repo/infra/kubernetes/manifests
+/repo/infra/kubernetes/manifests/backend-service.yaml - Service backend is valid
+/repo/infra/kubernetes/manifests/frontend-service.yaml - Service frontend is valid
+/repo/infra/kubernetes/manifests/configmap.yaml - ConfigMap poroelasticidade-3d-config is valid
+/repo/infra/kubernetes/manifests/minio-service.yaml - Service minio is valid
+/repo/infra/kubernetes/manifests/ingress.yaml - Ingress poroelasticidade-3d-ingress is valid
+/repo/infra/kubernetes/manifests/hpa.yaml - HorizontalPodAutoscaler backend-hpa is valid
+/repo/infra/kubernetes/manifests/hpa.yaml - HorizontalPodAutoscaler worker-hpa is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - ConfigMap grafana-datasources is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - ConfigMap loki-config is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - ConfigMap otel-collector-config is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ConfigMap prometheus-config is valid
+/repo/infra/kubernetes/manifests/backend-deployment.yaml - Deployment backend is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - Deployment otel-collector is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - Deployment loki is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - Deployment prometheus is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - Service grafana is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - Service prometheus is valid
+/repo/infra/kubernetes/manifests/frontend-deployment.yaml - Deployment frontend is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - Service loki is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ServiceAccount prometheus is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - Service otel-collector is valid
+/repo/infra/kubernetes/manifests/minio-statefulset.yaml - StatefulSet minio is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - Deployment grafana is valid
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - ConfigMap tempo-config is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor backend-monitor failed validation: could not find schema for ServiceMonitor
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - Deployment tempo is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor grafana-monitor failed validation: could not find schema for ServiceMonitor
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ClusterRole prometheus-poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - Service tempo is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ClusterRoleBinding prometheus-poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor prometheus-monitor failed validation: could not find schema for ServiceMonitor
+/repo/infra/kubernetes/manifests/postgres-service.yaml - Service postgres is valid
+/repo/infra/kubernetes/manifests/redis-service.yaml - Service redis is valid
+/repo/infra/kubernetes/manifests/redis-deployment.yaml - Deployment redis is valid
+/repo/infra/kubernetes/manifests/postgres-statefulset.yaml - StatefulSet postgres is valid
+/repo/infra/kubernetes/manifests/namespace.yaml - Namespace poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/secrets.yaml - Secret poroelasticidade-3d-secrets is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy allow-dns is valid
+/repo/infra/kubernetes/manifests/worker-deployment.yaml - Deployment worker is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy backend-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy worker-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy postgres-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy redis-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy minio-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy monitoring-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy default-deny-all is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy frontend-policy is valid
+Summary: 47 resources found in 23 files - Valid: 44, Invalid: 0, Errors: 3, Skipped: 0
+exit_code=1
+
+# Nota: os 3 'Errors' do passo 1 sao os ServiceMonitor (CRD do
+# prometheus-operator, monitoring.coreos.com/v1) sem schema no catalogo
+# upstream padrao. O passo 2 adiciona o CRDs-catalog (datree) para
+# validar tambem esses recursos.
+
+## Passo 2: kubeconform com CRDs-catalog (valida ServiceMonitor)
+$ kubeconform -strict -summary -verbose -schema-location default -schema-location <CRDs-catalog> /repo/infra/kubernetes/manifests
+/repo/infra/kubernetes/manifests/configmap.yaml - ConfigMap poroelasticidade-3d-config is valid
+/repo/infra/kubernetes/manifests/backend-service.yaml - Service backend is valid
+/repo/infra/kubernetes/manifests/frontend-service.yaml - Service frontend is valid
+/repo/infra/kubernetes/manifests/ingress.yaml - Ingress poroelasticidade-3d-ingress is valid
+/repo/infra/kubernetes/manifests/minio-service.yaml - Service minio is valid
+/repo/infra/kubernetes/manifests/hpa.yaml - HorizontalPodAutoscaler backend-hpa is valid
+/repo/infra/kubernetes/manifests/hpa.yaml - HorizontalPodAutoscaler worker-hpa is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - ConfigMap grafana-datasources is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - ConfigMap loki-config is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - ConfigMap otel-collector-config is valid
+/repo/infra/kubernetes/manifests/backend-deployment.yaml - Deployment backend is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - Deployment grafana is valid
+/repo/infra/kubernetes/manifests/frontend-deployment.yaml - Deployment frontend is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ConfigMap prometheus-config is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - Service loki is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - Deployment otel-collector is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - Deployment prometheus is valid
+/repo/infra/kubernetes/manifests/monitoring/grafana-deployment.yaml - Service grafana is valid
+/repo/infra/kubernetes/manifests/monitoring/otel-collector-deployment.yaml - Service otel-collector is valid
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - ConfigMap tempo-config is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - Service prometheus is valid
+/repo/infra/kubernetes/manifests/minio-statefulset.yaml - StatefulSet minio is valid
+/repo/infra/kubernetes/manifests/monitoring/loki-deployment.yaml - Deployment loki is valid
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - Deployment tempo is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ServiceAccount prometheus is valid
+/repo/infra/kubernetes/manifests/namespace.yaml - Namespace poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ClusterRole prometheus-poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/monitoring/tempo-deployment.yaml - Service tempo is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy default-deny-all is valid
+/repo/infra/kubernetes/manifests/postgres-service.yaml - Service postgres is valid
+/repo/infra/kubernetes/manifests/monitoring/prometheus-deployment.yaml - ClusterRoleBinding prometheus-poroelasticidade-3d is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy allow-dns is valid
+/repo/infra/kubernetes/manifests/postgres-statefulset.yaml - StatefulSet postgres is valid
+/repo/infra/kubernetes/manifests/redis-service.yaml - Service redis is valid
+/repo/infra/kubernetes/manifests/redis-deployment.yaml - Deployment redis is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy frontend-policy is valid
+/repo/infra/kubernetes/manifests/secrets.yaml - Secret poroelasticidade-3d-secrets is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy backend-policy is valid
+/repo/infra/kubernetes/manifests/worker-deployment.yaml - Deployment worker is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy worker-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy postgres-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy redis-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy minio-policy is valid
+/repo/infra/kubernetes/manifests/networkpolicy.yaml - NetworkPolicy monitoring-policy is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor prometheus-monitor is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor backend-monitor is valid
+/repo/infra/kubernetes/manifests/monitoring/servicemonitor.yaml - ServiceMonitor grafana-monitor is valid
+Summary: 47 resources found in 23 files - Valid: 47, Invalid: 0, Errors: 0, Skipped: 0
+exit_code=0

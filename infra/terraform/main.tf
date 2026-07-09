@@ -488,6 +488,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "results" {
     id     = "archive-old-results"
     status = "Enabled"
 
+    # AWS provider >= 5.x requires exactly one of filter/prefix per rule;
+    # an empty filter applies the rule to every object in the bucket.
+    filter {}
+
     transition {
       days          = 90
       storage_class = "STANDARD_IA"
