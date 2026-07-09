@@ -78,6 +78,12 @@ class BiotSolver:
         self.wh: fem.Function | None = None    # mixed solution at t_{n+1}
         self.wh_n: fem.Function | None = None  # mixed solution at t_n
 
+        # Optional hook called at the beginning of every time step, right
+        # after ``t += dt`` and BEFORE the RHS is re-assembled.  Signature:
+        # ``hook(solver, step, t)``.  Used e.g. to update the values of
+        # Functions backing time-dependent Dirichlet BCs.
+        self.pre_step_hook: Callable[[BiotSolver, int, float], None] | None = None
+
         # Storage for time-history results
         self.results: list[dict] = []
 
@@ -235,6 +241,66 @@ class BiotSolver:
         self.bottom_facets = bottom_facets
 
     # ------------------------------------------------------------------ #
+    # Extension points (overridable by benchmark subclasses)
+    # ------------------------------------------------------------------ #
+
+    def _build_facet_tags(self) -> dmesh.MeshTags:
+        """Build facet tags used by boundary (``ds``) integrals.
+
+        Default behaviour: tag the bottom facets located by the default
+        :meth:`apply_boundary_conditions` with marker ``1``.  Subclasses
+        override this to mark their own boundary subdomains.  Robust to
+        ``self.bottom_facets`` not being defined (returns empty tags), so
+        subclasses that override :meth:`apply_boundary_conditions` without
+        setting ``bottom_facets`` still work.
+        """
+        facets = getattr(self, "bottom_facets", None)
+        if facets is None:
+            facets = np.array([], dtype=np.int32)
+        facet_indices = np.sort(np.asarray(facets, dtype=np.int32))
+        facet_markers = np.full_like(facet_indices, 1, dtype=np.int32)
+        return dmesh.meshtags(
+            self.domain,
+            self.fdim,
+            facet_indices,
+            facet_markers,
+        )
+
+    def _neumann_form(self, v, ds):
+        """Return the Neumann (traction) contribution to the RHS, or ``None``.
+
+        Default behaviour: applied traction ``t = -P0 * e_z`` on the bottom
+        face (tag 1 in :meth:`_build_facet_tags`).  The outward normal on
+        the bottom face points in ``-z``, so this is the load pointing
+        *into* the domain.  Subclasses override this to apply their own
+        traction terms; return ``None`` for no Neumann contribution.
+        """
+        P0 = fem.Constant(
+            self.domain, default_scalar_type(self.loading["P0"])
+        )
+        # Store the constant for possible later update
+        self._P0_const = P0
+        traction = ufl.as_vector([0.0, 0.0, -P0])
+        return ufl.inner(traction, v) * ds(1)
+
+    def set_initial_conditions(self) -> None:
+        """Set the initial state ``wh_n``.  Default: no-op (zero state).
+
+        Called by :meth:`run_pipeline` between
+        :meth:`apply_boundary_conditions` and :meth:`assemble_system`.
+        Subclasses override this to impose e.g. an undrained initial
+        pressure/displacement, writing into the mixed-space array via the
+        collapse maps::
+
+            Q_sub, Q_map = self.W.sub(1).collapse()
+            f = fem.Function(Q_sub)
+            f.interpolate(expr)
+            self.wh_n.x.array[Q_map] = f.x.array
+
+        (analogously for ``W.sub(0)`` with the displacement).
+        """
+
+    # ------------------------------------------------------------------ #
     # Variational form assembly
     # ------------------------------------------------------------------ #
 
@@ -254,9 +320,6 @@ class BiotSolver:
         )
         dt = fem.Constant(
             self.domain, default_scalar_type(self.time_cfg["dt"])
-        )
-        P0 = fem.Constant(
-            self.domain, default_scalar_type(self.loading["P0"])
         )
 
         # Body force and source (both zero for consolidation)
@@ -280,26 +343,9 @@ class BiotSolver:
         # ---- Measures ------------------------------------------------ #
         dx = ufl.Measure("dx", domain=self.domain)
 
-        # Facet tags for the Neumann (traction) boundary on the bottom
-        facet_indices = np.sort(self.bottom_facets)
-        facet_markers = np.full_like(facet_indices, 1, dtype=np.int32)
-        sorted_idx = np.argsort(facet_indices)
-        facet_indices = facet_indices[sorted_idx]
-        facet_markers = facet_markers[sorted_idx]
-        facet_tag = dmesh.meshtags(
-            self.domain,
-            self.fdim,
-            facet_indices,
-            facet_markers,
-        )
+        # Facet tags for the Neumann (traction) boundary integrals
+        facet_tag = self._build_facet_tags()
         ds = ufl.Measure("ds", domain=self.domain, subdomain_data=facet_tag)
-
-        # Outward normal on the bottom face points in -z direction.
-        # Applied traction: t = -P0 * e_z  (compressive load pointing *into*
-        # the domain, whose outward normal at z=0 is -e_z).
-        # So:  integral of t . v ds  =  integral of (-P0 * e_z) . v ds
-        # on bottom face (tag 1).
-        traction = ufl.as_vector([0.0, 0.0, -P0])
 
         # ---- Bilinear form  a(w, v) --------------------------------- #
         a = (
@@ -316,15 +362,19 @@ class BiotSolver:
             + psi * q * dx
             + M_inv * p_n * q / dt * dx
             + alpha * ufl.div(u_n) * q / dt * dx
-            + ufl.inner(traction, v) * ds(1)
         )
+
+        # Traction (Neumann) term — default: -P0*e_z on the bottom face.
+        neumann = self._neumann_form(v, ds)
+        if neumann is not None:
+            L = L + neumann
 
         self.a_form = fem.form(a)
         self.L_form = fem.form(L)
 
-        # Store constants for possible later update
+        # Store constant for possible later update (self._P0_const is set
+        # by the default _neumann_form implementation).
         self._dt_const = dt
-        self._P0_const = P0
 
     # ------------------------------------------------------------------ #
     # Time-stepping solver
@@ -369,6 +419,12 @@ class BiotSolver:
         t = 0.0
         for step in range(1, num_steps + 1):
             t += dt_val
+
+            # Pre-step hook (e.g. update time-dependent Dirichlet BC values)
+            # — runs BEFORE the RHS re-assembly below.
+            if self.pre_step_hook is not None:
+                self.pre_step_hook(self, step, t)
+
             wall0 = _time.perf_counter()
 
             # Re-assemble RHS (depends on wh_n which changes every step)
@@ -546,6 +602,7 @@ class BiotSolver:
         self.create_mesh()
         self.setup_function_spaces()
         self.apply_boundary_conditions()
+        self.set_initial_conditions()
         self.assemble_system()
 
         if self.rank == 0:
