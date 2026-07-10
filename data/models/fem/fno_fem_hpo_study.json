@@ -1,0 +1,225 @@
+{
+  "n_trials": 16,
+  "hpo_epochs": 30,
+  "objective": "validation per-sample mean relative L2 (normalised fields)",
+  "sampler": "TPESampler(seed=42)",
+  "pruner": "MedianPruner(n_startup_trials=4, n_warmup_steps=10)",
+  "best_params": {
+    "modes": 11,
+    "width": 96,
+    "n_layers": 5,
+    "lr": 0.0007661100707771367,
+    "weight_decay": 2.05133826308745e-06
+  },
+  "best_val_rel_l2": 0.04666576683521271,
+  "reference_params": {
+    "modes": 12,
+    "width": 64,
+    "n_layers": 4,
+    "lr": 0.001,
+    "weight_decay": 1e-05
+  },
+  "reference_val_rel_l2": 0.05618607997894287,
+  "chosen_config": {
+    "modes": 11,
+    "width": 96,
+    "n_layers": 5,
+    "lr": 0.0007661100707771367,
+    "weight_decay": 2.05133826308745e-06
+  },
+  "choice_reason": "HPO best (0.04667) improves the reference (0.05619) by more than 5% relative",
+  "trials": [
+    {
+      "number": 0,
+      "state": "COMPLETE",
+      "params": {
+        "modes": 12,
+        "width": 64,
+        "n_layers": 4,
+        "lr": 0.001,
+        "weight_decay": 1e-05
+      },
+      "value": 0.05618607997894287
+    },
+    {
+      "number": 1,
+      "state": "COMPLETE",
+      "params": {
+        "modes": 11,
+        "width": 96,
+        "n_layers": 5,
+        "lr": 0.0007661100707771367,
+        "weight_decay": 2.05133826308745e-06
+      },
+      "value": 0.04666576683521271
+    },
+    {
+      "number": 2,
+      "state": "COMPLETE",
+      "params": {
+        "modes": 9,
+        "width": 32,
+        "n_layers": 5,
+        "lr": 0.0007725378389307352,
+        "weight_decay": 2.6070247583707675e-05
+      },
+      "value": 0.056287647038698194
+    },
+    {
+      "number": 3,
+      "state": "COMPLETE",
+      "params": {
+        "modes": 8,
+        "width": 96,
+        "n_layers": 5,
+        "lr": 0.00020589728197687926,
+        "weight_decay": 2.310201887845294e-06
+      },
+      "value": 0.05916085243225098
+    },
+    {
+      "number": 4,
+      "state": "PRUNED",
+      "params": {
+        "modes": 9,
+        "width": 48,
+        "n_layers": 4,
+        "lr": 0.0004345454109729479,
+        "weight_decay": 3.823475224675187e-06
+      },
+      "value": 0.0933370515704155
+    },
+    {
+      "number": 5,
+      "state": "PRUNED",
+      "params": {
+        "modes": 13,
+        "width": 32,
+        "n_layers": 3,
+        "lr": 0.0003476649150592621,
+        "weight_decay": 8.168455894760166e-06
+      },
+      "value": 0.08475949168205262
+    },
+    {
+      "number": 6,
+      "state": "PRUNED",
+      "params": {
+        "modes": 15,
+        "width": 32,
+        "n_layers": 4,
+        "lr": 0.000750011895041699,
+        "weight_decay": 1.2385137298860933e-06
+      },
+      "value": 0.09299011677503585
+    },
+    {
+      "number": 7,
+      "state": "PRUNED",
+      "params": {
+        "modes": 13,
+        "width": 32,
+        "n_layers": 3,
+        "lr": 0.00252126790477792,
+        "weight_decay": 8.536189862866841e-05
+      },
+      "value": 0.15329918265342712
+    },
+    {
+      "number": 8,
+      "state": "PRUNED",
+      "params": {
+        "modes": 15,
+        "width": 48,
+        "n_layers": 3,
+        "lr": 0.0010249322216924156,
+        "weight_decay": 7.5911048052827045e-06
+      },
+      "value": 0.09497727006673813
+    },
+    {
+      "number": 9,
+      "state": "PRUNED",
+      "params": {
+        "modes": 9,
+        "width": 64,
+        "n_layers": 3,
+        "lr": 0.0022038218939289885,
+        "weight_decay": 3.292759134423615e-06
+      },
+      "value": 0.13556469231843948
+    },
+    {
+      "number": 10,
+      "state": "PRUNED",
+      "params": {
+        "modes": 11,
+        "width": 96,
+        "n_layers": 5,
+        "lr": 0.0001062996582408466,
+        "weight_decay": 8.387890607564886e-05
+      },
+      "value": 0.08552697896957398
+    },
+    {
+      "number": 11,
+      "state": "PRUNED",
+      "params": {
+        "modes": 12,
+        "width": 80,
+        "n_layers": 4,
+        "lr": 0.0013542619357427212,
+        "weight_decay": 1.6381802477159048e-05
+      },
+      "value": 0.246608966588974
+    },
+    {
+      "number": 12,
+      "state": "COMPLETE",
+      "params": {
+        "modes": 11,
+        "width": 80,
+        "n_layers": 4,
+        "lr": 0.0004600782924630911,
+        "weight_decay": 1.1610319944128123e-06
+      },
+      "value": 0.07403614968061448
+    },
+    {
+      "number": 13,
+      "state": "PRUNED",
+      "params": {
+        "modes": 11,
+        "width": 80,
+        "n_layers": 5,
+        "lr": 0.0013950401371328246,
+        "weight_decay": 2.3294006130549543e-05
+      },
+      "value": 0.16962491869926452
+    },
+    {
+      "number": 14,
+      "state": "PRUNED",
+      "params": {
+        "modes": 13,
+        "width": 64,
+        "n_layers": 4,
+        "lr": 0.0007016795659518075,
+        "weight_decay": 7.140814747137076e-06
+      },
+      "value": 0.1479896515607834
+    },
+    {
+      "number": 15,
+      "state": "PRUNED",
+      "params": {
+        "modes": 16,
+        "width": 64,
+        "n_layers": 5,
+        "lr": 0.0016938667445051574,
+        "weight_decay": 2.0491209163211145e-06
+      },
+      "value": 0.11008107811212539
+    }
+  ]
+}

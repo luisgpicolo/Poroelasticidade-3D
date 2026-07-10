@@ -416,6 +416,74 @@ class FNO2d(nn.Module):
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 
+class FNO2dMCDropout(nn.Module):
+    """FNO2d variant with dropout after each Fourier block for MC Dropout.
+
+    Mirrors ``FNO1dMCDropout`` (backend/src/analytics/adapters/
+    deepxde_surrogate.py): at inference time, keeping the module in
+    ``train()`` mode leaves dropout active so repeated forward passes
+    produce stochastic outputs whose spread quantifies epistemic
+    uncertainty (Gal & Ghahramani, 2016).
+
+    Args:
+        in_channels:  Input feature dimension.
+        out_channels: Output field dimension.
+        modes1, modes2: Fourier modes per spatial axis.
+        width:        Hidden channel dimension.
+        n_layers:     Number of Fourier layers.
+        dropout_p:    Dropout probability after each Fourier block.
+    """
+
+    def __init__(
+        self,
+        in_channels: int = 7,
+        out_channels: int = 3,
+        modes1: int = 12,
+        modes2: int = 12,
+        width: int = 64,
+        n_layers: int = 4,
+        dropout_p: float = 0.1,
+    ) -> None:
+        super().__init__()
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.modes1 = modes1
+        self.modes2 = modes2
+        self.width = width
+        self.n_layers = n_layers
+        self.dropout_p = dropout_p
+
+        self._fno = FNO2d(
+            in_channels=in_channels,
+            out_channels=out_channels,
+            modes1=modes1,
+            modes2=modes2,
+            width=width,
+            n_layers=n_layers,
+        )
+        self.dropouts = nn.ModuleList([
+            nn.Dropout(p=dropout_p) for _ in range(n_layers)
+        ])
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Args:
+            x: (batch, s1, s2, in_channels)
+        Returns:
+            (batch, s1, s2, out_channels)
+        """
+        x = x.permute(0, 3, 1, 2)
+        x = self._fno.lifting(x)
+        for block, drop in zip(self._fno.fourier_blocks, self.dropouts):
+            x = drop(block(x))
+        x = F.gelu(self._fno.proj1(x))
+        x = self._fno.proj2(x)
+        return x.permute(0, 2, 3, 1)
+
+    def count_parameters(self) -> int:
+        return sum(p.numel() for p in self.parameters() if p.requires_grad)
+
+
 class FNO3d(nn.Module):
     """3-D Fourier Neural Operator for full Biot consolidation.
 

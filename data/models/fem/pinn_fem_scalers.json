@@ -1,0 +1,55 @@
+{
+  "inputs": {
+    "order": [
+      "zeta",
+      "permeability",
+      "young_modulus",
+      "poisson_ratio",
+      "biot_coefficient",
+      "porosity",
+      "Tv"
+    ],
+    "param_bounds": {
+      "permeability": [
+        1e-15,
+        1e-12
+      ],
+      "young_modulus": [
+        1000000000.0,
+        50000000000.0
+      ],
+      "poisson_ratio": [
+        0.1,
+        0.4
+      ],
+      "biot_coefficient": [
+        0.5,
+        1.0
+      ],
+      "porosity": [
+        0.05,
+        0.4
+      ]
+    },
+    "log_scale_params": [
+      "permeability",
+      "young_modulus"
+    ],
+    "normalization": "min-max no espaço de amostragem LHS (log10 para permeability e young_modulus)",
+    "zeta": "z/H, H=1 m",
+    "Tv": "cv*t/H^2 in [0, 2.0]; cv fechado em physics_scales()"
+  },
+  "outputs": {
+    "P": "pressure / p_init, p_init = alpha*M*P0/(M_oed+alpha^2*M)",
+    "U": "uz / s_inf, s_inf = P0*H/M_oed",
+    "V": "von_mises / P0"
+  },
+  "constants": {
+    "P0": 1000000.0,
+    "H": 1.0,
+    "MU_F": 0.001,
+    "K_F": 2200000000.0,
+    "K_S": 36000000000.0,
+    "tv_final": 2.0
+  }
+}

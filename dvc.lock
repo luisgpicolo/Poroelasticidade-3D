@@ -1,0 +1,406 @@
+schema: '2.0'
+stages:
+  generate-fem-dataset:
+    cmd: bash -c "cd backend && python solver/generate_fem_dataset.py --workers 
+      2 --output-dir /repo/data/training/fem"
+    deps:
+    - path: backend/solver/biot_solver.py
+      hash: md5
+      md5: d91eb5ff4a3fdee69d322822812c4e13
+      size: 23787
+      isexec: true
+    - path: backend/solver/generate_fem_dataset.py
+      hash: md5
+      md5: 2d15c1cefa37c5fabe860985bfe84203
+      size: 47302
+      isexec: true
+    - path: backend/solver/generate_lhs_dataset.py
+      hash: md5
+      md5: 2ac0abce169713b57881f50793492611
+      size: 22243
+      isexec: true
+    - path: backend/solver/material.py
+      hash: md5
+      md5: 00d655809a2c4c9d63a4639303ec00f1
+      size: 3676
+      isexec: true
+    params:
+      params.yaml:
+        fem_dataset:
+          output_dir: data/training/fem
+          n_samples: 500
+          seed: 42
+          sampling_method: latin_hypercube
+          mesh:
+            element_type: tet4
+            n_elements:
+            - 4
+            - 4
+            - 32
+            geometry:
+              lx: 1.0
+              ly: 1.0
+              lz: 1.0
+          time_integration:
+            scheme: backward_euler
+            num_steps: 50
+            tv_final: 2.0
+          probe_line:
+            x: 0.5
+            y: 0.5
+            n_points: 33
+          physics:
+            applied_load: 1000000.0
+            column_height: 1.0
+            fluid_viscosity: 0.001
+          split_ratios:
+            train: 0.7
+            validation: 0.15
+            test: 0.15
+          zarr:
+            store: data/training/fem/training_data.zarr
+            preset: fem-training
+    outs:
+    - path: data/training/fem/features.npy
+      hash: md5
+      md5: 1590b9bcfab0bc2bddd74dd7d3b4368c
+      size: 20128
+      isexec: true
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/progress.json
+      hash: md5
+      md5: cec539ade040ecc1b4d69cc2fcfa4c90
+      size: 341
+      isexec: true
+    - path: data/training/fem/targets_consolidation.npy
+      hash: md5
+      md5: 223e3173d58794e764673c57bbc4e135
+      size: 4128
+      isexec: true
+    - path: data/training/fem/targets_displacement.npy
+      hash: md5
+      md5: 5119510132ffc2c6c7504c161c446b17
+      size: 4128
+      isexec: true
+    - path: data/training/fem/targets_pressure.npy
+      hash: md5
+      md5: e4eaf5c28bf35bc1c8d61d1467fe63e1
+      size: 4128
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+  train-classicos:
+    cmd: python backend/solver/hpo_classical.py --n-trials 25 --experiment 
+      classical_fem --models gp,mlp,rf
+    deps:
+    - path: backend/solver/hpo_classical.py
+      hash: md5
+      md5: b83b6960fcf411260392a1ebf08066c5
+      size: 44625
+      isexec: true
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    outs:
+    - path: data/models/fem/gp_fields.joblib
+      hash: md5
+      md5: 28bddd4a994ad48617356f8bea260b59
+      size: 3495508
+      isexec: true
+    - path: data/models/fem/gp_scalars.joblib
+      hash: md5
+      md5: 6f3057997f1e2a0e0341c14b1d9430b9
+      size: 3018784
+      isexec: true
+    - path: data/models/fem/gp_summary.json
+      hash: md5
+      md5: cb1c054e890f0d1ae3a7a32127ee142d
+      size: 16618
+      isexec: true
+    - path: data/models/fem/mlp_fields.joblib
+      hash: md5
+      md5: d55304ab6adbab03bce0f90ff4ee9fca
+      size: 832733
+      isexec: true
+    - path: data/models/fem/mlp_scalars.joblib
+      hash: md5
+      md5: 0f577d50d846d5886b9411ff72eaad65
+      size: 127159
+      isexec: true
+    - path: data/models/fem/mlp_summary.json
+      hash: md5
+      md5: af66beaada8d004661d27e97a58aafea
+      size: 15810
+      isexec: true
+    - path: data/models/fem/rf_fields.joblib
+      hash: md5
+      md5: f30b5c0ce49717f0c85fcb54ae6e0a9e
+      size: 85635174
+      isexec: true
+    - path: data/models/fem/rf_scalars.joblib
+      hash: md5
+      md5: a110238cbddf7f122c787d940c7aa65f
+      size: 19581738
+      isexec: true
+    - path: data/models/fem/rf_summary.json
+      hash: md5
+      md5: db39f4850506a4aa1638d3e199dff264
+      size: 15655
+      isexec: true
+    - path: resultados/ml/classicos/importancias_rf.png
+      hash: md5
+      md5: bf9d3ce7c3a959b8f6b360f5aa83d758
+      size: 73960
+      isexec: true
+    - path: resultados/ml/classicos/metricas_classicos.json
+      hash: md5
+      md5: ba22aa28cb26475597db1e124de86b12
+      size: 13834
+      isexec: true
+    - path: resultados/ml/classicos/predito_vs_real_campos.png
+      hash: md5
+      md5: a623bd5c0aefb51b221152f3ac9754ff
+      size: 438086
+      isexec: true
+    - path: resultados/ml/classicos/predito_vs_real_escalares.png
+      hash: md5
+      md5: 1b91edf66ad65da99f922e8810857fcf
+      size: 445154
+      isexec: true
+  train-pinn:
+    cmd: python -u data/training/train_pinn.py
+    deps:
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    - path: data/training/train_pinn.py
+      hash: md5
+      md5: 35b18bde39a32128f8a0b10e5a3ba04d
+      size: 45530
+      isexec: true
+    outs:
+    - path: data/models/fem/pinn_fem.pt
+      hash: md5
+      md5: 1327d1d6ca056230df8d354e450c102f
+      size: 58133
+      isexec: true
+    - path: data/models/fem/pinn_fem_scalers.json
+      hash: md5
+      md5: 89ac1d1dfb5ac3270a6be4cf00339954
+      size: 1100
+      isexec: true
+    - path: data/models/fem/pinn_fem_summary.json
+      hash: md5
+      md5: bbc39a9d0111bbbd1e53c4b0ca467cd1
+      size: 5390
+      isexec: true
+    - path: resultados/ml/pinn/pinn_perdas_treino.png
+      hash: md5
+      md5: 4832e163afd0cd96560b34fa8c49afa1
+      size: 83749
+      isexec: true
+    - path: resultados/ml/pinn/pinn_perfis_exemplo.png
+      hash: md5
+      md5: 6a61b29d89873d53906ffcc13b83cd0f
+      size: 412326
+      isexec: true
+    - path: resultados/ml/pinn/pinn_pesos_comparacao.png
+      hash: md5
+      md5: 1d43f4363c0a90b2d4a5b13d484eae18
+      size: 47127
+      isexec: true
+    - path: resultados/ml/pinn/pinn_predito_vs_real.png
+      hash: md5
+      md5: 6e031b4e5f4de1e2cfa819ddc76f4bc9
+      size: 358310
+      isexec: true
+  evaluate:
+    cmd: python backend/solver/evaluate_all_models.py --models gp,mlp,rf,pinn 
+      --experiment fem_model_comparison
+    deps:
+    - path: backend/solver/evaluate_all_models.py
+      hash: md5
+      md5: 7fa0fe364b53324687769dae190055ee
+      size: 49435
+      isexec: true
+    - path: data/models/fem/gp_fields.joblib
+      hash: md5
+      md5: 28bddd4a994ad48617356f8bea260b59
+      size: 3495508
+      isexec: true
+    - path: data/models/fem/gp_scalars.joblib
+      hash: md5
+      md5: 6f3057997f1e2a0e0341c14b1d9430b9
+      size: 3018784
+      isexec: true
+    - path: data/models/fem/mlp_fields.joblib
+      hash: md5
+      md5: d55304ab6adbab03bce0f90ff4ee9fca
+      size: 832733
+      isexec: true
+    - path: data/models/fem/mlp_scalars.joblib
+      hash: md5
+      md5: 0f577d50d846d5886b9411ff72eaad65
+      size: 127159
+      isexec: true
+    - path: data/models/fem/pinn_fem.pt
+      hash: md5
+      md5: 1327d1d6ca056230df8d354e450c102f
+      size: 58133
+      isexec: true
+    - path: data/models/fem/pinn_fem_scalers.json
+      hash: md5
+      md5: 89ac1d1dfb5ac3270a6be4cf00339954
+      size: 1100
+      isexec: true
+    - path: data/models/fem/rf_fields.joblib
+      hash: md5
+      md5: f30b5c0ce49717f0c85fcb54ae6e0a9e
+      size: 85635174
+      isexec: true
+    - path: data/models/fem/rf_scalars.joblib
+      hash: md5
+      md5: a110238cbddf7f122c787d940c7aa65f
+      size: 19581738
+      isexec: true
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    outs:
+    - path: resultados/ml/comparacao/comparacao_modelos.csv
+      hash: md5
+      md5: 24daf75797c31500295df20326a53545
+      size: 2717
+      isexec: true
+    - path: resultados/ml/comparacao/comparacao_modelos.json
+      hash: md5
+      md5: 7cfb55d8e6e6c8bab704be0e253d03ad
+      size: 28879
+      isexec: true
+    - path: resultados/ml/comparacao/comparacao_tabela.png
+      hash: md5
+      md5: c3b2e01a0236d9963766d43c7008d0da
+      size: 408350
+      isexec: true
+    - path: resultados/ml/comparacao/figura_sintese.png
+      hash: md5
+      md5: c804917a91ad8b863a677b7ecdeb3f2d
+      size: 305354
+      isexec: true
+    - path: resultados/ml/comparacao/validacao_terzaghi.png
+      hash: md5
+      md5: ffdd0e890631a5b6c3fb3549f9a61e80
+      size: 164941
+      isexec: true
+  sensitivity:
+    cmd: python backend/solver/sobol_sensitivity_fem.py --n-samples 512
+    deps:
+    - path: backend/solver/sobol_sensitivity_fem.py
+      hash: md5
+      md5: 634ae88b114b3620a75079f50f12ee34
+      size: 39735
+      isexec: true
+    - path: data/models/fem/gp_fields.joblib
+      hash: md5
+      md5: 28bddd4a994ad48617356f8bea260b59
+      size: 3495508
+      isexec: true
+    - path: data/models/fem/gp_scalars.joblib
+      hash: md5
+      md5: 6f3057997f1e2a0e0341c14b1d9430b9
+      size: 3018784
+      isexec: true
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    params:
+      params.yaml:
+        sensitivity.n_samples: 512
+        sensitivity.seed: 42
+    outs:
+    - path: backend/solver/results/sensitivity_bar_chart.png
+      hash: md5
+      md5: f8a10822d1bb03a45f021fad440efe59
+      size: 52848
+      isexec: true
+    - path: backend/solver/results/sensitivity_results.json
+      hash: md5
+      md5: 29c62d46d49e6f342c835dd507817ce6
+      size: 1479375
+      isexec: true
+    - path: resultados/ml/sobol/sobol_indices.json
+      hash: md5
+      md5: 3c3305681cdd6da1ce021f026917cefb
+      size: 31240
+      isexec: true
+    - path: resultados/ml/sobol/sobol_s1_st_barras.png
+      hash: md5
+      md5: 6ca107a0f572eed6776298ba36f2b9cf
+      size: 192102
+      isexec: true
+    - path: resultados/ml/sobol/sobol_surrogate_vs_analitico.png
+      hash: md5
+      md5: 480018f3eb7d47798d036255ce9819f8
+      size: 205855
+      isexec: true
+    - path: resultados/ml/sobol/sobol_tornado.png
+      hash: md5
+      md5: 6e5d3e6dcf2c66404cac8ae7c2c2ad9a
+      size: 234075
+      isexec: true
+  convert-zarr:
+    cmd: python -m backend.solver.zarr_converter --hdf5 
+      data/training/fem/training_data.h5 --out 
+      data/training/fem/training_data.zarr --preset fem-training --verify
+    deps:
+    - path: backend/solver/zarr_converter.py
+      hash: md5
+      md5: 31b5f2fb9c7bf99ae852dcf520bdc07e
+      size: 14592
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    outs:
+    - path: data/training/fem/training_data.zarr
+      hash: md5
+      md5: 2b05aa0df48dee32e2db1ebc747c016b.dir
+      size: 11555107
+      nfiles: 2529

@@ -1,0 +1,9 @@
+/gp_fields.joblib
+/gp_scalars.joblib
+/mlp_fields.joblib
+/mlp_scalars.joblib
+/rf_fields.joblib
+/rf_scalars.joblib
+/pinn_fem.pt
+/fno_fem.pt
+/fno_fem_mc_dropout.pt

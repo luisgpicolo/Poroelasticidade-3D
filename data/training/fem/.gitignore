@@ -1,0 +1,5 @@
+/features.npy
+/targets_displacement.npy
+/targets_pressure.npy
+/targets_consolidation.npy
+/training_data.zarr

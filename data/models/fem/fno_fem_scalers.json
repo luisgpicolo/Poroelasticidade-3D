@@ -1,0 +1,65 @@
+{
+  "param_names": [
+    "permeability",
+    "young_modulus",
+    "poisson_ratio",
+    "biot_coefficient",
+    "porosity"
+  ],
+  "param_bounds": {
+    "permeability": [
+      1e-15,
+      1e-12
+    ],
+    "young_modulus": [
+      1000000000.0,
+      50000000000.0
+    ],
+    "poisson_ratio": [
+      0.1,
+      0.4
+    ],
+    "biot_coefficient": [
+      0.5,
+      1.0
+    ],
+    "porosity": [
+      0.05,
+      0.4
+    ]
+  },
+  "log_scale_params": [
+    "permeability",
+    "young_modulus"
+  ],
+  "param_norm": "min-max to [0,1] using the LHS bounds; k and E in log10 space",
+  "field_order": [
+    "pressure",
+    "displacement",
+    "von_mises"
+  ],
+  "field_mean": [
+    87227.703125,
+    -8.818368951324373e-05,
+    605187.8125
+  ],
+  "field_std": [
+    151544.625,
+    0.0001193375646835193,
+    166618.484375
+  ],
+  "field_norm": "z-score with TRAIN-split statistics (per channel)",
+  "input_channels": [
+    "permeability",
+    "young_modulus",
+    "poisson_ratio",
+    "biot_coefficient",
+    "porosity",
+    "t_normalized",
+    "z_norm"
+  ],
+  "grid": {
+    "n_t": 50,
+    "n_z": 33
+  }
+}
