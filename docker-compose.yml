@@ -192,7 +192,9 @@ services:
       keycloak-db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080; echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; grep -q '\"status\":\"UP\"' <&3"]
+      # KC 24 pretty-prints the health JSON ("status": "UP", with a space) —
+      # the pattern must tolerate it or the service never reports healthy.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080; echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; grep -q '\"status\": *\"UP\"' <&3"]
       interval: 10s
       timeout: 10s
       retries: 15
