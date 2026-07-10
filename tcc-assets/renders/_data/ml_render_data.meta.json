@@ -1,0 +1,30 @@
+{
+  "gerado_em": "2026-07-10T15:04:59.521257+00:00",
+  "seed": 42,
+  "n_test": 75,
+  "script": "tcc/extract_ml_render_data.py",
+  "scalar_order": [
+    "settlement",
+    "max_pressure",
+    "t90"
+  ],
+  "gp_sc_space": "log10(target)",
+  "gp_sc_order": [
+    "settlement",
+    "max_pressure",
+    "t90"
+  ],
+  "band_samples": {
+    "interior": {
+      "row": 68,
+      "global_index": 141,
+      "d_border": 0.333804910586454
+    },
+    "borda": {
+      "row": 11,
+      "global_index": 31,
+      "d_border": 0.00024384335667034426
+    }
+  },
+  "fno_mc_passes": 50
+}

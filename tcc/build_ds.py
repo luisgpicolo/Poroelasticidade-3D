@@ -6,7 +6,10 @@ Parte SEMPRE de uma cópia fresca do template oficial USP/Esalq
 ('Template TCC - Implementação de Algoritmo(s) de Machine Learning') e produz
 tcc/TCC_Data_Science_WORKING.docx. Também renderiza a figura do pipeline
 (tcc-assets/ds-00-pipeline.png). Todos os números vêm dos JSONs de resultados
-do repositório (fontes primárias citadas nos comentários).
+do repositório (fontes primárias citadas nos comentários). As figuras de
+dados usam as re-renderizações com vírgula decimal de tcc-assets/renders/
+(ver manifest.json); as capturas de tela de interface permanecem em
+tcc-assets/*.png.
 
 Uso:  python tcc/build_ds.py
 """
@@ -26,6 +29,7 @@ TPL = Path(r"D:\Downloads\DOCS TCC FINAL") / (
     "Template TCC - Implementação de Algoritmo(s) de Machine Learning (251, 252).docx")
 OUT = REPO / "tcc" / "TCC_Data_Science_WORKING.docx"
 ASSETS = REPO / "tcc-assets"
+RENDERS = ASSETS / "renders"
 RES = REPO / "resultados"
 
 JUST = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -96,41 +100,6 @@ def render_pipeline_figure(path: Path) -> None:
 
     fig.savefig(path, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-
-
-# ---------------------------------------------------------------------------
-# Remoção de títulos internos dos gráficos (normas: gráficos SEM título
-# interno). Corta a faixa do "suptitle" no topo do PNG, preservando os
-# rótulos dos painéis. Idempotente: sempre regenera a cópia em
-# tcc-assets/cropped a partir do PNG original de resultados/.
-# ---------------------------------------------------------------------------
-def strip_suptitle(src: Path, dst: Path, n_blocks: int = 1) -> Path:
-    """n_blocks: número de linhas de texto do título interno (blocos de
-    tinta contíguos a remover do topo)."""
-    import numpy as np
-    from PIL import Image
-
-    im = Image.open(src)
-    g = np.asarray(im.convert("L"))
-    h = g.shape[0]
-    ink = (g < 176).any(axis=1)
-    blocks, r = [], 0
-    while r < h and len(blocks) <= n_blocks:
-        if ink[r]:
-            s = r
-            while r < h and ink[r]:
-                r += 1
-            blocks.append((s, r - 1))
-        else:
-            r += 1
-    # corta no meio do vão entre o último bloco do título e o conteúdo
-    cut = (blocks[n_blocks - 1][1] + 1 + blocks[n_blocks][0]) // 2
-    # segurança: o título deve começar no topo e o corte ser estreito
-    if not (blocks[0][0] < 0.10 * h and cut < 0.20 * h):
-        raise ValueError(f"Título interno não detectado com segurança: {src}")
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    im.crop((0, cut, im.width, im.height)).save(dst)
-    return dst
 
 
 # ---------------------------------------------------------------------------
@@ -371,12 +340,6 @@ def main():
     shutil.copyfile(TPL, work)
     doc = docx.Document(str(work))
 
-    # Cópias dos gráficos com o título interno removido (norma: gráficos
-    # sem título interno). Os PNGs originais de resultados/ não são tocados.
-    def nosup(p: Path, n_blocks: int = 1) -> Path:
-        return strip_suptitle(Path(p), ASSETS / "cropped" / Path(p).name,
-                              n_blocks)
-
     # Cabeçalho do template: preenche curso e ano da defesa no próprio run,
     # sem alterar a estrutura de cabeçalho/rodapé (numeração preservada)
     filled_header = False
@@ -414,7 +377,7 @@ def main():
               "luisgpicolo@gmail.com",
          align=LEFT, spacing=1.0, indent=None, size=9)
     para(doc, "² Professor orientador do MBA em Data Science e Analytics "
-              "USP/Esalq. E-mail: (confirmar antes do envio)",
+              "USP/Esalq.",
          align=LEFT, spacing=1.0, indent=None, size=9)
     page_break(doc)
 
@@ -442,7 +405,7 @@ def main():
         "gaussiano dominou a fronteira de Pareto entre acurácia "
         "e tempo, com erro agregado de 0,21% e aceleração de 4.559 vezes sobre o solver, "
         "incerteza posterior correlacionada à distância da borda do domínio (correlações de "
-        "Spearman de 0,62 a 0,83) e explicações quantitativamente coerentes com a física de "
+        "Spearman de 0,62 a 0,82) e explicações quantitativamente coerentes com a física de "
         "Biot. A análise de sensibilidade de Sobol confirmou o módulo de Young como parâmetro "
         "dominante do recalque e revelou a migração da influência da permeabilidade para o "
         "tempo de consolidação. Os substitutos viabilizaram exploração paramétrica em tempo "
@@ -503,6 +466,13 @@ def main():
          "tridimensional lateralmente confinada —, não substituindo o solver em geometrias "
          "arbitrárias.")
     para(doc,
+         "Registre-se que o título preserva o registrado no projeto de pesquisa aprovado, "
+         "centrado nos modelos neurais. Durante a execução, o escopo evoluiu para comparar "
+         "esses modelos (FNO, PINN e MLP) com linhas de base clássicas não neurais (GP e "
+         "RF) — condição necessária para avaliar com rigor quando operadores neurais são de "
+         "fato vantajosos —, e, como discutido nos resultados, foi uma dessas linhas de "
+         "base que apresentou o melhor desempenho.")
+    para(doc,
          "O objetivo deste trabalho foi treinar, comparar e validar modelos substitutos de "
          "aprendizado de máquina para as equações de poroelasticidade de Biot em três "
          "dimensões, utilizando como dados de treinamento simulações geradas no FEniCSx e "
@@ -513,13 +483,6 @@ def main():
          "(iii) quantificar a influência dos parâmetros de entrada com índices de Sobol; e "
          "(iv) garantir a reprodutibilidade integral do pipeline de dados, da geração ao "
          "rastreamento de experimentos.")
-    para(doc,
-         "Registre-se que o título preserva o registrado no projeto de pesquisa aprovado, "
-         "centrado nos modelos neurais. Durante a execução, o escopo evoluiu para comparar "
-         "esses modelos (FNO, PINN e MLP) com linhas de base clássicas não neurais (GP e "
-         "RF) — condição necessária para avaliar com rigor quando operadores neurais são de "
-         "fato vantajosos —, e, como discutido nos resultados, foi uma dessas linhas de "
-         "base que apresentou o melhor desempenho.")
 
     # ---------------------- Implementação de Algoritmos de ML --------------
     heading(doc, "Implementação de Algoritmo(s) de Machine Learning")
@@ -544,7 +507,7 @@ def main():
     figure(doc, fig_pipeline, 15.5,
            "Figura 1. Pipeline de dados e de experimentação implementado, da geração das "
            "simulações à análise dos modelos",
-           "Fonte: Dados originais da pesquisa")
+           "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Geração do conjunto de dados e validação do solver")
     para(doc,
@@ -569,46 +532,83 @@ def main():
          "erros obtidos foram de 0,48% no caso de Terzaghi (agregado em quatro tempos "
          "adimensionais, malha [1,1,32]), 0,39% no caso de Mandel (malha [48,1,8], com 15,7 "
          "mil graus de liberdade) e 0,98% na curva de pressão central do caso de Cryer "
-         "(1,13% nos perfis radiais, malha de oitante com h = R/8). A Figura 2 ilustra a "
-         "reprodução do efeito não monotônico de Mandel-Cryer na esfera: o pico analítico de "
+         "(1,13% nos perfis radiais, malha de oitante com h = R/8). A Figura 2 apresenta "
+         "os perfis de pressão de poro do caso de Terzaghi em quatro tempos adimensionais, "
+         "com o MEF sobreposto à série analítica ao longo de toda a coluna; a Figura 3 "
+         "ilustra a reprodução do efeito não monotônico de "
+         "Mandel-Cryer na esfera: o pico analítico de "
          "pressão normalizada de 1,122 foi capturado pelo MEF com 1,134 na malha mais fina, "
          "convergindo com o refinamento. Essa validação estabeleceu a rastreabilidade da "
          "fonte de dados: todos os campos aprendidos pelos modelos derivam de um gerador "
          "numérico com erro conhecido e controlado.")
-    figure(doc, RES / "cryer" / "pico_mandel_cryer.png", 13,
-           "Figura 2. Efeito de Mandel-Cryer no problema de Cryer: pressão central "
+    figure(doc, RENDERS / "terzaghi_perfis_pressao_fem_analitico.png", 11.5,
+           "Figura 2. Perfis de pressão de poro normalizada do problema de Terzaghi em "
+           "quatro tempos adimensionais: MEF contra a solução analítica em série",
+           "Fonte: Resultados originais da pesquisa")
+    figure(doc, RENDERS / "cryer_pico_mandel_cryer_fem_analitico.png", 11.5,
+           "Figura 3. Efeito de Mandel-Cryer no problema de Cryer: pressão central "
            "normalizada da esfera, solução analítica contra o MEF na malha mais fina",
-           "Fonte: Dados originais da pesquisa")
+           "Fonte: Resultados originais da pesquisa")
     para(doc,
          "Cada amostra do conjunto de dados correspondeu a uma combinação única de cinco "
          "parâmetros constitutivos, amostrados por Amostragem por Hipercubo Latino [LHS] "
          "(McKay et al., 1979) com semente 42, garantindo cobertura uniforme do espaço "
-         "paramétrico. A Tabela 1 apresenta as faixas adotadas; a permeabilidade e o módulo "
+         "paramétrico. A Tabela 1 apresenta as faixas adotadas e a interpretação física de "
+         "cada uma; a permeabilidade e o módulo "
          "de Young foram amostrados em escala logarítmica por abrangerem, respectivamente, "
-         "três décadas e 1,7 década.")
+         "três décadas e 1,7 década — em escala linear, metade das amostras cairia na "
+         "década superior de cada faixa, empobrecendo a cobertura dos materiais menos "
+         "permeáveis e menos rígidos.")
     usp_table(
         doc,
-        "Tabela 1. Parâmetros de entrada do gerador e faixas da amostragem por hipercubo "
-        "latino",
-        ["Parâmetro", "Símbolo", "Faixa", "Amostragem"],
+        "Tabela 1. Parâmetros de entrada do gerador, faixas da amostragem por hipercubo "
+        "latino e interpretação física de cada faixa",
+        ["Parâmetro", "Símbolo", "Faixa", "Amostragem", "Interpretação física"],
         [
             ["Permeabilidade intrínseca [m²]", "k", "10^-15^ – 10^-12^",
-             "log-uniforme"],
-            ["Módulo de Young [GPa]", "E", "1 – 50", "log-uniforme"],
-            ["Coeficiente de Poisson", "ν", "0,10 – 0,40", "uniforme"],
-            ["Coeficiente de Biot", "α", "0,50 – 1,00", "uniforme"],
-            ["Porosidade", "φ", "0,05 – 0,40", "uniforme"],
+             "log-uniforme",
+             "de siltes e arenitos pouco permeáveis a areias limpas"],
+            ["Módulo de Young [GPa]", "E", "1 – 50", "log-uniforme",
+             "de solos muito rígidos e rochas brandas a rochas competentes"],
+            ["Coeficiente de Poisson", "ν", "0,10 – 0,40", "uniforme",
+             "faixa elástica usual de solos e rochas"],
+            ["Coeficiente de Biot", "α", "0,50 – 1,00", "uniforme",
+             "de rocha rígida pouco acoplada ao limite de grãos "
+             "incompressíveis (α = 1)"],
+            ["Porosidade", "φ", "0,05 – 0,40", "uniforme",
+             "de rochas compactas a solos e arenitos porosos"],
         ],
-        [6.0, 2.2, 4.2, 3.6],
-        [LEFT, CENTER, WD_ALIGN_PARAGRAPH.RIGHT, CENTER],
-        "Fonte: Dados originais da pesquisa")
+        [3.7, 1.7, 2.6, 2.4, 5.6],
+        [LEFT, CENTER, WD_ALIGN_PARAGRAPH.RIGHT, CENTER, LEFT],
+        "Fonte: Resultados originais da pesquisa", size=10)
+    para(doc,
+         "A Figura 4 apresenta a matriz de pares dos 500 pontos amostrados no espaço da "
+         "amostragem (log~10~(k), log~10~(E), ν, α e φ): as projeções bidimensionais não "
+         "exibem lacunas nem aglomerações, e as marginais na diagonal são aproximadamente "
+         "uniformes, como esperado do hipercubo latino. Os 75 pontos do conjunto de teste, "
+         "destacados, espalham-se por todo o espaço — a avaliação final não privilegia "
+         "nenhuma região do domínio paramétrico.")
+    figure(doc, RENDERS / "ml_lhs_cobertura_pares.png", 12.5,
+           "Figura 4. Matriz de pares dos 500 pontos da amostragem por hipercubo latino "
+           "no espaço dos cinco parâmetros, com o conjunto de teste destacado",
+           "Fonte: Resultados originais da pesquisa")
     para(doc,
          "Foram executadas 500 simulações de consolidação tridimensional em uma coluna de "
          "1 m × 1 m × 1 m, lateralmente confinada, com carga de 1 MPa no topo drenado, malha "
          "[4,4,32] de tetraedros e 50 passos de tempo uniformes até o tempo adimensional "
-         "T~v~ = 2,0. O horizonte físico T = 2H²/c~v~ foi recalculado por amostra a partir "
-         "do coeficiente de consolidação c~v~, variando de 0,19 s a 1.167 s — dessa forma, "
-         "todas as amostras compartilham a mesma grade adimensional, decisão que se mostrou "
+         "T~v~ = 2,0. A adimensionalização do tempo segue a teoria da consolidação: o "
+         "coeficiente de consolidação c~v~, eq. (3), converte o tempo físico t no fator "
+         "tempo T~v~, eq. (4):")
+    equation(doc, "c~v~ = (k/μ~f~) / (1/M + α²/M~oed~)", 3)
+    equation(doc, "T~v~ = c~v~ t / H²", 4)
+    para(doc,
+         "em que: M~oed~ = E(1 − ν)/[(1 + ν)(1 − 2ν)] é o módulo edométrico [Pa]; H é a "
+         "altura de drenagem [m]; e t é o tempo físico [s].", indent=None)
+    para(doc,
+         "O horizonte físico de cada simulação, T = 2H²/c~v~, foi portanto recalculado por "
+         "amostra, variando de 0,19 s a 1.167 s — dessa forma, "
+         "todas as amostras compartilham a mesma grade adimensional de 50 valores de T~v~, "
+         "decisão que se mostrou "
          "determinante na análise de sensibilidade. Nenhuma das 500 execuções falhou. Os "
          "campos de pressão de poro, deslocamento vertical u~z~ e tensão de von Mises foram "
          "extraídos em uma linha de sondagem vertical com 33 pontos ao longo dos 50 "
@@ -635,14 +635,85 @@ def main():
          "amostras (de 0,0039 s a 476 s), os alvos escalares foram "
          "modelados em log~10~.")
     para(doc,
+         "A Figura 5 ilustra uma amostra do conjunto (nº 141, pertencente ao teste, com "
+         "horizonte físico T = 38,7 s) em cinco tempos adimensionais: os perfis de pressão "
+         "mostram a frente de drenagem avançando do topo drenado para a base impermeável; "
+         "o deslocamento vertical cresce em módulo até o recalque final; e a tensão de von "
+         "Mises acompanha a transferência progressiva da carga do fluido para o esqueleto "
+         "sólido. Cada amostra do conjunto de dados é uma história completa como essa, "
+         "modulada pelos cinco parâmetros constitutivos.")
+    figure(doc, RENDERS / "ml_amostra_exemplo_perfis.png", 16,
+           "Figura 5. Perfis de pressão de poro, deslocamento vertical e tensão de von "
+           "Mises da amostra nº 141 do conjunto de teste em cinco tempos adimensionais",
+           "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "Uma propriedade estrutural do conjunto de dados, central para a interpretação "
+         "dos resultados, foi quantificada pela decomposição em valores singulares [SVD] "
+         "dos campos achatados (500 amostras × 1.650 pontos da grade, normalizados pelo "
+         "máximo de cada amostra). Como mostra a Figura 6, o espectro colapsa: na pressão, "
+         "o segundo valor singular vale 4,3 × 10^-7^ do primeiro — posto numericamente "
+         "igual a um —, enquanto no deslocamento e na tensão de von Mises o segundo modo "
+         "retém cerca de 7% e 6% do primeiro e o terceiro já cai abaixo de 10^-6^ — posto "
+         "efetivo dois. A causa é a adimensionalização da eq. (4) com horizonte "
+         "proporcional a 1/c~v~: na grade (T~v~, z) comum, a forma da solução de "
+         "consolidação é praticamente universal e os parâmetros modulam sobretudo "
+         "amplitudes. Duas consequências orientam o restante do trabalho: a redução de "
+         "dimensionalidade dos campos com poucas componentes opera essencialmente sem "
+         "perda, e o aprendizado reduz-se a poucas regressões suaves sobre cinco entradas "
+         "— condição que, como discutido adiante, favorece métodos de núcleo sobre "
+         "operadores neurais de milhões de parâmetros.")
+    figure(doc, RENDERS / "ml_svd_espectro_campos.png", 12,
+           "Figura 6. Espectro de valores singulares dos campos do conjunto de dados, "
+           "normalizado pelo primeiro valor singular de cada variável",
+           "Fonte: Resultados originais da pesquisa")
+    para(doc,
          "Os resultados foram escritos em arquivo HDF5 pré-alocado, com escritor único, "
          "marcadores de conclusão por amostra e descarga em disco a cada amostra, permitindo "
          "interrupção e retomada sem recomputação (\"checkpoint\"); em seguida, o conjunto "
          "foi convertido para o formato Zarr, de leitura fragmentada eficiente durante o "
-         "treinamento. O particionamento foi de 70% para treinamento, 15% para validação e "
+         "treinamento, pelo conversor do repositório (Código 1): cada campo é gravado com "
+         "um fragmento (\"chunk\") por amostra no eixo principal — o carregador de dados "
+         "busca uma amostra com uma única leitura de objeto, padrão adequado ao "
+         "armazenamento em nuvem —, os metadados são consolidados para descoberta em uma "
+         "única requisição e a conversão é verificada elemento a elemento contra o HDF5 de "
+         "origem. O conjunto completo é compacto — cerca de 12 MB tanto em HDF5 quanto "
+         "no armazém Zarr —, o que viabilizou o versionamento integral dos dados por "
+         "conteúdo, descrito adiante. O particionamento foi de 70% para treinamento, 15% "
+         "para validação e "
          "15% para teste (350/75/75 amostras, semente 42), persistido nos metadados e "
-         "reutilizado de forma idêntica por todos os modelos, com avaliação única no "
-         "conjunto de teste.")
+         "reutilizado de forma idêntica por todos os modelos. O protocolo de uso das "
+         "partições foi estrito: todo ajuste — inclusive PCA, padronizadores e "
+         "hiperparâmetros — usou apenas o treino, toda seleção usou apenas a validação e "
+         "o teste foi tocado uma única vez, ao final, sem reajuste em treino+validação "
+         "após a seleção; a escolha, conservadora, elimina qualquer fuga de informação do "
+         "teste para decisões de modelagem.")
+    para(doc, "**Código 1.** Conversão HDF5 → Zarr com um fragmento por amostra "
+              "(backend/solver/zarr_converter.py)",
+         align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
+    code_block(doc, '''# Fragmentacao do dataset de treinamento FEM: um chunk por amostra
+# LHS no eixo principal; arrays pequenos ficam em fragmento unico (-1).
+_FEM_TRAINING_CHUNKS = {
+    "pressure_fields": (1, -1, -1),       # (amostra, tempo, z)
+    "displacement_fields": (1, -1, -1),
+    "von_mises_fields": (1, -1, -1),
+    "parameters": (-1, -1),
+    "targets_settlement": (-1,),
+    # ... demais alvos e coordenadas em fragmento unico
+}
+
+class ZarrConverter:
+    def convert(self, zarr_path=None, chunks=None, preset="simulation"):
+        effective_chunks = dict(_PRESETS[preset])
+        store = _open_local_store(zarr_path)
+        root = zarr.group(store=store, overwrite=True)
+        with h5py.File(self.hdf5_path, "r") as f:
+            self._copy_group(f, root, effective_chunks)  # datasets
+            for key, value in f.attrs.items():           # atributos
+                root.attrs[key] = _json_safe_attr(value)
+        # metadados consolidados: descoberta em UMA requisicao remota
+        zarr.consolidate_metadata(store)
+        return zarr_path''')
+    blank(doc, 1.0)
 
     subheading(doc, "Operador Neural de Fourier")
     para(doc,
@@ -651,9 +722,19 @@ def main():
          "(t, z) de 50 × 33: a entrada possui sete canais — os cinco parâmetros normalizados "
          "(k e E em log~10~), difundidos sobre a grade, mais as coordenadas de tempo "
          "normalizado e profundidade — e a saída possui três canais (pressão, u~z~ e tensão "
-         "de von Mises), padronizados com estatísticas do treino. O Código 1 reproduz o "
-         "núcleo da implementação em PyTorch, comentado por etapa.")
-    para(doc, "**Código 1.** Camada de convolução espectral e arquitetura FNO 2D "
+         "de von Mises), padronizados com estatísticas do treino. O núcleo do modelo é a "
+         "camada de convolução espectral, eq. (5), que aplica a transformada de Fourier ao "
+         "campo de entrada, multiplica apenas os modos de menor frequência por pesos "
+         "complexos aprendíveis e retorna ao domínio físico pela transformada inversa:")
+    equation(doc, "(K v)(x) = F^-1^[R~φ~ · (F v)](x)", 5)
+    para(doc,
+         "em que: v é o campo de entrada da camada; F e F^-1^ são as transformadas de "
+         "Fourier direta e inversa; e R~φ~ é o tensor de pesos complexos aprendíveis, "
+         "aplicado apenas aos modos retidos em cada eixo. Por operar no espaço de "
+         "frequências, a convolução é global — cada saída depende de todo o campo — com "
+         "custo quase linear no número de pontos da grade. O Código 2 reproduz o "
+         "núcleo da implementação em PyTorch, comentado por etapa.", indent=None)
+    para(doc, "**Código 2.** Camada de convolução espectral e arquitetura FNO 2D "
               "(backend/solver/fno_model.py)",
          align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
     code_block(doc, '''class SpectralConv2d(nn.Module):
@@ -710,29 +791,65 @@ class FNO2d(nn.Module):
          "Cada bloco de Fourier soma à convolução espectral um caminho local de convolução "
          "1 × 1 e aplica a ativação GELU, preservando informação de alta frequência. A rede "
          "final empilhou cinco blocos com 96 canais e 11 modos retidos por eixo, totalizando "
-         "11,2 milhões de parâmetros — configuração selecionada pela otimização de "
-         "hiperparâmetros descrita adiante. Como o eixo z possui 33 nós (17 coeficientes na "
+         "11,2 milhões de parâmetros. Como o eixo z possui 33 nós (17 coeficientes na "
          "transformada real), a retenção de 11 modos respeita o limite espectral da grade.")
+    para(doc,
+         "Essa configuração foi selecionada por otimização de hiperparâmetros: 16 "
+         "tentativas do Optuna com o amostrador \"Tree-structured Parzen Estimator\" "
+         "[TPE] (semente 42) e poda por mediana — "
+         "cinco completas e 11 podadas —, cada uma com até 30 épocas de treinamento, "
+         "explorando o espaço da Tabela 2. A configuração de referência do projeto de "
+         "pesquisa foi avaliada como tentativa inicial e serviu de piso de comparação: a "
+         "vencedora (11 modos, largura 96, cinco camadas) reduziu o erro L2 relativo de "
+         "validação de 0,0562 para 0,0467 — ganho relativo de 17% — e foi adotada no "
+         "treinamento final. Entre as tentativas completas, o erro de validação variou "
+         "de 0,0467 a 0,0740; as demais foram interrompidas pela poda ao ficarem abaixo "
+         "da mediana das anteriores, economizando a maior parte do custo do estudo.")
+    usp_table(
+        doc,
+        "Tabela 2. Espaço de busca da otimização de hiperparâmetros do FNO e "
+        "configurações de referência e vencedora",
+        ["Hiperparâmetro", "Espaço de busca", "Referência", "Vencedora"],
+        [
+            ["Modos retidos por eixo", "8 – 16", "12", "11"],
+            ["Largura de canais", "32 – 96 (passo 16)", "64", "96"],
+            ["Número de camadas", "3 – 5", "4", "5"],
+            ["Taxa de aprendizado", "10^-4^ – 3 × 10^-3^ (log)", "10^-3^",
+             "7,66 × 10^-4^"],
+            ["Decaimento de pesos", "10^-6^ – 10^-4^ (log)", "10^-5^",
+             "2,05 × 10^-6^"],
+            ["Erro L2 de validação", "–", "0,0562", "0,0467"],
+        ],
+        [4.4, 4.8, 3.0, 3.0],
+        [LEFT, CENTER, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Rede neural informada pela física")
     para(doc,
          "A PINN (Raissi et al., 2019) foi implementada com a biblioteca DeepXDE 1.15.0 "
          "sobre PyTorch. Para incorporar a física ao problema paramétrico, as equações de "
-         "Biot foram reduzidas, na geometria de consolidação unidimensional dos dados, à "
-         "equação de difusão adimensional da pressão, eq. (3):")
-    equation(doc, "∂P/∂T~v~ = ∂²P/∂ζ²", 3)
+         "Biot foram reduzidas à forma unidimensional da geometria dos dados: com "
+         "deformação lateral confinada e carga total constante no tempo, o equilíbrio da "
+         "eq. (1) permite eliminar o deslocamento do balanço de massa da eq. (2), que se "
+         "torna a equação de difusão da pressão com o coeficiente de consolidação c~v~ da "
+         "eq. (3). Nas variáveis adimensionais P = p/p~0~, ζ = z/H e T~v~ da eq. (4), "
+         "resulta a eq. (6), livre de parâmetros do material:")
+    equation(doc, "∂P/∂T~v~ = ∂²P/∂ζ²", 6)
     para(doc,
-         "em que: P = p/p~0~ é a pressão normalizada pela resposta não drenada inicial; "
-         "ζ = z/H é a profundidade normalizada; e T~v~ = c~v~t/H² é o tempo adimensional no "
-         "intervalo (0, 2].", indent=None)
+         "em que: P = p/p~0~ é a pressão normalizada pela resposta não drenada inicial "
+         "p~0~ = αMP~0~/(M~oed~ + α²M), com P~0~ a carga aplicada; ζ = z/H é a "
+         "profundidade normalizada; e T~v~ é o tempo adimensional no "
+         "intervalo (0, 2]. Toda a dependência dos parâmetros migra para as condições do "
+         "problema e para as duas saídas guiadas por dados, o que torna o resíduo físico "
+         "válido para qualquer combinação amostrada.", indent=None)
     para(doc,
          "A rede totalmente conectada recebeu sete entradas — ζ, os cinco parâmetros "
          "normalizados e T~v~ — e produziu três saídas: a cabeça física P, sobre a qual o "
-         "resíduo da eq. (3) foi imposto por diferenciação automática em 2.500 pontos de "
+         "resíduo da eq. (6) foi imposto por diferenciação automática em 2.500 pontos de "
          "colocação, e duas cabeças guiadas por dados (deslocamento e tensão normalizados), "
          "supervisionadas por 10.500 observações do MEF (30 pontos por amostra de treino). O "
-         "Código 2 apresenta o resíduo da equação diferencial e a composição da perda.")
-    para(doc, "**Código 2.** Resíduo físico e compilação do treinamento da PINN "
+         "Código 3 apresenta o resíduo da equação diferencial e a composição da perda.")
+    para(doc, "**Código 3.** Resíduo físico e compilação do treinamento da PINN "
               "(data/training/train_pinn.py)",
          align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
     code_block(doc, '''def pde_diffusion(x, y):
@@ -757,13 +874,33 @@ model.compile(
     blank(doc, 1.0)
     para(doc,
          "A arquitetura final teve quatro camadas ocultas de 64 neurônios com ativação "
-         "tanh (13.187 parâmetros treináveis). A busca do peso da física, com "
-         "w~pde~ ∈ {0,1; 1,0; 10,0}, selecionou w~pde~ = 0,1 pela menor perda de validação "
-         "(erro quadrático médio de 1,7 × 10^-4^, contra 2,3 × 10^-4^ e 7,6 × 10^-4^ dos "
-         "pesos maiores — física em excesso compete com o ajuste aos dados), "
-         "e o treinamento final utilizou Adam com taxa inicial de 10^-3^, agendamento por "
-         "cosseno até 15.000 iterações e parada antecipada monitorando a validação. Em "
-         "20.000 pontos de colocação inéditos, o resíduo médio absoluto da equação "
+         "tanh e inicialização de Glorot (13.187 parâmetros treináveis). O peso do resíduo "
+         "físico na perda total foi tratado como hiperparâmetro e buscado em três níveis, "
+         "com 4.000 iterações por candidato (Tabela 3): w~pde~ = 0,1 venceu pela menor "
+         "perda de validação — física em excesso compete com o ajuste aos dados, "
+         "degradando a validação em 35% com peso 1,0 e em 4,6 vezes com peso 10,0.")
+    usp_table(
+        doc,
+        "Tabela 3. Busca do peso do resíduo físico da PINN: erro quadrático médio [EQM] "
+        "de validação e tempo de treinamento por candidato (4.000 iterações)",
+        ["Peso físico w~pde~", "EQM de validação", "Tempo de treino (s)"],
+        [
+            ["0,1 (selecionado)", "1,7 × 10^-4^", "3.061"],
+            ["1,0", "2,3 × 10^-4^", "2.482"],
+            ["10,0", "7,6 × 10^-4^", "1.250"],
+        ],
+        [4.4, 4.2, 4.2],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "O treinamento final utilizou Adam com taxa inicial de 10^-3^ e agendamento por "
+         "cosseno até 15.000 iterações (taxa mínima de 10^-5^), com duas rotinas de "
+         "controle (\"callbacks\"): avaliação da validação a cada 500 iterações e parada "
+         "antecipada com paciência de dez avaliações. O menor EQM de "
+         "validação, de 4,2 × 10^-5^ — quatro vezes menor que o da busca curta —, ocorreu "
+         "na iteração final, após 5.590 s de treino. Em "
+         "20.000 pontos de colocação inéditos (semente independente), o resíduo médio "
+         "absoluto da equação "
          "diferencial foi de 4,7 × 10^-3^ e a condição de drenagem P(0, T~v~) = 0 emergiu "
          "com desvio médio de 8,1 × 10^-3^ — evidências de que a solução aprendida respeita "
          "a física imposta.")
@@ -778,12 +915,21 @@ model.compile(
          "campos completos, a dimensionalidade de saída (50 × 33 por variável) foi reduzida "
          "por Análise de Componentes Principais [PCA] com oito componentes por variável, "
          "ajustada apenas no treino: os modelos predizem os coeficientes e a base ortonormal "
-         "reconstrói o campo, com piso de reconstrução de 2,5 × 10^-8^ no teste. Alvos "
+         "reconstrói o campo, com piso de reconstrução de 2,5 × 10^-8^ no teste — "
+         "consequência direta do posto efetivo baixo evidenciado na Figura 6. Alvos "
          "escalares de engenharia (recalque máximo, pressão máxima e tempo de 90% de "
-         "consolidação t~90~) foram treinados em log~10~. O GP utilizou núcleo de Matérn "
-         "com ν = 5/2 e comprimentos de escala anisotrópicos — determinação automática de "
-         "relevância (Rasmussen e Williams, 2006) —, conforme o Código 3.")
-    para(doc, "**Código 3.** Construção do processo gaussiano com núcleo Matérn 5/2 "
+         "consolidação t~90~) foram treinados em log~10~. O GP utilizou o núcleo de Matérn "
+         "com ν = 5/2, eq. (7), somado a um termo de ruído branco (WhiteKernel) que "
+         "absorve o ruído numérico residual do gerador:")
+    equation(doc, "k(x, x′) = σ² (1 + √5·r + 5r²/3) exp(−√5·r),   "
+                  "r² = Σ~j~ (x~j~ − x′~j~)²/ℓ~j~²", 7)
+    para(doc,
+         "em que: σ² é a amplitude do núcleo; e ℓ~j~ é o comprimento de escala da j-ésima "
+         "entrada. A forma anisotrópica — um ℓ~j~ por variável — implementa a determinação "
+         "automática de relevância [ARD]: entradas irrelevantes recebem escalas grandes e "
+         "são efetivamente descartadas pelo modelo (Rasmussen e Williams, 2006). A "
+         "construção está no Código 4.", indent=None)
+    para(doc, "**Código 4.** Construção do processo gaussiano com núcleo Matérn 5/2 "
               "(backend/solver/hpo_classical.py)",
          align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
     code_block(doc, '''def build_gp(hp, n_features, normalize_y):
@@ -807,39 +953,64 @@ model.compile(
          "árvores de regressão com votação por média) seguiram o mesmo protocolo de "
          "pré-processamento e redução PCA, servindo como linhas de base interpretáveis: a "
          "RF fornece importâncias de atributos e o GP, além da média, retorna a variância "
-         "posterior de cada predição — propriedade explorada na quantificação de incerteza.")
+         "posterior de cada predição — propriedade explorada na quantificação de incerteza. "
+         "A Tabela 4 consolida as configurações vencedoras dos seis estudos de otimização "
+         "das três famílias (um para os alvos escalares e um para os campos, por família), "
+         "com 25 tentativas por estudo e o valor do objetivo de validação de cada um — "
+         "RMSE normalizado em log~10~ para os escalares e erro L2 relativo dos campos "
+         "reconstruídos para os campos.")
+    usp_table(
+        doc,
+        "Tabela 4. Configurações vencedoras dos seis estudos de otimização de "
+        "hiperparâmetros dos métodos clássicos e objetivo de validação de cada estudo",
+        ["Modelo", "Estudo", "Configuração vencedora", "Objetivo"],
+        [
+            ["GP", "Escalares",
+             "anisotrópico; ℓ~0~ = 0,56; ruído 5,8 × 10^-5^; seis reinícios",
+             "0,0137"],
+            ["GP", "Campos",
+             "anisotrópico; ℓ~0~ = 1,51; ruído 2,4 × 10^-6^; dois reinícios",
+             "0,0015"],
+            ["MLP", "Escalares",
+             "camadas 64-64; tanh; taxa 3,6 × 10^-3^; lote 16", "0,0227"],
+            ["MLP", "Campos",
+             "camadas 64-64; tanh; taxa 5,5 × 10^-4^; lote 64", "0,0107"],
+            ["RF", "Escalares",
+             "500 árvores; profundidade 17; 80% das variáveis por divisão",
+             "0,2043"],
+            ["RF", "Campos",
+             "500 árvores; profundidade 23; todas as variáveis por divisão",
+             "0,0657"],
+        ],
+        [1.6, 2.2, 9.4, 2.0],
+        [LEFT, LEFT, LEFT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa", size=10)
 
     subheading(doc, "Treinamento e otimização de hiperparâmetros")
     para(doc,
          "O FNO foi treinado com o otimizador Adam (taxa de 7,66 × 10^-4^ e decaimento de "
-         "pesos de 2,1 × 10^-6^), lote de 16, perda L2 relativa média por amostra, "
+         "pesos de 2,05 × 10^-6^), lote de 16, perda L2 relativa média por amostra, "
          "agendamento por cosseno e parada antecipada com paciência de dez épocas sobre a "
          "validação — o melhor modelo ocorreu na época 32, com interrupção na época 42 e "
-         "1.696 s de treino. A otimização de hiperparâmetros [HPO] utilizou o Optuna "
-         "(Akiba et al., 2019) com o amostrador \"Tree-structured Parzen Estimator\" "
-         "[TPE] (semente 42) e poda por mediana: 16 "
-         "tentativas de 30 épocas exploraram o número de modos retidos, a largura de "
-         "canais, o número de camadas, a taxa de aprendizado e o decaimento de pesos. A "
-         "melhor configuração (11 modos, largura 96 e cinco camadas; erro L2 relativo de "
-         "validação de 0,0467) superou em 17% a configuração de referência do projeto "
-         "(quatro camadas, 12 modos e largura 64; erro de 0,0562) e foi adotada no "
-         "treinamento final e na variante com \"dropout\" para incerteza. Essa variante — "
-         "mesma arquitetura com taxa de \"dropout\" de 0,1 em todas as camadas — foi "
+         "1.696 s de treino, na configuração vencedora da otimização de hiperparâmetros "
+         "[HPO] com o Optuna (Akiba et al., 2019), descrita na Tabela 2. O menor erro L2 "
+         "relativo de validação do treino final foi de 0,086 — superior aos 0,0467 obtidos "
+         "pela mesma configuração no estudo de HPO porque, embora a métrica seja idêntica, "
+         "os protocolos de agendamento diferem: no estudo, a taxa por cosseno foi "
+         "totalmente recozida nas 30 épocas da tentativa, ao passo que no treino final o "
+         "agendamento foi dimensionado para 300 épocas e a parada antecipada interrompeu o "
+         "processo na época 42, com a taxa de aprendizado ainda elevada. Uma variante com "
+         "a mesma arquitetura e taxa de \"dropout\" de 0,1 em todas as camadas foi "
          "treinada com o mesmo protocolo (melhor época 20, interrupção na 30, 1.185 s) e "
          "reservada exclusivamente à quantificação de incerteza por \"dropout\" de "
          "Monte Carlo [MC Dropout].")
     para(doc,
-         "Para os métodos clássicos, foram executados seis estudos Optuna independentes — "
-         "alvos escalares e campos, para cada uma das três famílias — com 25 tentativas por "
-         "estudo e objetivos de validação específicos (RMSE normalizado em log~10~ para "
-         "escalares; erro L2 relativo dos campos reconstruídos para campos). O Código 4 "
-         "reproduz os espaços de busca. As melhores configurações foram: GP de campos "
-         "anisotrópico com escala inicial 1,51, ruído 2,4 × 10^-6^ e dois reinícios; MLP de "
-         "campos com camadas 64-64, tanh, taxa 5,5 × 10^-4^ e lote 64; e RF de campos com "
-         "500 árvores, profundidade máxima 23 e todas as variáveis por divisão. Ao todo, o "
+         "Para os métodos clássicos, foram executados os seis estudos Optuna independentes "
+         "consolidados na Tabela 4, todos com o amostrador TPE e semente 42. O Código 5 "
+         "reproduz os espaços de busca de cada família. Ao todo, o "
          "experimento de HPO clássico registrou 161 execuções no MLflow; a PINN passou por "
-         "busca própria do peso físico, descrita anteriormente.")
-    para(doc, "**Código 4.** Espaços de busca do Optuna para as famílias clássicas "
+         "busca própria do peso físico (Tabela 3).")
+    para(doc, "**Código 5.** Espaços de busca do Optuna para as famílias clássicas "
               "(backend/solver/hpo_classical.py)",
          align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
     code_block(doc, '''def suggest_hyperparams(model_name, trial):
@@ -886,11 +1057,25 @@ model.compile(
                "infraestrutura de reprodutibilidade")
     para(doc,
          "Todos os modelos foram avaliados uma única vez no conjunto de teste (75 "
-         "amostras), por variável de saída e de forma agregada, com cinco métricas: R², "
-         "erro L2 relativo global (norma do erro dividida pela norma da referência sobre o "
-         "tensor de teste), MAE e RMSE em unidades físicas e tempo de inferência por "
-         "amostra — medido com lote unitário, pipeline completo de parâmetros brutos a "
-         "campos físicos, dez execuções de aquecimento e 50 medições. Os critérios de "
+         "amostras), por variável de saída e de forma agregada, com cinco métricas — o "
+         "coeficiente de determinação R², eq. (8); o erro L2 relativo global, eq. (9); o "
+         "erro absoluto médio, eq. (10); a raiz do erro quadrático médio, eq. (11), ambos "
+         "em unidades físicas; e o tempo de inferência por "
+         "amostra, medido com lote unitário, pipeline completo de parâmetros brutos a "
+         "campos físicos, dez execuções de aquecimento e 50 medições:")
+    equation(doc, "R² = 1 − Σ~i~ (y~i~ − ŷ~i~)² / Σ~i~ (y~i~ − ȳ)²", 8)
+    equation(doc, "L2 = ‖ŷ − y‖~2~ / ‖y‖~2~", 9)
+    equation(doc, "MAE = (1/n) Σ~i~ |ŷ~i~ − y~i~|", 10)
+    equation(doc, "RMSE = [(1/n) Σ~i~ (ŷ~i~ − y~i~)²]^1/2^", 11)
+    para(doc,
+         "em que: y~i~ é o valor de referência do MEF; ŷ~i~ é a predição do modelo; ȳ é a "
+         "média das referências; n é o número de pontos avaliados; e ‖·‖~2~ é a norma "
+         "euclidiana calculada sobre o tensor de teste completo da variável. A eq. (9), na "
+         "forma global, é a métrica-título dos critérios de aceitação; a média por amostra "
+         "do mesmo erro é reportada como convenção complementar, pois as duas divergem em "
+         "modelos com erros concentrados em poucas amostras.", indent=None)
+    para(doc,
+         "Os critérios de "
          "aceitação foram documentados @@a priori@@: R² ≥ 0,90 e erro L2 relativo ≤ 10% por "
          "variável de saída no teste, com a exigência do projeto de pesquisa de que ao "
          "menos duas das cinco abordagens os atendessem. De forma complementar, "
@@ -908,21 +1093,62 @@ model.compile(
          "um conjunto de extrapolação com 94 pontos, amostrados por LHS em uma caixa "
          "estendida em cerca de 20% além das faixas de treinamento no espaço de "
          "amostragem (respeitados os limites físicos de cada parâmetro) e filtrados para "
-         "reter apenas pontos externos ao domínio original. A referência de verdade "
+         "reter apenas pontos externos ao domínio original — dos 120 candidatos "
+         "sorteados, 94 permaneceram. A Tabela 5 documenta a caixa estendida ao lado das "
+         "faixas de treinamento; note-se o teto físico do coeficiente de Biot em α = 1. "
+         "A referência de verdade "
          "nesses pontos foi a solução analítica de Terzaghi com as mesmas convenções do "
          "gerador — procedimento validado no próprio conjunto de teste, no qual a série "
          "analítica reproduziu o MEF armazenado com erro L2 médio de 5,0% na pressão e "
          "0,4% no deslocamento.")
+    usp_table(
+        doc,
+        "Tabela 5. Faixas de treinamento e caixa estendida do conjunto de extrapolação "
+        "da quantificação de incerteza, no espaço da amostragem",
+        ["Parâmetro", "Faixa de treinamento", "Caixa estendida"],
+        [
+            ["Permeabilidade intrínseca [m²]", "10^-15^ – 10^-12^",
+             "10^-15,6^ – 10^-11,4^"],
+            ["Módulo de Young [GPa]", "1 – 50", "0,46 – 109,3"],
+            ["Coeficiente de Poisson", "0,10 – 0,40", "0,04 – 0,46"],
+            ["Coeficiente de Biot", "0,50 – 1,00", "0,40 – 1,00"],
+            ["Porosidade", "0,05 – 0,40", "0,01 – 0,47"],
+        ],
+        [5.6, 4.4, 4.4],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa")
     para(doc,
          "A infraestrutura de \"Machine Learning Operations\" [MLOps] garantiu a "
          "reprodutibilidade exigida pelo projeto: "
          "todos os treinamentos, estudos de HPO, avaliações e análises registraram "
          "parâmetros, métricas e artefatos no MLflow; dados e modelos foram versionados com "
-         "DVC, com remoto S3 em MinIO; o encadeamento dos estágios — geração, conversão, "
+         "o Data Version Control [DVC], com remoto S3 em MinIO; o encadeamento dos "
+         "estágios — geração, conversão, "
          "treinamentos, avaliação e sensibilidade — foi descrito como grafo de dependências "
          "no DVC e como ativos materializáveis no Dagster; e a execução ocorreu em "
          "contêineres Docker (imagens dolfinx/dolfinx:v0.9.0 para o solver e poro3d-train "
-         "para os modelos), com semente 42 fixada em todas as etapas.")
+         "para os modelos), com semente 42 fixada em todas as etapas. O Código 6 reproduz "
+         "um estágio do grafo do DVC: cada estágio declara comando, dependências e saídas "
+         "versionadas, de modo que qualquer alteração a montante invalida e reexecuta "
+         "apenas o estritamente necessário.")
+    para(doc, "**Código 6.** Estágio de conversão HDF5 → Zarr no grafo de dependências "
+              "do DVC (dvc.yaml)",
+         align=LEFT, spacing=1.0, indent=Cm(0.6), keep_next=True)
+    code_block(doc, '''convert-zarr:
+  desc: >-
+    HDF5 -> Zarr (chunk = 1 LHS sample: fields (1, 50, 33)) with
+    consolidated metadata, for cloud-native access from MinIO/S3.
+    Verified element-wise against the source HDF5 (--verify).
+  cmd: python -m backend.solver.zarr_converter
+    --hdf5 data/training/fem/training_data.h5
+    --out data/training/fem/training_data.zarr
+    --preset fem-training --verify
+  deps:
+    - backend/solver/zarr_converter.py
+    - data/training/fem/training_data.h5
+  outs:
+    - data/training/fem/training_data.zarr''')
+    blank(doc, 1.0)
 
     # ------------------------------------------- Resultados e Discussão ----
     heading(doc, "Resultados e Discussão")
@@ -932,15 +1158,19 @@ model.compile(
     subheading(doc, "Desempenho comparativo e critérios de aceitação",
                pre_blank=False)
     para(doc,
-         "A Tabela 2 apresenta as métricas de teste por variável de saída e a Tabela 3 "
+         "A Tabela 6 apresenta as métricas de teste por variável de saída e a Tabela 7 "
          "consolida o desempenho agregado, o tempo de inferência e a aceleração em relação "
          "ao MEF (11,98 s por amostra). Os cinco modelos atenderam simultaneamente aos "
          "critérios de aceitação em todas as variáveis — R² ≥ 0,90 e erro L2 relativo "
          "≤ 10% —, superando com folga a exigência do projeto de pesquisa de duas "
-         "abordagens aprovadas.")
+         "abordagens aprovadas. Nas tabelas, os valores de R² estão truncados na quarta "
+         "casa decimal — convenção adotada para não reportar como 1,0000 ajustes quase "
+         "perfeitos, como os do GP —, enquanto as anotações internas das figuras usam "
+         "arredondamento, o que explica eventuais diferenças de uma unidade na última "
+         "casa entre tabela e figura.")
     usp_table(
         doc,
-        "Tabela 2. Métricas no conjunto de teste (75 amostras) por variável de campo: R², "
+        "Tabela 6. Métricas no conjunto de teste (75 amostras) por variável de campo: R², "
         "erro L2 relativo global, MAE e RMSE em unidades físicas",
         ["Modelo", "Variável", "R²", "L2 (%)", "MAE", "RMSE"],
         [
@@ -971,7 +1201,7 @@ model.compile(
         "Fonte: Resultados originais da pesquisa")
     usp_table(
         doc,
-        "Tabela 3. Desempenho agregado (média das três variáveis), tempo de inferência por "
+        "Tabela 7. Desempenho agregado (média das três variáveis), tempo de inferência por "
         "amostra e aceleração sobre o MEF (11,98 s por amostra)",
         ["Modelo", "R² agregado", "L2 agregado (%)", "Tempo (ms)",
          "Aceleração", "Aprovado"],
@@ -987,9 +1217,10 @@ model.compile(
          WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT, CENTER],
         "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "Registre-se a convenção adotada: o erro L2 relativo reportado nas Tabelas 2 e 3 "
+         "Registre-se a convenção adotada: o erro L2 relativo reportado nas Tabelas 6 e 7 "
          "é a razão global de "
-         "normas sobre o tensor de teste, definida @@a priori@@ na tabela-mestra de comparação "
+         "normas sobre o tensor de teste, eq. (9), definida @@a priori@@ na tabela-mestra "
+         "de comparação "
          "do repositório. Sob a convenção alternativa — média dos erros L2 por amostra —, "
          "o deslocamento do FNO alcançaria 12,1%, acima do limiar, enquanto todas as "
          "demais células permaneceriam aprovadas; a sensibilidade do veredito à definição "
@@ -1007,23 +1238,75 @@ model.compile(
          "estreitas do que as incertezas usuais de caracterização de materiais "
          "geotécnicos.")
     para(doc,
-         "A Figura 3 sintetiza a comparação e explicita a fronteira de Pareto entre "
+         "A distribuição do erro entre as amostras completa o quadro do desempenho médio. "
+         "A Tabela 8 apresenta, para cada modelo e variável, a média e o máximo do erro "
+         "L2 relativo por amostra no teste: o pior caso do GP foi de 3,73% e o da "
+         "PINN, de 3,81%, ambos na pressão — ou seja, os dois modelos mais "
+         "acurados também foram os mais robustos. Já o MLP chegou a 38,6% no deslocamento "
+         "de uma amostra extrema, a RF a 42,9% na pressão e o FNO a 64,2% no deslocamento: "
+         "modelos puramente guiados por dados degradam de forma acentuada nas regiões "
+         "menos povoadas da amostragem, enquanto a regularização física da PINN limitou o "
+         "erro de cauda a um terço do erro médio permitido — vantagem qualitativa prevista "
+         "por Raissi et al. (2019) e aqui quantificada.")
+    usp_table(
+        doc,
+        "Tabela 8. Erro L2 relativo por amostra no conjunto de teste: média e pior caso "
+        "por modelo e variável, em porcentagem",
+        ["Modelo", "Variável", "L2 médio (%)", "L2 máximo (%)"],
+        [
+            ["GP", "Pressão", "0,32", "3,73"],
+            ["", "Deslocamento", "0,10", "0,43"],
+            ["", "von Mises", "0,02", "0,17"],
+            ["MLP", "Pressão", "3,08", "15,59"],
+            ["", "Deslocamento", "5,43", "38,57"],
+            ["", "von Mises", "0,56", "2,18"],
+            ["RF", "Pressão", "9,86", "42,94"],
+            ["", "Deslocamento", "6,35", "28,84"],
+            ["", "von Mises", "2,47", "6,82"],
+            ["PINN", "Pressão", "3,43", "3,81"],
+            ["", "Deslocamento", "0,67", "2,14"],
+            ["", "von Mises", "0,75", "1,70"],
+            ["FNO", "Pressão", "9,26", "26,95"],
+            ["", "Deslocamento", "12,11", "64,22"],
+            ["", "von Mises", "2,96", "12,72"],
+        ],
+        [2.4, 4.6, 3.6, 3.6],
+        [LEFT, LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "A Figura 7 sintetiza a comparação por variável: todos os modelos ficam acima de "
+         "R² = 0,98 em todas as saídas, mas os erros L2 relativos "
+         "separam as famílias por mais de uma ordem de grandeza — a hierarquia GP, MLP, "
+         "PINN, FNO e RF é estável nas três variáveis, com o critério de 10% respeitado "
+         "por todas as barras.")
+    figure(doc, RENDERS / "ml_comparacao_r2_l2_barras.png", 16,
+           "Figura 7. Comparação dos cinco modelos no conjunto de teste: R² por variável "
+           "e erro L2 relativo global por variável, com o critério "
+           "de aceitação de 10%",
+           "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "A Figura 8 explicita a fronteira de Pareto entre "
          "acurácia e tempo de inferência: o GP dominou simultaneamente as duas dimensões "
-         "(erro agregado de 0,21% em 2,6 ms, aceleração de 4.559 vezes), seguido pelo MLP; "
+         "(erro agregado de 0,21% em 2,6 ms, aceleração de 4.559 vezes sobre o valor de "
+         "referência de 11,98 s por amostra), seguido pelo MLP; "
          "a PINN ocupou posição intermediária; e o FNO e a RF foram dominados — nenhuma das "
-         "duas abordagens supera o GP em acurácia ou em tempo. A expectativa inicial do "
+         "duas abordagens supera o GP em acurácia ou em tempo. Com o segundo baseline "
+         "documentado, de 11,345 s por amostra — média dos tempos de parede das 500 "
+         "execuções registrada no próprio conjunto de dados —, as acelerações reduzem-se "
+         "proporcionalmente (4.317 vezes para o GP), sem alterar a hierarquia. A "
+         "expectativa inicial do "
          "projeto, de que o FNO ofereceria o melhor compromisso, não se confirmou neste "
          "regime de dados.")
-    figure(doc, nosup(RES / "ml" / "comparacao" / "figura_sintese.png"), 16,
-           "Figura 3. Síntese da comparação dos cinco modelos no conjunto de teste: R² por "
-           "variável (A), erro L2 relativo por variável em escala logarítmica (B) e "
-           "fronteira acurácia × tempo de inferência (C)",
+    figure(doc, RENDERS / "ml_pareto_acuracia_tempo.png", 12.5,
+           "Figura 8. Fronteira de Pareto entre erro L2 relativo agregado e tempo de "
+           "inferência por amostra dos cinco modelos, com o tempo do MEF como referência",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
          "A explicação para a dominância do GP é estrutural. Como todas as amostras "
          "compartilham a mesma grade temporal adimensional (T = 2H²/c~v~ com 50 passos "
          "uniformes), os campos de cada variável colapsam para uma família de baixa "
-         "dimensão intrínseca — um a dois modos principais concentram quase toda a "
+         "dimensão intrínseca — como quantificado no espectro de valores singulares da "
+         "Figura 6, um a dois modos principais concentram quase toda a "
          "variância, e a PCA com oito componentes reconstrói o teste com erro da ordem de "
          "2,5 × 10^-8^, o piso da precisão de armazenamento. O aprendizado reduz-se, "
          "portanto, a regressões suaves de oito coeficientes sobre cinco entradas, regime "
@@ -1037,16 +1320,6 @@ model.compile(
          "efetiva de baixa dimensão e orçamento amostral modesto, métodos clássicos com "
          "redução de dimensionalidade dominam a fronteira acurácia-tempo.")
     para(doc,
-         "A análise do pior caso por amostra reforça a leitura. Tomando o máximo do erro "
-         "L2 relativo entre as 75 amostras de teste, o pior caso do GP foi de 3,73% e o da "
-         "PINN, de 3,81%, ambos na pressão — ou seja, os dois modelos mais "
-         "acurados também foram os mais robustos. Já o MLP chegou a 38,6% no deslocamento "
-         "de uma amostra extrema, a RF a 42,9% na pressão e o FNO a 64,2% no deslocamento: "
-         "modelos puramente guiados por dados degradam de forma acentuada nas regiões "
-         "menos povoadas da amostragem, enquanto a regularização física da PINN limitou o "
-         "erro de cauda a um terço do erro médio permitido — vantagem qualitativa prevista "
-         "por Raissi et al. (2019) e aqui quantificada.")
-    para(doc,
          "O custo de construção dos substitutos também merece registro. A geração das 500 "
          "simulações consumiu cerca de 100 min de solver (11,98 s por amostra), e os "
          "treinamentos, minutos a dezenas de minutos por modelo; esse investimento é "
@@ -1056,7 +1329,7 @@ model.compile(
     para(doc,
          "Nos alvos escalares de engenharia, avaliados como complemento aos campos para "
          "os três métodos clássicos, a hierarquia se manteve, mas com contrastes mais "
-         "acentuados (Tabela 4): o GP aprovou todas as saídas, com destaque para o "
+         "acentuados (Tabela 9): o GP aprovou todas as saídas, com destaque para o "
          "recalque (erro L2 de 0,01%); o MLP reprovou apenas o t~90~ (10,81%, "
          "marginalmente acima do critério); e a RF reprovou os três alvos. O t~90~ foi o "
          "alvo mais difícil para todos — sua definição no conjunto de dados inclui o "
@@ -1066,7 +1339,7 @@ model.compile(
          "incapazes de extrapolar tendências contínuas.")
     usp_table(
         doc,
-        "Tabela 4. Métricas dos métodos clássicos nos alvos escalares de engenharia no "
+        "Tabela 9. Métricas dos métodos clássicos nos alvos escalares de engenharia no "
         "conjunto de teste: R² e erro L2 relativo global",
         ["Modelo", "Recalque R²", "Recalque L2 (%)", "P. máx. R²",
          "P. máx. L2 (%)", "t~90~ R²", "t~90~ L2 (%)"],
@@ -1081,49 +1354,49 @@ model.compile(
          WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
         "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "As Figuras 4, 5 e 6 detalham o comportamento do FNO. A curva de treinamento "
-         "(Figura 4) mostra a perda de validação abaixo da de treino — efeito da "
+         "As Figuras 9, 10 e 11 detalham o comportamento do FNO. A curva de treinamento "
+         "(Figura 9) mostra a perda de validação abaixo da de treino — efeito da "
          "regularização ativa apenas no treino — com melhor época em 32 e parada antecipada "
-         "em 42. A dispersão predito × real (Figura 5) exibe aderência à diagonal nas três "
-         "variáveis, com maior espalhamento nas pressões altas; os perfis das três variáveis "
-         "(Figura 6) confirmam que o operador reproduz a forma da frente de consolidação "
-         "em amostras de teste com parâmetros distintos.")
-    figure(doc, RES / "ml" / "fno" / "fno_fem_curva_treino.png", 13.5,
-           "Figura 4. Curva de treinamento do FNO: perda L2 relativa de treino e de "
+         "em 42. A dispersão predito × real (Figura 10) exibe aderência à diagonal nas três "
+         "variáveis, com maior espalhamento nas pressões altas; os perfis da amostra de "
+         "teste nº 141 em quatro tempos adimensionais "
+         "(Figura 11) confirmam que o operador reproduz a forma da frente de consolidação "
+         "nas três variáveis, com pequenas oscilações espúrias próximas ao contorno "
+         "drenado — assinatura do truncamento espectral.")
+    figure(doc, RENDERS / "ml_fno_curva_treino.png", 12.5,
+           "Figura 9. Curva de treinamento do FNO: perda L2 relativa de treino e de "
            "validação por época, com melhor época na 32 e parada antecipada na 42",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, RES / "ml" / "fno" / "fno_fem_predito_vs_real.png", 16,
-           "Figura 5. Dispersão predito × real do FNO no conjunto de teste para pressão de "
-           "poro, deslocamento vertical e tensão de von Mises",
+    figure(doc, RENDERS / "ml_fno_predito_vs_real_campos.png", 16,
+           "Figura 10. Dispersão predito × real do FNO no conjunto de teste para pressão "
+           "de poro, deslocamento vertical e tensão de von Mises, com R² e erro L2 "
+           "relativo por variável",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, RES / "ml" / "fno" / "fno_fem_perfis_teste.png", 13.5,
-           "Figura 6. Perfis de pressão de poro, deslocamento vertical e tensão de von "
-           "Mises ao longo da profundidade previstos pelo FNO (tracejado) contra o MEF "
-           "(contínuo) em três amostras de teste e diferentes tempos",
+    figure(doc, RENDERS / "ml_fno_perfis_exemplo.png", 16,
+           "Figura 11. Perfis de pressão de poro, deslocamento vertical e tensão de von "
+           "Mises previstos pelo FNO (tracejado) contra o MEF "
+           "(contínuo) na amostra de teste nº 141 em quatro tempos adimensionais",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "As Figuras 7 a 9 apresentam a PINN. Na Figura 7, a perda de dados e a perda "
+         "As Figuras 12 e 13 apresentam a PINN. Na Figura 12, a perda de dados e a perda "
          "física decaem de forma estável ao longo das 15.000 iterações, com o resíduo da "
          "equação diferencial cerca de uma ordem de grandeza abaixo da perda de dados — a "
          "penalização física atuou como regularizador sem competir com o ajuste às "
          "observações, comportamento consistente com o descrito por Raissi et al. (2019). "
-         "A dispersão predito × real (Figura 8) evidencia o segundo melhor desempenho "
-         "agregado (erro L2 de 1,69%). A Figura 9 ilustra a vantagem qualitativa da "
+         "A dispersão predito × real (Figura 13) evidencia o segundo melhor desempenho "
+         "agregado (erro L2 de 1,69%). Some-se a vantagem qualitativa da "
          "formulação: por ser uma função contínua de (ζ, T~v~), a PINN devolve perfis de "
          "pressão e curvas de adensamento suaves e fisicamente admissíveis em qualquer "
-         "ponto, inclusive entre os instantes discretos do MEF, com a condição de "
-         "drenagem satisfeita de forma emergente.")
-    figure(doc, nosup(RES / "ml" / "pinn" / "pinn_perdas_treino.png"), 14,
-           "Figura 7. Evolução das perdas da PINN: perda de dados (MEF), perda física "
+         "ponto do domínio, inclusive entre os instantes discretos do MEF, com a condição "
+         "de drenagem satisfeita de forma emergente — propriedade que os demais "
+         "substitutos, amarrados à grade 50 × 33, não oferecem.")
+    figure(doc, RENDERS / "ml_pinn_perdas_dados_fisica.png", 12.5,
+           "Figura 12. Evolução das perdas da PINN: perda de dados (MEF), perda física "
            "(resíduo da equação diferencial) e erro quadrático médio de validação",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, nosup(RES / "ml" / "pinn" / "pinn_predito_vs_real.png"), 16,
-           "Figura 8. Dispersão predito × real da PINN no conjunto de teste para as três "
-           "variáveis de saída",
-           "Fonte: Resultados originais da pesquisa")
-    figure(doc, nosup(RES / "ml" / "pinn" / "pinn_perfis_exemplo.png"), 15,
-           "Figura 9. Perfis de pressão de poro e curvas de adensamento previstos pela "
-           "PINN (linhas) contra o MEF (círculos) em duas amostras de teste",
+    figure(doc, RENDERS / "ml_pinn_predito_vs_real_campos.png", 16,
+           "Figura 13. Dispersão predito × real da PINN no conjunto de teste para as três "
+           "variáveis de saída, com R² e erro L2 relativo por variável",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
          "Cabe distinguir o uso feito aqui do uso clássico das PINN. Em trabalhos como o "
@@ -1134,52 +1407,82 @@ model.compile(
          "responde a qualquer combinação em 9,5 ms — o que torna a PINN comparável, em "
          "modo de uso, aos demais substitutos avaliados.")
     para(doc,
-         "A Figura 10 consolida os métodos clássicos sobre os campos reconstruídos: o GP "
+         "A Figura 14 consolida os métodos clássicos sobre os campos reconstruídos: o GP "
          "praticamente coincide com a diagonal, o MLP apresenta desvios modestos e a RF "
          "mostra o padrão granular típico da média de folhas, com subestimação nos extremos "
          "— consequência da incapacidade de árvores de extrapolar tendências contínuas, que "
-         "explica seu pior desempenho relativo nos alvos escalares de faixa ampla.")
-    figure(doc, nosup(RES / "ml" / "classicos" / "predito_vs_real_campos.png"), 13.5,
-           "Figura 10. Dispersão predito × real dos campos reconstruídos pelos modelos "
+         "explica seu pior desempenho relativo nos alvos escalares de faixa ampla. Nos "
+         "próprios alvos escalares (Figura 15), a mesma leitura se repete em escala "
+         "logarítmica: GP e MLP acompanham a diagonal ao longo de quase duas décadas de "
+         "recalque e de cinco décadas de t~90~, enquanto a RF exibe patamares — as médias "
+         "de folhas — e desvio sistemático rumo ao centro da faixa nos extremos, "
+         "visível nos três alvos.")
+    figure(doc, RENDERS / "ml_classicos_predito_vs_real_campos.png", 16,
+           "Figura 14. Dispersão predito × real dos campos reconstruídos pelos modelos "
            "clássicos (GP, MLP e RF) no conjunto de teste",
+           "Fonte: Resultados originais da pesquisa")
+    figure(doc, RENDERS / "ml_classicos_predito_vs_real_escalares.png", 16,
+           "Figura 15. Dispersão predito × real dos três alvos escalares de engenharia "
+           "para GP, MLP e RF no conjunto de teste, em escala logarítmica",
            "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Validação analítica do solver e dos substitutos")
     para(doc,
          "A validação analítica seguiu uma cadeia de rastreabilidade em dois elos. No "
          "primeiro, o solver gerador foi validado contra Terzaghi, Mandel e Cryer com erros "
-         "L2 inferiores a 2% (seção anterior e Figura 2) — os casos bidimensional e "
+         "L2 inferiores a 2% (seção anterior e Figuras 2 e 3) — os casos bidimensional e "
          "esférico validam o gerador em física acoplada completa, incluindo o efeito não "
          "monotônico de Mandel-Cryer. No segundo elo, as predições de pressão dos cinco "
          "substitutos foram comparadas diretamente com a série de Terzaghi, recalculada por "
          "amostra de teste com o coeficiente de consolidação e a pressão inicial próprios, "
          "na mesma grade 50 × 33 — Terzaghi é a solução exata da geometria dos dados de "
-         "treinamento. A Figura 11 resume o resultado: o próprio MEF armazenado apresenta "
+         "treinamento. A Tabela 10 resume o resultado, agregado e em cinco tempos "
+         "adimensionais: o próprio MEF armazenado apresenta "
          "erro de 5,19% contra a série — piso imposto pela discretização temporal do "
-         "conjunto de dados (50 passos uniformes de Euler implícito, com erro de cerca de "
-         "7% no primeiro passo, caindo a 3% em T~v~ = 0,2) —, enquanto GP (5,28%), PINN "
+         "conjunto de dados (50 passos uniformes de Euler implícito, com erro de 6,9% no "
+         "primeiro passo, caindo a 2,8% em T~v~ = 0,2) —, enquanto GP (5,28%), PINN "
          "(5,38%) e MLP (5,60%) adicionaram, respectivamente, apenas 0,09, 0,19 e 0,41 "
          "ponto percentual a esse piso; FNO (7,67%) e RF (9,47%) permaneceram dentro do "
          "critério de 10%. Os estudos dedicados de convergência do solver, com passos "
          "refinados, atingem erro inferior a 1%, confirmando que o desvio residual é do "
          "gerador, e não dos substitutos.")
-    figure(doc, nosup(RES / "ml" / "comparacao" / "validacao_terzaghi.png",
-                      n_blocks=2), 13.5,
-           "Figura 11. Erro L2 relativo global da pressão de poro contra a solução "
-           "analítica de Terzaghi, recalculada por amostra de teste, para o MEF e os "
-           "cinco substitutos",
-           "Fonte: Resultados originais da pesquisa")
+    usp_table(
+        doc,
+        "Tabela 10. Erro L2 relativo da pressão de poro contra a série analítica de "
+        "Terzaghi recalculada por amostra de teste: agregado e por tempo adimensional, em "
+        "porcentagem",
+        ["Referência", "Agregado", "T~v~ = 0,04", "T~v~ = 0,20",
+         "T~v~ = 0,52", "T~v~ = 1,00", "T~v~ = 2,00"],
+        [
+            ["MEF (gerador)", "5,19", "6,85", "2,80", "6,12", "12,08",
+             "25,60"],
+            ["GP", "5,28", "6,90", "2,93", "6,25", "12,22", "25,75"],
+            ["MLP", "5,60", "7,06", "3,48", "6,65", "12,54", "26,03"],
+            ["PINN", "5,38", "6,54", "1,98", "6,74", "14,02", "78,98"],
+            ["FNO", "7,67", "9,03", "5,80", "7,47", "11,73", "313,45"],
+            ["RF", "9,47", "10,88", "8,65", "8,87", "11,95", "23,09"],
+        ],
+        [3.4, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa", size=10)
     para(doc,
-         "A estrutura temporal do erro também foi inspecionada passo a passo. O GP "
+         "A estrutura temporal do erro, detalhada nas colunas da Tabela 10, merece leitura "
+         "cuidadosa. O GP "
          "acompanha o perfil do gerador em todo o horizonte, com pior amostra a 6,6% de "
          "erro L2 contra a série analítica; a PINN é o melhor modelo no transiente "
          "intermediário — erro mínimo de "
          "1,5% em T~v~ ≈ 0,24, abaixo do próprio MEF discretizado —, mas seu erro "
-         "relativo cresce na cauda (T~v~ > 1,6), quando a pressão analítica decai para "
-         "cerca de 1% do valor inicial e o denominador amplifica desvios absolutos "
-         "desprezíveis; o mesmo artefato de denominador explica o crescimento aparente "
-         "do erro relativo de todos os modelos no fim do adensamento, sem impacto "
-         "prático nas grandezas de engenharia.")
+         "relativo cresce na cauda, quando a pressão analítica decai para "
+         "cerca de 1% do valor inicial e o denominador da métrica amplifica desvios "
+         "absolutos desprezíveis. O mesmo artefato de denominador explica a última coluna "
+         "da tabela: em T~v~ = 2,00, todos os erros relativos disparam — de 23% da RF a "
+         "313% do FNO — não por desvios físicos relevantes, mas porque diferenças "
+         "absolutas de poucos quilopascals são divididas por uma pressão quase nula; o "
+         "FNO, cuja saída em grade não impõe o decaimento exponencial da cauda, é o mais "
+         "penalizado. Nas grandezas de engenharia — recalques, pressões de pico, tempos "
+         "de consolidação —, o artefato não tem impacto prático.")
 
     subheading(doc, "Quantificação de incerteza")
     para(doc,
@@ -1189,24 +1492,26 @@ model.compile(
          "caixa paramétrica estendida (exteriores), adotando-se como critério a correlação "
          "de Spearman positiva entre o desvio-padrão preditivo e a proximidade da borda, "
          "com p < 0,05. Para o GP, a hipótese foi confirmada em todas as saídas: "
-         "correlações de 0,62 a 0,83 conforme a variável e o conjunto (p < 10^-8^ em todos "
+         "correlações de 0,62 a 0,82 conforme a variável e o conjunto (p < 10^-8^ em todos "
          "os casos), com desvio-padrão médio de 3,2 a 15,2 vezes maior fora do domínio do "
          "que dentro. Para o FNO com MC Dropout (50 passagens estocásticas, taxa de "
          "\"dropout\" de 0,1), a confirmação foi apenas parcial: significativa para "
          "deslocamento (0,25; p = 0,032) e tensão de von Mises (0,34; p = 0,003) no teste, "
          "mas não para pressão nem no conjunto ampliado — e a média estocástica degradou a "
          "acurácia (erro L2 global de pressão de 13,1%, reprovando o critério de "
-         "aceitação). A Figura 12 contrasta os dois comportamentos.")
-    figure(doc, RES / "ml" / "uq" / "uq_incerteza_vs_distancia_campos.png", 15.5,
-           "Figura 12. Desvio-padrão preditivo contra a distância à borda do domínio de "
-           "treinamento para o FNO com MC Dropout (superior) e o GP posterior (inferior), "
-           "no teste e na extrapolação",
+         "aceitação). A Figura 16 contrasta os dois comportamentos.")
+    figure(doc, RENDERS / "ml_uq_incerteza_vs_distancia_campos.png", 14.5,
+           "Figura 16. Desvio-padrão preditivo médio por amostra contra a distância à "
+           "borda do domínio de treinamento para o GP posterior (superior) e o FNO com "
+           "MC Dropout (inferior), com a correlação de Spearman por painel",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "A Figura 13 condensa o mesmo diagnóstico na comparação das distribuições de "
-         "desvio-padrão dentro e fora do domínio: as caixas do GP deslocam-se cerca de uma "
-         "ordem de grandeza para cima na extrapolação, enquanto as do FNO permanecem "
-         "praticamente sobrepostas. O comportamento do erro na extrapolação, avaliado "
+         "A Figura 17 condensa o mesmo diagnóstico na comparação das distribuições de "
+         "desvio-padrão dentro e fora do domínio: as caixas do GP deslocam-se — em razões "
+         "de 4,6 a 9,7 entre as médias — para cima na extrapolação, enquanto as do FNO "
+         "permanecem "
+         "praticamente sobrepostas (razões de 0,99 a 1,01). O comportamento do erro na "
+         "extrapolação, avaliado "
          "contra a referência analítica de Terzaghi recalculada para cada ponto externo, "
          "confirmou o contraste: o GP degradou suavemente (erro L2 médio de 8,1% na "
          "pressão e 3,1% no deslocamento, pouco acima do observado no interior do "
@@ -1214,36 +1519,97 @@ model.compile(
          "respectivamente. Um substituto que erra pouco fora do domínio e, sobretudo, "
          "sinaliza a própria incerteza — como o GP — é qualitativamente mais útil em "
          "engenharia do que um modelo que erra muito sem aviso.")
-    figure(doc, RES / "ml" / "uq" / "uq_sigma_dentro_fora.png", 15,
-           "Figura 13. Distribuição do desvio-padrão preditivo por variável, dentro "
-           "(teste) e fora (extrapolação) do domínio de treinamento, para o FNO com MC "
-           "Dropout e para o GP posterior",
+    figure(doc, RENDERS / "ml_uq_sigma_dentro_fora.png", 14.5,
+           "Figura 17. Distribuição do desvio-padrão preditivo por variável, dentro "
+           "(teste) e fora (extrapolação) do domínio de treinamento, para o GP posterior "
+           "(superior) e o FNO com MC Dropout (inferior)",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
          "A limitação do MC Dropout é conhecida: trata-se de aproximação bayesiana "
          "grosseira, cuja variância reflete majoritariamente o ruído da máscara estocástica, "
          "e não a distância aos dados de treinamento (Gal e Ghahramani, 2016). A variância "
          "posterior exata do GP, ao contrário, cresce por construção fora do suporte dos "
-         "dados (Rasmussen e Williams, 2006). As bandas de ±2 desvios-padrão do GP "
-         "(Figura 14) envolvem a referência do MEF nos perfis de teste, e a curva de "
-         "calibração (Figura 15) quantifica a qualidade dos intervalos: no nível nominal de "
+         "dados (Rasmussen e Williams, 2006). As Figuras 18 e 19 tornam o contraste "
+         "concreto em duas amostras de teste (nº 76, a 0,03 da borda do cubo unitário da "
+         "amostragem, e nº 275, a 0,09) em dois tempos adimensionais: as bandas de ±2 "
+         "desvios-padrão do GP (Figura 18) são estreitas e envolvem a referência do MEF "
+         "em praticamente todos os pontos; as do FNO com MC Dropout (Figura 19) são "
+         "dezenas de vezes mais largas e, ainda assim, a média estocástica desvia da "
+         "referência mais do que a própria banda em vários trechos — na pressão da "
+         "amostra nº 76 em T~v~ = 0,2, a predição média fica inteira fora da curva do "
+         "MEF. Incerteza grande não é, portanto, sinônimo de incerteza informativa.")
+    figure(doc, RENDERS / "ml_uq_perfis_bandas_gp.png", 14.5,
+           "Figura 18. Perfis de pressão de poro, deslocamento e tensão de von Mises "
+           "previstos pelo GP com bandas de ±2 desvios-padrão posteriores contra a "
+           "referência do MEF, em duas amostras de teste e dois tempos adimensionais",
+           "Fonte: Resultados originais da pesquisa")
+    figure(doc, RENDERS / "ml_uq_perfis_bandas_fno.png", 14.5,
+           "Figura 19. Perfis previstos pelo FNO com MC Dropout (50 passagens "
+           "estocásticas) com bandas de ±2 desvios-padrão contra a referência do MEF, "
+           "nas mesmas amostras e tempos da Figura 18",
+           "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "A curva de "
+         "calibração (Figura 20) e a Tabela 11 quantificam a qualidade dos intervalos em "
+         "cinco níveis nominais: no nível de "
          "95%, o GP atingiu cobertura empírica de 0,957 no deslocamento e 0,977 na tensão "
          "de von Mises, com subcobertura na pressão (0,889); nos alvos escalares, o GP "
          "foi levemente conservador (cobertura de 0,987 no recalque e 0,960 na pressão "
          "máxima no nível de 90%). O FNO ficou fortemente "
-         "subcoberto (0,570 no deslocamento, 0,432 na tensão de von Mises e 0,764 na "
-         "pressão) — intervalos otimistas que não "
+         "subcoberto em todos os níveis e variáveis — no nível de 95%, 0,570 no "
+         "deslocamento, 0,432 na tensão de von Mises e 0,764 na "
+         "pressão — intervalos otimistas que não "
          "devem subsidiar decisão. Para uso em engenharia, portanto, somente o GP ofereceu "
          "indicador de confiança acionável, capaz de sinalizar quando a plataforma deve "
          "recusar a predição rápida e acionar o solver completo.")
-    figure(doc, nosup(RES / "ml" / "uq" / "uq_perfis_bandas_gp.png"), 14,
-           "Figura 14. Perfis de pressão de poro, deslocamento e tensão de von Mises "
-           "previstos pelo GP com bandas de ±2 desvios-padrão posteriores contra a "
-           "referência do MEF, em duas amostras de teste e um ponto de extrapolação",
+    figure(doc, RENDERS / "ml_uq_calibracao.png", 16,
+           "Figura 20. Curvas de calibração da incerteza: cobertura empírica contra o "
+           "nível nominal para o GP posterior (campos e escalares) e o FNO com MC "
+           "Dropout, por variável",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, RES / "ml" / "uq" / "uq_calibracao.png", 16,
-           "Figura 15. Curvas de calibração da incerteza: cobertura empírica contra o "
-           "nível nominal para o GP posterior e o FNO com MC Dropout, por variável",
+    usp_table(
+        doc,
+        "Tabela 11. Cobertura empírica dos intervalos de predição por nível nominal no "
+        "conjunto de teste: GP posterior e FNO com MC Dropout, por variável de campo",
+        ["Nível nominal", "GP press.", "GP desl.", "GP v. Mises",
+         "FNO press.", "FNO desl.", "FNO v. Mises"],
+        [
+            ["0,50", "0,666", "0,874", "0,853", "0,320", "0,217", "0,141"],
+            ["0,80", "0,822", "0,938", "0,940", "0,582", "0,408", "0,273"],
+            ["0,90", "0,865", "0,950", "0,962", "0,692", "0,500", "0,358"],
+            ["0,95", "0,889", "0,957", "0,977", "0,764", "0,570", "0,432"],
+            ["0,99", "0,929", "0,971", "0,991", "0,864", "0,695", "0,548"],
+        ],
+        [2.6, 2.2, 2.2, 2.3, 2.2, 2.2, 2.3],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa", size=10)
+    para(doc,
+         "Fecha o diagnóstico a relação entre o erro — e não a incerteza — e a distância "
+         "à borda (Figura 21): nos dois modelos, o erro L2 por amostra cresce ao se "
+         "aproximar da borda do hipercubo, com correlações de Spearman de 0,42 a 0,45 no "
+         "GP e de 0,25 a 0,39 no FNO, mas em patamares separados por quase duas ordens de "
+         "grandeza (erro mediano de pressão de 0,13% no GP contra 6,8% no FNO). No GP, o "
+         "crescimento do erro junto à borda é acompanhado pelo crescimento do "
+         "desvio-padrão posterior (Figura 16) — o modelo sinaliza onde erra; no FNO, o "
+         "erro cresce sem sinal de incerteza correspondente.")
+    figure(doc, RENDERS / "ml_erro_vs_distancia_borda.png", 16,
+           "Figura 21. Erro L2 relativo por amostra de teste contra a distância à borda "
+           "do hipercubo da amostragem para GP e FNO, por variável, com a correlação de "
+           "Spearman",
+           "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "O mesmo diagnóstico vale para os alvos escalares (Figura 22): o desvio-padrão "
+         "posterior do GP, no espaço log~10~ em que esses alvos são modelados, cresce "
+         "rumo à borda já no interior do domínio de treinamento, com correlações de "
+         "Spearman de 0,62 no recalque, 0,67 na pressão máxima e 0,74 no t~90~ — o "
+         "indicador de confiança acompanha o usuário também nas grandezas de engenharia "
+         "que a plataforma expõe diretamente.")
+    figure(doc, RENDERS / "ml_uq_incerteza_vs_distancia_escalares.png", 16,
+           "Figura 22. Desvio-padrão posterior do GP para os três alvos escalares, no "
+           "espaço log~10~ do alvo, contra a distância à borda do domínio de "
+           "treinamento nas amostras de teste",
            "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Explicabilidade")
@@ -1252,8 +1618,8 @@ model.compile(
          "coalizões são enumeradas — sobre 100 amostras de fundo e as 75 de teste, no "
          "espaço log~10~ dos alvos escalares: cada valor SHAP mede décadas de impacto no "
          "alvo. Como referência independente, o mesmo protocolo foi aplicado às fórmulas "
-         "fechadas da consolidação unidimensional com as constantes do gerador. A Figura 16 "
-         "e a Tabela 5 mostram concordância não apenas ordinal, mas quantitativa: para o "
+         "fechadas da consolidação unidimensional com as constantes do gerador. A Figura 23 "
+         "e a Tabela 12 mostram concordância não apenas ordinal, mas quantitativa: para o "
          "recalque, o módulo de Young domina com 0,459 década no GP contra 0,460 no "
          "analítico; para a pressão máxima, E domina (0,290) seguido da porosidade (0,098); "
          "para o t~90~, a permeabilidade domina (0,761 contra 0,766) seguida de E. As "
@@ -1264,50 +1630,138 @@ model.compile(
          "mesmo protocolo aplicado ao FNO, por meio de um redutor escalar sobre o campo "
          "predito, reproduziu os mesmos ordenamentos (0,438 década para E no recalque; "
          "0,269 e 0,098 para E e φ na pressão máxima).")
-    figure(doc, nosup(RES / "ml" / "xai" / "shap_importancia_global.png"), 16,
-           "Figura 16. Importância global SHAP (média do valor absoluto, em décadas do "
-           "alvo) por alvo escalar para RF, GP e MLP",
+    figure(doc, RENDERS / "ml_xai_shap_importancia_global.png", 16,
+           "Figura 23. Importância global SHAP (média do valor absoluto, em décadas do "
+           "alvo) dos cinco parâmetros, por alvo escalar, para GP, MLP e RF",
            "Fonte: Resultados originais da pesquisa")
     usp_table(
         doc,
-        "Tabela 5. Importância SHAP da variável dominante de cada alvo escalar (média do "
-        "valor absoluto, em décadas do alvo) contra a referência analítica",
-        ["Alvo", "Variável dominante", "GP", "MLP", "RF", "Analítico"],
+        "Tabela 12. Importância SHAP global de cada parâmetro por alvo escalar (média do "
+        "valor absoluto, em décadas do alvo): substitutos contra a referência analítica",
+        ["Alvo", "Parâmetro", "GP", "MLP", "RF", "Analítico"],
         [
             ["Recalque máximo", "log~10~(E)", "0,459", "0,456", "0,440",
              "0,460"],
+            ["", "ν", "0,067", "0,068", "0,023", "0,067"],
+            ["", "log~10~(k)", "0,000", "0,002", "0,016", "0,000"],
+            ["", "α", "0,000", "0,001", "0,004", "0,000"],
+            ["", "φ", "0,000", "0,001", "0,003", "0,000"],
             ["Pressão máxima", "log~10~(E)", "0,290", "0,288", "0,286",
              "0,290"],
+            ["", "φ", "0,098", "0,100", "0,041", "0,098"],
+            ["", "ν", "0,042", "0,045", "0,018", "0,042"],
+            ["", "α", "0,018", "0,017", "0,010", "0,018"],
+            ["", "log~10~(k)", "0,000", "0,001", "0,016", "0,000"],
             ["t~90~", "log~10~(k)", "0,761", "0,759", "0,749", "0,766"],
+            ["", "log~10~(E)", "0,539", "0,529", "0,510", "0,541"],
+            ["", "α", "0,155", "0,164", "0,062", "0,159"],
+            ["", "ν", "0,079", "0,079", "0,027", "0,075"],
+            ["", "φ", "0,031", "0,032", "0,020", "0,030"],
         ],
-        [3.6, 3.6, 2.2, 2.2, 2.2, 2.2],
+        [3.4, 2.8, 2.2, 2.2, 2.2, 2.4],
         [LEFT, CENTER, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
          WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
         "Fonte: Resultados originais da pesquisa")
+    para(doc,
+         "A Figura 24 sobrepõe, para o GP, a importância SHAP do substituto à da "
+         "referência analítica, alvo a alvo: as barras coincidem visualmente em todos os "
+         "parâmetros, inclusive nos efeitos secundários — ν no recalque, φ e ν na pressão "
+         "máxima, α no t~90~ —, e a permeabilidade tem contribuição rigorosamente nula "
+         "nos dois alvos de amplitude, como prevê a teoria.")
+    figure(doc, RENDERS / "ml_xai_shap_vs_analitico.png", 16,
+           "Figura 24. Importância SHAP global do substituto GP contra a referência "
+           "analítica de Biot/Terzaghi, sob o mesmo protocolo, por alvo escalar",
+           "Fonte: Resultados originais da pesquisa")
     para(doc,
          "A leitura física é direta: o recalque final é s~∞~ = q~0~H/M~oed~, de modo que a "
          "elasticidade logarítmica em E é −1 e E varre 1,7 década na amostragem — "
          "exatamente as 0,46 década observadas; a pressão máxima é a resposta não drenada "
          "inicial, na qual solos moles transferem a carga ao fluido; e a permeabilidade "
          "controla quando a consolidação ocorre, não quanto — SHAP próximo de zero no "
-         "recalque e na pressão, mas dominante no t~90~ ∝ H²/c~v~ com c~v~ ∝ k. No nível "
-         "local, o LIME com ajuste linear contínuo (5.000 perturbações; R² local ≥ 0,90) "
-         "produziu, para o t~90~ do GP, peso de k constante em −0,85 por desvio-padrão nas "
-         "cinco instâncias analisadas — equivalente ao gradiente de −0,99 década de t~90~ "
-         "por década de k, contra −1,0 exato da teoria — e peso positivo de α (+0,18 a "
-         "+0,20), que retarda a consolidação ao ampliar o armazenamento. A estabilidade dos "
+         "recalque e na pressão, mas dominante no t~90~ ∝ H²/c~v~ com c~v~ ∝ k.")
+    para(doc,
+         "No nível "
+         "local, o LIME com ajuste linear contínuo (5.000 perturbações por instância) "
+         "explicou cinco instâncias deliberadamente extremas do t~90~ do GP — os mínimos "
+         "e máximos de k e de E no teste e um caso típico —, com os pesos consolidados na "
+         "Tabela 13. O peso de k manteve-se em −0,85 por desvio-padrão nas "
+         "cinco instâncias — equivalente ao gradiente de −0,99 década de t~90~ "
+         "por década de k, contra −1,0 exato da teoria —, acompanhado do peso negativo de "
+         "E (−0,51 a −0,56, pelas duas vias já discutidas), do peso positivo de α (+0,18 a "
+         "+0,20), que retarda a consolidação ao ampliar o armazenamento, e do peso "
+         "negativo menor de ν, que enrijece o módulo edométrico. Os ajustes locais "
+         "explicaram entre 0,958 e 0,983 da variância nas vizinhanças perturbadas. A "
+         "estabilidade dos "
          "pesos entre instâncias extremas confirma a resposta quase log-linear em todo o "
-         "domínio amostrado.")
+         "domínio amostrado — e o gradiente teórico recuperado dá ao usuário da "
+         "plataforma uma regra prática auditada: uma década a menos de permeabilidade, "
+         "uma década a mais de tempo de consolidação.")
+    usp_table(
+        doc,
+        "Tabela 13. Pesos locais do LIME para o t~90~ do GP em cinco instâncias extremas "
+        "do conjunto de teste (décadas do alvo por desvio-padrão da entrada) e R² do "
+        "ajuste local",
+        ["Instância", "log~10~(k)", "log~10~(E)", "α", "ν", "φ",
+         "R² local"],
+        [
+            ["k mínimo", "−0,850", "−0,525", "+0,192", "−0,099", "−0,008",
+             "0,982"],
+            ["k máximo", "−0,850", "−0,557", "+0,197", "−0,084", "−0,025",
+             "0,968"],
+            ["E mínimo (solo mole)", "−0,851", "−0,512", "+0,175",
+             "−0,108", "−0,006", "0,983"],
+            ["E máximo (rígido)", "−0,845", "−0,539", "+0,181", "−0,136",
+             "−0,036", "0,958"],
+            ["Caso típico", "−0,851", "−0,553", "+0,201", "−0,121",
+             "−0,032", "0,971"],
+        ],
+        [3.4, 2.1, 2.1, 2.0, 2.0, 2.0, 2.0],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa", size=10)
     para(doc,
          "Uma corroboração independente veio dos próprios hiperparâmetros aprendidos pelo "
-         "GP: os comprimentos de escala do núcleo de Matérn anisotrópico funcionam como "
-         "detector automático de relevância (Rasmussen e Williams, 2006). Para o t~90~, o "
+         "GP: os comprimentos de escala do núcleo de Matérn anisotrópico da eq. (7) "
+         "funcionam como "
+         "detector automático de relevância (Rasmussen e Williams, 2006). A Tabela 14 "
+         "apresenta os núcleos ajustados dos seis modelos GP. Para o t~90~, o "
          "núcleo aprendeu escalas de 44,9 para k, 4,04 para E, 11,2 para α, 12,3 para φ e "
-         "16,6 para ν; para o recalque, a escala de k saturou no limite superior da busca "
+         "16,6 para ν; para o recalque e todos os demais alvos, a escala de k saturou no "
+         "limite superior da busca (10³) "
          "— a variável foi descartada pelo modelo. A escala pequena de E indica não "
          "linearidade (curvatura) naquela direção, enquanto o SHAP mede amplitude de "
          "efeito: k tem efeito grande, porém quase perfeitamente linear (−1 década por "
-         "década), e por isso as duas métricas se complementam sem se contradizer.")
+         "década), e por isso as duas métricas se complementam sem se contradizer. "
+         "Note-se ainda o ruído aprendido pelo WhiteKernel: da ordem de 10^-12^ — o piso "
+         "numérico — em todos os alvos, exceto no t~90~ (9,9 × 10^-4^), coerente com a "
+         "quase descontinuidade da definição operacional desse alvo, discutida a seguir.")
+    usp_table(
+        doc,
+        "Tabela 14. Núcleos de Matérn 5/2 aprendidos pelo GP: amplitude, comprimentos de "
+        "escala por entrada padronizada e ruído do WhiteKernel",
+        ["Alvo", "Ampl.", "ℓ log~10~k", "ℓ log~10~E", "ℓ α", "ℓ φ", "ℓ ν",
+         "Ruído"],
+        [
+            ["Recalque máximo", "26,7", "10³", "200", "638", "368", "36,8",
+             "10^-12^"],
+            ["Pressão máxima", "14,1", "10³", "21,7", "42,0", "22,8",
+             "24,1", "10^-12^"],
+            ["t~90~", "8,08", "44,9", "4,04", "11,2", "12,3", "16,6",
+             "9,9 × 10^-4^"],
+            ["Campo de pressão", "2,90", "10³", "10,2", "20,4", "13,6",
+             "22,9", "10^-12^"],
+            ["Campo de deslocamento", "9,36", "10³", "12,9", "90,3",
+             "93,1", "36,3", "10^-12^"],
+            ["Campo de von Mises", "5,13", "10³", "22,5", "52,3", "30,9",
+             "31,6", "10^-12^"],
+        ],
+        [3.8, 1.4, 1.8, 1.8, 1.5, 1.5, 1.5, 2.2],
+        [LEFT, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
+         WD_ALIGN_PARAGRAPH.RIGHT],
+        "Fonte: Resultados originais da pesquisa", size=10)
     para(doc,
          "Um achado metodológico da explicabilidade merece registro. A definição de t~90~ "
          "do conjunto de dados usa a curva de recalque completa do MEF, incluindo o "
@@ -1318,7 +1772,7 @@ model.compile(
          "r = s~0~/s~∞~ —, o R² sobe para 0,9997. É essa parcela r que amplifica o papel "
          "de E e de α no t~90~ e faz o alvo colapsar para o primeiro passo temporal em "
          "amostras rígidas com coeficiente de Biot baixo — a razão física de o t~90~ ser o "
-         "alvo mais difícil para todos os modelos (Tabela 4). O episódio reforça uma lição "
+         "alvo mais difícil para todos os modelos (Tabela 9). O episódio reforça uma lição "
          "de ciência de dados aplicada: explicar um modelo exige, antes, explicar a "
          "definição operacional do próprio alvo.")
 
@@ -1328,34 +1782,43 @@ model.compile(
          "amostras-base — 6.144 avaliações do modelo, executadas pelo GP em 1,2 s; o mesmo "
          "estudo custaria cerca de 20,4 h no MEF, uma aceleração de 63.048 vezes que "
          "ilustra o valor prático do substituto para estudos paramétricos. Os índices de "
-         "primeira ordem (S1) e totais (ST), com intervalos de confiança bootstrap de 95% "
+         "primeira ordem (S1) e totais (ST), com intervalos de confiança [IC] bootstrap "
+         "de 95% "
          "(1.000 reamostragens), foram calculados também sobre a referência analítica: a "
          "diferença máxima entre substituto e analítico foi de 0,0013 em valor absoluto "
-         "(Tabela 6 e Figura 17). A fidelidade do avaliador nos 6.144 pontos de Saltelli "
+         "(Tabela 15 e Figura 25). A fidelidade do avaliador nos 6.144 pontos de Saltelli "
          "foi verificada de forma independente contra o analítico, com erro L2 de 0,15% "
          "no recalque, 1,27% na pressão máxima e 4,24% no t~90~ — o substituto é, para "
          "fins de decomposição de variância, indistinguível do modelo físico.")
     usp_table(
         doc,
-        "Tabela 6. Índices de Sobol de primeira ordem (S1) e totais (ST) dos parâmetros "
-        "dominantes de cada saída: substituto (GP) contra referência analítica",
-        ["Saída", "Parâmetro", "S1 subst.", "S1 analít.", "ST subst.",
+        "Tabela 15. Índices de Sobol de primeira ordem (S1) e totais (ST) dos parâmetros "
+        "dominantes de cada saída, com intervalo de confiança bootstrap de 95%: "
+        "substituto (GP) contra referência analítica",
+        ["Saída", "Parâmetro", "S1 ± IC", "ST ± IC", "S1 analít.",
          "ST analít."],
         [
-            ["Recalque máximo", "E", "0,938", "0,938", "0,958", "0,958"],
-            ["Pressão máxima", "E", "0,823", "0,824", "0,826", "0,828"],
-            ["Pressão máxima", "φ", "0,098", "0,099", "0,115", "0,116"],
-            ["t~90~", "k", "0,379", "0,379", "0,868", "0,868"],
-            ["t~90~", "E", "0,108", "0,108", "0,595", "0,596"],
-            ["log~10~(t~90~)", "k", "0,659", "0,660", "0,659", "0,660"],
-            ["log~10~(t~90~)", "E", "0,287", "0,287", "0,294", "0,294"],
+            ["Recalque máximo", "E", "0,938 ± 0,130", "0,958 ± 0,100",
+             "0,938", "0,958"],
+            ["Pressão máxima", "E", "0,823 ± 0,095", "0,826 ± 0,094",
+             "0,824", "0,828"],
+            ["Pressão máxima", "φ", "0,098 ± 0,042", "0,115 ± 0,019",
+             "0,099", "0,116"],
+            ["t~90~", "k", "0,379 ± 0,204", "0,868 ± 0,443", "0,379",
+             "0,868"],
+            ["t~90~", "E", "0,108 ± 0,063", "0,595 ± 0,260", "0,108",
+             "0,596"],
+            ["log~10~(t~90~)", "k", "0,659 ± 0,085", "0,659 ± 0,068",
+             "0,660", "0,660"],
+            ["log~10~(t~90~)", "E", "0,287 ± 0,060", "0,294 ± 0,035",
+             "0,287", "0,294"],
         ],
-        [3.6, 2.4, 2.5, 2.5, 2.5, 2.5],
+        [3.0, 2.4, 2.9, 2.9, 2.4, 2.4],
         [LEFT, CENTER, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT,
          WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
-        "Fonte: Resultados originais da pesquisa")
-    figure(doc, nosup(RES / "ml" / "sobol" / "sobol_s1_st_barras.png"), 16,
-           "Figura 17. Índices de Sobol S1 e ST dos cinco parâmetros para recalque "
+        "Fonte: Resultados originais da pesquisa", size=10)
+    figure(doc, RENDERS / "ml_sobol_s1_st_barras.png", 16,
+           "Figura 25. Índices de Sobol S1 e ST dos cinco parâmetros para recalque "
            "máximo, pressão máxima e t~90~, com intervalos de confiança bootstrap de 95%",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
@@ -1376,16 +1839,17 @@ model.compile(
          "convenção do gerador analítico anterior do projeto. Esse é um alerta "
          "metodológico relevante para estudos de sensibilidade em consolidação.")
     para(doc,
-         "A Figura 18 resume a mesma informação em formato de tornado, separando o efeito "
+         "A Figura 26 resume a mesma informação em formato de tornado, separando o efeito "
          "de primeira ordem das interações (ST − S1): no recalque e na pressão máxima o "
          "comportamento é essencialmente aditivo (soma de S1 acima de 0,94), enquanto no "
          "t~90~ em segundos quase metade da variância vem da interação k × E — herança da "
-         "amplitude de cerca de 5,1 décadas do alvo, que também alarga os intervalos de "
-         "confiança. "
+         "grande amplitude do alvo (cerca de 3,7 décadas na amostragem uniforme deste "
+         "estudo), que também alarga os intervalos de "
+         "confiança da Tabela 15. "
          "Na escala log~10~(t~90~), mais interpretável, a decomposição volta a ser aditiva "
          "(soma de S1 de 0,99), com k respondendo por 0,66 da variância e E por 0,29.")
-    figure(doc, nosup(RES / "ml" / "sobol" / "sobol_tornado.png"), 16,
-           "Figura 18. Tornado de sensibilidade dos três alvos escalares: índice total ST "
+    figure(doc, RENDERS / "ml_sobol_tornado.png", 16,
+           "Figura 26. Tornado de sensibilidade dos três alvos escalares: índice total ST "
            "com o índice de primeira ordem S1 sobreposto; o excedente corresponde às "
            "interações",
            "Fonte: Resultados originais da pesquisa")
@@ -1393,52 +1857,120 @@ model.compile(
     subheading(doc, "Infraestrutura de reprodutibilidade")
     para(doc,
          "A exigência de reprodutibilidade integral foi verificada com evidências de "
-         "execução real. No MLflow (Figura 19), todos os experimentos — HPO clássico com "
+         "execução real. No MLflow (Figura 27), todos os experimentos — HPO clássico com "
          "161 execuções, FNO, PINN, comparação final, UQ, XAI e Sobol — registraram "
          "parâmetros, métricas por variável e artefatos, permitindo auditar cada número "
-         "desta seção e comparar execuções lado a lado, como na Figura 20. No DVC, o grafo "
+         "desta seção e comparar execuções lado a lado, como na Figura 28. No DVC, o grafo "
          "de estágios (geração do conjunto de dados, conversão para Zarr, treinamentos, "
-         "avaliação e sensibilidade) reportou estado íntegro (\"data and pipelines are up "
+         "avaliação e sensibilidade), do qual o Código 6 mostrou um estágio, reportou "
+         "estado íntegro (\"data and pipelines are up "
          "to date\") e sincronizado com o remoto S3 (\"cache and remote are in sync\"). No "
-         "Dagster (Figura 21), os ativos de dados e modelos do pipeline de \"analytics\" foram "
+         "Dagster (Figura 29), os ativos de dados e modelos do pipeline de \"analytics\" foram "
          "materializados com sucesso, explicitando a linhagem entre atributos, alvos e "
-         "modelos treinados; no MinIO (Figura 22), os \"buckets\" versionados armazenam "
-         "dados e artefatos endereçáveis por conteúdo.")
+         "modelos treinados; no MinIO (Figura 30), os \"buckets\" versionados armazenam "
+         "dados e artefatos endereçáveis por conteúdo. Os experimentos nomeados no "
+         "rastreador — \"classical_fem\", \"fno_fem\", \"fem-pinn-deepxde\", \"uq_fem\" e "
+         "\"fem_sobol_sensitivity\", entre outros — guardam os identificadores de execução "
+         "citados nos arquivos-resumo de cada análise, de modo que cada número desta "
+         "seção é recuperável a partir do próprio artefato que o reporta.")
     figure(doc, ASSETS / "ds-06-mlflow-runs.png", 15.5,
-           "Figura 19. Rastreamento de experimentos no MLflow: execuções de treinamento, "
+           "Figura 27. Rastreamento de experimentos no MLflow: execuções de treinamento, "
            "HPO e avaliação dos modelos com parâmetros e métricas registrados",
            "Fonte: Resultados originais da pesquisa")
     figure(doc, ASSETS / "ds-07-mlflow-comparacao.png", 15.5,
-           "Figura 20. Comparação lado a lado de execuções de treinamento no MLflow, com "
+           "Figura 28. Comparação lado a lado de execuções de treinamento no MLflow, com "
            "durações, hiperparâmetros e métricas das três famílias clássicas",
            "Fonte: Resultados originais da pesquisa")
     figure(doc, ASSETS / "ds-08-dagster-assets.png", 15.5,
-           "Figura 21. Grafo de ativos materializados no Dagster: linhagem entre atributos "
+           "Figura 29. Grafo de ativos materializados no Dagster: linhagem entre atributos "
            "de treinamento, alvos e modelos substitutos",
            "Fonte: Resultados originais da pesquisa")
     figure(doc, ASSETS / "ds-09-minio-buckets.png", 15.5,
-           "Figura 22. Armazenamento de objetos MinIO com os \"buckets\" de dados e "
+           "Figura 30. Armazenamento de objetos MinIO com os \"buckets\" de dados e "
            "artefatos versionados pelo DVC e pelo MLflow",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "O resultado final para o usuário aparece nas Figuras 23 e 24: a página de "
+         "O resultado final para o usuário aparece nas Figuras 31 e 32: a página de "
          "\"analytics\" da plataforma Poro3D consome os resultados reais dos cinco modelos — "
          "R² de teste, número de amostras de treino e análise de sensibilidade —, tanto no "
          "ambiente local completo quanto na publicação na nuvem, convertendo a comparação "
          "desta seção em ferramenta interativa de apoio à decisão para exploração "
          "paramétrica em tempo quase real.")
     figure(doc, ASSETS / "ds-02-analytics.png", 15.5,
-           "Figura 23. Página de \"analytics\" da plataforma Poro3D exibindo a comparação "
+           "Figura 31. Página de \"analytics\" da plataforma Poro3D exibindo a comparação "
            "dos modelos substitutos treinados a partir dos resultados reais desta pesquisa",
            "Fonte: Resultados originais da pesquisa")
     figure(doc, ASSETS / "vercel-03-analytics.png", 15.5,
-           "Figura 24. Publicação da plataforma na nuvem com a mesma página de "
+           "Figura 32. Publicação da plataforma na nuvem com a mesma página de "
            "\"analytics\" servindo as métricas reais dos cinco modelos ao usuário final",
            "Fonte: Resultados originais da pesquisa")
 
+    subheading(doc, "Síntese da discussão: regimes de vantagem de cada família")
+    para(doc,
+         "Os resultados convergem para uma explicação única, antecipada na análise do "
+         "conjunto de dados. O espectro de valores singulares da Figura 6 mostrou que o "
+         "problema efetivo tem posto um a dois; com 350 amostras de treinamento e cinco "
+         "entradas, o aprendizado dos campos equivale a poucas regressões suaves em baixa "
+         "dimensão — o regime nominal da regressão por processos gaussianos, no qual a "
+         "posterior exata é computável, os comprimentos de escala ARD selecionam as "
+         "variáveis relevantes e 350 pontos bastam para cobrir o domínio (Rasmussen e "
+         "Williams, 2006). O GP venceu em acurácia (Tabelas 6 e 7), robustez de cauda "
+         "(Tabela 8), incerteza calibrada (Tabela 11) e custo de inferência — não por "
+         "acaso, mas porque a estrutura do problema coincide com as hipóteses do método.")
+    para(doc,
+         "O quadro inverte-se nos regimes para os quais os operadores neurais foram "
+         "concebidos. Li et al. (2021) reportaram as acelerações emblemáticas do FNO em "
+         "famílias de soluções com conteúdo espectral rico — turbulência bidimensional, "
+         "milhares de amostras de treinamento — nas quais não existe representação de "
+         "posto baixo: nesse cenário, a convolução espectral com milhões de parâmetros "
+         "explora a estrutura que aqui não havia. O mesmo vale para campos volumétricos "
+         "completos e geometrias variáveis, em que a saída deixa de caber em uma base de "
+         "oito componentes; e a PINN conserva o nicho de resposta contínua em (ζ, T~v~) e "
+         "de robustez de cauda via regularização física (Tabela 8), com o menor erro no "
+         "transiente intermediário (Tabela 10). A conclusão metodológica é de arquitetura "
+         "condicional: medir primeiro a dimensão intrínseca do problema — um espectro SVD "
+         "custa segundos — e só então escolher a família de modelo.")
+    para(doc,
+         "O custo total de propriedade reforça a mesma hierarquia neste regime. Em "
+         "treinamento: o ajuste do GP de campos reduz-se a fatorações de ordem 350 por "
+         "saída, executadas em segundos, enquanto o FNO final custou 1.696 s, sua "
+         "variante MC Dropout 1.185 s e a PINN 5.590 s no treino final — além de 6.792 s "
+         "na busca do peso físico (Tabela 3). Em uso: a predição média do GP custa "
+         "2,6 ms; a predição com incerteza (média e desvio posterior) custa 5,9 ms — "
+         "aceleração de 1.922 vezes sobre o baseline conservador —, ao passo que a "
+         "predição com incerteza do FNO exige 50 passagens estocásticas e consome 6,2 s "
+         "por amostra, aceleração de apenas 1,8 vez sobre o próprio MEF: o custo da "
+         "incerteza por amostragem quase anula o ganho do substituto. Em auditoria, por "
+         "fim, a análise de Sobol completa custou 1,2 s no GP contra 20,4 h estimadas no "
+         "MEF — é nesse tipo de estudo, impraticável com o solver, que o substituto muda "
+         "o fluxo de trabalho de engenharia.")
+    para(doc,
+         "Quanto à generalização, os dados de extrapolação delimitam o alcance de cada "
+         "abordagem: fora do domínio de treinamento, o GP degradou de forma contida "
+         "(8,1% na pressão) e sinalizou a degradação pela variância posterior "
+         "(razões de 4,6 a 15,2 no desvio-padrão), enquanto o FNO com MC Dropout errou "
+         "40,3% na pressão e 63,7% no deslocamento sem qualquer aumento da incerteza "
+         "estimada (razões de 0,99 a 1,01) — a limitação teórica do MC Dropout como "
+         "aproximação bayesiana (Gal e Ghahramani, 2016) manifestou-se integralmente na "
+         "prática. Nenhum substituto, contudo, deve operar fora do domínio amostrado: a "
+         "diferença é que o GP avisa quando isso ocorre, condição necessária para o "
+         "acoplamento seguro ao fluxo interativo da plataforma.")
+    para(doc,
+         "O contraste com a literatura de aprendizado de operadores merece, por fim, uma "
+         "nuance: os resultados não contradizem Li et al. (2021) nem Lu et al. (2021) — "
+         "cujas demonstrações ocorrem em regimes de dados e de complexidade espectral "
+         "distintos —, mas circunscrevem o domínio de validade daquelas conclusões. Em "
+         "simulação de alta fidelidade, o orçamento de poucas centenas de amostras é a "
+         "regra, não a exceção: cada amostra custa minutos ou horas de solver. Comparações "
+         "que omitem linhas de base clássicas fortes, com redução de dimensionalidade e "
+         "otimização de hiperparâmetros equivalentes, tendem a superestimar o benefício "
+         "líquido dos operadores neurais nesse regime — e é exatamente esse o tipo de "
+         "comparação controlada, com protocolo único de partições e métricas, que este "
+         "trabalho documentou.")
+
     subheading(doc, "Limitações e perspectivas")
     para(doc,
-         "Quatro limitações delimitam o alcance dos resultados. Primeira: os substitutos "
+         "Cinco limitações delimitam o alcance dos resultados. Primeira: os substitutos "
          "foram treinados em uma única geometria (coluna de consolidação lateralmente "
          "confinada) e em uma linha de sondagem — geometrias arbitrárias e campos "
          "volumétricos completos exigem novo conjunto de dados, e é nesse regime, de "
@@ -1451,7 +1983,12 @@ model.compile(
          "alternativas como comitês profundos ou predição conformal são o caminho "
          "natural para dotar operadores neurais de incerteza confiável. Quarta: os "
          "tempos de inferência foram medidos em CPU; em GPU, a vantagem relativa do FNO "
-         "tende a crescer com o tamanho do lote.")
+         "tende a crescer com o tamanho do lote. Quinta: a referência analítica da "
+         "extrapolação cobre pressão e deslocamento, mas não a tensão de von Mises, cuja "
+         "qualidade fora do domínio foi avaliada apenas de forma indireta; e todas as "
+         "simulações usam carga única de 1 MPa no topo — na poroelasticidade linear a "
+         "carga apenas reescala a resposta, mas essa invariância não foi verificada "
+         "empiricamente com o conjunto atual.")
     para(doc,
          "Como perspectivas, o mesmo pipeline — validado, versionado e orquestrado — "
          "permite escalar o número de amostras e de geometrias sem alteração estrutural, "
@@ -1560,11 +2097,11 @@ model.compile(
          align=LEFT, spacing=1.5, indent=None, keep_next=True)
     blank(doc)
     para(doc,
-         "A Tabela 7 relaciona cada critério mensurável do projeto de "
+         "A Tabela 16 relaciona cada critério mensurável do projeto de "
          "pesquisa ao resultado obtido e à respectiva situação.")
     usp_table(
         doc,
-        "Tabela 7. Rastreabilidade entre os critérios mensuráveis do projeto de pesquisa "
+        "Tabela 16. Rastreabilidade entre os critérios mensuráveis do projeto de pesquisa "
         "e os resultados obtidos",
         ["Critério do projeto de pesquisa", "Resultado obtido", "Situação"],
         [
@@ -1573,7 +2110,7 @@ model.compile(
              "Atendido"],
             ["Comparação por R², L2 relativo, MAE, RMSE e tempo de "
              "inferência",
-             "Métricas completas nas Tabelas 2, 3 e 4", "Atendido"],
+             "Métricas completas nas Tabelas 6 a 9", "Atendido"],
             ["R² ≥ 0,90 e L2 ≤ 10% por variável, em ao menos duas de cinco "
              "abordagens",
              "Cinco de cinco aprovadas em todas as variáveis", "Superado"],
@@ -1590,7 +2127,7 @@ model.compile(
              "Refutada para o pico de pressão (E domina); k domina o t~90~ "
              "(ST = 0,87)", "Parcial (discutido)"],
             ["UQ identifica a proximidade da borda do domínio",
-             "GP: Spearman 0,62–0,83 (p < 10^-8^) em todas as saídas; FNO "
+             "GP: Spearman 0,62–0,82 (p < 10^-8^) em todas as saídas; FNO "
              "MC Dropout: parcial", "Atendido (GP)"],
             ["SHAP e LIME revelam os parâmetros influentes",
              "Ordenamentos iguais ao analítico (GP: dif. < 0,005 década); "
