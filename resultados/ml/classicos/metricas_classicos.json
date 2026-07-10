@@ -1,0 +1,386 @@
+{
+  "descricao": "M\u00e9tricas dos modelos cl\u00e1ssicos (GP, MLP, RF) no conjunto de teste do dataset FEM (75 amostras)",
+  "criterios_aceitacao": {
+    "r2_min": 0.9,
+    "rel_l2_max": 0.1,
+    "source": "docs/data-science/validation-benchmarks.md has no criteria for classical surrogates on the FEM dataset; adopted per task instruction: R2 >= 0.90 and relative L2 <= 10% on test, per output variable."
+  },
+  "baseline_fem": {
+    "s_por_amostra": 11.345036459363994,
+    "fonte": "mean of sample_wall_time_s over 500 samples in training_data.h5 -- FEM [4,4,32], 50 passos, 1 processo"
+  },
+  "reducao_pca": {
+    "n_componentes": 8,
+    "erro_reconstrucao_rel_l2_teste": {
+      "pressure": 2.550916741745611e-08,
+      "displacement": 2.579174183397267e-08,
+      "von_mises": 2.499652539421093e-08
+    }
+  },
+  "modelos": {
+    "gp": {
+      "escalares_teste": {
+        "per_target": {
+          "settlement": {
+            "r2": 0.9999999912174643,
+            "rel_l2": 7.051075819155247e-05,
+            "mae": 9.066766680615187e-09,
+            "rmse": 2.0374921854032216e-08
+          },
+          "max_pressure": {
+            "r2": 0.9999409662618397,
+            "rel_l2": 0.004531317188825985,
+            "mae": 991.0736822850026,
+            "rmse": 2721.975631678855
+          },
+          "t90": {
+            "r2": 0.9995877231433392,
+            "rel_l2": 0.018871953515089166,
+            "mae": 0.3113057269347441,
+            "rmse": 0.84054252037869
+          }
+        },
+        "aggregate": {
+          "r2": 0.9998428935408811,
+          "rel_l2": 0.007824593820702235,
+          "mae": 330.46166267366806,
+          "rmse": 907.6053914065361,
+          "note": "aggregate = unweighted mean over targets; MAE/RMSE aggregates mix physical units (m, Pa, s)"
+        }
+      },
+      "campos_teste": {
+        "per_variable": {
+          "pressure": {
+            "r2": 0.9999734088285347,
+            "rel_l2": 0.004547390390611594,
+            "mae": 227.42335336061245,
+            "rmse": 777.1545161630231,
+            "rel_l2_per_sample_mean": 0.003164374780070341,
+            "rel_l2_per_sample_max": 0.03729818747529839,
+            "pca_reconstruction_floor_rel_l2_test": 2.550916741745611e-08
+          },
+          "displacement": {
+            "r2": 0.9999967084158513,
+            "rel_l2": 0.0014992314253151411,
+            "mae": 6.847358694615331e-08,
+            "rmse": 2.2248228548059558e-07,
+            "rel_l2_per_sample_mean": 0.0010160776267392677,
+            "rel_l2_per_sample_max": 0.004345358041793782,
+            "pca_reconstruction_floor_rel_l2_test": 2.579174183397267e-08
+          },
+          "von_mises": {
+            "r2": 0.9999979952934497,
+            "rel_l2": 0.00035423532088170375,
+            "mae": 78.73293248185401,
+            "rmse": 226.32433765457034,
+            "rel_l2_per_sample_mean": 0.00019002090257120294,
+            "rel_l2_per_sample_max": 0.0016987017649618653,
+            "pca_reconstruction_floor_rel_l2_test": 2.499652539421093e-08
+          }
+        },
+        "aggregate": {
+          "r2": 0.9999893708459453,
+          "rel_l2": 0.002133619045602813,
+          "mae": 102.05209530364668,
+          "rmse": 334.4929513466919,
+          "note": "aggregate = unweighted mean over field variables; MAE/RMSE aggregates mix physical units (Pa, m, Pa)"
+        }
+      },
+      "tempo_inferencia": {
+        "single_sample_ms": {
+          "scalars": 0.8956865012805793,
+          "fields": 1.2763724998876569
+        },
+        "batch_per_sample_ms": {
+          "scalars": 0.052430946658811685,
+          "fields": 0.14536311333358753,
+          "batch_size": 75
+        },
+        "fem_baseline_s_per_sample": 11.345036459363994,
+        "fem_baseline_source": "mean of sample_wall_time_s over 500 samples in training_data.h5 -- FEM [4,4,32], 50 passos, 1 processo",
+        "speedup_vs_fem_single": {
+          "scalars": 12666.30282263246,
+          "fields": 8888.499603652192
+        },
+        "speedup_vs_fem_batch": {
+          "scalars": 216380.5382571195,
+          "fields": 78046.1851647932
+        }
+      },
+      "aceitacao": {
+        "criteria": {
+          "r2_min": 0.9,
+          "rel_l2_max": 0.1,
+          "source": "docs/data-science/validation-benchmarks.md has no criteria for classical surrogates on the FEM dataset; adopted per task instruction: R2 >= 0.90 and relative L2 <= 10% on test, per output variable."
+        },
+        "per_output": {
+          "scalar_settlement": true,
+          "scalar_max_pressure": true,
+          "scalar_t90": true,
+          "field_pressure": true,
+          "field_displacement": true,
+          "field_von_mises": true
+        },
+        "all_passed": true
+      },
+      "hiperparametros": {
+        "escalares": {
+          "anisotropic": true,
+          "length_scale_init": 0.563904843942469,
+          "alpha": 1.1688056500732574e-12,
+          "noise_init": 5.771675016273936e-05,
+          "n_restarts": 6
+        },
+        "campos": {
+          "anisotropic": true,
+          "length_scale_init": 1.51241861264111,
+          "alpha": 5.0366249471316515e-12,
+          "noise_init": 2.4268230332700754e-06,
+          "n_restarts": 2
+        }
+      }
+    },
+    "mlp": {
+      "escalares_teste": {
+        "per_target": {
+          "settlement": {
+            "r2": 0.999539368212197,
+            "rel_l2": 0.016148135107325327,
+            "mae": 2.2542965217679876e-06,
+            "rmse": 4.66619561806847e-06
+          },
+          "max_pressure": {
+            "r2": 0.9993304473304496,
+            "rel_l2": 0.015260427296556056,
+            "mae": 6099.008574638882,
+            "rmse": 9166.983792850438
+          },
+          "t90": {
+            "r2": 0.986477774697382,
+            "rel_l2": 0.10808028069218777,
+            "mae": 1.53735068113887,
+            "rmse": 4.813813867420313
+          }
+        },
+        "aggregate": {
+          "r2": 0.9951158634133429,
+          "rel_l2": 0.04649628103202305,
+          "mae": 2033.5153091914392,
+          "rmse": 3057.2658704613514,
+          "note": "aggregate = unweighted mean over targets; MAE/RMSE aggregates mix physical units (m, Pa, s)"
+        }
+      },
+      "campos_teste": {
+        "per_variable": {
+          "pressure": {
+            "r2": 0.9996538061361127,
+            "rel_l2": 0.016407907063437793,
+            "mae": 1242.8446983663528,
+            "rmse": 2804.1311565112533,
+            "rel_l2_per_sample_mean": 0.030804303225165905,
+            "rel_l2_per_sample_max": 0.15590673748678455,
+            "pca_reconstruction_floor_rel_l2_test": 2.550916741745611e-08
+          },
+          "displacement": {
+            "r2": 0.999677969394471,
+            "rel_l2": 0.014829099188233507,
+            "mae": 1.3610479681292878e-06,
+            "rmse": 2.200602137407262e-06,
+            "rel_l2_per_sample_mean": 0.05433895118117512,
+            "rel_l2_per_sample_max": 0.38570429760129643,
+            "pca_reconstruction_floor_rel_l2_test": 2.579174183397267e-08
+          },
+          "von_mises": {
+            "r2": 0.9995177682196534,
+            "rel_l2": 0.005494072321395837,
+            "mae": 2369.197727259562,
+            "rmse": 3510.215401646709,
+            "rel_l2_per_sample_mean": 0.00555907812225465,
+            "rel_l2_per_sample_max": 0.02182780507362968,
+            "pca_reconstruction_floor_rel_l2_test": 2.499652539421093e-08
+          }
+        },
+        "aggregate": {
+          "r2": 0.9996165145834123,
+          "rel_l2": 0.012243692857689045,
+          "mae": 1204.0141423289876,
+          "rmse": 2104.782186786188,
+          "note": "aggregate = unweighted mean over field variables; MAE/RMSE aggregates mix physical units (Pa, m, Pa)"
+        }
+      },
+      "tempo_inferencia": {
+        "single_sample_ms": {
+          "scalars": 0.45467600011761533,
+          "fields": 1.0767300000225077
+        },
+        "batch_per_sample_ms": {
+          "scalars": 0.008640719994825002,
+          "fields": 0.09076947999953214,
+          "batch_size": 75
+        },
+        "fem_baseline_s_per_sample": 11.345036459363994,
+        "fem_baseline_source": "mean of sample_wall_time_s over 500 samples in training_data.h5 -- FEM [4,4,32], 50 passos, 1 processo",
+        "speedup_vs_fem_single": {
+          "scalars": 24951.91401443944,
+          "fields": 10536.565767766144
+        },
+        "speedup_vs_fem_batch": {
+          "scalars": 1312973.50986476,
+          "fields": 124987.3466216009
+        }
+      },
+      "aceitacao": {
+        "criteria": {
+          "r2_min": 0.9,
+          "rel_l2_max": 0.1,
+          "source": "docs/data-science/validation-benchmarks.md has no criteria for classical surrogates on the FEM dataset; adopted per task instruction: R2 >= 0.90 and relative L2 <= 10% on test, per output variable."
+        },
+        "per_output": {
+          "scalar_settlement": true,
+          "scalar_max_pressure": true,
+          "scalar_t90": false,
+          "field_pressure": true,
+          "field_displacement": true,
+          "field_von_mises": true
+        },
+        "all_passed": false
+      },
+      "hiperparametros": {
+        "escalares": {
+          "hidden": "64-64",
+          "activation": "tanh",
+          "learning_rate_init": 0.003628612389710016,
+          "alpha_l2": 2.9731820838102974e-05,
+          "batch_size": 16
+        },
+        "campos": {
+          "hidden": "64-64",
+          "activation": "tanh",
+          "learning_rate_init": 0.0005512990660544195,
+          "alpha_l2": 4.339632352059452e-06,
+          "batch_size": 64
+        }
+      }
+    },
+    "rf": {
+      "escalares_teste": {
+        "per_target": {
+          "settlement": {
+            "r2": 0.9378794856449297,
+            "rel_l2": 0.18752662755294244,
+            "mae": 2.784443617545323e-05,
+            "rmse": 5.4188048461506425e-05
+          },
+          "max_pressure": {
+            "r2": 0.9078731468721829,
+            "rel_l2": 0.17900593878637033,
+            "mae": 69214.03225586102,
+            "rmse": 107529.39664074541
+          },
+          "t90": {
+            "r2": 0.7826073663883858,
+            "rel_l2": 0.43335597808595444,
+            "mae": 5.3505285985034385,
+            "rmse": 19.301347141953226
+          }
+        },
+        "aggregate": {
+          "r2": 0.8761199996351662,
+          "rel_l2": 0.2666295148084224,
+          "mae": 23073.12760410132,
+          "rmse": 35849.566014025135,
+          "note": "aggregate = unweighted mean over targets; MAE/RMSE aggregates mix physical units (m, Pa, s)"
+        }
+      },
+      "campos_teste": {
+        "per_variable": {
+          "pressure": {
+            "r2": 0.9894953216528444,
+            "rel_l2": 0.09038261114874926,
+            "mae": 6209.692122280307,
+            "rmse": 15446.497530072384,
+            "rel_l2_per_sample_mean": 0.0985766228510157,
+            "rel_l2_per_sample_max": 0.4293779674201413,
+            "pca_reconstruction_floor_rel_l2_test": 2.550916741745611e-08
+          },
+          "displacement": {
+            "r2": 0.99348853257815,
+            "rel_l2": 0.06668154161767587,
+            "mae": 4.526869887870826e-06,
+            "rmse": 9.89537807703806e-06,
+            "rel_l2_per_sample_mean": 0.06353745976967011,
+            "rel_l2_per_sample_max": 0.28841153325606966,
+            "pca_reconstruction_floor_rel_l2_test": 2.579174183397267e-08
+          },
+          "von_mises": {
+            "r2": 0.9862753821087975,
+            "rel_l2": 0.02931005199922662,
+            "mae": 11112.466589301952,
+            "rmse": 18726.47281144855,
+            "rel_l2_per_sample_mean": 0.024695030530072947,
+            "rel_l2_per_sample_max": 0.06823150456819696,
+            "pca_reconstruction_floor_rel_l2_test": 2.499652539421093e-08
+          }
+        },
+        "aggregate": {
+          "r2": 0.9897530787799306,
+          "rel_l2": 0.06212473492188392,
+          "mae": 5774.05290536971,
+          "rmse": 11390.99011713877,
+          "note": "aggregate = unweighted mean over field variables; MAE/RMSE aggregates mix physical units (Pa, m, Pa)"
+        }
+      },
+      "tempo_inferencia": {
+        "single_sample_ms": {
+          "scalars": 211.58803000071202,
+          "fields": 647.8694285005986
+        },
+        "batch_per_sample_ms": {
+          "scalars": 2.9943081533322884,
+          "fields": 8.659719073330052,
+          "batch_size": 75
+        },
+        "fem_baseline_s_per_sample": 11.345036459363994,
+        "fem_baseline_source": "mean of sample_wall_time_s over 500 samples in training_data.h5 -- FEM [4,4,32], 50 passos, 1 processo",
+        "speedup_vs_fem_single": {
+          "scalars": 53.6185173581219,
+          "fields": 17.51130082742207
+        },
+        "speedup_vs_fem_batch": {
+          "scalars": 3788.867370493713,
+          "fields": 1310.092898314
+        }
+      },
+      "aceitacao": {
+        "criteria": {
+          "r2_min": 0.9,
+          "rel_l2_max": 0.1,
+          "source": "docs/data-science/validation-benchmarks.md has no criteria for classical surrogates on the FEM dataset; adopted per task instruction: R2 >= 0.90 and relative L2 <= 10% on test, per output variable."
+        },
+        "per_output": {
+          "scalar_settlement": false,
+          "scalar_max_pressure": false,
+          "scalar_t90": false,
+          "field_pressure": true,
+          "field_displacement": true,
+          "field_von_mises": true
+        },
+        "all_passed": false
+      },
+      "hiperparametros": {
+        "escalares": {
+          "n_estimators": 500,
+          "max_depth": 17,
+          "min_samples_leaf": 1,
+          "max_features": "0.8"
+        },
+        "campos": {
+          "n_estimators": 500,
+          "max_depth": 23,
+          "min_samples_leaf": 1,
+          "max_features": "1.0"
+        }
+      }
+    }
+  }
+}

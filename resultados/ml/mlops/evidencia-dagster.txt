@@ -1,0 +1,156 @@
+EVIDENCIA DAGSTER -- materializacao dos assets classicos via CLI (Tarefa E / Fase 2)
+Gerado em : 2026-07-09T21:04:15.166403+00:00
+Ambiente  : container poro3d-mlops (dagster 1.13.13) na WSL 'poro3d', repo em /repo,
+            rede docker poroelasticidade-3d_poroelastic-net, MLFLOW_TRACKING_URI=http://mlflow:5000
+Comando   : dagster job execute -m defs_shim -j classic_assets_job
+            (workdir /repo/backend, PYTHONPATH=/repo/backend:/tmp/shim, DAGSTER_DATA_DIR=/tmp/dagster-data)
+====================================================================================================
+
+RESULTADO: RUN_SUCCESS -- 3 assets classicos REAIS do repositorio materializados em sequencia:
+  1. training_features        (LHS 200 amostras, seed 42)
+  2. training_targets         (metricas Terzaghi analiticas por amostra)
+  3. trained_surrogate_models (GP/MLP/RF sklearn + tracking MLflow, experimento 'poroelasticidade-surrogates')
+
+POR QUE UM HARNESS (defs_shim.py) FOI NECESSARIO -- bloqueios reais encontrados:
+  O modulo canonico backend/src/analytics/pipeline/definitions.py NAO carrega sem modificacao
+  em nenhuma versao testada do dagster (1.8.13 e 1.13.13):
+  (a) os assets anotam `context: dagster.AssetExecutionContext` sob `from __future__ import annotations`;
+      a anotacao vira string e o validador de carga do dagster a rejeita
+      (DagsterInvalidDefinitionError: Cannot annotate `context` parameter ...);
+  (b) inputs/outputs anotados com npt.NDArray[np.float64] nao mapeiam para tipos dagster
+      (Problem using type 'numpy.ndarray[...]' from type annotation ...);
+  (c) schedules.py usa @dagster.schedule sem job/target (CheckError: Must provide target, job, or job_name);
+  (d) `dagster asset materialize --select ...` requer antlr4-python3-runtime>=4.13; a imagem tem 4.9.3
+      (conflito de dependencia) -- contornado usando `dagster job execute`;
+  (e) os assets leem `context.op_execution_context.op_config` assumindo dict, mas sem run_config o valor e None.
+  O harness (fora do repositorio, /tmp/shim/defs_shim.py) relaxa (a), (b) e (e) por monkeypatch,
+  monta uma Definitions minima com os MESMOS assets/resources/io_managers de definitions.py
+  (sem schedules/sensors) e define classic_assets_job. NENHUMA linha do repositorio foi alterada.
+  Recomendacao (fora do escopo desta tarefa): corrigir as anotacoes dos assets e os schedules.
+
+----------------------------------------------------------------------------------------------------
+EVENTOS-CHAVE DA RUN (log real do `dagster job execute`):
+----------------------------------------------------------------------------------------------------
+2026-07-09 20:50:57 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 11 - RUN_START - Started execution of run for "classic_assets_job".
+2026-07-09 20:51:04 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 16 - training_features - STEP_START - Started execution of step "training_features".
+2026-07-09 20:51:06 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 16 - training_features - STEP_OUTPUT - Yielded output "result" of type "Any". (Type check passed).
+2026-07-09 20:51:07 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 16 - training_features - ASSET_MATERIALIZATION - Materialized value training_features.
+2026-07-09 20:51:07 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 16 - training_features - HANDLED_OUTPUT - Handled output "result" using IO manager "io_manager"
+2026-07-09 20:51:15 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 26 - training_targets - STEP_START - Started execution of step "training_targets".
+2026-07-09 20:51:19 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 26 - training_targets - STEP_OUTPUT - Yielded output "result" of type "Any". (Type check passed).
+2026-07-09 20:51:20 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 26 - training_targets - ASSET_MATERIALIZATION - Materialized value training_targets.
+2026-07-09 20:51:21 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 26 - training_targets - HANDLED_OUTPUT - Handled output "result" using IO manager "io_manager"
+2026-07-09 20:51:28 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 36 - trained_surrogate_models - STEP_START - Started execution of step "trained_surrogate_models".
+2026-07-09 20:51:52 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 36 - trained_surrogate_models - STEP_OUTPUT - Yielded output "result" of type "Dict[String,Any]". (Type check passed).
+2026-07-09 20:51:53 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 36 - trained_surrogate_models - ASSET_MATERIALIZATION - Materialized value trained_surrogate_models.
+2026-07-09 20:51:53 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 36 - trained_surrogate_models - HANDLED_OUTPUT - Handled output "result" using IO manager "io_manager"
+2026-07-09 20:51:54 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 36 - trained_surrogate_models - STEP_SUCCESS - Finished execution of step "trained_surrogate_models" in 25.2s.
+2026-07-09 20:51:57 +0000 - dagster - DEBUG - classic_assets_job - 05e455f3-ff99-425e-9f60-6fed84441af9 - 11 - RUN_SUCCESS - Finished execution of run for "classic_assets_job".
+
+----------------------------------------------------------------------------------------------------
+FONTE COMPLETA DO HARNESS defs_shim.py (reprodutibilidade):
+----------------------------------------------------------------------------------------------------
+"""Harness de materializacao CLI dos assets classicos do Poro3D (dagster 1.13).
+
+O modulo definitions.py completo nao carrega em dagster 1.8--1.13:
+(1) `from __future__ import annotations` transforma as anotacoes em strings e
+    o validador de `context`/tipos numpy rejeita os assets na carga;
+(2) os schedules usam @dagster.schedule sem job/target (API exige alvo).
+Este harness (fora do repositorio) relaxa (1) via monkeypatch e monta uma
+Definitions minima com os ASSETS CLASSICOS REAIS do repositorio + os mesmos
+resources/io_managers de definitions.py, sem schedules/sensors.
+Nenhuma linha do repositorio e alterada.
+"""
+from dagster._core.definitions import input as dg_input
+from dagster._core.definitions import op_definition
+from dagster._core.definitions import output as dg_output
+from dagster._core.types.dagster_type import resolve_dagster_type
+
+op_definition._validate_context_type_hint = lambda fn: None
+
+_orig_in = dg_input._checked_inferred_type
+_orig_out = dg_output._checked_inferred_type
+
+
+def _safe_in(*args, **kwargs):
+    try:
+        return _orig_in(*args, **kwargs)
+    except Exception:
+        return resolve_dagster_type(None)
+
+
+def _safe_out(*args, **kwargs):
+    try:
+        return _orig_out(*args, **kwargs)
+    except Exception:
+        return resolve_dagster_type(None)
+
+
+dg_input._checked_inferred_type = _safe_in
+dg_output._checked_inferred_type = _safe_out
+
+import dagster  # noqa: E402
+
+from src.analytics.pipeline.assets.surrogate_model import (  # noqa: E402
+    trained_surrogate_models,
+)
+from src.analytics.pipeline.assets.training_data import (  # noqa: E402
+    training_features,
+    training_targets,
+)
+from src.analytics.pipeline.io_managers import (  # noqa: E402
+    hdf5_io_manager,
+    minio_io_manager,
+)
+from src.analytics.pipeline.resources import (  # noqa: E402
+    DatabaseResource,
+    FEMSolverResource,
+    MLflowTrackerResource,
+)
+
+defs = dagster.Definitions(
+    assets=[training_features, training_targets, trained_surrogate_models],
+    resources={
+        "mlflow_tracker": MLflowTrackerResource(),
+        "fem_solver": FEMSolverResource(),
+        "database": DatabaseResource(),
+        "io_manager": hdf5_io_manager,
+        "minio_io_manager": minio_io_manager,
+    },
+)
+
+
+# Assets do repo fazem `config.get(...)` assumindo dict; sem run_config o
+# dagster devolve op_config=None. Normaliza para {} (sem tocar no repo).
+from dagster._core.execution.context.compute import OpExecutionContext  # noqa: E402
+
+_orig_op_config = OpExecutionContext.op_config
+
+
+def _op_config_or_empty(self):
+    value = _orig_op_config.fget(self)
+    return {} if value is None else value
+
+
+OpExecutionContext.op_config = property(_op_config_or_empty)
+
+classic_assets_job = dagster.define_asset_job(
+    name="classic_assets_job",
+    selection=dagster.AssetSelection.assets(
+        training_features, training_targets, trained_surrogate_models
+    ),
+    description="Materializa os assets classicos (dados + surrogates sklearn).",
+)
+
+defs = dagster.Definitions(
+    assets=[training_features, training_targets, trained_surrogate_models],
+    jobs=[classic_assets_job],
+    resources={
+        "mlflow_tracker": MLflowTrackerResource(),
+        "fem_solver": FEMSolverResource(),
+        "database": DatabaseResource(),
+        "io_manager": hdf5_io_manager,
+        "minio_io_manager": minio_io_manager,
+    },
+)
+

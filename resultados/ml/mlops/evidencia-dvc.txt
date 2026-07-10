@@ -1,0 +1,66 @@
+EVIDENCIA DVC -- pipeline FEM reprodutivel (Tarefa E / Fase 2)
+Gerado em : 2026-07-09T20:55:56Z
+Ambiente  : container poro3d-mlops (poro3d-train + git + dvc[s3] + dagster), WSL poro3d, repo em /repo
+Remote    : minio-docker -> s3://poroelasticidade @ http://minio:9000 (docker compose); espelho 'minio' usa localhost:9000 no host
+==========================================================================
+
+$ dvc version
+DVC version: 3.67.1 (pip)
+-------------------------
+Platform: Python 3.12.13 on Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.41
+Subprojects:
+	dvc_data = 3.18.3
+	dvc_objects = 5.2.0
+	dvc_render = 1.0.2
+	dvc_task = 0.40.2
+	scmrepo = 3.6.2
+Supports:
+	http (aiohttp = 3.14.1, aiohttp-retry = 2.9.1),
+	https (aiohttp = 3.14.1, aiohttp-retry = 2.9.1),
+	s3 (s3fs = 2026.4.0)
+Config:
+	Global: /root/.config/dvc
+	System: /etc/xdg/dvc
+Cache types: symlink
+Cache directory: 9p on D:\
+Caches: local
+Remotes: s3, s3
+Workspace directory: 9p on D:\
+Repo: dvc, git
+Repo.site_cache_dir: /var/tmp/dvc/repo/018dcc3bf8dc6ff506d70e65609f707c
+
+$ dvc dag
+                                                    +----------------------+                                               
+                                                   *| generate-fem-dataset |***                                            
+                                         ********** +----------------------+   **********                                  
+                               **********       *****          *            *****        *********                         
+                     **********            *****               *                 ****             *********                
+                *****                   ***                   *                      ***                   **********      
++--------------+            +------------+                    *                   +-----------------+                ***** 
+| convert-zarr |            | train-pinn |*                   *                   | train-classicos |                 **   
++--------------+            +------------+ *****              *                 **+-----------------+               **     
+                                                ****           *            ****                  ***            ***       
+                                                    *****      *       *****                         **        **          
+                                                         ***   *    ***                                **    **            
+                                                         +----------+                              +-------------+         
+                                                         | evaluate |                              | sensitivity |         
+                                                         +----------+                              +-------------+         
+
+$ dvc status
+WARNING: stage: 'generate-fem-dataset' is frozen. Its dependencies are not going to be shown in the status output.
+WARNING: stage: 'train-classicos' is frozen. Its dependencies are not going to be shown in the status output.
+WARNING: stage: 'train-pinn' is frozen. Its dependencies are not going to be shown in the status output.
+WARNING: stage: 'evaluate' is frozen. Its dependencies are not going to be shown in the status output.
+WARNING: stage: 'sensitivity' is frozen. Its dependencies are not going to be shown in the status output.
+Data and pipelines are up to date.
+
+$ dvc push -r minio-docker
+1 file pushed
+
+$ dvc status -c -r minio-docker (workspace vs remote MinIO)
+Cache and remote 'minio-docker' are in sync.
+
+NOTA: stages de geracao/treino sao 'frozen' -- comandos reais executados nos containers
+documentados em dvc.yaml (dolfinx/dolfinx:v0.9.0 e poro3d-train) e snapshotados com 'dvc commit'.
+O stage convert-zarr foi executado de fato via 'dvc repro convert-zarr' neste container.
+train-fno permanece comentado em dvc.yaml: o treino FNO (fno-fem-train) ainda estava em execucao.

@@ -1,0 +1,679 @@
+EVIDENCIA DE RASTREAMENTO MLFLOW -- Fase 2 (dataset FEM real)
+Tracking URI : http://mlflow:5000 (docker compose, poroelasticidade-3d-mlflow-1)
+Gerado em    : 2026-07-09T21:07:06.611208+00:00
+Gerado por   : scripts/mlflow_evidence.py (consulta real via MlflowClient)
+====================================================================================================
+
+EXPERIMENTO: Default  (id=0, 0 runs)
+----------------------------------------------------------------------------------------------------
+
+EXPERIMENTO: classical_fem  (id=4, 161 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=141cf0fc1f1a4d10a46e55731997c3a4  name='hpo_gp_scalars'  status=KILLED  start=2026-07-09T17:23:28.783000+00:00
+    params  : model=gp, n_trials=25, objective=agg. validation RMSE (normalized), sampler=TPE, seed=42, task=scalars
+  run_id=cb793689e5c14310adcdef5b9c734d9e  name='trial_000'  status=FINISHED  start=2026-07-09T17:23:34.351000+00:00
+    metricas: fit_seconds=5.34091, val_objective=0.0287699
+    params  : alpha=3.9079671568228905e-09, anisotropic=False, length_scale_init=2.9106359131330697, n_restarts=1, noise_init=8.63200816860252e-08
+  run_id=4b6c181ffd45456695ab282cdaa414cc  name='hpo_gp_scalars'  status=FINISHED  start=2026-07-09T17:23:59.869000+00:00
+    metricas: best_val_objective=0.0136886
+    params  : best_alpha=1.1688056500732574e-12, best_anisotropic=True, best_length_scale_init=0.563904843942469, best_n_restarts=6, best_noise_init=5.771675016273936e-05, model=gp, n_trials=25, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=2e33407bea284462b2b472cca7910ac4  name='trial_000'  status=FINISHED  start=2026-07-09T17:24:06.385000+00:00
+    metricas: fit_seconds=6.27591, val_objective=0.0287699
+    params  : alpha=3.9079671568228905e-09, anisotropic=False, length_scale_init=2.9106359131330697, n_restarts=1, noise_init=8.63200816860252e-08
+  run_id=403ae056c21641008b00cf8187c9b5a6  name='trial_001'  status=FINISHED  start=2026-07-09T17:24:27.971000+00:00
+    metricas: fit_seconds=20.9831, val_objective=0.0252073
+    params  : alpha=1.771884735480686e-08, anisotropic=False, length_scale_init=1.5930522616241019, n_restarts=8, noise_init=1.328944872286916e-08
+  run_id=cf627d32de7b4f8f99f75f881dbd5f8e  name='trial_002'  status=FINISHED  start=2026-07-09T17:25:52.323000+00:00
+    metricas: fit_seconds=83.6669, val_objective=0.0136887
+    params  : alpha=1.2601639723276832e-11, anisotropic=True, length_scale_init=0.23102018878452935, n_restarts=4, noise_init=6.690421166498788e-07
+  run_id=458b4f57e126452d88ee95dcffe3b114  name='trial_003'  status=FINISHED  start=2026-07-09T17:27:07.944000+00:00
+    metricas: fit_seconds=74.1688, val_objective=0.0136888
+    params  : alpha=6.870101665590025e-12, anisotropic=True, length_scale_init=1.6738085788752133, n_restarts=3, noise_init=5.660670699258882e-07
+  run_id=594e5a5e8b8043d1abe7a1618f4fb6df  name='trial_004'  status=FINISHED  start=2026-07-09T17:27:12.283000+00:00
+    metricas: fit_seconds=3.75188, val_objective=0.0252059
+    params  : alpha=1.217325250419404e-09, anisotropic=False, length_scale_init=0.2508115686045233, n_restarts=0, noise_init=3.5849855803404713e-05
+  run_id=22043a0fc31744c185ea933514069440  name='trial_005'  status=FINISHED  start=2026-07-09T17:28:24.219000+00:00
+    metricas: fit_seconds=70.7974, val_objective=0.0137578
+    params  : alpha=4.935296209402104e-07, anisotropic=True, length_scale_init=0.1349283426801325, n_restarts=7, noise_init=0.006220025976819169
+  run_id=98610d5c4cd6440f99561a286faaa310  name='trial_006'  status=FINISHED  start=2026-07-09T17:29:33.592000+00:00
+    metricas: fit_seconds=68.2489, val_objective=0.0136897
+    params  : alpha=4.374364439939081e-10, anisotropic=True, length_scale_init=2.3359635026261603, n_restarts=4, noise_init=5.397956855996434e-08
+  run_id=e8b6e819b86a4e3dbc26e766072b883e  name='trial_007'  status=FINISHED  start=2026-07-09T17:29:42.906000+00:00
+    metricas: fit_seconds=8.75093, val_objective=0.0287681
+    params  : alpha=9.443515687962682e-09, anisotropic=False, length_scale_init=0.3292759134423616, n_restarts=4, noise_init=7.417652034871823e-07
+  run_id=a9f736132b7e4708b50ae75f66baa6d8  name='trial_008'  status=FINISHED  start=2026-07-09T17:31:14.502000+00:00
+    metricas: fit_seconds=90.6145, val_objective=0.0137129
+    params  : alpha=4.475040191350905e-08, anisotropic=True, length_scale_init=8.692991511139551, n_restarts=8, noise_init=0.004335045392775138
+  run_id=0a27b36dfbb14685a2dc1d7b1542d3c0  name='trial_009'  status=FINISHED  start=2026-07-09T17:31:23.524000+00:00
+    metricas: fit_seconds=8.47532, val_objective=0.0287698
+    params  : alpha=1.4993298055091543e-11, anisotropic=False, length_scale_init=0.15030900645056822, n_restarts=2, noise_init=1.8679434894556277e-08
+  run_id=ff3e474f8e9a41349c7e5294e745b143  name='trial_010'  status=FINISHED  start=2026-07-09T17:32:39.982000+00:00
+    metricas: fit_seconds=75.5557, val_objective=0.0136887
+    params  : alpha=1.1099001648454454e-12, anisotropic=True, length_scale_init=0.5338943774556116, n_restarts=6, noise_init=8.414258219247627e-05
+  run_id=59558cfb05a241769d1a476ae4a354dd  name='trial_011'  status=FINISHED  start=2026-07-09T17:33:52.319000+00:00
+    metricas: fit_seconds=71.6594, val_objective=0.0136886
+    params  : alpha=1.1688056500732574e-12, anisotropic=True, length_scale_init=0.563904843942469, n_restarts=6, noise_init=5.771675016273936e-05
+  run_id=23279ad0265947a08577bd95d544ba1a  name='trial_012'  status=FINISHED  start=2026-07-09T17:35:08.705000+00:00
+    metricas: fit_seconds=75.8006, val_objective=0.0136889
+    params  : alpha=5.678889801622958e-11, anisotropic=True, length_scale_init=0.6523041476282555, n_restarts=5, noise_init=2.0248610045981806e-05
+  run_id=c0b50d7c16fd4ad8ae5358e1ab53eedc  name='trial_013'  status=FINISHED  start=2026-07-09T17:36:31.755000+00:00
+    metricas: fit_seconds=81.7603, val_objective=0.0136888
+    params  : alpha=1.060521575867355e-12, anisotropic=True, length_scale_init=0.7339100511084021, n_restarts=6, noise_init=4.032849546326721e-06
+  run_id=d8398ff0ad064811906c92eafe9ff7e3  name='trial_014'  status=FINISHED  start=2026-07-09T17:37:42.202000+00:00
+    metricas: fit_seconds=69.8089, val_objective=0.013689
+    params  : alpha=1.0510043344990774e-10, anisotropic=True, length_scale_init=0.30312089529843994, n_restarts=5, noise_init=0.0005455849702854973
+  run_id=854b63a2e53a45e3801b903ddb1cf438  name='trial_015'  status=FINISHED  start=2026-07-09T17:38:44.711000+00:00
+    metricas: fit_seconds=61.868, val_objective=0.0136887
+    params  : alpha=6.348903822409548e-12, anisotropic=True, length_scale_init=0.10799323561906148, n_restarts=3, noise_init=0.0004858357583132607
+  run_id=d8b32b53f01549d1a551ee9e98a0aeac  name='trial_016'  status=FINISHED  start=2026-07-09T17:39:59.188000+00:00
+    metricas: fit_seconds=73.8631, val_objective=0.0136888
+    params  : alpha=3.060399063241246e-11, anisotropic=True, length_scale_init=1.1440402958081761, n_restarts=6, noise_init=2.9099791797555225e-06
+  run_id=cd4e1b1eeca14c9e978ce163e59c2f0c  name='trial_017'  status=FINISHED  start=2026-07-09T17:41:10.422000+00:00
+    metricas: fit_seconds=70.6777, val_objective=0.0136887
+    params  : alpha=3.850494471387694e-12, anisotropic=True, length_scale_init=0.21499555704162668, n_restarts=4, noise_init=0.00030426265874950766
+  run_id=f877d8a37b954928add83bc5c72b2cce  name='trial_018'  status=FINISHED  start=2026-07-09T17:42:32.190000+00:00
+    metricas: fit_seconds=81.152, val_objective=0.0136891
+    params  : alpha=1.7143961615465084e-10, anisotropic=True, length_scale_init=0.37911482246002826, n_restarts=7, noise_init=3.045958336563753e-07
+  run_id=d350ada878024b20a6f339f1e4642abd  name='trial_019'  status=FINISHED  start=2026-07-09T17:43:44.147000+00:00
+    metricas: fit_seconds=71.3039, val_objective=0.0136888
+    params  : alpha=2.6925594606020443e-12, anisotropic=True, length_scale_init=4.97354171687747, n_restarts=5, noise_init=4.358038515353892e-06
+  run_id=70edeab24c14412892fd93b0bb77b535  name='trial_020'  status=FINISHED  start=2026-07-09T17:44:39.491000+00:00
+    metricas: fit_seconds=54.7321, val_objective=0.0136888
+    params  : alpha=3.662376860087516e-11, anisotropic=True, length_scale_init=0.9666451671739585, n_restarts=2, noise_init=1.397264179323337e-05
+  run_id=8a03824a47a54840b62423fcf1941ffb  name='trial_021'  status=FINISHED  start=2026-07-09T17:46:00.255000+00:00
+    metricas: fit_seconds=80.1316, val_objective=0.0136887
+    params  : alpha=1.028823265177676e-12, anisotropic=True, length_scale_init=0.4907092643141321, n_restarts=6, noise_init=9.195926151296462e-05
+  run_id=261996da142843c192dc6c464376240e  name='trial_022'  status=FINISHED  start=2026-07-09T17:47:18.551000+00:00
+    metricas: fit_seconds=77.6955, val_objective=0.0136888
+    params  : alpha=1.529438814151463e-11, anisotropic=True, length_scale_init=0.4678352739775763, n_restarts=7, noise_init=9.516550892064674e-05
+  run_id=f9f682ca28854868b075fd5fff53f9d1  name='trial_023'  status=FINISHED  start=2026-07-09T17:48:33.971000+00:00
+    metricas: fit_seconds=74.8397, val_objective=0.0136888
+    params  : alpha=1.0653256994227146e-12, anisotropic=True, length_scale_init=0.1772136629226761, n_restarts=6, noise_init=0.001404180818597051
+  run_id=136a30d937b849aa9a733f22572091cd  name='trial_024'  status=FINISHED  start=2026-07-09T17:49:48.734000+00:00
+    metricas: fit_seconds=74.1535, val_objective=0.0136888
+    params  : alpha=3.599490481664717e-12, anisotropic=True, length_scale_init=0.770950000045036, n_restarts=5, noise_init=0.00011190989460977324
+  run_id=27d38d1c78594f8fb9510258975a6c53  name='hpo_gp_fields'  status=FINISHED  start=2026-07-09T17:49:49.714000+00:00
+    metricas: best_val_objective=0.00148459
+    params  : best_alpha=5.0366249471316515e-12, best_anisotropic=True, best_length_scale_init=1.51241861264111, best_n_restarts=2, best_noise_init=2.4268230332700754e-06, model=gp, n_trials=25, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=46aacd0cd0d7481782db77edba1905f5  name='trial_000'  status=FINISHED  start=2026-07-09T17:50:04.793000+00:00
+    metricas: fit_seconds=14.8425, val_objective=0.00688404
+    params  : alpha=3.9079671568228905e-09, anisotropic=False, length_scale_init=2.9106359131330697, n_restarts=1, noise_init=8.63200816860252e-08
+  run_id=df58d4fe46b641f6a0fd9d26f81ce45e  name='trial_001'  status=FINISHED  start=2026-07-09T17:51:01.045000+00:00
+    metricas: fit_seconds=55.6789, val_objective=0.00688605
+    params  : alpha=1.771884735480686e-08, anisotropic=False, length_scale_init=1.5930522616241019, n_restarts=8, noise_init=1.328944872286916e-08
+  run_id=4ddb57e095ff4838be61bdb8e32671be  name='trial_002'  status=FINISHED  start=2026-07-09T17:53:03.212000+00:00
+    metricas: fit_seconds=121.142, val_objective=0.00148462
+    params  : alpha=1.2601639723276832e-11, anisotropic=True, length_scale_init=0.23102018878452935, n_restarts=4, noise_init=6.690421166498788e-07
+  run_id=41afd7c38d8446bdb46fc0328793ec1f  name='trial_003'  status=FINISHED  start=2026-07-09T17:54:36.313000+00:00
+    metricas: fit_seconds=92.2989, val_objective=0.0014846
+    params  : alpha=6.870101665590025e-12, anisotropic=True, length_scale_init=1.6738085788752133, n_restarts=3, noise_init=5.660670699258882e-07
+  run_id=f7b63bd7af844427a42fe5821e148c00  name='trial_004'  status=FINISHED  start=2026-07-09T17:54:45.781000+00:00
+    metricas: fit_seconds=8.63415, val_objective=0.00740709
+    params  : alpha=1.217325250419404e-09, anisotropic=False, length_scale_init=0.2508115686045233, n_restarts=0, noise_init=3.5849855803404713e-05
+  run_id=c396a74121dd4226baf591857f61faf5  name='trial_005'  status=FINISHED  start=2026-07-09T17:56:55.468000+00:00
+    metricas: fit_seconds=129.058, val_objective=0.00182385
+    params  : alpha=4.935296209402104e-07, anisotropic=True, length_scale_init=0.1349283426801325, n_restarts=7, noise_init=0.006220025976819169
+  run_id=63790e1a54ed4d88903742ad93c26cca  name='trial_006'  status=FINISHED  start=2026-07-09T17:58:46.083000+00:00
+    metricas: fit_seconds=110.043, val_objective=0.00148544
+    params  : alpha=4.374364439939081e-10, anisotropic=True, length_scale_init=2.3359635026261603, n_restarts=4, noise_init=5.397956855996434e-08
+  run_id=69c95ae33b2b4556ba90c58a9c9c3f56  name='trial_007'  status=FINISHED  start=2026-07-09T17:59:07.433000+00:00
+    metricas: fit_seconds=20.7222, val_objective=0.00688485
+    params  : alpha=9.443515687962682e-09, anisotropic=False, length_scale_init=0.3292759134423616, n_restarts=4, noise_init=7.417652034871823e-07
+  run_id=e575e984403b49bf9e174fab333cc16f  name='trial_008'  status=FINISHED  start=2026-07-09T18:01:49.189000+00:00
+    metricas: fit_seconds=161.173, val_objective=0.00154069
+    params  : alpha=4.475040191350905e-08, anisotropic=True, length_scale_init=8.692991511139551, n_restarts=8, noise_init=0.004335045392775138
+  run_id=5bcf7894103a47bbad247466c4944dc9  name='trial_009'  status=FINISHED  start=2026-07-09T18:02:07.844000+00:00
+    metricas: fit_seconds=18.0523, val_objective=0.00688347
+    params  : alpha=1.4993298055091543e-11, anisotropic=False, length_scale_init=0.15030900645056822, n_restarts=2, noise_init=1.8679434894556277e-08
+  run_id=f3008040d72d44258439f514fec8d943  name='trial_010'  status=FINISHED  start=2026-07-09T18:03:58.710000+00:00
+    metricas: fit_seconds=110.094, val_objective=0.00148462
+    params  : alpha=1.1099001648454454e-12, anisotropic=True, length_scale_init=0.8844120332118484, n_restarts=6, noise_init=0.00010656465638390364
+  run_id=788829f8b0cb43a4908d33c7ee04b7ab  name='trial_011'  status=FINISHED  start=2026-07-09T18:05:54.838000+00:00
+    metricas: fit_seconds=115.458, val_objective=0.0014846
+    params  : alpha=1.1385677575911885e-12, anisotropic=True, length_scale_init=0.8215640893145102, n_restarts=6, noise_init=5.771675016273936e-05
+  run_id=59672e19a75146ebb91c43cfb743cceb  name='trial_012'  status=FINISHED  start=2026-07-09T18:07:39.560000+00:00
+    metricas: fit_seconds=104.11, val_objective=0.0014846
+    params  : alpha=1.3190079630451044e-12, anisotropic=True, length_scale_init=0.7584001479563484, n_restarts=6, noise_init=3.143066363809839e-05
+  run_id=f3c7ff2a2e7c404a855a16ef941cca73  name='trial_013'  status=FINISHED  start=2026-07-09T18:09:13.265000+00:00
+    metricas: fit_seconds=93.1227, val_objective=0.00148466
+    params  : alpha=2.938847739144973e-11, anisotropic=True, length_scale_init=0.7148659495423881, n_restarts=3, noise_init=3.483127881187123e-06
+  run_id=402ed4bde21248d1a5fab3bf7fe38a2e  name='trial_014'  status=FINISHED  start=2026-07-09T18:11:03.746000+00:00
+    metricas: fit_seconds=109.855, val_objective=0.00148471
+    params  : alpha=7.097650080302605e-11, anisotropic=True, length_scale_init=5.32256059345885, n_restarts=5, noise_init=0.0005455849702854973
+  run_id=e2c651ee5edd416fa00046db613390b8  name='trial_015'  status=FINISHED  start=2026-07-09T18:12:16.039000+00:00
+    metricas: fit_seconds=71.6458, val_objective=0.00148459
+    params  : alpha=5.0366249471316515e-12, anisotropic=True, length_scale_init=1.51241861264111, n_restarts=2, noise_init=2.4268230332700754e-06
+  run_id=a4c71b7242f0421ab3afc31eb2d521dd  name='trial_016'  status=FINISHED  start=2026-07-09T18:13:04.740000+00:00
+    metricas: fit_seconds=48.1006, val_objective=0.00148461
+    params  : alpha=2.839310698853379e-12, anisotropic=True, length_scale_init=0.4562087668794733, n_restarts=1, noise_init=3.999605863535227e-06
+  run_id=3c6f42c806a04d3caca988851e63cbde  name='trial_017'  status=FINISHED  start=2026-07-09T18:13:20.779000+00:00
+    metricas: fit_seconds=15.4062, val_objective=0.00148484
+    params  : alpha=1.2098472884886243e-10, anisotropic=True, length_scale_init=1.23623323300942, n_restarts=0, noise_init=0.0004340857197340127
+  run_id=13cd2ea2a78042cd9422dcd725d2b6bb  name='trial_018'  status=FINISHED  start=2026-07-09T18:15:17.759000+00:00
+    metricas: fit_seconds=116.431, val_objective=0.00148487
+    params  : alpha=1.554696666589738e-10, anisotropic=True, length_scale_init=3.1858611917698894, n_restarts=6, noise_init=9.381956252948689e-06
+  run_id=f4ec4e0e8af74176a3c27a7b441d1b41  name='trial_019'  status=FINISHED  start=2026-07-09T18:16:25.883000+00:00
+    metricas: fit_seconds=67.2681, val_objective=0.00148461
+    params  : alpha=4.733413038493742e-12, anisotropic=True, length_scale_init=4.894057592170787, n_restarts=2, noise_init=0.0003593733701567696
+  run_id=dcc1e83df15d49e4bf096f6ba5286f09  name='trial_020'  status=FINISHED  start=2026-07-09T18:18:11.840000+00:00
+    metricas: fit_seconds=105.387, val_objective=0.00148465
+    params  : alpha=2.839103622757771e-11, anisotropic=True, length_scale_init=0.45654662064586965, n_restarts=5, noise_init=1.3558220728675985e-05
+  run_id=47c6e3e24d02460fb37ebb4bff8a7330  name='trial_021'  status=FINISHED  start=2026-07-09T18:19:48.486000+00:00
+    metricas: fit_seconds=95.9655, val_objective=0.00148462
+    params  : alpha=4.8809588166491e-12, anisotropic=True, length_scale_init=1.6888309431136783, n_restarts=3, noise_init=3.3911141988342173e-07
+  run_id=93649113da1a47ab95d1168be118cc2b  name='trial_022'  status=FINISHED  start=2026-07-09T18:21:04.921000+00:00
+    metricas: fit_seconds=75.8784, val_objective=0.00148463
+    params  : alpha=5.174239873313369e-12, anisotropic=True, length_scale_init=1.1245846577184637, n_restarts=2, noise_init=1.963570514967592e-06
+  run_id=49221488ea3f40a8bd6a3f3e2d75f1f6  name='trial_023'  status=FINISHED  start=2026-07-09T18:22:35.824000+00:00
+    metricas: fit_seconds=90.2812, val_objective=0.0014846
+    params  : alpha=1.1120350920467527e-12, anisotropic=True, length_scale_init=1.904762047960386, n_restarts=3, noise_init=2.755994562955536e-07
+  run_id=c7db70d3cea84f798eabc50817de0410  name='trial_024'  status=FINISHED  start=2026-07-09T18:23:26.577000+00:00
+    metricas: fit_seconds=50.1274, val_objective=0.0014846
+    params  : alpha=1.1208588325238324e-12, anisotropic=True, length_scale_init=0.6424302865765802, n_restarts=1, noise_init=1.4914959370709857e-07
+  run_id=fcd3232c138b45118408ab3e7ed07d6b  name='final_gp'  status=FINISHED  start=2026-07-09T18:25:48.278000+00:00
+    metricas: speedup_vs_fem_scalars=12666.3, test_field_displacement_mae=6.84736e-08, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.999997, test_field_displacement_rel_l2=0.00149923, test_field_displacement_rel_l2_per_sample_max=0.00434536, test_field_displacement_rel_l2_per_sample_mean=0.00101608, test_field_displacement_rmse=2.22482e-07, test_field_pressure_mae=227.423, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.999973, test_field_pressure_rel_l2=0.00454739  (+25 metricas omitidas)
+    params  : fields_alpha=5.0366249471316515e-12, fields_anisotropic=True, fields_length_scale_init=1.51241861264111, fields_n_restarts=2, fields_noise_init=2.4268230332700754e-06, scalars_alpha=1.1688056500732574e-12, scalars_anisotropic=True, scalars_length_scale_init=0.563904843942469  (+2 params omitidos)
+  run_id=860e61e2653646cd8109cfc79dd8ec40  name='hpo_mlp_scalars'  status=FINISHED  start=2026-07-09T18:25:54.717000+00:00
+    metricas: best_val_objective=0.0226968
+    params  : best_activation=tanh, best_alpha_l2=2.9731820838102974e-05, best_batch_size=16, best_hidden=64-64, best_learning_rate_init=0.003628612389710016, model=mlp, n_trials=25, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=55f6d014dde34d1eaa51080a71924c04  name='trial_000'  status=FINISHED  start=2026-07-09T18:25:57.175000+00:00
+    metricas: fit_seconds=2.2119, val_objective=0.037214
+    params  : activation=tanh, alpha_l2=0.0003470266988650413, batch_size=32, hidden=128, learning_rate_init=0.0024691446306928408
+  run_id=56efd0ba105b41679dcc01c53231bbbb  name='trial_001'  status=FINISHED  start=2026-07-09T18:26:01.748000+00:00
+    metricas: fit_seconds=3.89694, val_objective=0.0489349
+    params  : activation=tanh, alpha_l2=2.8888383623653188e-06, batch_size=64, hidden=128-64-32, learning_rate_init=0.0004892755234081992
+  run_id=05c240bfa73341838e132ce88ed65546  name='trial_002'  status=FINISHED  start=2026-07-09T18:26:04.073000+00:00
+    metricas: fit_seconds=1.80751, val_objective=0.0295233
+    params  : activation=tanh, alpha_l2=0.001101505679026963, batch_size=64, hidden=128-64-32, learning_rate_init=0.008864653275626267
+  run_id=c916d5aa6f90424ba749ea6d37ea610d  name='trial_003'  status=FINISHED  start=2026-07-09T18:26:06.568000+00:00
+    metricas: fit_seconds=1.84417, val_objective=0.0483628
+    params  : activation=relu, alpha_l2=5.414413211338524e-05, batch_size=32, hidden=128-64-32, learning_rate_init=0.0018583255168292572
+  run_id=a464c70273ea41e59ecaa277c46b6ae0  name='trial_004'  status=FINISHED  start=2026-07-09T18:26:09.426000+00:00
+    metricas: fit_seconds=2.29086, val_objective=0.0508556
+    params  : activation=tanh, alpha_l2=2.273762810253687e-06, batch_size=16, hidden=64, learning_rate_init=0.001172275363492807
+  run_id=79413b1052824dec9667d1b374d30824  name='trial_005'  status=FINISHED  start=2026-07-09T18:26:11.405000+00:00
+    metricas: fit_seconds=1.42593, val_objective=0.0475166
+    params  : activation=relu, alpha_l2=0.0003422052903270695, batch_size=32, hidden=128-64-32, learning_rate_init=0.005235644275807038
+  run_id=a43da474aaa44425a0713ca540bbb311  name='trial_006'  status=FINISHED  start=2026-07-09T18:26:14.686000+00:00
+    metricas: fit_seconds=2.70843, val_objective=0.0255935
+    params  : activation=tanh, alpha_l2=0.00015409457762881557, batch_size=16, hidden=64-64, learning_rate_init=0.0038745654022552963
+  run_id=785faa306d3e40b2b0c22597db87e6f5  name='trial_007'  status=FINISHED  start=2026-07-09T18:26:18.702000+00:00
+    metricas: fit_seconds=3.24346, val_objective=0.0490149
+    params  : activation=relu, alpha_l2=1.4359718569878082e-07, batch_size=16, hidden=128-64, learning_rate_init=0.0004379523042465262
+  run_id=134805a3b81443abbda8bbbf70379cf3  name='trial_008'  status=FINISHED  start=2026-07-09T18:26:21.214000+00:00
+    metricas: fit_seconds=1.10192, val_objective=0.0456192
+    params  : activation=relu, alpha_l2=0.0010979988817809677, batch_size=32, hidden=64, learning_rate_init=0.007815163153444287
+  run_id=d8b1cd0f864a4bd7ac39a535865a7fa4  name='trial_009'  status=FINISHED  start=2026-07-09T18:26:25.081000+00:00
+    metricas: fit_seconds=3.26019, val_objective=0.0273153
+    params  : activation=tanh, alpha_l2=0.0012304779330083715, batch_size=16, hidden=128-64-32, learning_rate_init=0.0013413886520787688
+  run_id=aa7914c2059749bbb24898e21f0dae20  name='trial_010'  status=FINISHED  start=2026-07-09T18:26:28.280000+00:00
+    metricas: fit_seconds=2.58652, val_objective=0.0228152
+    params  : activation=tanh, alpha_l2=1.4538939980734158e-05, batch_size=16, hidden=64-64, learning_rate_init=0.0034452779263867196
+  run_id=ebd2028a1a0f4dcb8f56dbf641dadfe2  name='trial_011'  status=FINISHED  start=2026-07-09T18:26:31.339000+00:00
+    metricas: fit_seconds=2.53403, val_objective=0.0226968
+    params  : activation=tanh, alpha_l2=2.9731820838102974e-05, batch_size=16, hidden=64-64, learning_rate_init=0.003628612389710016
+  run_id=7831223d54d04f12a9c6b8ecc697bc04  name='trial_012'  status=FINISHED  start=2026-07-09T18:26:34.738000+00:00
+    metricas: fit_seconds=2.75872, val_objective=0.0240235
+    params  : activation=tanh, alpha_l2=1.4851877511086226e-05, batch_size=16, hidden=64-64, learning_rate_init=0.0031945282135421157
+  run_id=0fd9d6b674e14b79ac68f6f64e7411f0  name='trial_013'  status=FINISHED  start=2026-07-09T18:26:39.894000+00:00
+    metricas: fit_seconds=4.57996, val_objective=0.0381221
+    params  : activation=tanh, alpha_l2=1.0133375011947329e-05, batch_size=16, hidden=256-128, learning_rate_init=0.005180703242884163
+  run_id=69f735473df54e8a817f7eb9a239e947  name='trial_014'  status=FINISHED  start=2026-07-09T18:26:44.844000+00:00
+    metricas: fit_seconds=4.29395, val_objective=0.0272923
+    params  : activation=tanh, alpha_l2=4.5167550957962813e-07, batch_size=16, hidden=64-64, learning_rate_init=0.0008781593916684132
+  run_id=212d2f3e4e9b4b71be73360cf26c71c5  name='trial_015'  status=FINISHED  start=2026-07-09T18:26:48.404000+00:00
+    metricas: fit_seconds=2.99832, val_objective=0.0286203
+    params  : activation=tanh, alpha_l2=0.006873570909621925, batch_size=16, hidden=64-64, learning_rate_init=0.0020870153336092333
+  run_id=834b5cc6727844cc9765c7dc19981b3b  name='trial_016'  status=FINISHED  start=2026-07-09T18:26:50.310000+00:00
+    metricas: fit_seconds=1.29982, val_objective=0.0255941
+    params  : activation=tanh, alpha_l2=2.4887144644433394e-05, batch_size=64, hidden=64-64, learning_rate_init=0.004887249630163393
+  run_id=50fef2db36ae48b6bd56c8eb0f72e085  name='trial_017'  status=FINISHED  start=2026-07-09T18:26:53.534000+00:00
+    metricas: fit_seconds=2.68018, val_objective=0.0405044
+    params  : activation=tanh, alpha_l2=3.5593916267583156e-06, batch_size=16, hidden=128, learning_rate_init=0.0024044164583034845
+  run_id=cffeb7fd0607424b9443378f25b02996  name='trial_018'  status=FINISHED  start=2026-07-09T18:26:56.226000+00:00
+    metricas: fit_seconds=2.06712, val_objective=0.0363946
+    params  : activation=relu, alpha_l2=6.726380127466109e-07, batch_size=16, hidden=128-64, learning_rate_init=0.0034518627622900423
+  run_id=f3bb34a35900425bbc63bbfd058de48e  name='trial_019'  status=FINISHED  start=2026-07-09T18:27:04.987000+00:00
+    metricas: fit_seconds=8.12918, val_objective=0.0342223
+    params  : activation=tanh, alpha_l2=8.914745726409446e-05, batch_size=64, hidden=256-128, learning_rate_init=0.0007354586417471932
+  run_id=8f8b3e2057a742398f42abbffebefb38  name='trial_020'  status=FINISHED  start=2026-07-09T18:27:07.198000+00:00
+    metricas: fit_seconds=1.56799, val_objective=0.0320782
+    params  : activation=tanh, alpha_l2=8.433986758292855e-06, batch_size=16, hidden=64-64, learning_rate_init=0.006149315766846915
+  run_id=f2ebce58601841f6ab9987acb4b3f4cc  name='trial_021'  status=FINISHED  start=2026-07-09T18:27:10.703000+00:00
+    metricas: fit_seconds=2.74533, val_objective=0.024203
+    params  : activation=tanh, alpha_l2=2.232616972579634e-05, batch_size=16, hidden=64-64, learning_rate_init=0.0031800397942301837
+  run_id=36d42beca8074fa7a3fefb9e0c60e9a9  name='trial_022'  status=FINISHED  start=2026-07-09T18:27:13.844000+00:00
+    metricas: fit_seconds=2.42489, val_objective=0.0237738
+    params  : activation=tanh, alpha_l2=2.6653903301138218e-05, batch_size=16, hidden=64-64, learning_rate_init=0.0031058052002962966
+  run_id=d8f32111f4054cd589030bf041198b1f  name='trial_023'  status=FINISHED  start=2026-07-09T18:27:17.713000+00:00
+    metricas: fit_seconds=3.17594, val_objective=0.0239529
+    params  : activation=tanh, alpha_l2=4.179581903995304e-05, batch_size=16, hidden=64-64, learning_rate_init=0.001517991467935836
+  run_id=fa68e387019d40a4afdc675ddb676942  name='trial_024'  status=FINISHED  start=2026-07-09T18:27:20.653000+00:00
+    metricas: fit_seconds=1.96853, val_objective=0.0277957
+    params  : activation=tanh, alpha_l2=5.688351367908996e-06, batch_size=16, hidden=64-64, learning_rate_init=0.004242849456565916
+  run_id=ddb0110c12f8467591c3fea0ef65ee32  name='hpo_mlp_fields'  status=FINISHED  start=2026-07-09T18:27:21.661000+00:00
+    metricas: best_val_objective=0.0106549
+    params  : best_activation=tanh, best_alpha_l2=4.339632352059452e-06, best_batch_size=64, best_hidden=64-64, best_learning_rate_init=0.0005512990660544195, model=mlp, n_trials=25, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=36ec641f220c446c89cf3ae58d80e1e0  name='trial_000'  status=FINISHED  start=2026-07-09T18:27:25.157000+00:00
+    metricas: fit_seconds=3.2166, val_objective=0.117316
+    params  : activation=tanh, alpha_l2=0.0003470266988650413, batch_size=32, hidden=128, learning_rate_init=0.0024691446306928408
+  run_id=0b09b0cddad049009aaf7d8afcfb7caa  name='trial_001'  status=FINISHED  start=2026-07-09T18:27:58.822000+00:00
+    metricas: fit_seconds=33.0912, val_objective=0.0109608
+    params  : activation=tanh, alpha_l2=2.8888383623653188e-06, batch_size=64, hidden=128-64-32, learning_rate_init=0.0004892755234081992
+  run_id=f9b714cc4d8c440f80761f884f9b9b22  name='trial_002'  status=FINISHED  start=2026-07-09T18:28:04.508000+00:00
+    metricas: fit_seconds=5.10404, val_objective=0.0215997
+    params  : activation=tanh, alpha_l2=0.001101505679026963, batch_size=64, hidden=128-64-32, learning_rate_init=0.008864653275626267
+  run_id=bd4e621324bb4cbaad2f5a2d308a576f  name='trial_003'  status=FINISHED  start=2026-07-09T18:28:17.869000+00:00
+    metricas: fit_seconds=12.7746, val_objective=0.0234723
+    params  : activation=relu, alpha_l2=5.414413211338524e-05, batch_size=32, hidden=128-64-32, learning_rate_init=0.0018583255168292572
+  run_id=c1198644eccc40c5b843dd787cd93382  name='trial_004'  status=FINISHED  start=2026-07-09T18:28:32.817000+00:00
+    metricas: fit_seconds=14.273, val_objective=0.020022
+    params  : activation=tanh, alpha_l2=2.273762810253687e-06, batch_size=16, hidden=64, learning_rate_init=0.001172275363492807
+  run_id=e0ae46e9896e4f0193f339926d5309fd  name='trial_005'  status=FINISHED  start=2026-07-09T18:28:43.602000+00:00
+    metricas: fit_seconds=10.1277, val_objective=0.0246844
+    params  : activation=relu, alpha_l2=0.0003422052903270695, batch_size=32, hidden=128-64-32, learning_rate_init=0.005235644275807038
+  run_id=9e00777b78c24721af5d084711c2ba5d  name='trial_006'  status=FINISHED  start=2026-07-09T18:28:50.805000+00:00
+    metricas: fit_seconds=6.57897, val_objective=0.019776
+    params  : activation=tanh, alpha_l2=0.00015409457762881557, batch_size=16, hidden=64-64, learning_rate_init=0.0038745654022552963
+  run_id=52dd86e17ed14f94862cd9d52f433a07  name='trial_007'  status=FINISHED  start=2026-07-09T18:29:29.062000+00:00
+    metricas: fit_seconds=37.6634, val_objective=0.0285897
+    params  : activation=relu, alpha_l2=1.4359718569878082e-07, batch_size=16, hidden=128-64, learning_rate_init=0.0004379523042465262
+  run_id=43e14526f0da4e2f9dd792e371311402  name='trial_008'  status=FINISHED  start=2026-07-09T18:29:37.419000+00:00
+    metricas: fit_seconds=7.69472, val_objective=0.0168321
+    params  : activation=relu, alpha_l2=0.0010979988817809677, batch_size=32, hidden=64, learning_rate_init=0.007815163153444287
+  run_id=ee2328fc24f04cc1a86f243dfba57b1c  name='trial_009'  status=FINISHED  start=2026-07-09T18:29:55.883000+00:00
+    metricas: fit_seconds=17.3519, val_objective=0.0154757
+    params  : activation=tanh, alpha_l2=0.0012304779330083715, batch_size=16, hidden=128-64-32, learning_rate_init=0.0013413886520787688
+  run_id=512281cf621d49bf91272c163fda7a1a  name='trial_010'  status=FINISHED  start=2026-07-09T18:30:01.419000+00:00
+    metricas: fit_seconds=4.94238, val_objective=0.153354
+    params  : activation=tanh, alpha_l2=5.770533249900381e-06, batch_size=64, hidden=256-128, learning_rate_init=0.00030804552694555496
+  run_id=60555a75ad984700b95dc6e574ce1af8  name='trial_011'  status=FINISHED  start=2026-07-09T18:30:29.063000+00:00
+    metricas: fit_seconds=26.997, val_objective=0.0129573
+    params  : activation=tanh, alpha_l2=0.00543011943484829, batch_size=64, hidden=128-64-32, learning_rate_init=0.0008009249018129085
+  run_id=27f1e9b93edd4d9190385efd9add1847  name='trial_012'  status=FINISHED  start=2026-07-09T18:31:10.139000+00:00
+    metricas: fit_seconds=40.3619, val_objective=0.0113629
+    params  : activation=tanh, alpha_l2=0.007872265642815792, batch_size=64, hidden=128-64-32, learning_rate_init=0.0006591568744288694
+  run_id=e4f97579c829453cbd03bb55d050ece5  name='trial_013'  status=FINISHED  start=2026-07-09T18:31:18.732000+00:00
+    metricas: fit_seconds=7.7515, val_objective=0.114787
+    params  : activation=tanh, alpha_l2=1.155196877175303e-07, batch_size=64, hidden=128, learning_rate_init=0.0006439999699977267
+  run_id=d48b427a5d374d55b50145c11111e75b  name='trial_014'  status=FINISHED  start=2026-07-09T18:31:44.360000+00:00
+    metricas: fit_seconds=24.9477, val_objective=0.0121403
+    params  : activation=tanh, alpha_l2=7.717407396015278e-06, batch_size=64, hidden=128-64, learning_rate_init=0.0006167397222655892
+  run_id=3a35c52bdfba4bd6bfffff123713071f  name='trial_015'  status=FINISHED  start=2026-07-09T18:32:11.382000+00:00
+    metricas: fit_seconds=26.4296, val_objective=0.0118415
+    params  : activation=tanh, alpha_l2=8.662897127781104e-07, batch_size=64, hidden=64-64, learning_rate_init=0.00032463876542294543
+  run_id=dd9caa94d5f347fd9c69d6bf96dac5d3  name='trial_016'  status=FINISHED  start=2026-07-09T18:32:16.006000+00:00
+    metricas: fit_seconds=3.86356, val_objective=0.151812
+    params  : activation=tanh, alpha_l2=0.009041772813730404, batch_size=64, hidden=256-128, learning_rate_init=0.001065086778757105
+  run_id=be956a0792ee458ebc732c2afdf99140  name='trial_017'  status=FINISHED  start=2026-07-09T18:32:47.687000+00:00
+    metricas: fit_seconds=31.1277, val_objective=0.0118549
+    params  : activation=tanh, alpha_l2=2.9218160760059745e-05, batch_size=64, hidden=128-64-32, learning_rate_init=0.00046510066565629227
+  run_id=94e4a629544d49f5adb23a051bb4460c  name='trial_018'  status=FINISHED  start=2026-07-09T18:33:16.176000+00:00
+    metricas: fit_seconds=27.8275, val_objective=0.0263131
+    params  : activation=relu, alpha_l2=6.726380127466109e-07, batch_size=64, hidden=128-64-32, learning_rate_init=0.0008761811440096739
+  run_id=742f3ad21a6d4c0999c150e51d6e25f4  name='trial_019'  status=FINISHED  start=2026-07-09T18:33:51.801000+00:00
+    metricas: fit_seconds=35.0895, val_objective=0.0109561
+    params  : activation=tanh, alpha_l2=2.363043339110974e-05, batch_size=64, hidden=128-64-32, learning_rate_init=0.00048625674578209576
+  run_id=1231fc0fb233408ab742c6366eebe296  name='trial_020'  status=FINISHED  start=2026-07-09T18:34:16.367000+00:00
+    metricas: fit_seconds=23.8539, val_objective=0.0113451
+    params  : activation=tanh, alpha_l2=1.9590297398895587e-05, batch_size=64, hidden=64-64, learning_rate_init=0.0004261772559088593
+  run_id=55ec86ce41144586931f7f9512156e91  name='trial_021'  status=FINISHED  start=2026-07-09T18:34:41.475000+00:00
+    metricas: fit_seconds=24.3097, val_objective=0.0113399
+    params  : activation=tanh, alpha_l2=1.9897388642374013e-05, batch_size=64, hidden=64-64, learning_rate_init=0.0004486140760152781
+  run_id=6cbd85b7ec0c45b58296166d736555c9  name='trial_022'  status=FINISHED  start=2026-07-09T18:35:03.666000+00:00
+    metricas: fit_seconds=21.5899, val_objective=0.0108795
+    params  : activation=tanh, alpha_l2=8.144643604423508e-06, batch_size=64, hidden=64-64, learning_rate_init=0.0005317386931140471
+  run_id=78f14d94e280426884d8868b8b50f03a  name='trial_023'  status=FINISHED  start=2026-07-09T18:35:25.738000+00:00
+    metricas: fit_seconds=21.4631, val_objective=0.0106549
+    params  : activation=tanh, alpha_l2=4.339632352059452e-06, batch_size=64, hidden=64-64, learning_rate_init=0.0005512990660544195
+  run_id=c23555f8cc6048109db4e0e1ba15f5bc  name='trial_024'  status=FINISHED  start=2026-07-09T18:35:34.900000+00:00
+    metricas: fit_seconds=8.49914, val_objective=0.0138347
+    params  : activation=tanh, alpha_l2=6.338219553192146e-05, batch_size=64, hidden=64-64, learning_rate_init=0.001607272981721545
+  run_id=78d1978d912243a6a564d4d57d59828e  name='final_mlp'  status=FINISHED  start=2026-07-09T18:36:00.903000+00:00
+    metricas: speedup_vs_fem_scalars=24951.9, test_field_displacement_mae=1.36105e-06, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.999678, test_field_displacement_rel_l2=0.0148291, test_field_displacement_rel_l2_per_sample_max=0.385704, test_field_displacement_rel_l2_per_sample_mean=0.054339, test_field_displacement_rmse=2.2006e-06, test_field_pressure_mae=1242.84, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.999654, test_field_pressure_rel_l2=0.0164079  (+25 metricas omitidas)
+    params  : fields_activation=tanh, fields_alpha_l2=4.339632352059452e-06, fields_batch_size=64, fields_hidden=64-64, fields_learning_rate_init=0.0005512990660544195, scalars_activation=tanh, scalars_alpha_l2=2.9731820838102974e-05, scalars_batch_size=16  (+2 params omitidos)
+  run_id=68a4b71df72e41318b495a3ba8daa9fd  name='hpo_rf_scalars'  status=FINISHED  start=2026-07-09T18:36:05.954000+00:00
+    metricas: best_val_objective=0.204287
+    params  : best_max_depth=17, best_max_features=0.8, best_min_samples_leaf=1, best_n_estimators=500, model=rf, n_trials=25, objective=agg. validation RMSE (normalized), sampler=TPE  (+2 params omitidos)
+  run_id=a18787de670a4cf0a8f94bcfd0fa10cd  name='trial_000'  status=FINISHED  start=2026-07-09T18:36:07.372000+00:00
+    metricas: fit_seconds=1.14678, val_objective=0.297214
+    params  : max_depth=31, max_features=sqrt, min_samples_leaf=6, n_estimators=300
+  run_id=bdc3f29704a9496e94a5281aa859c72e  name='trial_001'  status=FINISHED  start=2026-07-09T18:36:09.907000+00:00
+    metricas: fit_seconds=1.95547, val_objective=0.299591
+    params  : max_depth=21, max_features=0.5, min_samples_leaf=6, n_estimators=550
+  run_id=317611e3f5374802a154b70a3ab5faaf  name='trial_002'  status=FINISHED  start=2026-07-09T18:36:11.981000+00:00
+    metricas: fit_seconds=0.841406, val_objective=0.231497
+    params  : max_depth=10, max_features=1.0, min_samples_leaf=3, n_estimators=200
+  run_id=2ac3a68752b74429b721d450c0495984  name='trial_003'  status=FINISHED  start=2026-07-09T18:36:13.230000+00:00
+    metricas: fit_seconds=0.613957, val_objective=0.250903
+    params  : max_depth=13, max_features=0.5, min_samples_leaf=3, n_estimators=150
+  run_id=7cd7c5b5b1fc49e6a5d08f6229122d4d  name='trial_004'  status=FINISHED  start=2026-07-09T18:36:15.254000+00:00
+    metricas: fit_seconds=1.39888, val_objective=0.258417
+    params  : max_depth=6, max_features=1.0, min_samples_leaf=5, n_estimators=400
+  run_id=36856db2244c40bb8c7cd3ebf7e10092  name='trial_005'  status=FINISHED  start=2026-07-09T18:36:18.163000+00:00
+    metricas: fit_seconds=2.06885, val_objective=0.221257
+    params  : max_depth=13, max_features=sqrt, min_samples_leaf=1, n_estimators=500
+  run_id=296383ecf97f429fa57b4adcd2075cce  name='trial_006'  status=FINISHED  start=2026-07-09T18:36:19.367000+00:00
+    metricas: fit_seconds=0.454048, val_objective=0.250234
+    params  : max_depth=30, max_features=sqrt, min_samples_leaf=3, n_estimators=100
+  run_id=be57b7b0224b4c85b07b3b3c03d904d1  name='trial_007'  status=FINISHED  start=2026-07-09T18:36:20.770000+00:00
+    metricas: fit_seconds=0.719578, val_objective=0.317658
+    params  : max_depth=32, max_features=sqrt, min_samples_leaf=7, n_estimators=200
+  run_id=dfe95c3d3fa74eddb591434798c78da5  name='trial_008'  status=FINISHED  start=2026-07-09T18:36:21.818000+00:00
+    metricas: fit_seconds=0.457876, val_objective=0.210236
+    params  : max_depth=10, max_features=1.0, min_samples_leaf=1, n_estimators=100
+  run_id=6a82b81035be411881bb060846d25b3c  name='trial_009'  status=FINISHED  start=2026-07-09T18:36:23.362000+00:00
+    metricas: fit_seconds=1.00095, val_objective=0.255355
+    params  : max_depth=12, max_features=1.0, min_samples_leaf=5, n_estimators=250
+  run_id=3897811ddf494756a1bc3aafe6a53ab3  name='trial_010'  status=FINISHED  start=2026-07-09T18:36:25.637000+00:00
+    metricas: fit_seconds=1.69308, val_objective=0.278755
+    params  : max_depth=21, max_features=0.8, min_samples_leaf=8, n_estimators=400
+  run_id=d42397ff6d154651949e525ee6b2f0ed  name='trial_011'  status=FINISHED  start=2026-07-09T18:36:28.685000+00:00
+    metricas: fit_seconds=2.39371, val_objective=0.205286
+    params  : max_depth=17, max_features=0.8, min_samples_leaf=1, n_estimators=600
+  run_id=aa737c4eb7f049f8b30510db8e59aa6e  name='trial_012'  status=FINISHED  start=2026-07-09T18:36:31.954000+00:00
+    metricas: fit_seconds=2.76148, val_objective=0.205286
+    params  : max_depth=19, max_features=0.8, min_samples_leaf=1, n_estimators=600
+  run_id=cbbf6221702d465287e51ae00e32a921  name='trial_013'  status=FINISHED  start=2026-07-09T18:36:34.840000+00:00
+    metricas: fit_seconds=2.23493, val_objective=0.215874
+    params  : max_depth=20, max_features=0.8, min_samples_leaf=2, n_estimators=600
+  run_id=07443dab3df64a57a96dbadbc5bf7c64  name='trial_014'  status=FINISHED  start=2026-07-09T18:36:38.215000+00:00
+    metricas: fit_seconds=2.62621, val_objective=0.205286
+    params  : max_depth=17, max_features=0.8, min_samples_leaf=1, n_estimators=600
+  run_id=e37d7073c689482f9d675b2e20abf839  name='trial_015'  status=FINISHED  start=2026-07-09T18:36:40.969000+00:00
+    metricas: fit_seconds=1.93303, val_objective=0.215363
+    params  : max_depth=27, max_features=0.8, min_samples_leaf=2, n_estimators=500
+  run_id=91d9a6b1a3a44500af47b303529a265f  name='trial_016'  status=FINISHED  start=2026-07-09T18:36:43.336000+00:00
+    metricas: fit_seconds=1.75721, val_objective=0.215411
+    params  : max_depth=25, max_features=0.8, min_samples_leaf=2, n_estimators=450
+  run_id=331a3f1fa9ff4fd094f682d3cbc40a76  name='trial_017'  status=FINISHED  start=2026-07-09T18:36:46.421000+00:00
+    metricas: fit_seconds=2.36757, val_objective=0.238113
+    params  : max_depth=17, max_features=0.8, min_samples_leaf=4, n_estimators=600
+  run_id=3acaf09ed3914bf3b3b9ce56c5e7ac2f  name='trial_018'  status=FINISHED  start=2026-07-09T18:36:49.136000+00:00
+    metricas: fit_seconds=2.13562, val_objective=0.204287
+    params  : max_depth=17, max_features=0.8, min_samples_leaf=1, n_estimators=500
+  run_id=35ace5bb6ca744e2ab25fb3c076e1823  name='trial_019'  status=FINISHED  start=2026-07-09T18:36:51.744000+00:00
+    metricas: fit_seconds=1.98162, val_objective=0.215363
+    params  : max_depth=15, max_features=0.8, min_samples_leaf=2, n_estimators=500
+  run_id=92a0bf232eef47a3b29f75e3f2f6aa3d  name='trial_020'  status=FINISHED  start=2026-07-09T18:36:53.826000+00:00
+    metricas: fit_seconds=1.4013, val_objective=0.269628
+    params  : max_depth=23, max_features=0.5, min_samples_leaf=4, n_estimators=350
+  run_id=ac1745c10cb6496d98aac528804f8c65  name='trial_021'  status=FINISHED  start=2026-07-09T18:36:56.756000+00:00
+    metricas: fit_seconds=2.26157, val_objective=0.204533
+    params  : max_depth=18, max_features=0.8, min_samples_leaf=1, n_estimators=550
+  run_id=f3b47d21483a4c1d94306afcb8957351  name='trial_022'  status=FINISHED  start=2026-07-09T18:37:00.048000+00:00
+    metricas: fit_seconds=2.34243, val_objective=0.204533
+    params  : max_depth=17, max_features=0.8, min_samples_leaf=1, n_estimators=550
+  run_id=ff412f7f37ac409489eb3f19dc51ce55  name='trial_023'  status=FINISHED  start=2026-07-09T18:37:02.427000+00:00
+    metricas: fit_seconds=1.69775, val_objective=0.215411
+    params  : max_depth=15, max_features=0.8, min_samples_leaf=2, n_estimators=450
+  run_id=8e6b1e243751478cbc01b76f0e9745c0  name='trial_024'  status=FINISHED  start=2026-07-09T18:37:05.441000+00:00
+    metricas: fit_seconds=2.30746, val_objective=0.204533
+    params  : max_depth=23, max_features=0.8, min_samples_leaf=1, n_estimators=550
+  run_id=92d7c14e35bc465693e8044afc6b2620  name='hpo_rf_fields'  status=FINISHED  start=2026-07-09T18:37:06.921000+00:00
+    metricas: best_val_objective=0.065687
+    params  : best_max_depth=23, best_max_features=1.0, best_min_samples_leaf=1, best_n_estimators=500, model=rf, n_trials=25, objective=agg. validation RMSE (normalized), sampler=TPE  (+2 params omitidos)
+  run_id=785362a10362420aa90efdcfb033097e  name='trial_000'  status=FINISHED  start=2026-07-09T18:37:11.705000+00:00
+    metricas: fit_seconds=3.91204, val_objective=0.122043
+    params  : max_depth=31, max_features=sqrt, min_samples_leaf=6, n_estimators=300
+  run_id=80414ccf774143778fa7d319e7a2edc0  name='trial_001'  status=FINISHED  start=2026-07-09T18:37:19.066000+00:00
+    metricas: fit_seconds=6.08209, val_objective=0.122666
+    params  : max_depth=21, max_features=0.5, min_samples_leaf=6, n_estimators=550
+  run_id=7d965f24534641dbb87ccc1f6241e8e3  name='trial_002'  status=FINISHED  start=2026-07-09T18:37:22.511000+00:00
+    metricas: fit_seconds=2.60786, val_objective=0.0703605
+    params  : max_depth=10, max_features=1.0, min_samples_leaf=3, n_estimators=200
+  run_id=8c1f62b393bd474690597df365a9d6c0  name='trial_003'  status=FINISHED  start=2026-07-09T18:37:24.936000+00:00
+    metricas: fit_seconds=1.84996, val_objective=0.105432
+    params  : max_depth=13, max_features=0.5, min_samples_leaf=3, n_estimators=150
+  run_id=08eb65cbcb254e1393755eb15ef29c57  name='trial_004'  status=FINISHED  start=2026-07-09T18:37:30.320000+00:00
+    metricas: fit_seconds=4.87816, val_objective=0.0782088
+    params  : max_depth=6, max_features=1.0, min_samples_leaf=5, n_estimators=400
+  run_id=bc6b6801d15c41a6b14d7cf60b693ad1  name='trial_005'  status=FINISHED  start=2026-07-09T18:37:37.280000+00:00
+    metricas: fit_seconds=6.19536, val_objective=0.0927743
+    params  : max_depth=13, max_features=sqrt, min_samples_leaf=1, n_estimators=500
+  run_id=62db2673848345e5808802db26c66a69  name='trial_006'  status=FINISHED  start=2026-07-09T18:37:39.140000+00:00
+    metricas: fit_seconds=1.25269, val_objective=0.103497
+    params  : max_depth=30, max_features=sqrt, min_samples_leaf=3, n_estimators=100
+  run_id=bea37a0c60ad4450a4b079c051c92399  name='trial_007'  status=FINISHED  start=2026-07-09T18:37:42.437000+00:00
+    metricas: fit_seconds=2.17841, val_objective=0.128722
+    params  : max_depth=32, max_features=sqrt, min_samples_leaf=7, n_estimators=200
+  run_id=df04f5f326504b82ac7936c9f3f8086d  name='trial_008'  status=FINISHED  start=2026-07-09T18:37:44.484000+00:00
+    metricas: fit_seconds=1.42782, val_objective=0.0675697
+    params  : max_depth=10, max_features=1.0, min_samples_leaf=1, n_estimators=100
+  run_id=37a48a62e9de46bd8bc383d4583d2aa9  name='trial_009'  status=FINISHED  start=2026-07-09T18:37:47.948000+00:00
+    metricas: fit_seconds=2.92468, val_objective=0.0773742
+    params  : max_depth=12, max_features=1.0, min_samples_leaf=5, n_estimators=250
+  run_id=4399ac43070e4083ad25c2afd9b6be43  name='trial_010'  status=FINISHED  start=2026-07-09T18:37:52.858000+00:00
+    metricas: fit_seconds=4.33689, val_objective=0.0884035
+    params  : max_depth=21, max_features=0.8, min_samples_leaf=8, n_estimators=400
+  run_id=f04abe76572e49798b7f55188aa67940  name='trial_011'  status=FINISHED  start=2026-07-09T18:37:55.195000+00:00
+    metricas: fit_seconds=1.29156, val_objective=0.0738396
+    params  : max_depth=6, max_features=1.0, min_samples_leaf=1, n_estimators=100
+  run_id=6e5b4025f94b46139add7d536174d6c9  name='trial_012'  status=FINISHED  start=2026-07-09T18:37:59.653000+00:00
+    metricas: fit_seconds=3.60843, val_objective=0.0702369
+    params  : max_depth=9, max_features=1.0, min_samples_leaf=3, n_estimators=300
+  run_id=1cb1ab96c0314ff9a5fe68a2c9fdf896  name='trial_013'  status=FINISHED  start=2026-07-09T18:38:04.625000+00:00
+    metricas: fit_seconds=4.29134, val_objective=0.0673085
+    params  : max_depth=17, max_features=1.0, min_samples_leaf=2, n_estimators=350
+  run_id=05427830cbda479091b39447fd382cbc  name='trial_014'  status=FINISHED  start=2026-07-09T18:38:10.369000+00:00
+    metricas: fit_seconds=5.06803, val_objective=0.0681243
+    params  : max_depth=18, max_features=0.8, min_samples_leaf=2, n_estimators=400
+  run_id=8f408e2866e54e6eb5fd0fcf6f101368  name='trial_015'  status=FINISHED  start=2026-07-09T18:38:19.085000+00:00
+    metricas: fit_seconds=8.13047, val_objective=0.0658255
+    params  : max_depth=19, max_features=1.0, min_samples_leaf=1, n_estimators=600
+  run_id=737a4787f05e40b2bd625950b2757df9  name='trial_016'  status=FINISHED  start=2026-07-09T18:38:27.298000+00:00
+    metricas: fit_seconds=7.57125, val_objective=0.0672632
+    params  : max_depth=26, max_features=1.0, min_samples_leaf=2, n_estimators=600
+  run_id=956bed8a5c12417c980efb76d6e4ca7a  name='trial_017'  status=FINISHED  start=2026-07-09T18:38:35.325000+00:00
+    metricas: fit_seconds=7.40645, val_objective=0.0672632
+    params  : max_depth=26, max_features=1.0, min_samples_leaf=2, n_estimators=600
+  run_id=c74778f4086d499bb00f0779933a2bfe  name='trial_018'  status=FINISHED  start=2026-07-09T18:38:41.313000+00:00
+    metricas: fit_seconds=5.40634, val_objective=0.0744386
+    params  : max_depth=25, max_features=0.8, min_samples_leaf=4, n_estimators=500
+  run_id=f50afa4858aa4c6f85091f1644a9e48f  name='trial_019'  status=FINISHED  start=2026-07-09T18:38:49.382000+00:00
+    metricas: fit_seconds=7.07481, val_objective=0.0970197
+    params  : max_depth=26, max_features=0.5, min_samples_leaf=2, n_estimators=600
+  run_id=4fac67de6e184f90932f80c263c541d0  name='trial_020'  status=FINISHED  start=2026-07-09T18:38:56.850000+00:00
+    metricas: fit_seconds=6.77317, val_objective=0.065687
+    params  : max_depth=23, max_features=1.0, min_samples_leaf=1, n_estimators=500
+  run_id=d1020e276d794f94b907ca435a88255e  name='trial_021'  status=FINISHED  start=2026-07-09T18:39:04.598000+00:00
+    metricas: fit_seconds=7.13035, val_objective=0.065687
+    params  : max_depth=23, max_features=1.0, min_samples_leaf=1, n_estimators=500
+  run_id=6a7b4e9cd0504984aa3c85e6033cf680  name='trial_022'  status=FINISHED  start=2026-07-09T18:39:12+00:00
+    metricas: fit_seconds=6.59483, val_objective=0.065687
+    params  : max_depth=22, max_features=1.0, min_samples_leaf=1, n_estimators=500
+  run_id=5354f008c5cf4b70b9b828be34b84e3f  name='trial_023'  status=FINISHED  start=2026-07-09T18:39:19.691000+00:00
+    metricas: fit_seconds=6.67787, val_objective=0.065687
+    params  : max_depth=23, max_features=1.0, min_samples_leaf=1, n_estimators=500
+  run_id=b17472624b9d4079a37d8848d4b9de44  name='trial_024'  status=FINISHED  start=2026-07-09T18:39:26.360000+00:00
+    metricas: fit_seconds=6.07791, val_objective=0.0658564
+    params  : max_depth=28, max_features=1.0, min_samples_leaf=1, n_estimators=450
+  run_id=f411e1884ecc448d815c82d8cc2ffa7e  name='final_rf'  status=FINISHED  start=2026-07-09T18:41:11.684000+00:00
+    metricas: speedup_vs_fem_scalars=53.6185, test_field_displacement_mae=4.52687e-06, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.993489, test_field_displacement_rel_l2=0.0666815, test_field_displacement_rel_l2_per_sample_max=0.288412, test_field_displacement_rel_l2_per_sample_mean=0.0635375, test_field_displacement_rmse=9.89538e-06, test_field_pressure_mae=6209.69, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.989495, test_field_pressure_rel_l2=0.0903826  (+25 metricas omitidas)
+    params  : fields_max_depth=23, fields_max_features=1.0, fields_min_samples_leaf=1, fields_n_estimators=500, scalars_max_depth=17, scalars_max_features=0.8, scalars_min_samples_leaf=1, scalars_n_estimators=500
+
+EXPERIMENTO: classical_fem_smoke  (id=3, 21 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=9acb61e002834532ab53e8fbc057e8a7  name='hpo_gp_scalars'  status=FINISHED  start=2026-07-09T17:16:26.922000+00:00
+    metricas: best_val_objective=0.0252073
+    params  : best_alpha=1.771884735480686e-08, best_anisotropic=False, best_length_scale_init=1.5930522616241019, best_n_restarts=8, best_noise_init=1.328944872286916e-08, model=gp, n_trials=2, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=735b4c6a471a4221ab0ca13990910dda  name='trial_000'  status=FINISHED  start=2026-07-09T17:16:33.167000+00:00
+    metricas: fit_seconds=5.9783, val_objective=0.0287699
+    params  : alpha=3.9079671568228905e-09, anisotropic=False, length_scale_init=2.9106359131330697, n_restarts=1, noise_init=8.63200816860252e-08
+  run_id=5e6477566998462b9bff78d75708ba8c  name='trial_001'  status=FINISHED  start=2026-07-09T17:16:56.870000+00:00
+    metricas: fit_seconds=23.1771, val_objective=0.0252073
+    params  : alpha=1.771884735480686e-08, anisotropic=False, length_scale_init=1.5930522616241019, n_restarts=8, noise_init=1.328944872286916e-08
+  run_id=66f0c87af3734c7ca7de8949fbad90c3  name='hpo_gp_fields'  status=FINISHED  start=2026-07-09T17:16:58.087000+00:00
+    metricas: best_val_objective=0.00688404
+    params  : best_alpha=3.9079671568228905e-09, best_anisotropic=False, best_length_scale_init=2.9106359131330697, best_n_restarts=1, best_noise_init=8.63200816860252e-08, model=gp, n_trials=2, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=5790255aa4dc4df99373733804d01b95  name='trial_000'  status=FINISHED  start=2026-07-09T17:17:13.369000+00:00
+    metricas: fit_seconds=15.0288, val_objective=0.00688404
+    params  : alpha=3.9079671568228905e-09, anisotropic=False, length_scale_init=2.9106359131330697, n_restarts=1, noise_init=8.63200816860252e-08
+  run_id=1713aeccddca49cbaa7ee9ce63cc5cba  name='trial_001'  status=FINISHED  start=2026-07-09T17:18:16.644000+00:00
+    metricas: fit_seconds=62.7114, val_objective=0.00688605
+    params  : alpha=1.771884735480686e-08, anisotropic=False, length_scale_init=1.5930522616241019, n_restarts=8, noise_init=1.328944872286916e-08
+  run_id=ec7316b81ccd4036a708f019f73e019b  name='final_gp'  status=FINISHED  start=2026-07-09T17:18:58.407000+00:00
+    metricas: speedup_vs_fem_scalars=14542.3, test_field_displacement_mae=1.17487e-06, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.999591, test_field_displacement_rel_l2=0.0167189, test_field_displacement_rel_l2_per_sample_max=0.204812, test_field_displacement_rel_l2_per_sample_mean=0.0274153, test_field_displacement_rmse=2.48104e-06, test_field_pressure_mae=603.877, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.99988, test_field_pressure_rel_l2=0.00967236  (+25 metricas omitidas)
+    params  : fields_alpha=3.9079671568228905e-09, fields_anisotropic=False, fields_length_scale_init=2.9106359131330697, fields_n_restarts=1, fields_noise_init=8.63200816860252e-08, scalars_alpha=1.771884735480686e-08, scalars_anisotropic=False, scalars_length_scale_init=1.5930522616241019  (+2 params omitidos)
+  run_id=826a22b08ded4b25b45310cecfc46a49  name='hpo_mlp_scalars'  status=FINISHED  start=2026-07-09T17:19:04.929000+00:00
+    metricas: best_val_objective=0.037214
+    params  : best_activation=tanh, best_alpha_l2=0.0003470266988650413, best_batch_size=32, best_hidden=128, best_learning_rate_init=0.0024691446306928408, model=mlp, n_trials=2, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=5425d4265da144e9b28b420d3016c53c  name='trial_000'  status=FINISHED  start=2026-07-09T17:19:07.923000+00:00
+    metricas: fit_seconds=2.69026, val_objective=0.037214
+    params  : activation=tanh, alpha_l2=0.0003470266988650413, batch_size=32, hidden=128, learning_rate_init=0.0024691446306928408
+  run_id=04b2764859814667b65f1ada5fc00ebe  name='trial_001'  status=FINISHED  start=2026-07-09T17:19:12.875000+00:00
+    metricas: fit_seconds=4.25675, val_objective=0.0489349
+    params  : activation=tanh, alpha_l2=2.8888383623653188e-06, batch_size=64, hidden=128-64-32, learning_rate_init=0.0004892755234081992
+  run_id=d796f36a9a554f769daccad2bf0bc392  name='hpo_mlp_fields'  status=FINISHED  start=2026-07-09T17:19:13.947000+00:00
+    metricas: best_val_objective=0.0109608
+    params  : best_activation=tanh, best_alpha_l2=2.8888383623653188e-06, best_batch_size=64, best_hidden=128-64-32, best_learning_rate_init=0.0004892755234081992, model=mlp, n_trials=2, objective=agg. validation RMSE (normalized)  (+3 params omitidos)
+  run_id=b63c6f700ffd44ad89287726c95964e4  name='trial_000'  status=FINISHED  start=2026-07-09T17:19:17.467000+00:00
+    metricas: fit_seconds=3.25479, val_objective=0.117316
+    params  : activation=tanh, alpha_l2=0.0003470266988650413, batch_size=32, hidden=128, learning_rate_init=0.0024691446306928408
+  run_id=6bf1ee1619194d0fa7d5d28b2dd02a8b  name='trial_001'  status=FINISHED  start=2026-07-09T17:19:55.139000+00:00
+    metricas: fit_seconds=37.1289, val_objective=0.0109608
+    params  : activation=tanh, alpha_l2=2.8888383623653188e-06, batch_size=64, hidden=128-64-32, learning_rate_init=0.0004892755234081992
+  run_id=646aec1ad6234294bd6cc7afe0578bfd  name='final_mlp'  status=FINISHED  start=2026-07-09T17:20:36.346000+00:00
+    metricas: speedup_vs_fem_scalars=25619.5, test_field_displacement_mae=1.23686e-06, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.999695, test_field_displacement_rel_l2=0.0144317, test_field_displacement_rel_l2_per_sample_max=0.297649, test_field_displacement_rel_l2_per_sample_mean=0.0479762, test_field_displacement_rmse=2.14162e-06, test_field_pressure_mae=1063.49, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.9997, test_field_pressure_rel_l2=0.0152741  (+25 metricas omitidas)
+    params  : fields_activation=tanh, fields_alpha_l2=2.8888383623653188e-06, fields_batch_size=64, fields_hidden=128-64-32, fields_learning_rate_init=0.0004892755234081992, scalars_activation=tanh, scalars_alpha_l2=0.0003470266988650413, scalars_batch_size=32  (+2 params omitidos)
+  run_id=9972eb60294b4cc6b8b6afa9c94a3f4c  name='hpo_rf_scalars'  status=FINISHED  start=2026-07-09T17:20:41.666000+00:00
+    metricas: best_val_objective=0.297214
+    params  : best_max_depth=31, best_max_features=sqrt, best_min_samples_leaf=6, best_n_estimators=300, model=rf, n_trials=2, objective=agg. validation RMSE (normalized), sampler=TPE  (+2 params omitidos)
+  run_id=b86c5e381b1241e793a8aa96638f6170  name='trial_000'  status=FINISHED  start=2026-07-09T17:20:43.126000+00:00
+    metricas: fit_seconds=1.26087, val_objective=0.297214
+    params  : max_depth=31, max_features=sqrt, min_samples_leaf=6, n_estimators=300
+  run_id=0d91cc1aedd94a42abb661068086b5f9  name='trial_001'  status=FINISHED  start=2026-07-09T17:20:45.959000+00:00
+    metricas: fit_seconds=2.28577, val_objective=0.299591
+    params  : max_depth=21, max_features=0.5, min_samples_leaf=6, n_estimators=550
+  run_id=8349eb81cd3c475ea62827bb78679705  name='hpo_rf_fields'  status=FINISHED  start=2026-07-09T17:20:46.894000+00:00
+    metricas: best_val_objective=0.122043
+    params  : best_max_depth=31, best_max_features=sqrt, best_min_samples_leaf=6, best_n_estimators=300, model=rf, n_trials=2, objective=agg. validation RMSE (normalized), sampler=TPE  (+2 params omitidos)
+  run_id=81a36bc7ae9a4205bf155ec320ed039d  name='trial_000'  status=FINISHED  start=2026-07-09T17:20:51.150000+00:00
+    metricas: fit_seconds=3.81066, val_objective=0.122043
+    params  : max_depth=31, max_features=sqrt, min_samples_leaf=6, n_estimators=300
+  run_id=c2bc095d8c1b4391b41d7d3418957915  name='trial_001'  status=FINISHED  start=2026-07-09T17:20:58.466000+00:00
+    metricas: fit_seconds=6.38219, val_objective=0.122666
+    params  : max_depth=21, max_features=0.5, min_samples_leaf=6, n_estimators=550
+  run_id=7bc1e0d83cbe438fbbd94718c4a8f6af  name='final_rf'  status=FINISHED  start=2026-07-09T17:21:58.178000+00:00
+    metricas: speedup_vs_fem_scalars=91.9749, test_field_displacement_mae=1.38575e-05, test_field_displacement_pca_reconstruction_floor_rel_l2_test=2.57917e-08, test_field_displacement_r2=0.954993, test_field_displacement_rel_l2=0.17531, test_field_displacement_rel_l2_per_sample_max=3.07954, test_field_displacement_rel_l2_per_sample_mean=0.543339, test_field_displacement_rmse=2.60155e-05, test_field_pressure_mae=12102.8, test_field_pressure_pca_reconstruction_floor_rel_l2_test=2.55092e-08, test_field_pressure_r2=0.961685, test_field_pressure_rel_l2=0.172615  (+25 metricas omitidas)
+    params  : fields_max_depth=31, fields_max_features=sqrt, fields_min_samples_leaf=6, fields_n_estimators=300, scalars_max_depth=31, scalars_max_features=sqrt, scalars_min_samples_leaf=6, scalars_n_estimators=300
+
+EXPERIMENTO: fem-pinn-deepxde  (id=2, 10 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=021b00e0f7b747eca2bef13a09ee5d81  name='pinn_search_wpde_0.1'  status=FINISHED  start=2026-07-09T17:05:23.061000+00:00
+    metricas: best_val_mse=0.00714716, loss_data_train=0.00703419, loss_pde_train=0.000352558, stopped_iteration=200, train_time_s=24.1655, val_mse=0.00714716
+    params  : activation=tanh, check_every=50, es_patience_checks=10, initializer=Glorot normal, iterations_max=200, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=d3b54583d2f540cd90cd8027ba7cf942  name='pinn_search_wpde_1'  status=FINISHED  start=2026-07-09T17:05:50.083000+00:00
+    metricas: best_val_mse=0.00779958, loss_data_train=0.0076321, loss_pde_train=0.000699056, stopped_iteration=200, train_time_s=22.0613, val_mse=0.00779958
+    params  : activation=tanh, check_every=50, es_patience_checks=10, initializer=Glorot normal, iterations_max=200, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=5e84b80f430641efb0ff1494610d6395  name='pinn_search_wpde_10'  status=FINISHED  start=2026-07-09T17:06:12.697000+00:00
+    metricas: best_val_mse=0.0114787, loss_data_train=0.0111936, loss_pde_train=0.00144128, stopped_iteration=200, train_time_s=27.3987, val_mse=0.0114787
+    params  : activation=tanh, check_every=50, es_patience_checks=10, initializer=Glorot normal, iterations_max=200, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=19ff59be7e3a4b4591950d85fbc63032  name='pinn_final'  status=FINISHED  start=2026-07-09T17:06:40.730000+00:00
+    metricas: best_val_mse=0.00361706, loss_data_train=0.00372502, loss_pde_train=0.000368617, stopped_iteration=400, train_time_s=48.6067, val_mse=0.00361706
+    params  : activation=tanh, check_every=50, es_patience_checks=10, initializer=Glorot normal, iterations_max=400, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=4b8417f7013f4213a9e75f7b801c8b6f  name='pinn_final_eval'  status=FINISHED  start=2026-07-09T17:07:29.765000+00:00
+    metricas: speedup_vs_fem=4552.32, t_inference_per_sample_ms_mean=2.63163, t_inference_per_sample_ms_std=2.21088, test_mae_aggregate=0.0406757, test_mae_displacement=6.23914e-06, test_mae_pressure=31122.9, test_mae_von_mises=35303.3, test_r2_aggregate=0.984599, test_r2_displacement=0.983163, test_r2_pressure=0.881002, test_r2_von_mises=0.889569, test_rmse_aggregate=0.0620186  (+17 metricas omitidas)
+    params  : final_run_id=19ff59be7e3a4b4591950d85fbc63032, w_pde_selected=0.1
+  run_id=e14b13709a9e4804a8243f758a826124  name='pinn_search_wpde_0.1'  status=FINISHED  start=2026-07-09T17:12:11.234000+00:00
+    metricas: best_val_mse=0.000166776, loss_data_train=0.00017067, loss_pde_train=1.67771e-05, stopped_iteration=4000, train_time_s=3060.8, val_mse=0.000166776
+    params  : activation=tanh, check_every=500, es_patience_checks=10, initializer=Glorot normal, iterations_max=4000, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=95dde662ab0d44a180049a8beb3a6a33  name='pinn_search_wpde_1'  status=FINISHED  start=2026-07-09T18:03:15.210000+00:00
+    metricas: best_val_mse=0.000225486, loss_data_train=0.000229478, loss_pde_train=2.94573e-05, stopped_iteration=4000, train_time_s=2481.68, val_mse=0.000225486
+    params  : activation=tanh, check_every=500, es_patience_checks=10, initializer=Glorot normal, iterations_max=4000, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=839f2e4f30d5483da503b09772cee14e  name='pinn_search_wpde_10'  status=FINISHED  start=2026-07-09T18:44:37.403000+00:00
+    metricas: best_val_mse=0.000764972, loss_data_train=0.000773677, loss_pde_train=0.000218616, stopped_iteration=4000, train_time_s=1249.59, val_mse=0.000764972
+    params  : activation=tanh, check_every=500, es_patience_checks=10, initializer=Glorot normal, iterations_max=4000, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=dd0d212d798140cfb930f984ab0ba376  name='pinn_final'  status=FINISHED  start=2026-07-09T19:05:27.623000+00:00
+    metricas: best_val_mse=4.17119e-05, loss_data_train=3.90202e-05, loss_pde_train=4.43675e-06, stopped_iteration=15000, train_time_s=5590.5, val_mse=4.17119e-05
+    params  : activation=tanh, check_every=500, es_patience_checks=10, initializer=Glorot normal, iterations_max=15000, layers=[7, 64, 64, 64, 64, 3], library=deepxde 1.15.0 (pytorch), lr=0.001  (+10 params omitidos)
+  run_id=45663e60fbe4462abb43b31c13f28962  name='pinn_final_eval'  status=FINISHED  start=2026-07-09T20:38:38.847000+00:00
+    metricas: speedup_vs_fem=2629.62, t_inference_per_sample_ms_mean=4.55579, t_inference_per_sample_ms_std=4.92404, test_mae_aggregate=0.00324224, test_mae_displacement=5.48968e-07, test_mae_pressure=2029.99, test_mae_von_mises=3009.36, test_r2_aggregate=0.999825, test_r2_displacement=0.999857, test_r2_pressure=0.998567, test_r2_von_mises=0.999092, test_rmse_aggregate=0.00661317  (+17 metricas omitidas)
+    params  : final_run_id=dd0d212d798140cfb930f984ab0ba376, w_pde_selected=0.1
+
+EXPERIMENTO: fem_model_comparison  (id=6, 2 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=f68b924db13543319d34713834e82a3f  name='evaluate_all_models'  status=FINISHED  start=2026-07-09T19:14:42.847000+00:00
+    metricas: fem_terzaghi_rel_l2=0.051908, gp_aggregate_r2=0.999989, gp_aggregate_rel_l2=0.00213362, gp_displacement_mae=6.84736e-08, gp_displacement_r2=0.999997, gp_displacement_rel_l2=0.00149923, gp_displacement_rmse=2.22482e-07, gp_pressure_mae=227.423, gp_pressure_r2=0.999973, gp_pressure_rel_l2=0.00454739, gp_pressure_rmse=777.155, gp_speedup_vs_fem=4695.15  (+58 metricas omitidas)
+    params  : acceptance_r2_min=0.9, acceptance_rel_l2_max=0.1, fem_baseline_s=11.98, models=gp,mlp,rf,pinn, n_test=75, seed=42
+  run_id=22af7559ee2e4617964cf6039eaf8c5e  name='evaluate_all_models'  status=FINISHED  start=2026-07-09T20:47:17.517000+00:00
+    metricas: fem_terzaghi_rel_l2=0.051908, gp_aggregate_r2=0.999989, gp_aggregate_rel_l2=0.00213362, gp_displacement_mae=6.84736e-08, gp_displacement_r2=0.999997, gp_displacement_rel_l2=0.00149923, gp_displacement_rmse=2.22482e-07, gp_pressure_mae=227.423, gp_pressure_r2=0.999973, gp_pressure_rel_l2=0.00454739, gp_pressure_rmse=777.155, gp_speedup_vs_fem=4852.55  (+58 metricas omitidas)
+    params  : acceptance_r2_min=0.9, acceptance_rel_l2_max=0.1, fem_baseline_s=11.98, models=gp,mlp,rf,pinn, n_test=75, seed=42
+
+EXPERIMENTO: fem_sobol_sensitivity  (id=7, 4 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=6c9b73eb2c8c4ee9a91b227a13c5c691  name='sobol_gp_N512'  status=FINISHED  start=2026-07-09T19:31:31.373000+00:00
+    metricas: analytical_eval_ms_per_sample=0.025909, fidelity_r2_max_pressure=0.99942, fidelity_r2_settlement=0.999994, fidelity_r2_t90=0.831537, fidelity_rel_l2_max_pressure=0.0127134, fidelity_rel_l2_settlement=0.00170963, fidelity_rel_l2_t90=0.36555, speedup_vs_fem_baseline=47890.8, surrogate_eval_ms_per_sample=0.250152  (+66 metricas omitidas)
+    params  : conf_level=0.95, evaluator_artifact=data/models/fem/gp_fields.joblib, evaluator_model=gp, method=sobol_saltelli, n_base_samples=512, n_evaluations=6144, num_resamples=1000, reference=terzaghi_series_nf60_same_grid  (+2 params omitidos)
+  run_id=db311d4d55924f48834c8b2f59e43382  name='sobol_gp_N512'  status=FINISHED  start=2026-07-09T19:33:27.995000+00:00
+    metricas: analytical_eval_ms_per_sample=0.0435672, fidelity_r2_max_pressure=0.999425, fidelity_r2_settlement=0.999994, fidelity_r2_t90=0.828651, fidelity_rel_l2_max_pressure=0.0126715, fidelity_rel_l2_settlement=0.00174929, fidelity_rel_l2_t90=0.367801, speedup_vs_fem_baseline=62937.9, surrogate_eval_ms_per_sample=0.190346  (+66 metricas omitidas)
+    params  : conf_level=0.95, evaluator_artifact=data/models/fem/gp_fields.joblib, evaluator_model=gp, method=sobol_saltelli, n_base_samples=512, n_evaluations=6144, num_resamples=1000, reference=terzaghi_series_nf60_same_grid  (+2 params omitidos)
+  run_id=dd8f555121254de081706a924cfd3c1f  name='sobol_gp_N512'  status=FINISHED  start=2026-07-09T19:40:34.068000+00:00
+    metricas: analytical_eval_ms_per_sample=0.037248, fidelity_r2_max_pressure=0.999425, fidelity_r2_settlement=0.999996, fidelity_r2_t90=0.997935, fidelity_rel_l2_max_pressure=0.0126715, fidelity_rel_l2_settlement=0.00152726, fidelity_rel_l2_t90=0.0423672, speedup_vs_fem_baseline=73158.5, surrogate_eval_ms_per_sample=0.163754  (+66 metricas omitidas)
+    params  : conf_level=0.95, evaluator_artifact=data/models/fem/gp_fields.joblib, evaluator_model=gp, method=sobol_saltelli, n_base_samples=512, n_evaluations=6144, num_resamples=1000, reference=terzaghi_series_nf60_same_grid  (+2 params omitidos)
+  run_id=c0dbc94d537e4ae9930cea43a9cc56f0  name='sobol_gp_N512'  status=FINISHED  start=2026-07-09T19:42:38.303000+00:00
+    metricas: analytical_eval_ms_per_sample=0.047984, fidelity_r2_max_pressure=0.999425, fidelity_r2_settlement=0.999996, fidelity_r2_t90=0.997935, fidelity_rel_l2_max_pressure=0.0126715, fidelity_rel_l2_settlement=0.00152726, fidelity_rel_l2_t90=0.0423672, speedup_vs_fem_baseline=63048.2, surrogate_eval_ms_per_sample=0.190013  (+66 metricas omitidas)
+    params  : conf_level=0.95, evaluator_artifact=data/models/fem/gp_fields.joblib, evaluator_model=gp, method=sobol_saltelli, n_base_samples=512, n_evaluations=6144, num_resamples=1000, reference=terzaghi_series_nf60_same_grid  (+2 params omitidos)
+
+EXPERIMENTO: fno_fem  (id=1, 11 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=e622e65a8c8747748ac9f59a29171b76  name='fno_fem_smoke'  status=FINISHED  start=2026-07-09T16:58:21.262000+00:00
+    metricas: speedup_vs_fem=280.669, test_mae_displacement=1.23066e-05, test_mae_pressure=10713.6, test_mae_von_mises=24038.8, test_r2_aggregate=0.967043, test_r2_displacement=0.960022, test_r2_pressure=0.971639, test_r2_von_mises=0.969467, test_rel_l2_aggregate=0.139786, test_rel_l2_displacement=0.229002, test_rel_l2_pressure=0.144844, test_rel_l2_von_mises=0.0455108  (+7 metricas omitidas)
+    params  : arch=FNO2d, batch_size=16, dropout_p=0.0, epochs_max=3, lr=0.001, mc_dropout=False, modes=12, n_layers=4  (+5 params omitidos)
+  run_id=d4e18e1dc1a34962815e8a21e6e97cdc  name='fno_fem_smoke_mc_dropout'  status=FINISHED  start=2026-07-09T16:59:21.314000+00:00
+    metricas: speedup_vs_fem=320.052, test_mae_displacement=1.30771e-05, test_mae_pressure=11727.6, test_mae_von_mises=13976.6, test_r2_aggregate=0.975306, test_r2_displacement=0.965332, test_r2_pressure=0.975199, test_r2_von_mises=0.985387, test_rel_l2_aggregate=0.15962, test_rel_l2_displacement=0.268874, test_rel_l2_pressure=0.180936, test_rel_l2_von_mises=0.0290501  (+7 metricas omitidas)
+    params  : arch=FNO2dMCDropout, batch_size=16, dropout_p=0.1, epochs_max=3, lr=0.001, mc_dropout=True, modes=12, n_layers=4  (+5 params omitidos)
+  run_id=53de4095c9304273bc533c2eba176f99  name='fno_fem_smoke_artifacts'  status=FINISHED  start=2026-07-09T17:00:31.973000+00:00
+  run_id=565495f06e754f9999db20adaaae449e  name='fno_hpo_study'  status=FINISHED  start=2026-07-09T17:01:30.262000+00:00
+    metricas: best_val_rel_l2=0.0466658
+    params  : best_lr=0.0007661100707771367, best_modes=11, best_n_layers=5, best_weight_decay=2.05133826308745e-06, best_width=96
+  run_id=c4fee59de2024dc7a5af638a625b0795  name='hpo_trial_0'  status=FINISHED  start=2026-07-09T17:11:18.297000+00:00
+    metricas: best_epoch=28, best_val_rel_l2=0.0561861, train_time_s=585.657
+    params  : lr=0.001, modes=12, n_layers=4, weight_decay=1e-05, width=64
+  run_id=10a147bf742547f7a96a9d373f903c81  name='hpo_trial_1'  status=FINISHED  start=2026-07-09T18:34:06.520000+00:00
+    metricas: best_epoch=30, best_val_rel_l2=0.0466658, train_time_s=4966.52
+    params  : lr=0.0007661100707771367, modes=11, n_layers=5, weight_decay=2.05133826308745e-06, width=96
+  run_id=e725b517285d4afe9457ccf0fbb25f40  name='hpo_trial_2'  status=FINISHED  start=2026-07-09T18:42:29.076000+00:00
+    metricas: best_epoch=27, best_val_rel_l2=0.0562876, train_time_s=501.681
+    params  : lr=0.0007725378389307352, modes=9, n_layers=5, weight_decay=2.6070247583707675e-05, width=32
+  run_id=4bfb1d300f554853bdcea05586ed23a8  name='hpo_trial_3'  status=FINISHED  start=2026-07-09T19:00:09.846000+00:00
+    metricas: best_epoch=18, best_val_rel_l2=0.0591609, train_time_s=1060.08
+    params  : lr=0.00020589728197687926, modes=8, n_layers=5, weight_decay=2.310201887845294e-06, width=96
+  run_id=996b8ec8f7d948cba6e3f63ec7aaa84b  name='hpo_trial_12'  status=FINISHED  start=2026-07-09T20:08:54.478000+00:00
+    metricas: best_epoch=10, best_val_rel_l2=0.0740361, train_time_s=565.984
+    params  : lr=0.0004600782924630911, modes=11, n_layers=4, weight_decay=1.1610319944128123e-06, width=80
+  run_id=0934a06ae1dd4f8a809cba3effd504fb  name='fno_fem'  status=FINISHED  start=2026-07-09T20:32:52.460000+00:00
+    metricas: speedup_vs_fem=129.786, test_mae_displacement=5.79613e-06, test_mae_pressure=6051.45, test_mae_von_mises=15592.2, test_r2_aggregate=0.990195, test_r2_displacement=0.992288, test_r2_pressure=0.994324, test_r2_von_mises=0.983974, test_rel_l2_aggregate=0.0810727, test_rel_l2_displacement=0.121065, test_rel_l2_pressure=0.0925928, test_rel_l2_von_mises=0.0295608  (+7 metricas omitidas)
+    params  : arch=FNO2d, batch_size=16, dropout_p=0.0, epochs_max=300, lr=0.0007661100707771367, mc_dropout=False, modes=11, n_layers=5  (+5 params omitidos)
+  run_id=1d4fb5553f034509980ff5a2d8f84fcb  name='fno_fem_mc_dropout'  status=RUNNING  start=2026-07-09T21:01:26.058000+00:00
+    metricas: lr=0.00076478, train_loss=0.246572, val_loss=0.127438
+    params  : arch=FNO2dMCDropout, batch_size=16, dropout_p=0.1, epochs_max=300, lr=0.0007661100707771367, mc_dropout=True, modes=11, n_layers=5  (+5 params omitidos)
+
+EXPERIMENTO: poroelasticidade-surrogates  (id=9, 4 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=d1fb16d5940c4d54bd854dfc76cb0247  name='train-gaussian_process'  status=FINISHED  start=2026-07-09T20:51:38.988000+00:00
+    metricas: avg_r2=0.329155, avg_val_r2=0.32713, mae_consolidation_time=45.0672, mae_max_displacement=7.14476e-05, mae_max_pressure=198125, r2_consolidation_time=-0.0219304, r2_max_displacement=0.434804, r2_max_pressure=0.574592, rmse_consolidation_time=65.2074, rmse_max_displacement=0.000100675, rmse_max_pressure=245767, speedup_vs_fem=16055  (+11 metricas omitidas)
+    params  : kernel=Matern(nu=2.5) + WhiteKernel, model_type=gaussian_process, n_restarts_optimizer=5, n_test_samples=30, n_training_samples=139, n_validation_samples=31, normalize_y=True
+  run_id=86161eaa5c5b47f98d61e720c5ebf9ab  name='train-mlp_neural_network'  status=FINISHED  start=2026-07-09T20:51:43.495000+00:00
+    metricas: avg_r2=0.376283, avg_val_r2=0.197139, mae_consolidation_time=36.7971, mae_max_displacement=7.28445e-05, mae_max_pressure=212297, r2_consolidation_time=0.312915, r2_max_displacement=0.30569, r2_max_pressure=0.510244, rmse_consolidation_time=53.4677, rmse_max_displacement=0.000111584, rmse_max_pressure=263701, speedup_vs_fem=27119  (+12 metricas omitidas)
+    params  : activation=relu, early_stopping=True, hidden_layer_sizes=[128, 64, 32], learning_rate_init=0.001, max_iter=2000, model_type=mlp_neural_network, n_test_samples=30, n_training_samples=139  (+3 params omitidos)
+  run_id=e1605f54397345f288d1a80373aa14e3  name='train-random_forest'  status=FINISHED  start=2026-07-09T20:51:48.335000+00:00
+    metricas: avg_r2=0.885302, avg_val_r2=0.892603, mae_consolidation_time=9.432, mae_max_displacement=2.96748e-05, mae_max_pressure=87328.3, r2_consolidation_time=0.919243, r2_max_displacement=0.864954, r2_max_pressure=0.87171, rmse_consolidation_time=18.3305, rmse_max_displacement=4.92112e-05, rmse_max_pressure=134964, speedup_vs_fem=7423  (+11 metricas omitidas)
+    params  : max_depth=20, min_samples_split=3, model_type=random_forest, n_estimators=200, n_test_samples=30, n_training_samples=139, n_validation_samples=31
+  run_id=19b4ac936ed54ae38edc57c4ea02a70b  name='register-best-random_forest'  status=FAILED  start=2026-07-09T20:51:51.531000+00:00
+    metricas: avg_val_r2=0.892603
+
+EXPERIMENTO: uq_fem  (id=5, 1 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=2275daa8329c4a9897cdbef80110fc7f  name='uq_analysis'  status=FINISHED  start=2026-07-09T19:04:26.408000+00:00
+    metricas: gp_fields_ms_per_sample=5.24687  (+24 metricas omitidas)
+    params  : expand_fraction=0.2, n_extrapolation=94, n_mc_passes=0, n_test=75, seed=42, skip_fno=True
+
+EXPERIMENTO: xai_fem  (id=8, 1 runs)
+----------------------------------------------------------------------------------------------------
+  run_id=14f08228067a4f11874d874b718c7a54  name='xai'  status=FINISHED  start=2026-07-09T19:55:08.107000+00:00
+    metricas: fidelity_gp__max_pressure_r2_log10=0.99999, fidelity_gp__settlement_r2_log10=1, fidelity_gp__t90_r2_log10=0.99773, fidelity_gp_fields__max_pressure_field_r2_log10=0.999949, fidelity_gp_fields__settlement_field_r2_log10=1, fidelity_mlp__max_pressure_r2_log10=0.999392, fidelity_mlp__settlement_r2_log10=0.999796, fidelity_mlp__t90_r2_log10=0.998335, fidelity_rf__max_pressure_r2_log10=0.943339, fidelity_rf__settlement_r2_log10=0.981355, fidelity_rf__t90_r2_log10=0.962361, fidelity_rf_fields__max_pressure_field_r2_log10=0.979488  (+85 metricas omitidas)
+    params  : lime_instances=5, lime_num_samples=5000, models=gp,gp_fields,mlp,rf,rf_fields, output_space=log10(target), seed=42, shap_background=100, shap_explained=75, shap_method=KernelSHAP (exact, 5 feat.)
+
+====================================================================================================
+TOTAL: 10 experimentos, 215 runs registradas no servidor MLflow.

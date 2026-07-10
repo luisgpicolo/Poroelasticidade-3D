@@ -1,0 +1,96 @@
+{
+  "constants": {
+    "K_f_Pa": 2200000000.0,
+    "K_s_Pa": 36000000000.0,
+    "mu_f_Pa_s": 0.001,
+    "q0_Pa": 1000000.0,
+    "H_m": 1.0,
+    "Tv90": 0.848,
+    "tv_final": 2.0,
+    "n_steps": 50
+  },
+  "proxy_definitions": {
+    "settlement": "s_inf = q0 H / M_oed",
+    "max_pressure": "p0 = q0 alpha M / (M_oed + alpha^2 M)",
+    "t90": "FEM definition: 0.9 s(t_end) crossing incl. undrained settlement (see docstring)",
+    "t90_ideal": "0.848 H^2 / cv (classical consolidation degree)"
+  },
+  "proxy_vs_fem_test_log10_r2": {
+    "settlement": 0.9999929363050716,
+    "max_pressure": 0.9997545010276978,
+    "t90": 0.9996703230117319,
+    "t90_ideal": 0.547815889816584
+  },
+  "shap_analytic": {
+    "settlement": {
+      "mean_abs_shap": {
+        "log10(k)": 0.0,
+        "log10(E)": 0.4598949512604324,
+        "alpha": 0.0,
+        "phi": 0.0,
+        "nu": 0.06721440566577985
+      },
+      "ranking": [
+        "log10(E)",
+        "nu",
+        "phi",
+        "alpha",
+        "log10(k)"
+      ],
+      "runtime_s": 0.46
+    },
+    "max_pressure": {
+      "mean_abs_shap": {
+        "log10(k)": 0.0,
+        "log10(E)": 0.2899801672705349,
+        "alpha": 0.018357131538864476,
+        "phi": 0.09796025886586902,
+        "nu": 0.0424180540356329
+      },
+      "ranking": [
+        "log10(E)",
+        "phi",
+        "nu",
+        "alpha",
+        "log10(k)"
+      ],
+      "runtime_s": 0.49
+    },
+    "t90": {
+      "mean_abs_shap": {
+        "log10(k)": 0.765658614735632,
+        "log10(E)": 0.5410220178231581,
+        "alpha": 0.15865327657407052,
+        "phi": 0.029579913166663942,
+        "nu": 0.07479541028371663
+      },
+      "ranking": [
+        "log10(k)",
+        "log10(E)",
+        "alpha",
+        "nu",
+        "phi"
+      ],
+      "runtime_s": 0.52
+    },
+    "t90_ideal": {
+      "mean_abs_shap": {
+        "log10(k)": 0.7656586147356319,
+        "log10(E)": 0.1793581568906182,
+        "alpha": 0.06949056437529634,
+        "phi": 0.09796025886586886,
+        "nu": 0.024796351630146814
+      },
+      "ranking": [
+        "log10(k)",
+        "log10(E)",
+        "phi",
+        "alpha",
+        "nu"
+      ],
+      "runtime_s": 0.53
+    }
+  },
+  "seed": 42,
+  "background": "same 100 train rows as run_xai_fem.py (seed 42)"
+}

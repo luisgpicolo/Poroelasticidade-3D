@@ -1,0 +1,502 @@
+{
+  "task": "D3 XAI (SHAP + LIME) -- FEM surrogates",
+  "seed": 42,
+  "dataset": "/repo/data/training/fem/training_data.h5",
+  "split": "metadata.json 70/15/15 (350/75/75, seed 42)",
+  "feature_space": [
+    "log10(k)",
+    "log10(E)",
+    "alpha",
+    "phi",
+    "nu"
+  ],
+  "output_space": "log10(target) -- native training space of all scalar surrogates; SHAP value = decades of impact",
+  "shap": {
+    "method": "KernelSHAP (exact enumeration, 5 features)",
+    "background": 100,
+    "explained": 75,
+    "results": {
+      "rf__settlement": {
+        "model": "rf",
+        "output": "settlement",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.016044504177310504,
+          "log10(E)": 0.4401928276089791,
+          "alpha": 0.0037125845982276767,
+          "phi": 0.003448743927805491,
+          "nu": 0.022844021725856218
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "log10(k)",
+          "alpha",
+          "phi"
+        ],
+        "base_value_log10": -3.919524099657712,
+        "additivity_max_abs_err": 1.7763568394002505e-15,
+        "n_explained": 75,
+        "runtime_s": 45.54
+      },
+      "rf__max_pressure": {
+        "model": "rf",
+        "output": "max_pressure",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.01621499667578314,
+          "log10(E)": 0.28571627073057965,
+          "alpha": 0.009714552303206059,
+          "phi": 0.04065446591105187,
+          "nu": 0.017850112485844272
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "log10(k)",
+          "alpha"
+        ],
+        "base_value_log10": 5.63151301336706,
+        "additivity_max_abs_err": 8.881784197001252e-16,
+        "n_explained": 75,
+        "runtime_s": 41.0
+      },
+      "rf__t90": {
+        "model": "rf",
+        "output": "t90",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.7489982036050258,
+          "log10(E)": 0.5102626208033793,
+          "alpha": 0.061663504318587574,
+          "phi": 0.019969227456030147,
+          "nu": 0.026848163821123722
+        },
+        "ranking": [
+          "log10(k)",
+          "log10(E)",
+          "alpha",
+          "nu",
+          "phi"
+        ],
+        "base_value_log10": 0.2756432491207634,
+        "additivity_max_abs_err": 4.440892098500626e-16,
+        "n_explained": 75,
+        "runtime_s": 42.4
+      },
+      "gp__settlement": {
+        "model": "gp",
+        "output": "settlement",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 1.279987225393427e-06,
+          "log10(E)": 0.4592400480557611,
+          "alpha": 0.00017322019005997383,
+          "phi": 0.0002119503157283325,
+          "nu": 0.067132082425649
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "phi",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": -3.919100160849217,
+        "additivity_max_abs_err": 9.144031087870985e-08,
+        "n_explained": 75,
+        "runtime_s": 14.9
+      },
+      "gp__max_pressure": {
+        "model": "gp",
+        "output": "max_pressure",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 3.929520779444135e-05,
+          "log10(E)": 0.289952184415905,
+          "alpha": 0.018390023157201264,
+          "phi": 0.09798756474757099,
+          "nu": 0.042465218258466865
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": 5.635006813037238,
+        "additivity_max_abs_err": 3.369020618038121e-10,
+        "n_explained": 75,
+        "runtime_s": 14.42
+      },
+      "gp__t90": {
+        "model": "gp",
+        "output": "t90",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.7611128124463298,
+          "log10(E)": 0.5393663062151269,
+          "alpha": 0.154673932417203,
+          "phi": 0.030569904050967458,
+          "nu": 0.07850553749935271
+        },
+        "ranking": [
+          "log10(k)",
+          "log10(E)",
+          "alpha",
+          "nu",
+          "phi"
+        ],
+        "base_value_log10": 0.2673367297397018,
+        "additivity_max_abs_err": 3.6797564995083576e-11,
+        "n_explained": 75,
+        "runtime_s": 13.4
+      },
+      "mlp__settlement": {
+        "model": "mlp",
+        "output": "settlement",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.0017720000373040387,
+          "log10(E)": 0.4562118257465757,
+          "alpha": 0.0012092828458478387,
+          "phi": 0.0012673744564049463,
+          "nu": 0.06777954246436219
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "log10(k)",
+          "phi",
+          "alpha"
+        ],
+        "base_value_log10": -3.9200615349764742,
+        "additivity_max_abs_err": 8.881784197001252e-16,
+        "n_explained": 75,
+        "runtime_s": 1.35
+      },
+      "mlp__max_pressure": {
+        "model": "mlp",
+        "output": "max_pressure",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.001489495782446475,
+          "log10(E)": 0.2875809185905604,
+          "alpha": 0.017452028864526792,
+          "phi": 0.10037521576328487,
+          "nu": 0.04450383448781186
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": 5.636952883144183,
+        "additivity_max_abs_err": 8.881784197001252e-16,
+        "n_explained": 75,
+        "runtime_s": 1.45
+      },
+      "mlp__t90": {
+        "model": "mlp",
+        "output": "t90",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.7592526839243522,
+          "log10(E)": 0.5285706236194961,
+          "alpha": 0.16364893736171535,
+          "phi": 0.03201645080729454,
+          "nu": 0.078848291530377
+        },
+        "ranking": [
+          "log10(k)",
+          "log10(E)",
+          "alpha",
+          "nu",
+          "phi"
+        ],
+        "base_value_log10": 0.2571685211277895,
+        "additivity_max_abs_err": 1.3322676295501878e-15,
+        "n_explained": 75,
+        "runtime_s": 1.26
+      },
+      "gp_fields__settlement_field": {
+        "model": "gp_fields",
+        "output": "settlement_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 1.7247721254496224e-05,
+          "log10(E)": 0.45925477514015123,
+          "alpha": 0.0001572407030225359,
+          "phi": 0.00020209072886463083,
+          "nu": 0.06713186954039854
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "phi",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": -3.9191001292457655,
+        "additivity_max_abs_err": 9.92491777651594e-09,
+        "n_explained": 75,
+        "runtime_s": 15.52
+      },
+      "gp_fields__max_pressure_field": {
+        "model": "gp_fields",
+        "output": "max_pressure_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.00014203332677254044,
+          "log10(E)": 0.29022561289597454,
+          "alpha": 0.018419777099230934,
+          "phi": 0.09795385455423763,
+          "nu": 0.04216660484975668
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": 5.635006812999146,
+        "additivity_max_abs_err": 9.328715577794355e-11,
+        "n_explained": 75,
+        "runtime_s": 15.26
+      },
+      "rf_fields__settlement_field": {
+        "model": "rf_fields",
+        "output": "settlement_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.0006317386949833351,
+          "log10(E)": 0.4555906422934955,
+          "alpha": 0.001867000054968756,
+          "phi": 0.0010885488536814347,
+          "nu": 0.05257504732791136
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "alpha",
+          "phi",
+          "log10(k)"
+        ],
+        "base_value_log10": -3.9181953336742446,
+        "additivity_max_abs_err": 2.6645352591003757e-15,
+        "n_explained": 75,
+        "runtime_s": 88.05
+      },
+      "rf_fields__max_pressure_field": {
+        "model": "rf_fields",
+        "output": "max_pressure_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.001232908855920433,
+          "log10(E)": 0.27987771391680927,
+          "alpha": 0.007129903757439392,
+          "phi": 0.08654148984644218,
+          "nu": 0.024889555816639215
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": 5.637712198794227,
+        "additivity_max_abs_err": 8.881784197001252e-16,
+        "n_explained": 75,
+        "runtime_s": 87.35
+      },
+      "fno__settlement_field": {
+        "model": "fno",
+        "output": "settlement_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.008486698483717326,
+          "log10(E)": 0.43821588851744064,
+          "alpha": 0.003101728589134857,
+          "phi": 0.00707075567384023,
+          "nu": 0.07944660873983855
+        },
+        "ranking": [
+          "log10(E)",
+          "nu",
+          "log10(k)",
+          "phi",
+          "alpha"
+        ],
+        "base_value_log10": -3.8899762216448894,
+        "additivity_max_abs_err": 4.6413667309508355e-07,
+        "n_explained": 75,
+        "runtime_s": 6956.47
+      },
+      "fno__max_pressure_field": {
+        "model": "fno",
+        "output": "max_pressure_field",
+        "output_space": "log10(target)",
+        "mean_abs_shap": {
+          "log10(k)": 0.006789851744751891,
+          "log10(E)": 0.26920352513513185,
+          "alpha": 0.015007145557512777,
+          "phi": 0.09833143180234118,
+          "nu": 0.04114253194345437
+        },
+        "ranking": [
+          "log10(E)",
+          "phi",
+          "nu",
+          "alpha",
+          "log10(k)"
+        ],
+        "base_value_log10": 5.6643134904247185,
+        "additivity_max_abs_err": 7.884237795963145e-08,
+        "n_explained": 75,
+        "runtime_s": 6870.81
+      }
+    }
+  },
+  "field_wrapper": {
+    "description": "scalar wrapper over field surrogates (designed for the FNO): settlement_field = max |uz|, max_pressure_field = max p over the (t, z) grid",
+    "fno_included": true,
+    "fno_note": null
+  },
+  "wrapper_fidelity_test_log10": {
+    "rf__settlement": {
+      "r2": 0.9813549522412786,
+      "rel_l2": 0.017932317914532436,
+      "mae": 0.058930810422872355,
+      "rmse": 0.07276633517867434,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 4.594277986664869
+    },
+    "rf__max_pressure": {
+      "r2": 0.943339484974275,
+      "rel_l2": 0.01601307437411229,
+      "mae": 0.06878933839519864,
+      "rmse": 0.08900024608946136,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 4.594277986664869
+    },
+    "rf__t90": {
+      "r2": 0.9623607004679458,
+      "rel_l2": 0.19218174552155404,
+      "mae": 0.16855810410399236,
+      "rmse": 0.21974438011225947,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 4.594277986664869
+    },
+    "gp__settlement": {
+      "r2": 0.9999999981020493,
+      "rel_l2": 5.721331848320424e-06,
+      "mae": 1.6749253354545837e-05,
+      "rmse": 2.3216204002602503e-05,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.04672526663246875
+    },
+    "gp__max_pressure": {
+      "r2": 0.9999897319301437,
+      "rel_l2": 0.00021556530811093447,
+      "mae": 0.0006500151692650272,
+      "rmse": 0.001198106311255255,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.04672526663246875
+    },
+    "gp__t90": {
+      "r2": 0.9977295949341334,
+      "rel_l2": 0.04720011327379071,
+      "mae": 0.031001887878688426,
+      "rmse": 0.053969535995364915,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.04672526663246875
+    },
+    "mlp__settlement": {
+      "r2": 0.9997955455421338,
+      "rel_l2": 0.001877815725750206,
+      "mae": 0.005580050476864885,
+      "rmse": 0.007619860921213647,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.010251986677758396
+    },
+    "mlp__max_pressure": {
+      "r2": 0.9993920134570539,
+      "rel_l2": 0.0016587519455939074,
+      "mae": 0.006616586787224357,
+      "rmse": 0.009219299674139848,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.010251986677758396
+    },
+    "mlp__t90": {
+      "r2": 0.9983354064923747,
+      "rel_l2": 0.04041526823355499,
+      "mae": 0.03637055653733943,
+      "rmse": 0.04621161099849198,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.010251986677758396
+    },
+    "gp_fields__settlement_field": {
+      "r2": 0.9999996177549711,
+      "rel_l2": 8.119431134592174e-05,
+      "mae": 0.0001759830129034512,
+      "rmse": 0.0003294728825441433,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.6445563066517934
+    },
+    "gp_fields__max_pressure_field": {
+      "r2": 0.9999490595740076,
+      "rel_l2": 0.00048013763406815063,
+      "mae": 0.0013774094261905863,
+      "rmse": 0.0026685923383932384,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 0.6445563066517934
+    },
+    "rf_fields__settlement_field": {
+      "r2": 0.9961358710366498,
+      "rel_l2": 0.008163576856410006,
+      "mae": 0.024081809299770753,
+      "rmse": 0.03312642418128175,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 5.775109506648732
+    },
+    "rf_fields__max_pressure_field": {
+      "r2": 0.9794881847533491,
+      "rel_l2": 0.009634662586449466,
+      "mae": 0.04056314548628687,
+      "rmse": 0.053549201180829765,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 5.775109506648732
+    },
+    "fno__settlement_field": {
+      "r2": 0.987573041246221,
+      "rel_l2": 0.014639866217568132,
+      "mae": 0.047252682547328395,
+      "rmse": 0.05940611901014751,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 104.86138725333149
+    },
+    "fno__max_pressure_field": {
+      "r2": 0.9860206508343272,
+      "rel_l2": 0.007953859920293155,
+      "mae": 0.03592485108945681,
+      "rmse": 0.04420734418192806,
+      "space": "log10(target)",
+      "batch_ms_per_sample": 104.86138725333149
+    }
+  },
+  "mlflow": {
+    "enabled": true,
+    "tracking_uri": "http://mlflow:5000",
+    "fallback_used": false,
+    "error": null,
+    "experiment": "xai_fem",
+    "run_id": "18f7e7ad392645ad864c1a36c5211e14"
+  },
+  "created_at": "2026-07-10T01:23:05+0000"
+}
