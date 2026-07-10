@@ -1,0 +1,93 @@
+================================================================================
+EVIDÊNCIA — VARREDURA DE FRONTEIRAS ENTRE CONTEXTOS DELIMITADOS
+Importações cruzadas, importação de adaptadores pelo domínio e sys.path
+================================================================================
+Data da coleta : 2026-07-10
+Ambiente       : host Windows (GNU grep via Git Bash), diretório backend/ do
+                 repositório Poroelasticidade-3D (branch main)
+Coletado por   : execução real dos comandos transcritos abaixo (nenhum valor
+                 simulado)
+
+Contextos verificados (pacotes em backend/src/):
+  simulation, visualization, analytics, user_management
+(src/shared é o núcleo compartilhado — shared kernel — e src/api a camada de
+ entrada HTTP; nenhum dos dois é um contexto delimitado.)
+
+--------------------------------------------------------------------------------
+1. IMPORTAÇÕES CRUZADAS ENTRE OS QUATRO CONTEXTOS (12 direções ordenadas)
+--------------------------------------------------------------------------------
+Para cada par ordenado (X, Y) com X != Y:
+
+$ grep -rn "from src.<Y>" src/<X>/
+
+  src/simulation      <- from src.visualization    : 0 ocorrências
+  src/simulation      <- from src.analytics        : 0 ocorrências
+  src/simulation      <- from src.user_management  : 0 ocorrências
+  src/visualization   <- from src.simulation       : 0 ocorrências
+  src/visualization   <- from src.analytics        : 0 ocorrências
+  src/visualization   <- from src.user_management  : 0 ocorrências
+  src/analytics       <- from src.simulation       : 0 ocorrências
+  src/analytics       <- from src.visualization    : 0 ocorrências
+  src/analytics       <- from src.user_management  : 0 ocorrências
+  src/user_management <- from src.simulation       : 0 ocorrências
+  src/user_management <- from src.visualization    : 0 ocorrências
+  src/user_management <- from src.analytics        : 0 ocorrências
+
+Resultado: ZERO importações cruzadas nas 12 direções — nenhum contexto
+delimitado importa código de outro contexto delimitado.
+
+--------------------------------------------------------------------------------
+2. O RE-EXPORT RETROCOMPATÍVEL EM src/simulation/domain/events.py
+--------------------------------------------------------------------------------
+O arquivo src/simulation/domain/events.py contém a linha:
+
+    from src.shared.events import DomainEvent
+
+Trata-se de importação do NÚCLEO COMPARTILHADO (src.shared), e não de outro
+contexto — por isso não aparece nos greps da seção 1. Histórico documentado no
+próprio arquivo: a classe base DomainEvent morava originalmente em
+src.simulation.domain.events e foi movida para src.shared.events justamente
+para que analytics, visualization e user_management deixassem de depender de
+internals do contexto Simulation. O import acima é um re-export deliberado de
+retrocompatibilidade: consumidores antigos e linhas já persistidas no Event
+Store que referenciam "src.simulation.domain.events.DomainEvent" continuam
+funcionando sem migração de dados.
+
+Observação: dentro do núcleo compartilhado, os módulos src/shared/bootstrap.py
+(raiz de composição), src/shared/cqrs.py (projeção do read model) e
+src/shared/event_handlers.py (manipuladores cross-context) importam eventos do
+Simulation — caminho de composição/projeção previsto pela arquitetura, e não
+dependência entre contextos delimitados.
+
+--------------------------------------------------------------------------------
+3. CAMADAS DE DOMÍNIO NÃO IMPORTAM ADAPTADORES
+--------------------------------------------------------------------------------
+$ grep -rn "import.*adapters\|from src\.[a-z_]*\.adapters" \
+    src/simulation/domain/ src/visualization/domain/ \
+    src/analytics/domain/ src/user_management/domain/
+
+Resultado: 0 ocorrências — nenhuma camada domain importa adapters.
+
+--------------------------------------------------------------------------------
+4. MANIPULAÇÃO DE sys.path EM src/
+--------------------------------------------------------------------------------
+$ grep -rn "sys.path" src/
+
+src/analytics/adapters/deepxde_surrogate.py:35:# Same pattern as src/simulation/adapters/fenicsx_solver.py — no sys.path
+src/analytics/adapters/explainability.py:21:# same pattern as src/simulation/adapters/fenicsx_solver.py — no sys.path
+src/analytics/adapters/sobol_sensitivity.py:40:    # Prevent the module-level sys.path mutation and sys.exit on missing deps
+src/analytics/adapters/uncertainty.py:23:# default model artefact directory — no sys.path manipulation).
+
+Resultado: as 4 ocorrências são COMENTÁRIOS que registram explicitamente a
+ausência de manipulação de sys.path; nenhuma linha de código altera sys.path.
+
+--------------------------------------------------------------------------------
+5. CONCLUSÃO
+--------------------------------------------------------------------------------
+A regra de dependência da arquitetura hexagonal está preservada no código:
+(i) zero importações cruzadas entre os quatro contextos delimitados nas 12
+direções verificadas; (ii) nenhuma camada de domínio importa adaptadores;
+(iii) nenhuma manipulação de sys.path em src/. A única ponte entre contextos
+passa pelo núcleo compartilhado (eventos, contratos publicados e raiz de
+composição), conforme projetado.
+================================================================================
