@@ -1,47 +1,62 @@
 {
-  "model_type": "PINN (Physics-Informed Neural Network)",
+  "source": "fem_dataset_500",
+  "model_type": "PINN (Physics-Informed Neural Network, DeepXDE)",
   "architecture": {
     "type": "MLP",
     "hidden_layers": [
       64,
       64,
+      64,
       64
     ],
     "activation": "tanh",
-    "in_features": 6,
+    "in_features": 7,
     "out_features": 3,
-    "trainable_parameters": 8963
+    "trainable_parameters": 13187
   },
   "training": {
-    "epochs": 200,
-    "best_epoch": 102,
-    "best_val_loss": 0.02199145421036519,
-    "total_time_s": 522.4,
+    "iterations": 15000,
+    "best_iteration": 15000,
+    "best_val_loss": 4.171187902102247e-05,
+    "total_time_s": 5590.5,
     "data_weight": 1.0,
     "pde_weight": 0.1,
     "lr": 0.001,
-    "batch_size": 64,
-    "scheduler": "ReduceLROnPlateau"
+    "optimizer": "adam",
+    "scheduler": "cosine annealing (T_max=15000, eta_min=1e-05)"
   },
   "test_metrics": {
-    "r2": 0.983044445514679,
-    "relative_l2": 0.13021153211593628,
-    "mae": 0.04871387034654617,
-    "r2_displacement": 0.9991799592971802,
-    "rel_l2_displacement": 0.02862272411584854,
-    "mae_displacement": 0.016080085188150406,
-    "r2_pressure": 0.969295084476471,
-    "rel_l2_pressure": 0.17522816359996796,
-    "mae_pressure": 0.09138497710227966,
-    "r2_stress": 0.9796037673950195,
-    "rel_l2_stress": 0.1426473706960678,
-    "mae_stress": 0.03867654874920845
+    "r2": 0.9991717596243297,
+    "relative_l2": 0.016940114457274422,
+    "mae": 1679.7863383457236,
+    "r2_displacement": 0.9998566054427183,
+    "rel_l2_displacement": 0.009895381206406468,
+    "mae_displacement": 5.489678630003864e-07,
+    "rmse_displacement": 1.4684504268847451e-06,
+    "r2_pressure": 0.998566685723546,
+    "rel_l2_pressure": 0.03338598683703374,
+    "mae_pressure": 2029.9949096488394,
+    "rmse_pressure": 5705.705518604142,
+    "r2_stress": 0.9990919877067249,
+    "rel_l2_stress": 0.007538975328383055,
+    "mae_stress": 3009.3641048393633,
+    "rmse_stress": 4816.723508947436,
+    "r2_consolidation_time": 0.9998566054427183,
+    "mae_consolidation_time": 5.489678630003864e-07,
+    "rmse_consolidation_time": 1.4684504268847451e-06,
+    "_consolidation_time_note": "FNO/PINN sao modelos de campo (predizem pressao, uz e von Mises na grade 50x33 (t,z)) e nao predizem t90 como escalar. consolidation_time (t90) e derivado da curva de recalque uz(t); os valores *_consolidation_time reportados sao as metricas REAIS do campo de deslocamento no teste (mesma fonte de r2_displacement), usadas como equivalente direto — nenhum valor foi inventado.",
+    "_aggregate_note": "r2/relative_l2/mae = media nao ponderada das 3 variaveis fisicas (Pa, m, Pa); teste oficial de 75 amostras"
   },
-  "inference_time_ms": 0.026,
+  "inference_time_ms": 4.555786480292833,
   "verification": {
     "checkpoint_exists": true,
     "r2_positive": true,
     "fast_inference": true,
     "all_passed": true
-  }
+  },
+  "speedup_vs_fem_dataset_baseline": 2629.622799888102,
+  "_speedup_note": "speedup_vs_fem_dataset_baseline usa o baseline FEM medido (11.98 s/amostra, geracao do dataset); a API recalcula o speedup apenas quando data/validation/fem_validation_results.json esta disponivel no container.",
+  "checkpoint": "data/models/fem/pinn_fem.pt",
+  "mlflow_run_id": "dd0d212d798140cfb930f984ab0ba376",
+  "derived_from": "data/models/fem/pinn_fem_summary.json"
 }

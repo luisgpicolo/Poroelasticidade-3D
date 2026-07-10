@@ -8,11 +8,18 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # Apply DB migrations before serving: Phase 4 found that the `simulations`
+    # table did not exist until `alembic upgrade head` was run manually.
+    # Mirrors the Dockerfile CMD (uvicorn, no extra flags); alembic.ini is at /app.
+    command: sh -c "alembic upgrade head && uvicorn src.api.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
     working_dir: /app
     volumes:
       - ./data/models:/app/data/models
+      # Measured FEM baseline (terzaghi_1d.wall_time_s) — lets the API compute
+      # real speedup_vs_fem for FNO/PINN instead of returning null.
+      - ./data/validation:/app/data/validation:ro
     env_file:
       - .env
     environment:

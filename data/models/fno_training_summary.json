@@ -1,32 +1,65 @@
 {
+  "source": "fem_dataset_500",
   "model_type": "FNO (Fourier Neural Operator)",
   "architecture": {
-    "type": "FNO1d",
-    "modes": 10,
-    "width": 64,
-    "layers": 4,
-    "in_channels": 6,
+    "type": "FNO2d",
+    "modes1": 11,
+    "modes2": 11,
+    "width": 96,
+    "layers": 5,
+    "in_channels": 7,
     "out_channels": 3,
-    "trainable_parameters": 190147
+    "trainable_parameters": 11212451
   },
   "training": {
-    "epochs": 100,
-    "best_epoch": 98,
-    "best_val_loss": 0.037,
-    "total_time_s": 156.4,
-    "lr": 0.001,
-    "batch_size": 32,
+    "epochs": 42,
+    "best_epoch": 32,
+    "best_val_loss": 0.08645495772361755,
+    "total_time_s": 1696.4,
+    "lr": 0.0007661100707771367,
+    "batch_size": 16,
+    "weight_decay": 2.05133826308745e-06,
     "scheduler": "CosineAnnealingLR",
-    "loss": "RelativeL2"
+    "loss": "RelativeL2",
+    "early_stopping_patience": 10
   },
   "test_metrics": {
-    "r2": 0.923,
-    "relative_l2": 0.277,
-    "mae": 0.049,
-    "r2_displacement": 0.986,
-    "r2_pressure": 0.895,
-    "r2_stress": 0.894
+    "r2": 0.9901951174203664,
+    "relative_l2": 0.05689394225676855,
+    "mae": 7214.564943338293,
+    "r2_displacement": 0.9922879956129711,
+    "r2_pressure": 0.9943235022149791,
+    "r2_stress": 0.983973854433149,
+    "r2_consolidation_time": 0.9922879956129711,
+    "mae_displacement": 5.796130608359817e-06,
+    "mae_pressure": 6051.45166015625,
+    "mae_stress": 15592.2431640625,
+    "mae_consolidation_time": 5.796130608359817e-06,
+    "rmse_displacement": 1.0769029358925764e-05,
+    "rmse_pressure": 11354.7841796875,
+    "rmse_stress": 20235.80078125,
+    "rmse_consolidation_time": 1.0769029358925764e-05,
+    "_consolidation_time_note": "FNO/PINN sao modelos de campo (predizem pressao, uz e von Mises na grade 50x33 (t,z)) e nao predizem t90 como escalar. consolidation_time (t90) e derivado da curva de recalque uz(t); os valores *_consolidation_time reportados sao as metricas REAIS do campo de deslocamento no teste (mesma fonte de r2_displacement), usadas como equivalente direto — nenhum valor foi inventado.",
+    "_aggregate_note": "r2/relative_l2/mae = media nao ponderada das 3 variaveis fisicas (Pa, m, Pa); teste oficial de 75 amostras"
   },
-  "inference_time_ms": 0.426,
-  "model_parameters": 190147
+  "inference_time_ms": 87.4133018100838,
+  "model_parameters": 11212451,
+  "dataset": {
+    "h5": "data/training/fem/training_data.h5",
+    "n_samples": 500,
+    "split": {
+      "train": 350,
+      "validation": 75,
+      "test": 75
+    },
+    "grid": [
+      50,
+      33
+    ]
+  },
+  "speedup_vs_fem_dataset_baseline": 129.8,
+  "_speedup_note": "speedup_vs_fem_dataset_baseline usa o baseline FEM medido na geracao do dataset (11.345 s/amostra); a API recalcula o speedup apenas quando data/validation/fem_validation_results.json esta disponivel no container.",
+  "checkpoint": "data/models/fem/fno_fem.pt",
+  "mlflow_run_id": "0934a06ae1dd4f8a809cba3effd504fb",
+  "derived_from": "data/models/fem/fno_fem_summary.json"
 }

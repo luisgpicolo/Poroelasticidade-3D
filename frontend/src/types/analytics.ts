@@ -15,8 +15,9 @@ export interface SurrogateModel {
   inference_time_ms?: number;
   /** Speedup over the FEM solver (FEM cost per sample / inference time). */
   speedup_vs_fem?: number;
-  /** Coefficient of determination broken down per output target/field. */
-  r2_per_target?: Record<string, number>;
+  /** Coefficient of determination broken down per output target/field.
+   * Values may be null when a model does not predict that target. */
+  r2_per_target?: Record<string, number | null>;
   /** Number of trainable parameters (for neural models). */
   trainable_parameters?: number;
   /** Provenance of the baked metrics (e.g. 'fem_dataset_500'). */

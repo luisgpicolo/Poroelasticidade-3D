@@ -32,8 +32,8 @@ import { Button } from "@/components/ui/button";
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function r2Color(score: number | undefined): string {
-  if (score === undefined) return "var(--text-tertiary)";
+function r2Color(score: number | null | undefined): string {
+  if (score === undefined || score === null) return "var(--text-tertiary)";
   if (score >= 0.95) return "var(--status-success, #34d399)";
   if (score >= 0.9) return "var(--status-warning, #fbbf24)";
   return "var(--status-error, #f87171)";
@@ -462,7 +462,7 @@ export default function AnalyticsPage() {
                                       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
                                         {Object.entries(model.r2_per_target).map(([k, v]) => (
                                           <span key={k} style={{ fontSize: 12, fontFamily: mono, color: "var(--text-secondary)" }}>
-                                            {k}: <strong style={{ color: r2Color(v) }}>{v.toFixed(3)}</strong>
+                                            {k}: <strong style={{ color: r2Color(v) }}>{typeof v === "number" ? v.toFixed(3) : "—"}</strong>
                                           </span>
                                         ))}
                                       </div>
@@ -710,7 +710,7 @@ export default function AnalyticsPage() {
                             <span style={{ fontSize: 14, fontWeight: 600, fontFamily: mono, color: "var(--accent-primary)" }}>
                               S={param.sensitivity_index?.toFixed(4) ?? "--"}
                             </span>
-                            {param.total_effect_index !== undefined && (
+                            {typeof param.total_effect_index === "number" && (
                               <span style={{ fontSize: 11, fontFamily: mono, color: "var(--text-tertiary)" }}>
                                 ST={param.total_effect_index.toFixed(4)}
                               </span>
@@ -718,7 +718,7 @@ export default function AnalyticsPage() {
                           </div>
                           {param.confidence_interval && (
                             <div style={{ fontSize: 10, fontFamily: mono, color: "var(--text-tertiary)", marginTop: 4 }}>
-                              CI: [{param.confidence_interval[0].toFixed(4)}, {param.confidence_interval[1].toFixed(4)}]
+                              CI: [{param.confidence_interval[0]?.toFixed(4) ?? "—"}, {param.confidence_interval[1]?.toFixed(4) ?? "—"}]
                             </div>
                           )}
                         </div>

@@ -21,8 +21,13 @@ export async function GET() {
         // Transform backend format to SurrogateModel[] array
         const models = Object.entries(data.models).map(([key, m]: [string, any], i: number) => {
           const r2 = m.r2 || {};
-          const avgR2 = Object.values(r2).length
-            ? (Object.values(r2) as number[]).reduce((a, b) => a + b, 0) / Object.values(r2).length
+          // Average only over real numeric scores — models that do not predict a
+          // target report null for it, which must not dilute (or crash) the mean.
+          const r2Values = Object.values(r2).filter(
+            (v): v is number => typeof v === "number" && Number.isFinite(v),
+          );
+          const avgR2 = r2Values.length
+            ? r2Values.reduce((a, b) => a + b, 0) / r2Values.length
             : 0;
           return {
             id: `sm-${key}-${i}`,
