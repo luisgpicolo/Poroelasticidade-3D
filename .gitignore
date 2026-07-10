@@ -136,3 +136,7 @@ ehthumbs.db
 .vercel
 backend/solver/configs/
 backend/solver/results/
+
+# MLflow local fallback (canonical tracking is the compose server)
+mlflow.db
+mlruns/

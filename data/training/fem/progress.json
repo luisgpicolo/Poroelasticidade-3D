@@ -1,0 +1,15 @@
+{
+  "updated_at": "2026-07-09T16:33:40.172622+00:00",
+  "run_started_at": "2026-07-09T16:33:40.171269+00:00",
+  "n_samples": 500,
+  "n_completed": 500,
+  "n_failed": 0,
+  "n_pending": 0,
+  "completed_this_run": 0,
+  "workers": 2,
+  "mean_wall_time_s": null,
+  "eta_s": 0.0,
+  "eta_human": "0s",
+  "failed_indices": [],
+  "last_error": null
+}

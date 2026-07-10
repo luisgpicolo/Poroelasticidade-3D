@@ -11,6 +11,16 @@ Features
 - Consolidated metadata for single-request dataset discovery
 - S3 / MinIO storage backend via ``s3fs``
 - Dask array lazy loading for memory-efficient large-data analysis
+- CLI for the DVC ``convert-zarr`` stage (FEM training dataset preset)
+
+CLI usage (inside the poro3d-train container, repo mounted at /repo)
+--------------------------------------------------------------------
+    python -m backend.solver.zarr_converter \
+        --hdf5 data/training/fem/training_data.h5 \
+        --out data/training/fem/training_data.zarr \
+        --preset fem-training --verify
+
+Compatible with both zarr-python 2.x (DirectoryStore) and 3.x (LocalStore).
 """
 
 from __future__ import annotations
@@ -21,9 +31,10 @@ from typing import Any
 
 import h5py
 import zarr
-from zarr.storage import DirectoryStore
 
 logger = logging.getLogger(__name__)
+
+_ZARR_MAJOR = int(zarr.__version__.split(".")[0])
 
 # Default chunk sizes tuned for typical network fetch sizes (~1–4 MB)
 _DEFAULT_CHUNKS: dict[str, tuple[int, ...]] = {
@@ -35,6 +46,80 @@ _DEFAULT_CHUNKS: dict[str, tuple[int, ...]] = {
     "cell_types": (8192,),
     "time": (-1,),  # keep all in one chunk
 }
+
+# Chunking for the FEM training dataset (generate_fem_dataset.py layout):
+# one chunk per sample on the leading axis so ML data loaders can fetch a
+# single LHS sample with one object read; small coordinate/target arrays
+# stay in a single chunk (-1 = full extent).
+_FEM_TRAINING_CHUNKS: dict[str, tuple[int, ...]] = {
+    "pressure_fields": (1, -1, -1),
+    "displacement_fields": (1, -1, -1),
+    "stress_fields": (1, -1, -1),
+    "von_mises_fields": (1, -1, -1),
+    "sample_times": (1, -1),
+    "parameters": (-1, -1),
+    "z_coords": (-1,),
+    "t_coords": (-1,),
+    "t_normalized": (-1,),
+    "sample_t_end": (-1,),
+    "sample_cv": (-1,),
+    "sample_wall_time_s": (-1,),
+    "targets_settlement": (-1,),
+    "targets_max_pressure": (-1,),
+    "targets_t90": (-1,),
+    "completed": (-1,),
+    "failed": (-1,),
+}
+
+_PRESETS: dict[str, dict[str, tuple[int, ...]]] = {
+    "simulation": _DEFAULT_CHUNKS,
+    "fem-training": _FEM_TRAINING_CHUNKS,
+}
+
+
+def _open_local_store(zarr_path: Path) -> Any:
+    """Return a writable local store for zarr 2.x or 3.x."""
+    if _ZARR_MAJOR >= 3:
+        from zarr.storage import LocalStore
+
+        return LocalStore(str(zarr_path))
+    from zarr.storage import DirectoryStore
+
+    return DirectoryStore(str(zarr_path))
+
+
+def _create_array(
+    zarr_group: zarr.Group,
+    name: str,
+    data: Any,
+    chunks: tuple[int, ...] | bool,
+) -> None:
+    """Create a Zarr array from an in-memory numpy array (zarr 2/3 compat)."""
+    if _ZARR_MAJOR >= 3:
+        kwargs: dict[str, Any] = {}
+        if chunks is not True:
+            kwargs["chunks"] = chunks
+        arr = zarr_group.create_array(
+            name, shape=data.shape, dtype=data.dtype, overwrite=True, **kwargs
+        )
+        arr[...] = data
+    else:
+        zarr_group.create_dataset(
+            name, data=data, chunks=chunks, dtype=data.dtype, overwrite=True
+        )
+
+
+def _json_safe_attr(value: Any) -> Any:
+    """Convert HDF5 attribute values to JSON-serialisable Python types."""
+    import numpy as np
+
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    return value
 
 
 class ZarrConverter:
@@ -57,6 +142,7 @@ class ZarrConverter:
         self,
         zarr_path: str | Path | None = None,
         chunks: dict[str, tuple[int, ...]] | None = None,
+        preset: str = "simulation",
     ) -> Path:
         """Convert HDF5 to a local Zarr directory store.
 
@@ -66,6 +152,9 @@ class ZarrConverter:
             Output Zarr directory.  Defaults to HDF5 stem + ``.zarr``.
         chunks : dict, optional
             Override default per-dataset chunk sizes.
+        preset : str
+            Chunking preset: ``"simulation"`` (visualisation results) or
+            ``"fem-training"`` (training dataset, one chunk per LHS sample).
 
         Returns
         -------
@@ -76,21 +165,25 @@ class ZarrConverter:
             zarr_path = self.hdf5_path.with_suffix(".zarr")
         zarr_path = Path(zarr_path)
 
-        effective_chunks = dict(_DEFAULT_CHUNKS)
+        effective_chunks = dict(_PRESETS[preset])
         if chunks:
             effective_chunks.update(chunks)
 
-        store = DirectoryStore(str(zarr_path))
-        root = zarr.group(store, overwrite=True)
+        store = _open_local_store(zarr_path)
+        root = zarr.group(store=store, overwrite=True)
 
         with h5py.File(self.hdf5_path, "r") as f:
             self._copy_group(f, root, effective_chunks)
 
-            # Copy metadata attributes
+            # Copy root attributes (FEM training dataset convention)
+            for key, value in f.attrs.items():
+                root.attrs[key] = _json_safe_attr(value)
+
+            # Copy metadata-group attributes (simulation results convention)
             if "metadata" in f:
                 meta_grp = root.require_group("metadata")
                 for key, value in f["metadata"].attrs.items():
-                    meta_grp.attrs[key] = value
+                    meta_grp.attrs[key] = _json_safe_attr(value)
 
         # Consolidate metadata for efficient remote listing
         zarr.consolidate_metadata(store)
@@ -137,7 +230,7 @@ class ZarrConverter:
             client_kwargs={"endpoint_url": endpoint_url},
         )
         store = s3fs.S3Map(root=s3_path, s3=fs, check=False)
-        root = zarr.group(store, overwrite=True)
+        root = zarr.group(store=store, overwrite=True)
 
         effective_chunks = dict(_DEFAULT_CHUNKS)
         if chunks:
@@ -149,7 +242,7 @@ class ZarrConverter:
             if "metadata" in f:
                 meta_grp = root.require_group("metadata")
                 for key, value in f["metadata"].attrs.items():
-                    meta_grp.attrs[key] = value
+                    meta_grp.attrs[key] = _json_safe_attr(value)
 
         zarr.consolidate_metadata(store)
 
@@ -257,13 +350,7 @@ class ZarrConverter:
                 else:
                     final_chunks = True  # auto-chunk
 
-                zarr_group.create_dataset(
-                    name,
-                    data=data,
-                    chunks=final_chunks,
-                    dtype=data.dtype,
-                    overwrite=True,
-                )
+                _create_array(zarr_group, name, data, final_chunks)
 
 
 # ------------------------------------------------------------------
@@ -275,3 +362,70 @@ def hdf5_to_zarr(hdf5_path: str | Path, zarr_path: str | Path | None = None) -> 
     """One-call wrapper: convert HDF5 to local Zarr."""
     converter = ZarrConverter(hdf5_path)
     return converter.convert(zarr_path)
+
+
+def verify_conversion(hdf5_path: str | Path, zarr_path: str | Path) -> dict[str, Any]:
+    """Verify a conversion by comparing every dataset element-wise.
+
+    Returns a report dict; raises ``AssertionError`` on any mismatch.
+    """
+    import numpy as np
+
+    report: dict[str, Any] = {"datasets": {}, "n_datasets": 0}
+    root = zarr.open_group(str(zarr_path), mode="r")
+
+    with h5py.File(hdf5_path, "r") as f:
+
+        def _check(name: str, obj: Any) -> None:
+            if not isinstance(obj, h5py.Dataset):
+                return
+            z = root[name]
+            h = obj[:]
+            if not np.array_equal(np.asarray(z[:]), h):
+                raise AssertionError(f"dataset mismatch: {name}")
+            report["datasets"][name] = {
+                "shape": list(h.shape),
+                "dtype": str(h.dtype),
+                "chunks": list(z.chunks) if z.chunks else None,
+            }
+
+        f.visititems(_check)
+
+    report["n_datasets"] = len(report["datasets"])
+    return report
+
+
+def main() -> int:
+    """CLI entry point for the DVC ``convert-zarr`` stage."""
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(
+        description="Convert an HDF5 dataset to a chunked Zarr directory store")
+    parser.add_argument("--hdf5", required=True, help="Source HDF5 file")
+    parser.add_argument("--out", default=None,
+                        help="Output .zarr directory (default: HDF5 stem + .zarr)")
+    parser.add_argument("--preset", choices=sorted(_PRESETS), default="fem-training",
+                        help="Chunking preset (default: fem-training, "
+                             "one chunk per LHS sample)")
+    parser.add_argument("--verify", action="store_true",
+                        help="Re-open both stores and compare every dataset "
+                             "element-wise after converting")
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    converter = ZarrConverter(args.hdf5)
+    out = converter.convert(args.out, preset=args.preset)
+    print(f"[zarr] converted {args.hdf5} -> {out} (preset={args.preset}, "
+          f"zarr {zarr.__version__})")
+
+    if args.verify:
+        report = verify_conversion(args.hdf5, out)
+        print(f"[zarr] verification OK: {report['n_datasets']} datasets identical")
+        print(json.dumps(report["datasets"], indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

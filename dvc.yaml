@@ -1,97 +1,222 @@
-stages:
-  generate-training-data:
-    cmd: python -m backend.src.analytics.pipeline.run generate
-    deps:
-      - backend/solver/generate_lhs_dataset.py
-      - backend/src/analytics/pipeline/run.py
-    params:
-      - training_data
-    outs:
-      - data/training/training_data.h5
-      - data/training/features.npy
-      - data/training/targets_displacement.npy
-      - data/training/targets_pressure.npy
-      - data/training/targets_consolidation.npy
-      - data/training/metadata.json
+# DVC pipeline -- real FEM (FEniCSx) dataset + surrogate training (Phase 2).
+#
+# Execution environment
+# ---------------------
+# There is no backend Python on the Windows host: every stage runs INSIDE a
+# docker container in the WSL distro 'poro3d', with the repo mounted at /repo:
+#
+#   wsl -d poro3d -u root bash -c 'docker run --rm \
+#     -v /mnt/d/Projetos/Poroelasticidade-3D:/repo -w /repo \
+#     --network poroelasticidade-3d_poroelastic-net \
+#     -e MLFLOW_TRACKING_URI=http://mlflow:5000 \
+#     -e MLFLOW_S3_ENDPOINT_URL=http://minio:9000 \
+#     -e AWS_ACCESS_KEY_ID=minioadmin -e AWS_SECRET_ACCESS_KEY=minioadmin \
+#     -e OMP_NUM_THREADS=2 -e MKL_NUM_THREADS=2 \
+#     <image> <cmd>'
+#
+# Images: dolfinx/dolfinx:v0.9.0 for generate-fem-dataset (needs DOLFINx);
+# poro3d-train for training/evaluation; poro3d-mlops (= poro3d-train + git +
+# dvc[s3] + dagster) for `dvc repro/commit/push` and Dagster CLI runs.
+#
+# Why `frozen: true` on the heavy stages: DVC cannot re-launch docker from
+# inside the container that runs DVC itself, so those stages document the
+# exact in-container command and are snapshotted with `dvc commit <stage>`
+# after the documented command has been executed. `convert-zarr` is the only
+# stage whose cmd is directly executable by `dvc repro` inside poro3d-mlops.
+#
+# DVC remote: MinIO (s3://poroelasticidade). Use `-r minio-docker`
+# (endpoint http://minio:9000) from inside the compose network, or the
+# default `minio` remote (http://localhost:9000) from the Windows host.
 
-  train-surrogate:
-    cmd: python -m backend.src.analytics.pipeline.run train
+stages:
+  generate-fem-dataset:
+    desc: >-
+      Real FEM dataset: 500 LHS samples solved with BiotSolver
+      (FEniCSx/DOLFINx v0.9.0, Taylor-Hood P2/P1, backward Euler, MUMPS),
+      mesh [4,4,32], 50 uniform steps up to Tv=2.0 per sample, seed 42.
+      Runs inside dolfinx/dolfinx:v0.9.0 (~11.98 s/sample, checkpoint/resume).
+    cmd: bash -c "cd backend && python solver/generate_fem_dataset.py --workers 2 --output-dir /repo/data/training/fem"
+    frozen: true
     deps:
-      - data/training/features.npy
-      - data/training/targets_displacement.npy
-      - data/training/targets_pressure.npy
-      - data/training/targets_consolidation.npy
-      - data/training/metadata.json
-      - backend/solver/surrogate_model.py
-      - backend/src/analytics/pipeline/run.py
+      - backend/solver/generate_fem_dataset.py
+      - backend/solver/generate_lhs_dataset.py
+      - backend/solver/biot_solver.py
+      - backend/solver/material.py
     params:
-      - surrogate
+      - fem_dataset
     outs:
-      - data/models/gaussian_process/:
-          persist: true
-      - data/models/mlp_neural_network/:
-          persist: true
-      - data/models/random_forest/:
-          persist: true
-      - data/models/scalers/:
-          persist: true
-    metrics:
-      - data/models/metrics.json:
+      - data/training/fem/training_data.h5
+      - data/training/fem/features.npy
+      - data/training/fem/targets_displacement.npy
+      - data/training/fem/targets_pressure.npy
+      - data/training/fem/targets_consolidation.npy
+      - data/training/fem/metadata.json:
+          cache: false
+      - data/training/fem/progress.json:
+          cache: false
+
+  convert-zarr:
+    desc: >-
+      HDF5 -> Zarr (chunk = 1 LHS sample: fields (1, 50, 33)) with
+      consolidated metadata, for cloud-native access from MinIO/S3.
+      Verified element-wise against the source HDF5 (--verify).
+    cmd: python -m backend.solver.zarr_converter
+      --hdf5 data/training/fem/training_data.h5
+      --out data/training/fem/training_data.zarr
+      --preset fem-training --verify
+    deps:
+      - backend/solver/zarr_converter.py
+      - data/training/fem/training_data.h5
+    outs:
+      - data/training/fem/training_data.zarr
+
+  train-classicos:
+    desc: >-
+      Classical surrogates (GP, MLP, RF) on the FEM dataset with Optuna HPO
+      (25 trials/study, TPE, seed 42), PCA-8 per field variable, official
+      70/15/15 split. MLflow experiment 'classical_fem'. Image: poro3d-train.
+    cmd: python backend/solver/hpo_classical.py --n-trials 25 --experiment classical_fem --models gp,mlp,rf
+    frozen: true
+    deps:
+      - backend/solver/hpo_classical.py
+      - data/training/fem/training_data.h5
+      - data/training/fem/metadata.json
+    outs:
+      - data/models/fem/gp_fields.joblib
+      - data/models/fem/gp_scalars.joblib
+      - data/models/fem/mlp_fields.joblib
+      - data/models/fem/mlp_scalars.joblib
+      - data/models/fem/rf_fields.joblib
+      - data/models/fem/rf_scalars.joblib
+      - data/models/fem/gp_summary.json:
+          cache: false
+      - data/models/fem/mlp_summary.json:
+          cache: false
+      - data/models/fem/rf_summary.json:
+          cache: false
+      - resultados/ml/classicos/metricas_classicos.json:
+          cache: false
+      - resultados/ml/classicos/importancias_rf.png:
+          cache: false
+      - resultados/ml/classicos/predito_vs_real_campos.png:
+          cache: false
+      - resultados/ml/classicos/predito_vs_real_escalares.png:
+          cache: false
+
+  train-pinn:
+    desc: >-
+      Parametric PINN (DeepXDE/PyTorch) for Biot 1D consolidation --
+      dimensionless diffusion PDE head for pressure + data-driven heads for
+      displacement/von Mises; PDE-weight search then final training on the
+      official split. MLflow experiment tracked in the summary JSON.
+      Image: poro3d-train.
+    cmd: python -u data/training/train_pinn.py
+    frozen: true
+    deps:
+      - data/training/train_pinn.py
+      - data/training/fem/training_data.h5
+      - data/training/fem/metadata.json
+    outs:
+      - data/models/fem/pinn_fem.pt
+      - data/models/fem/pinn_fem_scalers.json:
+          cache: false
+      - data/models/fem/pinn_fem_summary.json:
+          cache: false
+      - resultados/ml/pinn/pinn_perdas_treino.png:
+          cache: false
+      - resultados/ml/pinn/pinn_perfis_exemplo.png:
+          cache: false
+      - resultados/ml/pinn/pinn_pesos_comparacao.png:
+          cache: false
+      - resultados/ml/pinn/pinn_predito_vs_real.png:
+          cache: false
+
+  train-fno:
+    desc: >-
+      FNO2d (t, z) no dataset FEM: HPO Optuna 16 trials (melhor: modes=11,
+      width=96, n_layers=5) + treino final + variante MC Dropout. Executado
+      via container (image poro3d-train, ~1h40 no i5-7400); frozen porque o
+      DVC roda dentro de container e nao relanca docker.
+    cmd: python data/training/train_fno.py --hpo-trials 16 --hpo-epochs 30
+    frozen: true
+    deps:
+      - data/training/train_fno.py
+      - data/training/fem/training_data.h5
+      - data/training/fem/metadata.json
+    outs:
+      - data/models/fem/fno_fem.pt
+      - data/models/fem/fno_fem_mc_dropout.pt
+      - data/models/fem/fno_fem_scalers.json:
+          cache: false
+      - data/models/fem/fno_fem_hpo_study.json:
+          cache: false
+      - data/models/fem/fno_fem_summary.json:
           cache: false
 
   evaluate:
-    cmd: python -m backend.src.analytics.pipeline.run evaluate
+    desc: >-
+      Unified evaluation of the FEM surrogates on the official 75-sample test
+      split -- R2, relative L2, MAE, RMSE and inference time per variable
+      (pressure, displacement, von Mises) + Terzaghi analytical validation.
+      Acceptance: R2 >= 0.90 and rel. L2 <= 10% per variable. FEM baseline:
+      11.98 s/sample (FEM [4,4,32], 50 steps, 1 process). MLflow experiment
+      'fem_model_comparison'. Image: poro3d-train.
+    cmd: python backend/solver/evaluate_all_models.py --models gp,mlp,rf,pinn --experiment fem_model_comparison
+    frozen: true
     deps:
-      - data/models/gaussian_process/
-      - data/models/mlp_neural_network/
-      - data/models/random_forest/
-      - data/models/scalers/
-      - data/training/features.npy
-      - data/training/targets_displacement.npy
-      - data/training/targets_pressure.npy
-      - data/training/targets_consolidation.npy
-      - data/training/metadata.json
-      - backend/src/analytics/pipeline/run.py
-    params:
-      - evaluation.metrics
+      - backend/solver/evaluate_all_models.py
+      - data/training/fem/training_data.h5
+      - data/training/fem/metadata.json
+      - data/models/fem/gp_fields.joblib
+      - data/models/fem/gp_scalars.joblib
+      - data/models/fem/mlp_fields.joblib
+      - data/models/fem/mlp_scalars.joblib
+      - data/models/fem/rf_fields.joblib
+      - data/models/fem/rf_scalars.joblib
+      - data/models/fem/pinn_fem.pt
+      - data/models/fem/pinn_fem_scalers.json
     metrics:
-      - data/evaluation/evaluation_report.json:
+      - resultados/ml/comparacao/comparacao_modelos.json:
           cache: false
-    plots:
-      - data/evaluation/predictions_vs_actual.png:
+    outs:
+      - resultados/ml/comparacao/comparacao_modelos.csv:
           cache: false
-      - data/evaluation/residuals.png:
+      - resultados/ml/comparacao/comparacao_tabela.png:
           cache: false
-      - data/evaluation/model_comparison.png:
+      - resultados/ml/comparacao/figura_sintese.png:
+          cache: false
+      - resultados/ml/comparacao/validacao_terzaghi.png:
           cache: false
 
-  sensitivity-analysis:
-    cmd: python -m backend.src.analytics.pipeline.run sensitivity
+  sensitivity:
+    desc: >-
+      Sobol/Saltelli global sensitivity (SALib, N=512 -> 6144 evaluations)
+      of the GP surrogate vs the Terzaghi analytical reference, seed 42.
+      Also refreshes the legacy backend/solver/results artefacts.
+      Image: poro3d-train.
+    cmd: python backend/solver/sobol_sensitivity_fem.py --n-samples 512
+    frozen: true
     deps:
-      - backend/solver/sensitivity_analysis.py
-      - backend/src/analytics/pipeline/run.py
+      - backend/solver/sobol_sensitivity_fem.py
+      - data/models/fem/gp_fields.joblib
+      - data/models/fem/gp_scalars.joblib
+      - data/training/fem/training_data.h5
+      - data/training/fem/metadata.json
     params:
       - sensitivity.n_samples
       - sensitivity.seed
     outs:
+      - resultados/ml/sobol/sobol_indices.json:
+          cache: false
+      - resultados/ml/sobol/sobol_s1_st_barras.png:
+          cache: false
+      - resultados/ml/sobol/sobol_surrogate_vs_analitico.png:
+          cache: false
+      - resultados/ml/sobol/sobol_tornado.png:
+          cache: false
+      # backend/solver/results/ is gitignored -> keep these DVC-cached
+      # (persist) exactly like the legacy pipeline did.
       - backend/solver/results/sensitivity_results.json:
           persist: true
-    plots:
       - backend/solver/results/sensitivity_bar_chart.png:
-          cache: false
-
-  optimize:
-    cmd: python -m backend.src.analytics.pipeline.run optimize
-    deps:
-      - backend/solver/optimization.py
-      - backend/solver/results/sensitivity_results.json
-      - backend/src/analytics/pipeline/run.py
-    params:
-      - optimization.n_trials
-      - optimization.seed
-    outs:
-      - backend/solver/results/optimization_results.json:
           persist: true
-    plots:
-      - backend/solver/results/pareto_front.png:
-          cache: false

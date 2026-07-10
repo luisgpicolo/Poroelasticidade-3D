@@ -202,7 +202,7 @@ stages:
     outs:
     - path: data/models/fem/pinn_fem.pt
       hash: md5
-      md5: 1327d1d6ca056230df8d354e450c102f
+      md5: 79c88290f6fbe6db152b0b8b762a7a34
       size: 58133
       isexec: true
     - path: data/models/fem/pinn_fem_scalers.json
@@ -212,28 +212,28 @@ stages:
       isexec: true
     - path: data/models/fem/pinn_fem_summary.json
       hash: md5
-      md5: bbc39a9d0111bbbd1e53c4b0ca467cd1
-      size: 5390
+      md5: b1eee2666e60fc3b019ca84d00950466
+      size: 5435
       isexec: true
     - path: resultados/ml/pinn/pinn_perdas_treino.png
       hash: md5
-      md5: 4832e163afd0cd96560b34fa8c49afa1
-      size: 83749
+      md5: 3503e6ba6cede52642207c3659b8d565
+      size: 93822
       isexec: true
     - path: resultados/ml/pinn/pinn_perfis_exemplo.png
       hash: md5
-      md5: 6a61b29d89873d53906ffcc13b83cd0f
-      size: 412326
+      md5: c8a901a0be41302319a6f2c7831a0e8b
+      size: 383790
       isexec: true
     - path: resultados/ml/pinn/pinn_pesos_comparacao.png
       hash: md5
-      md5: 1d43f4363c0a90b2d4a5b13d484eae18
-      size: 47127
+      md5: 2f1fe8a962a999c05787079740a89f38
+      size: 48049
       isexec: true
     - path: resultados/ml/pinn/pinn_predito_vs_real.png
       hash: md5
-      md5: 6e031b4e5f4de1e2cfa819ddc76f4bc9
-      size: 358310
+      md5: 86df39114b3b74e66150547017e71eb9
+      size: 215688
       isexec: true
   evaluate:
     cmd: python backend/solver/evaluate_all_models.py --models gp,mlp,rf,pinn 
@@ -266,7 +266,7 @@ stages:
       isexec: true
     - path: data/models/fem/pinn_fem.pt
       hash: md5
-      md5: 1327d1d6ca056230df8d354e450c102f
+      md5: 79c88290f6fbe6db152b0b8b762a7a34
       size: 58133
       isexec: true
     - path: data/models/fem/pinn_fem_scalers.json
@@ -297,28 +297,28 @@ stages:
     outs:
     - path: resultados/ml/comparacao/comparacao_modelos.csv
       hash: md5
-      md5: 24daf75797c31500295df20326a53545
-      size: 2717
+      md5: c1808fe08dfad9c123c74c781909aa67
+      size: 3373
       isexec: true
     - path: resultados/ml/comparacao/comparacao_modelos.json
       hash: md5
-      md5: 7cfb55d8e6e6c8bab704be0e253d03ad
-      size: 28879
+      md5: 8389243d79924710b4daabd2a1c36bbc
+      size: 33628
       isexec: true
     - path: resultados/ml/comparacao/comparacao_tabela.png
       hash: md5
-      md5: c3b2e01a0236d9963766d43c7008d0da
-      size: 408350
+      md5: 646d225e1a4a77569ab4ac7734f66af0
+      size: 455476
       isexec: true
     - path: resultados/ml/comparacao/figura_sintese.png
       hash: md5
-      md5: c804917a91ad8b863a677b7ecdeb3f2d
-      size: 305354
+      md5: 5cd5487535cae4bf955673fc7fb1301d
+      size: 306117
       isexec: true
     - path: resultados/ml/comparacao/validacao_terzaghi.png
       hash: md5
-      md5: ffdd0e890631a5b6c3fb3549f9a61e80
-      size: 164941
+      md5: 7da0beca39c2c316c5e25e2e4be9d9aa
+      size: 172995
       isexec: true
   sensitivity:
     cmd: python backend/solver/sobol_sensitivity_fem.py --n-samples 512
@@ -404,3 +404,47 @@ stages:
       md5: 2b05aa0df48dee32e2db1ebc747c016b.dir
       size: 11555107
       nfiles: 2529
+  train-fno:
+    cmd: python data/training/train_fno.py --hpo-trials 16 --hpo-epochs 30
+    deps:
+    - path: data/training/fem/metadata.json
+      hash: md5
+      md5: 2683ab865e384b10bb31fa7b7126cd02
+      size: 8535
+      isexec: true
+    - path: data/training/fem/training_data.h5
+      hash: md5
+      md5: 654e7291479c94992d8ee0b17834b310
+      size: 11707086
+      isexec: true
+    - path: data/training/train_fno.py
+      hash: md5
+      md5: 9025739dededb69a1799901d2c44b291
+      size: 39743
+      isexec: true
+    outs:
+    - path: data/models/fem/fno_fem.pt
+      hash: md5
+      md5: ecaaeebd8e56aa67cfbb0d83d3b83a53
+      size: 89477578
+      isexec: true
+    - path: data/models/fem/fno_fem_hpo_study.json
+      hash: md5
+      md5: 23d8610399167dc6b69e945ee0493a76
+      size: 5108
+      isexec: true
+    - path: data/models/fem/fno_fem_mc_dropout.pt
+      hash: md5
+      md5: 25f8ca6916b9488f4160dc19528f18da
+      size: 89479485
+      isexec: true
+    - path: data/models/fem/fno_fem_scalers.json
+      hash: md5
+      md5: 0bd2d2ba44469e43fadc9439ae8de531
+      size: 1098
+      isexec: true
+    - path: data/models/fem/fno_fem_summary.json
+      hash: md5
+      md5: f28562507c1b05e5656eacfa16149508
+      size: 7602
+      isexec: true
