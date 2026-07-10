@@ -1,0 +1,186 @@
+{
+  "model_type": "PINN (DeepXDE) -- Biot 1D consolidation, parametric",
+  "library": "deepxde 1.15.0 (backend pytorch 2.13.0+cpu)",
+  "formulation": {
+    "pde": "dP/dTv = d2P/dzeta2 (adimensional; Biot -> difusao, ver docstring)",
+    "inputs": [
+      "zeta",
+      "permeability",
+      "young_modulus",
+      "poisson_ratio",
+      "biot_coefficient",
+      "porosity",
+      "Tv"
+    ],
+    "outputs": [
+      "P (fisica)",
+      "U = uz/s_inf (dados)",
+      "V = von_mises/P0 (dados)"
+    ],
+    "physics_head": "pressure",
+    "data_driven_heads": [
+      "displacement",
+      "von_mises"
+    ]
+  },
+  "architecture": {
+    "layers": [
+      7,
+      64,
+      64,
+      64,
+      64,
+      3
+    ],
+    "activation": "tanh",
+    "initializer": "Glorot normal",
+    "trainable_parameters": 13187
+  },
+  "data": {
+    "h5": "/repo/data/training/fem/training_data.h5",
+    "split": "metadata.json['splits'] 350/75/75 (seed 42)",
+    "n_obs_points_train": 10500,
+    "n_obs_per_sample": 30,
+    "num_domain_collocation": 2500,
+    "num_test_collocation": 2000
+  },
+  "weight_search": [
+    {
+      "w_pde": 0.1,
+      "w_data": 1.0,
+      "iterations_max": 4000,
+      "stopped_iteration": 4000,
+      "best_iteration": 4000,
+      "best_val_mse": 0.00016677577514201403,
+      "train_time_s": 3060.8,
+      "mlflow_run_id": "e14b13709a9e4804a8243f758a826124"
+    },
+    {
+      "w_pde": 1.0,
+      "w_data": 1.0,
+      "iterations_max": 4000,
+      "stopped_iteration": 4000,
+      "best_iteration": 4000,
+      "best_val_mse": 0.00022548616107087582,
+      "train_time_s": 2481.7,
+      "mlflow_run_id": "95dde662ab0d44a180049a8beb3a6a33"
+    },
+    {
+      "w_pde": 10.0,
+      "w_data": 1.0,
+      "iterations_max": 4000,
+      "stopped_iteration": 4000,
+      "best_iteration": 4000,
+      "best_val_mse": 0.0007649721228517592,
+      "train_time_s": 1249.6,
+      "mlflow_run_id": "839f2e4f30d5483da503b09772cee14e"
+    }
+  ],
+  "selected_weights": {
+    "w_pde": 0.1,
+    "w_data": 1.0
+  },
+  "final_training": {
+    "optimizer": "adam",
+    "lr": 0.001,
+    "lr_schedule": "cosine annealing (T_max=15000, eta_min=1e-05)",
+    "iterations_max": 15000,
+    "stopped_iteration": 15000,
+    "best_iteration": 15000,
+    "best_val_mse": 4.171187902102247e-05,
+    "early_stopping": "ValidationEarlyStopping(dde.callbacks.EarlyStopping), patience=10 checks de validacao (1 check a cada 500 iteracoes)",
+    "train_time_s": 5590.5
+  },
+  "test_metrics": {
+    "aggregate_dimensionless": {
+      "r2": 0.9998248795639891,
+      "relative_l2": 0.012942056112381492,
+      "mae": 0.0032422380529678707,
+      "rmse": 0.006613174597813768
+    },
+    "per_variable_physical": {
+      "pressure": {
+        "r2": 0.998566685723546,
+        "relative_l2": 0.03338598683703374,
+        "mae": 2029.9949096488394,
+        "rmse": 5705.705518604142,
+        "units": "Pa"
+      },
+      "displacement": {
+        "r2": 0.9998566054427183,
+        "relative_l2": 0.009895381206406468,
+        "mae": 5.489678630003864e-07,
+        "rmse": 1.4684504268847451e-06,
+        "units": "m"
+      },
+      "von_mises": {
+        "r2": 0.9990919877067249,
+        "relative_l2": 0.007538975328383055,
+        "mae": 3009.3641048393633,
+        "rmse": 4816.723508947436,
+        "units": "Pa"
+      }
+    }
+  },
+  "inference": {
+    "t_inference_per_sample_ms_mean": 4.555786480292833,
+    "t_inference_per_sample_ms_std": 4.924039441709989,
+    "grid": "50 x 33 (t x z)",
+    "n_timed_samples": 75,
+    "fem_baseline_s": 11.98,
+    "fem_baseline_desc": "FEM [4,4,32], 50 passos, 1 processo",
+    "speedup_vs_fem": 2629.622799888102
+  },
+  "fem_dataset_mean_wall_time_s": 11.345036459363994,
+  "physics_verification": {
+    "n_fresh_collocation": 20000,
+    "fresh_points_seed": 123,
+    "pde_residual_mean_abs": 0.004710335750132799,
+    "pde_residual_rms": 0.010836118832230568,
+    "pde_residual_max_abs": 0.3532378673553467,
+    "drain_bc_mean_abs_P": 0.008065040223300457,
+    "drain_bc_max_abs_P": 0.19507615268230438,
+    "mean_abs_P_field_for_scale": 0.16389108706519456
+  },
+  "acceptance": {
+    "criteria": "R2 >= 0.9 e erro L2 relativo <= 10% no teste, por variável (validation-benchmarks.md não define critérios de teste para este dataset; critério da Fase 2 documentado aqui)",
+    "pressure": {
+      "passed": true,
+      "r2": 0.998566685723546,
+      "relative_l2": 0.03338598683703374
+    },
+    "displacement": {
+      "passed": true,
+      "r2": 0.9998566054427183,
+      "relative_l2": 0.009895381206406468
+    },
+    "von_mises": {
+      "passed": true,
+      "r2": 0.9990919877067249,
+      "relative_l2": 0.007538975328383055
+    },
+    "all_passed": true
+  },
+  "mlflow": {
+    "enabled": true,
+    "tracking_uri": "http://mlflow:5000",
+    "fallback_used": false,
+    "error": null,
+    "experiment": "fem-pinn-deepxde",
+    "final_run_id": "dd0d212d798140cfb930f984ab0ba376",
+    "eval_run_id": "45663e60fbe4462abb43b31c13f28962"
+  },
+  "artifacts": {
+    "checkpoint": "/repo/data/models/fem/pinn_fem.pt",
+    "scalers": "/repo/data/models/fem/pinn_fem_scalers.json",
+    "figures": [
+      "/repo/resultados/ml/pinn/pinn_perdas_treino.png",
+      "/repo/resultados/ml/pinn/pinn_predito_vs_real.png",
+      "/repo/resultados/ml/pinn/pinn_perfis_exemplo.png",
+      "/repo/resultados/ml/pinn/pinn_pesos_comparacao.png"
+    ]
+  },
+  "smoke": false,
+  "seed": 42,
+  "created_at": "2026-07-09T20:38:45.518838+00:00"
+}

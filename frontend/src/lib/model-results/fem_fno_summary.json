@@ -1,0 +1,232 @@
+{
+  "model": "FNO2d over the (t_norm, z) grid",
+  "mapping": {
+    "input": "(B, 50, 33, 7): [k*, E*, nu*, alpha*, phi*, t_norm, z] (k, E min-max in log10 space; others min-max; params broadcast over the grid)",
+    "output": "(B, 50, 33, 3): [pressure, uz, von_mises], z-scored with train-split stats",
+    "rationale": "FNO2d already exists in backend/solver/fno_model.py; the (t, z) formulation honours the 12-modes-per-axis spec (z axis: 33 nodes -> 17 rfft coeffs >= 16) and predicts the full consolidation history in one forward pass. Physical times follow from t_end = 2.0 H^2 / cv(params)."
+  },
+  "dataset": {
+    "h5": "/repo/data/training/fem/training_data.h5",
+    "n_samples": 500,
+    "grid": [
+      50,
+      33
+    ],
+    "split": {
+      "train": 350,
+      "validation": 75,
+      "test": 75
+    },
+    "split_source": "HDF5 attrs train/validation/test_indices (seed 42)"
+  },
+  "acceptance_criteria": {
+    "r2_min": 0.9,
+    "rel_l2_max": 0.1,
+    "source": "Phase-2 protocol default (R2 >= 0.90, per-sample mean relative L2 <= 10% per output variable on the test split); docs/data-science/validation-benchmarks.md only defines benchmark-vs-analytical tolerances (FNO Terzaghi < 5%), which is a separate validation protocol."
+  },
+  "seed": 42,
+  "batch_size": 16,
+  "mlflow": {
+    "experiment": "fno_fem",
+    "server_tracking_ok": true,
+    "problem": null,
+    "hpo_run_id": "565495f06e754f9999db20adaaae449e"
+  },
+  "hpo": {
+    "n_trials": 16,
+    "hpo_epochs": 30,
+    "objective": "validation per-sample mean relative L2 (normalised fields)",
+    "sampler": "TPESampler(seed=42)",
+    "pruner": "MedianPruner(n_startup_trials=4, n_warmup_steps=10)",
+    "best_params": {
+      "modes": 11,
+      "width": 96,
+      "n_layers": 5,
+      "lr": 0.0007661100707771367,
+      "weight_decay": 2.05133826308745e-06
+    },
+    "best_val_rel_l2": 0.04666576683521271,
+    "reference_params": {
+      "modes": 12,
+      "width": 64,
+      "n_layers": 4,
+      "lr": 0.001,
+      "weight_decay": 1e-05
+    },
+    "reference_val_rel_l2": 0.05618607997894287,
+    "chosen_config": {
+      "modes": 11,
+      "width": 96,
+      "n_layers": 5,
+      "lr": 0.0007661100707771367,
+      "weight_decay": 2.05133826308745e-06
+    },
+    "choice_reason": "HPO best (0.04667) improves the reference (0.05619) by more than 5% relative",
+    "study_json": "/repo/data/models/fem/fno_fem_hpo_study.json"
+  },
+  "final_model": {
+    "arch": "FNO2d",
+    "hyperparameters": {
+      "modes": 11,
+      "width": 96,
+      "n_layers": 5,
+      "lr": 0.0007661100707771367,
+      "weight_decay": 2.05133826308745e-06,
+      "batch_size": 16
+    },
+    "n_parameters": 11212451,
+    "training": {
+      "best_epoch": 32,
+      "stopped_epoch": 42,
+      "best_val_rel_l2": 0.08645495772361755,
+      "train_time_s": 1696.4,
+      "epochs_max": 300,
+      "patience": 10
+    },
+    "test_metrics": {
+      "per_variable": {
+        "pressure": {
+          "r2": 0.9943235022149791,
+          "rel_l2": 0.0925927683711052,
+          "rel_l2_global": 0.06644066423177719,
+          "mae": 6051.45166015625,
+          "rmse": 11354.7841796875,
+          "passes_acceptance": true
+        },
+        "displacement": {
+          "r2": 0.9922879956129711,
+          "rel_l2": 0.12106459587812424,
+          "rel_l2_global": 0.07256875932216644,
+          "mae": 5.796130608359817e-06,
+          "rmse": 1.0769029358925764e-05,
+          "passes_acceptance": false
+        },
+        "von_mises": {
+          "r2": 0.983973854433149,
+          "rel_l2": 0.029560822993516922,
+          "rel_l2_global": 0.031672403216362,
+          "mae": 15592.2431640625,
+          "rmse": 20235.80078125,
+          "passes_acceptance": true
+        }
+      },
+      "aggregate_normalized": {
+        "r2": 0.9904121822684557,
+        "rel_l2": 0.08919905871152878,
+        "rel_l2_global": 0.09788632392883301,
+        "mae": 0.06069384515285492,
+        "rmse": 0.09748061001300812
+      },
+      "aggregate_mean_of_variables": {
+        "r2": 0.9901951174203664,
+        "rel_l2": 0.08107272908091545,
+        "rel_l2_global": 0.05689394225676855,
+        "mae": 7214.564943338293,
+        "rmse": 10530.194990568843
+      },
+      "all_variables_pass": false
+    },
+    "inference": {
+      "mean_ms": 87.4133018100838,
+      "std_ms": 6.157843659045165,
+      "median_ms": 85.22440500019002,
+      "n_runs": 100,
+      "batch_size": 1,
+      "device": "cpu",
+      "fem_baseline_s_per_sample": 11.345036459363994,
+      "fem_baseline_source": "FEM [4,4,32], 50 passos, 1 processo (media de sample_wall_time_s, N=500)",
+      "speedup_vs_fem": 129.8
+    },
+    "checkpoint": "/repo/data/models/fem/fno_fem.pt",
+    "mlflow_run_id": "0934a06ae1dd4f8a809cba3effd504fb"
+  },
+  "mc_dropout_model": {
+    "arch": "FNO2dMCDropout",
+    "hyperparameters": {
+      "modes": 11,
+      "width": 96,
+      "n_layers": 5,
+      "lr": 0.0007661100707771367,
+      "weight_decay": 2.05133826308745e-06,
+      "batch_size": 16,
+      "dropout_p": 0.1
+    },
+    "n_parameters": 11212451,
+    "training": {
+      "best_epoch": 20,
+      "stopped_epoch": 30,
+      "best_val_rel_l2": 0.09078648388385772,
+      "train_time_s": 1184.9,
+      "epochs_max": 300,
+      "patience": 10
+    },
+    "test_metrics": {
+      "per_variable": {
+        "pressure": {
+          "r2": 0.98983944027409,
+          "rel_l2": 0.07846002280712128,
+          "rel_l2_global": 0.0888899490237236,
+          "mae": 7005.17041015625,
+          "rmse": 15191.3876953125,
+          "passes_acceptance": true
+        },
+        "displacement": {
+          "r2": 0.982314570643815,
+          "rel_l2": 0.1719498187303543,
+          "rel_l2_global": 0.10989395529031754,
+          "mae": 9.165140909317415e-06,
+          "rmse": 1.630800215934869e-05,
+          "passes_acceptance": false
+        },
+        "von_mises": {
+          "r2": 0.9924839313617507,
+          "rel_l2": 0.021051554009318352,
+          "rel_l2_global": 0.021690111607313156,
+          "mae": 10568.181640625,
+          "rmse": 13858.021484375,
+          "passes_acceptance": true
+        }
+      },
+      "aggregate_normalized": {
+        "r2": 0.988013020290128,
+        "rel_l2": 0.0890287235379219,
+        "rel_l2_global": 0.1094503104686737,
+        "mae": 0.062150899320840836,
+        "rmse": 0.1089966744184494
+      },
+      "aggregate_mean_of_variables": {
+        "r2": 0.9882126474265519,
+        "rel_l2": 0.09048713184893131,
+        "rel_l2_global": 0.07349133864045143,
+        "mae": 5857.78401998213,
+        "rmse": 9683.136398665169
+      },
+      "all_variables_pass": false
+    },
+    "inference": {
+      "mean_ms": 113.6400337798841,
+      "std_ms": 13.191366043567761,
+      "median_ms": 111.51841050195799,
+      "n_runs": 100,
+      "batch_size": 1,
+      "device": "cpu",
+      "fem_baseline_s_per_sample": 11.345036459363994,
+      "fem_baseline_source": "FEM [4,4,32], 50 passos, 1 processo (media de sample_wall_time_s, N=500)",
+      "speedup_vs_fem": 99.8
+    },
+    "checkpoint": "/repo/data/models/fem/fno_fem_mc_dropout.pt",
+    "mlflow_run_id": "1d4fb5553f034509980ff5a2d8f84fcb",
+    "uq_sanity": {
+      "n_forward_passes": 50,
+      "n_samples": 10,
+      "mean_predictive_std_normalized": 0.059287119656801224,
+      "note": "dropout ativo em model.train(); std > 0 confirma estocasticidade"
+    }
+  },
+  "scalers": "/repo/data/models/fem/fno_fem_scalers.json",
+  "plots": [
+    "/repo/resultados/ml/fno/fno_fem_curva_treino.png",
+    "/repo/resultados/ml/fno/fno_fem_predito_vs_real.png",
+    "/repo/resultados/ml/fno/fno_fem_perfis_teste.png"
+  ]
+}

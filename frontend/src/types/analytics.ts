@@ -19,6 +19,8 @@ export interface SurrogateModel {
   r2_per_target?: Record<string, number>;
   /** Number of trainable parameters (for neural models). */
   trainable_parameters?: number;
+  /** Provenance of the baked metrics (e.g. 'fem_dataset_500'). */
+  source?: string;
 }
 
 /** A single parameter's sensitivity index */
