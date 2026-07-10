@@ -9,8 +9,6 @@ so the asset fails with a clear message instead of an ImportError when
 torch is not installed in the image.
 """
 
-from __future__ import annotations
-
 import os
 from pathlib import Path
 from typing import Any

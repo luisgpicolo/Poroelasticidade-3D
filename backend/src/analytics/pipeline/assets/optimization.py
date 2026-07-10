@@ -4,8 +4,6 @@ Runs multi-objective Bayesian optimization via the OptunaOptimizer adapter
 to find optimal reservoir parameters on a Pareto front.
 """
 
-from __future__ import annotations
-
 import time
 from typing import Any
 

@@ -3,9 +3,11 @@
 Runs parametric FEM simulations (or Terzaghi analytical solutions) across
 a Latin Hypercube sample of material parameters to produce training
 datasets for surrogate model training.
-"""
 
-from __future__ import annotations
+Note: no ``from __future__ import annotations`` here — Dagster validates
+asset signatures at load time and rejects string (deferred) annotations
+on ``context`` and parametrised ``npt.NDArray[...]`` input/output types.
+"""
 
 import math
 import time
@@ -133,14 +135,16 @@ def _latin_hypercube_sample(
 def training_features(
     context: dagster.AssetExecutionContext,
     mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
-) -> dagster.Output[npt.NDArray[np.float64]]:
+) -> dagster.Output[np.ndarray]:
     """Generate LHS parameter samples for FEM training data.
 
     Produces a feature matrix of shape (n_samples, 5) covering the
     five poroelastic material parameters. Each row is a unique
     combination drawn from a Latin Hypercube design.
     """
-    config = context.op_execution_context.op_config if hasattr(context, "op_execution_context") else {}
+    # op_config is None when the run has no run_config; normalise to {}
+    op_ctx = getattr(context, "op_execution_context", None)
+    config = (op_ctx.op_config if op_ctx is not None else None) or {}
     n_samples = config.get("n_samples", 200)
     seed = config.get("random_seed", 42)
 
@@ -188,9 +192,9 @@ def training_features(
 )
 def training_targets(
     context: dagster.AssetExecutionContext,
-    training_features: npt.NDArray[np.float64],
+    training_features: np.ndarray,
     mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
-) -> dagster.Output[dict[str, npt.NDArray[np.float64]]]:
+) -> dagster.Output[dict[str, np.ndarray]]:
     """Run FEM/analytical simulations to generate training targets.
 
     For each row in the feature matrix, computes:

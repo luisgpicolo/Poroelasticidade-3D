@@ -4,13 +4,13 @@ Monitors for new FEM simulation data and triggers surrogate model
 retraining when sufficient new data is available.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
 
 import dagster
+
+from .jobs import full_pipeline_job, training_only_job
 
 # Path to the solver results directory where FEM data lands
 RESULTS_DIR = Path(__file__).resolve().parents[3] / "solver" / "results"
@@ -20,6 +20,7 @@ SURROGATE_RESULTS_FILE = RESULTS_DIR / "surrogate_results.json"
 
 @dagster.sensor(
     name="new_fem_data_sensor",
+    job=training_only_job,
     description=(
         "Monitors the solver/results directory for new sensitivity analysis "
         "results. Triggers surrogate model retraining when new FEM data "
@@ -86,6 +87,7 @@ def new_fem_data_sensor(context: dagster.SensorEvaluationContext) -> Any:
 
 @dagster.sensor(
     name="model_quality_sensor",
+    job=full_pipeline_job,
     description=(
         "Monitors surrogate model quality metrics. Triggers retraining "
         "if model R-squared drops below threshold or new parameters are "

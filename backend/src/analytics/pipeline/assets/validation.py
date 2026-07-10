@@ -5,14 +5,11 @@ Validates trained surrogate models against FEM reference solutions
 metrics and generating comparison plots.
 """
 
-from __future__ import annotations
-
 import math
 from typing import Any
 
 import dagster
 import numpy as np
-import numpy.typing as npt
 
 from src.analytics.pipeline.resources import MLflowTrackerResource
 
@@ -69,8 +66,8 @@ def _terzaghi_metrics(
 def surrogate_validation_report(
     context: dagster.AssetExecutionContext,
     trained_surrogate_models: dict[str, Any],
-    training_features: npt.NDArray[np.float64],
-    training_targets: dict[str, npt.NDArray[np.float64]],
+    training_features: np.ndarray,
+    training_targets: dict[str, np.ndarray],
     mlflow_tracker: dagster.ResourceParam[MLflowTrackerResource],
 ) -> dagster.Output[dict[str, Any]]:
     """Validate surrogate models against FEM reference solutions.

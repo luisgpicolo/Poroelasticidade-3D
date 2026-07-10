@@ -1,10 +1,16 @@
 """Dagster Definitions for the poroelasticity MLOps pipeline.
 
 Central entry point that assembles all assets, jobs, schedules, sensors,
-and resources into a single Dagster Definitions object for deployment.
-"""
+and resources into a single Dagster Definitions object for deployment
+(``dagster-webserver -m src.analytics.pipeline.definitions``).
 
-from __future__ import annotations
+Note for maintainers: do NOT add ``from __future__ import annotations``
+to the asset modules. Dagster validates asset signatures at load time
+and rejects string (deferred) annotations on the ``context`` parameter,
+as well as parametrised ``npt.NDArray[...]`` input/output annotations.
+Asset signatures must use runtime-evaluated annotations with plain
+``np.ndarray`` / ``dict`` containers.
+"""
 
 import dagster
 
@@ -19,6 +25,13 @@ from .assets import (
     training_targets,
 )
 from .io_managers import hdf5_io_manager, minio_io_manager
+from .jobs import (
+    analysis_only_job,
+    deep_learning_job,
+    full_pipeline_job,
+    training_only_job,
+    validation_only_job,
+)
 from .resources import (
     DatabaseResource,
     FEMSolverResource,
@@ -40,51 +53,6 @@ all_assets = [
     bayesian_optimization_results,
     surrogate_validation_report,
 ]
-
-# ---------------------------------------------------------------------------
-# Jobs
-# ---------------------------------------------------------------------------
-full_pipeline_job = dagster.define_asset_job(
-    name="full_ml_pipeline",
-    selection=dagster.AssetSelection.all(),
-    description=(
-        "Run the complete ML pipeline: data generation -> training -> "
-        "sensitivity analysis -> optimization -> validation."
-    ),
-    tags={"pipeline": "full"},
-)
-
-training_only_job = dagster.define_asset_job(
-    name="training_only",
-    selection=dagster.AssetSelection.assets(
-        training_features, training_targets, trained_surrogate_models
-    ),
-    description="Generate training data and train surrogate models.",
-    tags={"pipeline": "training"},
-)
-
-analysis_only_job = dagster.define_asset_job(
-    name="analysis_only",
-    selection=dagster.AssetSelection.assets(
-        sensitivity_indices, bayesian_optimization_results
-    ),
-    description="Run sensitivity analysis and Bayesian optimization.",
-    tags={"pipeline": "analysis"},
-)
-
-validation_only_job = dagster.define_asset_job(
-    name="validation_only",
-    selection=dagster.AssetSelection.assets(surrogate_validation_report),
-    description="Validate surrogate model accuracy.",
-    tags={"pipeline": "validation"},
-)
-
-deep_learning_job = dagster.define_asset_job(
-    name="deep_learning_training",
-    selection=dagster.AssetSelection.assets(train_fno, train_pinn),
-    description="Train the FNO and PINN deep learning surrogates (requires PyTorch).",
-    tags={"pipeline": "deep_learning"},
-)
 
 # ---------------------------------------------------------------------------
 # Definitions

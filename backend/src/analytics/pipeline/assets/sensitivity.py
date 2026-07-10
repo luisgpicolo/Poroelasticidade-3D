@@ -4,8 +4,6 @@ Runs Sobol variance-based sensitivity analysis via the SobolSensitivityAdapter
 to quantify the influence of each material parameter on the output quantities.
 """
 
-from __future__ import annotations
-
 import time
 from typing import Any
 

@@ -4,13 +4,14 @@ Defines weekly retraining schedules to keep surrogate models
 up-to-date with the latest FEM simulation data.
 """
 
-from __future__ import annotations
-
 import dagster
+
+from .jobs import full_pipeline_job, validation_only_job
 
 
 @dagster.schedule(
     name="weekly_retraining_schedule",
+    job=full_pipeline_job,
     cron_schedule="0 2 * * 0",  # Every Sunday at 02:00 UTC
     description=(
         "Weekly retraining of surrogate models. Runs every Sunday at "
@@ -47,6 +48,7 @@ def weekly_retraining_schedule(
 
 @dagster.schedule(
     name="daily_validation_schedule",
+    job=validation_only_job,
     cron_schedule="0 6 * * *",  # Every day at 06:00 UTC
     description=(
         "Daily validation of deployed surrogate models. Checks model "
