@@ -1,0 +1,144 @@
+================================================================================
+EVIDÊNCIA — TRACING DISTRIBUÍDO PONTA A PONTA (API → Celery → Worker FEniCSx)
+Grafana Tempo + OpenTelemetry Collector
+================================================================================
+Data da coleta : 2026-07-10 (02:25 UTC)
+Ambiente       : docker compose na distro WSL2 'poro3d' (stack completa no ar)
+Autenticação   : Keycloak LIGADO (KEYCLOAK_ENABLED=true) — requisição autenticada
+                 com token real do usuário engineer@test.com (papel Engineer)
+Coletado por   : execução real dos comandos transcritos abaixo (nenhum valor
+                 simulado; scripts auxiliares mantidos fora do repositório)
+
+--------------------------------------------------------------------------------
+1. CONFIGURAÇÃO DE TELEMETRIA EM VIGOR (lida dos containers em execução)
+--------------------------------------------------------------------------------
+$ docker exec poroelasticidade-3d-backend-1 env | grep -Ei 'otel'
+OTEL_ENABLED=true
+OTEL_EXPORTER_ENDPOINT=http://otel-collector:4317
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+OTEL_SERVICE_NAME=poroelasticidade-3d
+
+$ docker exec poroelasticidade-3d-worker-1 env | grep -Ei 'otel'
+OTEL_ENABLED=true
+OTEL_EXPORTER_ENDPOINT=http://otel-collector:4317
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+OTEL_SERVICE_NAME=poroelasticidade-3d-worker
+
+Pipeline: backend/worker → OTLP gRPC (otel-collector:4317) → Grafana Tempo
+(API HTTP em localhost:3200). Nenhum ajuste de configuração foi necessário —
+o pipeline já estava funcional na primeira execução real.
+
+--------------------------------------------------------------------------------
+2. REQUISIÇÃO RASTREADA (simulação real no worker FEniCSx)
+--------------------------------------------------------------------------------
+Token obtido via password grant no realm 'poroelasticidade' (client backend-api),
+usuário engineer@test.com. Em seguida:
+
+$ curl -s -X POST http://localhost:8000/api/v1/solver/run \
+    -H "Authorization: Bearer $ENG_TOK" -H 'Content-Type: application/json' \
+    -d '{"geometry":{"length":1.0,"width":1.0,"height":1.0},"material":{},
+         "solver":{"total_time":10.0,"time_steps":50},
+         "load_magnitude":1000000.0,"element_type":"tet4"}'
+
+Resposta (HTTP 200), em 2026-07-10T02:25:03Z (epoch 1783650303):
+{"simulation_id":"fem-1783650303293","status":"running","solver_type":"fenicsx_biot"}
+
+Poll de progresso (GET /api/v1/solver/status/fem-1783650303293):
+[poll 1] {"simulation_id":"fem-1783650303293","status":"running","step":0,"total_steps":50,"progress":0,"solver_type":"fenicsx_biot","element_type":"tet4"}
+[poll 2] {"simulation_id":"fem-1783650303293","status":"running","step":29,"total_steps":50,"time":5.8000000000000025,"progress":58.0,"elapsed":2.32,"solver_type":"fenicsx_biot","element_type":"tet4"}
+[poll 3] {"simulation_id":"fem-1783650303293","status":"completed","progress":100,"step":50,"total_steps":50,"elapsed":3.8,"solver_type":"fenicsx_biot","element_type":"tet4"}
+
+Validação do resultado (GET /api/v1/solver/results/fem-1783650303293) — prova
+de que o worker FEniCSx produziu campos físicos reais (payload correto):
+simulation_id : fem-1783650303293
+solver_type   : fenicsx_biot
+element_type  : tet4
+status        : completed
+elapsed_s     : 3.8
+vertices      : 216 pontos (648 coordenadas)   [malha tet4 5x5x5]
+cells         : 1200 valores (não-vazio: True) [facetas de superfície, formato VTK]
+time_steps    : 51 entradas (t0=0.0, tN=10.0)
+  pressure     : 51 passos x 216 vértices | último passo: min=-1.1e-05 max=0 não-zeros=180
+  displacement : 51 passos x 216 vértices | último passo: min=0 max=6.2e-05 não-zeros=180
+  von_mises    : 51 passos x 216 vértices | último passo: min=750000 max=750000 não-zeros=216
+parâmetros    : E=14400000000.0, nu=0.2, k=1.9e-13, alpha=0.79, P0=1000000.0, num_steps=50
+
+--------------------------------------------------------------------------------
+3. DESCOBERTA DOS SERVIÇOS E SPANS NA API DO TEMPO
+--------------------------------------------------------------------------------
+$ curl 'http://localhost:3200/api/search/tag/service.name/values'
+{"tagValues":["poroelasticidade-3d","poroelasticidade-3d-worker"],"metrics":{"inspectedBytes":"70125"}}
+
+$ curl 'http://localhost:3200/api/search/tag/name/values'
+{"tagValues":["apply_async/solver.run_fenicsx","run/solver.run_fenicsx"],"metrics":{"inspectedBytes":"69626"}}
+
+Os dois serviços instrumentados aparecem no Tempo: a API backend
+(poroelasticidade-3d) e o worker Celery/FEniCSx (poroelasticidade-3d-worker).
+
+--------------------------------------------------------------------------------
+4. BUSCA DO TRACE DA REQUISIÇÃO (TraceQL, janela epoch 1783650290..1783650400)
+--------------------------------------------------------------------------------
+$ curl -G 'http://localhost:3200/api/search' \
+    --data-urlencode 'q={resource.service.name="poroelasticidade-3d-worker"}' \
+    --data-urlencode 'start=1783650290' --data-urlencode 'end=1783650400' \
+    --data-urlencode 'limit=20'
+
+traces encontrados na janela: 1
+  traceID=e0c5b352baebc624ac5649c2589cd8af
+    root=poroelasticidade-3d / apply_async/solver.run_fenicsx
+    inicio_epoch=1783650303.297  duracao_ms=3835
+    spans_por_servico={'poroelasticidade-3d': 1, 'poroelasticidade-3d-worker': 1}
+
+O início do trace (1783650303.297) coincide com o instante do POST
+/api/v1/solver/run (epoch 1783650303), e a duração (3835 ms) coincide com o
+elapsed reportado pelo solver (3.8 s).
+
+--------------------------------------------------------------------------------
+5. TRACE COMPLETO — SPANS API → CELERY → WORKER
+--------------------------------------------------------------------------------
+$ curl 'http://localhost:3200/api/traces/e0c5b352baebc624ac5649c2589cd8af'
+
+TRACE ID: e0c5b352baebc624ac5649c2589cd8af
+total de spans: 2 | serviços no trace: poroelasticidade-3d, poroelasticidade-3d-worker
+
+span 1 (RAIZ) — 'apply_async/solver.run_fenicsx'
+  serviço     : poroelasticidade-3d          (API backend, durante o POST /solver/run)
+  scope       : opentelemetry.instrumentation.celery
+  spanId      : 241aad8bd447f612             parentSpanId: (raiz)
+  offset      : +0.00 ms                     duração: 2.87 ms
+  atributos   : celery.action=apply_async, celery.task_name=solver.run_fenicsx,
+                messaging.message.id=6a5ddf8b-e18b-42b4-ac92-48c0360d48ff
+
+span 2 — 'run/solver.run_fenicsx'
+  serviço     : poroelasticidade-3d-worker   (execução FEniCSx no container worker)
+  scope       : opentelemetry.instrumentation.celery
+  spanId      : 8db06c18b4acfe61             parentSpanId: 241aad8bd447f612 (o span raiz)
+  offset      : +9.93 ms                     duração: 3825.17 ms
+  atributos   : celery.action=run, celery.state=SUCCESS,
+                celery.task_name=solver.run_fenicsx,
+                messaging.message.id=6a5ddf8b-e18b-42b4-ac92-48c0360d48ff,
+                celery.delivery_info={'exchange': '', 'routing_key': 'celery', ...}
+
+(Os spanIds acima estão em hexadecimal; a API OTLP/JSON do Tempo os retorna em
+base64 — JBqti9RH9hI= e jbBsGLSs/mE= — decodificados aqui para conferência com
+o campo spanID da busca, que já veio em hex: 8db06c18b4acfe61.)
+
+--------------------------------------------------------------------------------
+6. CONCLUSÃO
+--------------------------------------------------------------------------------
+O trace e0c5b352baebc624ac5649c2589cd8af comprova a propagação de contexto
+ponta a ponta: o span raiz é emitido pela API (serviço poroelasticidade-3d) no
+momento do dispatch Celery dentro do handler do POST /api/v1/solver/run; o span
+filho é emitido pelo worker (serviço poroelasticidade-3d-worker) ao consumir a
+MESMA mensagem (messaging.message.id idêntico: 6a5ddf8b-...) via broker Redis,
+com parentSpanId apontando para o span da API e estado final SUCCESS. A duração
+do span do worker (3825 ms) corresponde ao tempo real de solução do problema de
+Biot (50 passos, malha tet4 5x5x5) reportado pela aplicação (3.8 s).
+
+Observação (limitação conhecida): apenas a instrumentação Celery emite spans
+atualmente (opentelemetry.instrumentation.celery). Não há spans HTTP do
+FastAPI/ASGI no trace — o span do request HTTP em si não é criado. Isso não
+compromete a evidência (o vínculo API→worker está provado), mas seria uma
+melhoria futura instrumentar também o ASGI para incluir método/rota/status HTTP
+no mesmo trace. Nenhum código foi alterado nesta coleta.
+================================================================================

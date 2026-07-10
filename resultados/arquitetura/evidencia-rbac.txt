@@ -1,0 +1,240 @@
+================================================================================
+EVIDÊNCIA — RBAC COM KEYCLOAK (matriz de autorização por papel, auth LIGADA)
+================================================================================
+Data da coleta : 2026-07-10 (02:21–02:26 UTC)
+Ambiente       : docker compose na distro WSL2 'poro3d' (stack completa no ar)
+Backend        : http://localhost:8000  (KEYCLOAK_ENABLED=true via docker-compose.auth.yml)
+Keycloak       : http://localhost:8080, realm 'poroelasticidade'
+Usuários teste : admin@test.com (Admin) / engineer@test.com (Engineer) /
+                 viewer@test.com (Viewer) — definidos em
+                 infra/docker/keycloak/realm-export.json
+Coletado por   : execução real dos comandos transcritos abaixo (nenhum código
+                 HTTP simulado; scripts auxiliares mantidos fora do repositório)
+
+Estado de auth confirmado antes da coleta:
+$ docker exec poroelasticidade-3d-backend-1 env | grep -i KEYCLOAK
+KEYCLOAK_CLIENT_ID=backend-api
+KEYCLOAK_CLIENT_SECRET=backend-api-secret-change-in-production
+KEYCLOAK_ENABLED=true
+KEYCLOAK_REALM=poroelasticidade
+KEYCLOAK_SERVER_URL=http://keycloak:8080
+
+--------------------------------------------------------------------------------
+1. OBTENÇÃO DOS TOKENS (password grant, client confidencial backend-api)
+--------------------------------------------------------------------------------
+O client 'backend-api' tem directAccessGrantsEnabled=true no realm-export.json,
+portanto o password grant foi usado diretamente (nenhuma alteração no Keycloak
+foi necessária). Comando usado para cada usuário:
+
+$ curl -s -X POST http://localhost:8080/realms/poroelasticidade/protocol/openid-connect/token \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    -d 'grant_type=password' \
+    -d 'client_id=backend-api' \
+    -d 'client_secret=backend-api-secret-change-in-production' \
+    -d 'username=<usuario>' -d 'password=<senha>' -d 'scope=openid'
+
+Resultado real:
+admin@test.com    -> token: 985 chars (prefixo eyJhbGciOiJSUzI1NiIsInR5c...)
+engineer@test.com -> token: 993 chars (prefixo eyJhbGciOiJSUzI1NiIsInR5c...)
+viewer@test.com   -> token: 987 chars (prefixo eyJhbGciOiJSUzI1NiIsInR5c...)
+
+Papéis presentes no JWT (claim realm_access.roles, payload decodificado do
+próprio token retornado):
+admin@test.com    -> {"roles": ["Admin"]}
+engineer@test.com -> {"roles": ["Engineer"]}
+viewer@test.com   -> {"roles": ["Viewer"]}
+
+(Observação: accessTokenLifespan do realm é 300 s; toda a matriz foi executada
+dentro dessa janela em uma única rodada de script.)
+
+--------------------------------------------------------------------------------
+2. MATRIZ RBAC — CÓDIGOS HTTP REAIS OBSERVADOS
+--------------------------------------------------------------------------------
+Regras no código: backend/src/shared/rbac.py (get_current_user → 401 sem/inválido
+token; require_role / require_any_role → 403 para papel insuficiente) aplicadas
+nos routers backend/src/api/routers/{simulations,solver,users,analytics}.py.
+
++------------------------------------------+-----------+--------+----------+-------+
+| Endpoint                                 | sem token | Viewer | Engineer | Admin |
++------------------------------------------+-----------+--------+----------+-------+
+| GET  /api/v1/me                          |    401    |  200   |   200    |  200  |
+| GET  /api/v1/simulations/                |    401    |  200   |   200    |  200  |
+| POST /api/v1/solver/run                  |    401    |  403   |   200    |  200  |
+| POST /api/v1/simulations/                |    401    |  403   |   201    |  201  |
+| DELETE /api/v1/simulations/{id}          |    401    |  403   |   204    |  204  |
+| GET  /api/v1/users            (só Admin) |    401    |  403   |   403    |  200  |
+| POST /api/v1/analytics/surrogates/train  |    401    |  403   |  202 ¹   | 409 ¹ |
++------------------------------------------+-----------+--------+----------+-------+
+¹ Na 1ª rodada o engineer recebeu 202 {"status":"accepted"} (treinamento de
+  surrogates iniciado de verdade) e o admin, chamando logo em seguida, recebeu
+  409 {"detail":"Training already running"}. Na 2ª rodada (transcrita abaixo,
+  após correção de infraestrutura descrita na seção 4) ambos receberam 409
+  porque o treinamento da 1ª rodada ainda estava em andamento. 409 é conflito
+  de estado de negócio — a requisição PASSOU pela autorização (não é 401/403),
+  que é o que esta matriz evidencia.
+
+Resultado conforme o esperado pelo RBAC do código em TODAS as células:
+  - sem token  → 401 "Missing authentication credentials" em tudo;
+  - Viewer     → 200 nos GET; 403 em todo POST/DELETE;
+  - Engineer   → tudo liberado exceto GET /api/v1/users (403, exclusivo Admin);
+  - Admin      → tudo liberado.
+
+--------------------------------------------------------------------------------
+3. TRANSCRIÇÃO DA RODADA COMPLETA (comandos e corpos reais)
+--------------------------------------------------------------------------------
+Forma geral de cada chamada (variando VERBO/CAMINHO/token/corpo):
+$ curl -s -o corpo.json -w '%{http_code}' -X <VERBO> http://localhost:8000<CAMINHO> \
+    [-H "Authorization: Bearer <TOKEN>"] [-H 'Content-Type: application/json' -d '<JSON>']
+
+== 2. IDENTIDADE: GET /api/v1/me com cada token ==
+--- sem token:
+HTTP 401 | GET /api/v1/me | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 200 | GET /api/v1/me | corpo: {"id":"1acc8d97-d333-4c26-8f3f-e7d2b60f634b","email":"viewer@test.com","full_name":"Keycloak User","is_active":true,"created_at":"2026-07-10T02:23:52.883255"}
+--- engineer:
+HTTP 200 | GET /api/v1/me | corpo: {"id":"b57357a3-f8b5-4053-b72f-98af26711fd1","email":"engineer@test.com","full_name":"Keycloak User","is_active":true,"created_at":"2026-07-10T02:23:52.952369"}
+--- admin:
+HTTP 200 | GET /api/v1/me | corpo: {"id":"5014fe7d-be08-49f8-826c-62c1face5efd","email":"admin@test.com","full_name":"Keycloak User","is_active":true,"created_at":"2026-07-10T02:23:53.001537"}
+
+== 3. LEITURA: GET /api/v1/simulations/ ==
+--- sem token:
+HTTP 401 | GET /api/v1/simulations/ | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 200 | GET /api/v1/simulations/ | corpo: {"items":[],"total":0,"offset":0,"limit":20}
+--- engineer:
+HTTP 200 | GET /api/v1/simulations/ | corpo: {"items":[],"total":0,"offset":0,"limit":20}
+--- admin:
+HTTP 200 | GET /api/v1/simulations/ | corpo: {"items":[],"total":0,"offset":0,"limit":20}
+
+== 4. EXECUÇÃO SOLVER: POST /api/v1/solver/run (Engineer/Admin) ==
+payload: {"geometry":{"length":1.0,"width":1.0,"height":1.0},"material":{},
+          "solver":{"total_time":2.0,"time_steps":10},"load_magnitude":1000000.0,
+          "element_type":"tet4"}
+--- sem token:
+HTTP 401 | POST /api/v1/solver/run | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 403 | POST /api/v1/solver/run | corpo: {"detail":"One of [admin, engineer] roles required. Your role: 'viewer'."}
+--- engineer:
+HTTP 200 | POST /api/v1/solver/run | corpo: {"simulation_id":"fem-1783650233972","status":"running","solver_type":"fenicsx_biot"}
+--- admin:
+HTTP 200 | POST /api/v1/solver/run | corpo: {"simulation_id":"fem-1783650234302","status":"running","solver_type":"fenicsx_biot"}
+
+== 5. CRIAÇÃO: POST /api/v1/simulations/ (Engineer/Admin) ==
+payload: {"name":"rbac-evidencia-temp","description":"criada apenas para evidenciar DELETE",
+          "material":{"youngs_modulus":14.4e9,"poisson_ratio":0.2,"permeability":1.9e-13,
+          "porosity":0.2,"biot_coefficient":0.79},"mesh":{"mesh_type":"hexahedral",
+          "dimensions":[1.0,1.0,1.0],"divisions":[3,3,3]},
+          "time":{"total_time":10.0,"time_step":1.0}}
+--- sem token:
+HTTP 401 | POST /api/v1/simulations/ | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 403 | POST /api/v1/simulations/ | corpo: {"detail":"One of [admin, engineer] roles required. Your role: 'viewer'."}
+--- engineer (cria sim A):
+HTTP 201 | POST /api/v1/simulations/ | id criado: 119662ef-6580-47a5-adce-1ddb484d671e
+--- admin (cria sim B):
+HTTP 201 | POST /api/v1/simulations/ | id criado: 5fce11c2-d15a-4b8a-95c2-7983340a491b
+
+== 6. DELETE /api/v1/simulations/{id} (Engineer/Admin) ==
+--- sem token (sim A=119662ef-6580-47a5-adce-1ddb484d671e):
+HTTP 401 | DELETE /api/v1/simulations/119662ef-6580-47a5-adce-1ddb484d671e | corpo: {"detail":"Missing authentication credentials"}
+--- viewer (sim A):
+HTTP 403 | DELETE /api/v1/simulations/119662ef-6580-47a5-adce-1ddb484d671e | corpo: {"detail":"One of [admin, engineer] roles required. Your role: 'viewer'."}
+--- engineer (sim A):
+HTTP 204 | DELETE /api/v1/simulations/119662ef-6580-47a5-adce-1ddb484d671e | corpo: <vazio>
+--- admin (sim B=5fce11c2-d15a-4b8a-95c2-7983340a491b):
+HTTP 204 | DELETE /api/v1/simulations/5fce11c2-d15a-4b8a-95c2-7983340a491b | corpo: <vazio>
+
+== 7. ADMINISTRAÇÃO: GET /api/v1/users (somente Admin) ==
+--- sem token:
+HTTP 401 | GET /api/v1/users | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 403 | GET /api/v1/users | corpo: {"detail":"Role 'admin' required. Your role: 'viewer'."}
+--- engineer:
+HTTP 403 | GET /api/v1/users | corpo: {"detail":"Role 'admin' required. Your role: 'engineer'."}
+--- admin:
+HTTP 200 | GET /api/v1/users | corpo: {"items":[{"id":"dev-user","email":"dev@localhost.dev","full_name":"Dev User","role":"admin","is_active":true}],"total":1,"offset":0,"limit":20}
+
+== 8. ANALYTICS PROTEGIDO: POST /api/v1/analytics/surrogates/train (Engineer/Admin) ==
+--- sem token:
+HTTP 401 | POST /api/v1/analytics/surrogates/train | corpo: {"detail":"Missing authentication credentials"}
+--- viewer:
+HTTP 403 | POST /api/v1/analytics/surrogates/train | corpo: {"detail":"One of [admin, engineer] roles required. Your role: 'viewer'."}
+--- engineer (1ª rodada, 02:22 UTC):
+HTTP 202 | POST /api/v1/analytics/surrogates/train | corpo: {"status":"accepted","message":"Training started"}
+--- admin (1ª rodada, logo em seguida):
+HTTP 409 | POST /api/v1/analytics/surrogates/train | corpo: {"detail":"Training already running"}
+--- engineer (2ª rodada, 02:24 UTC — treinamento anterior ainda em andamento):
+HTTP 409 | POST /api/v1/analytics/surrogates/train | corpo: {"detail":"Training already running"}
+--- admin (2ª rodada):
+HTTP 409 | POST /api/v1/analytics/surrogates/train | corpo: {"detail":"Training already running"}
+
+--------------------------------------------------------------------------------
+4. DIVERGÊNCIA ENCONTRADA E CORRIGIDA (infraestrutura, não código de rotas)
+--------------------------------------------------------------------------------
+Na 1ª rodada da matriz (02:21 UTC), GET/POST /api/v1/simulations/ retornaram
+HTTP 500 para os três usuários autenticados (a camada RBAC funcionou: sem token
+seguiu 401 e viewer seguiu 403 no POST; o 500 ocorria DEPOIS da autorização):
+
+--- viewer:
+HTTP 500 | GET /api/v1/simulations/ | corpo: {"detail":"Internal server error."}
+
+Investigação nos logs do backend:
+$ docker logs poroelasticidade-3d-backend-1 --since 10m | grep -i asyncpg
+UndefinedTableError: relation "simulations" does not exist
+
+Causa raiz: o banco poroelastic3d só tinha as tabelas 'projects' e 'users' —
+as migrações Alembic nunca haviam sido aplicadas neste ambiente:
+$ docker exec poroelasticidade-3d-postgres-1 psql -U poroelastic -d poroelastic3d -c '\dt'
+ public | projects | table | poroelastic
+ public | users    | table | poroelastic
+
+Correção aplicada (operação de infraestrutura dentro do container, NENHUM
+arquivo de código alterado):
+$ docker exec -w /app poroelasticidade-3d-backend-1 alembic upgrade head
+Running upgrade  -> 001_domain_events, Create domain_events table...
+Running upgrade 001_domain_events -> a1b2c3d4e5f6, Create api_keys table.
+Running upgrade a1b2c3d4e5f6 -> b2c3d4e5f6a7, Create audit_log table.
+Running upgrade 001_domain_events -> 002_simulations, Create simulations table...
+Running upgrade 002_simulations, b2c3d4e5f6a7 -> c4cebf2d941a, merge...
+Running upgrade c4cebf2d941a -> 20260709_001, Create training_candidates table...
+
+Após a migração, a 2ª rodada completa da matriz (seção 3 acima) produziu todos
+os códigos esperados (200/201/204). Recomendação registrada: incluir
+'alembic upgrade head' no bootstrap do ambiente (ex.: entrypoint ou make).
+
+Observação adicional (não bloqueante): GET /api/v1/users como Admin lista
+apenas o usuário 'dev-user' (total=1), embora os três usuários Keycloak tenham
+sido sincronizados na tabela local (ids exibidos no GET /me). Não é falha de
+RBAC (o 200 exclusivo do Admin está evidenciado); fica registrado como
+observação de completude da listagem para investigação futura.
+
+--------------------------------------------------------------------------------
+5. FLIP FINAL — AUTH DESLIGADA PARA A FASE DE SCREENSHOTS
+--------------------------------------------------------------------------------
+Racional: o RBAC foi evidenciado acima com a autenticação LIGADA (overlay
+docker-compose.auth.yml). Para a fase de capturas de tela a plataforma deve
+ficar navegável sem login; portanto o backend foi recriado SEM o overlay de
+auth, voltando ao padrão KEYCLOAK_ENABLED=false (modo dev com usuário Admin
+sintético, conforme backend/src/shared/rbac.py::_dev_user).
+
+$ cd /mnt/d/Projetos/Poroelasticidade-3D && docker compose up -d backend
+ Container poroelasticidade-3d-backend-1 Starting
+ Container poroelasticidade-3d-backend-1 Started
+
+Verificação pós-flip (02:26 UTC):
+$ docker exec poroelasticidade-3d-backend-1 env | grep -i KEYCLOAK_ENABLED
+KEYCLOAK_ENABLED=false
+
+$ curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/v1/health
+200
+
+$ curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/v1/simulations/   # SEM token
+200
+
+$ curl -s http://localhost:8000/api/v1/simulations/   # SEM token
+{"items":[],"total":0,"offset":0,"limit":20}
+
+Plataforma aberta e saudável para a fase de screenshots. Os demais serviços da
+stack (Keycloak inclusive) permaneceram no ar; apenas a variável de ambiente do
+backend foi revertida ao padrão do docker-compose.yml.
+================================================================================

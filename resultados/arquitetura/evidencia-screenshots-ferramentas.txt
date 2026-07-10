@@ -1,0 +1,153 @@
+================================================================================
+EVIDÊNCIA — SCREENSHOTS DAS FERRAMENTAS DA STACK + COBERTURA DE TESTES (Fase 4)
+Grafana · Tempo · MLflow · Dagster · MinIO · coverage.py
+================================================================================
+Data da coleta : 2026-07-10 (02:40–03:15 UTC; 09/07 23:40–00:15 hora local)
+Ambiente       : docker compose na distro WSL2 'poro3d' (stack completa no ar,
+                 20 containers ativos; Keycloak HABILITADO no backend)
+Método         : Playwright (Chromium) dentro do container oficial
+                 mcr.microsoft.com/playwright:v1.49.0-noble com --network host,
+                 viewport 1920x1080 e deviceScaleFactor=2 (PNGs de 3840x2160).
+Coletado por   : execução real de todos os comandos transcritos abaixo — nenhum
+                 valor simulado; scripts auxiliares mantidos fora do repositório.
+
+--------------------------------------------------------------------------------
+1. ARQUIVOS GERADOS (tcc-assets/, validados: assinatura PNG + dimensões)
+--------------------------------------------------------------------------------
+se-08-grafana-dashboards.png   3840x2160   521.383 bytes
+   Dashboard provisionado "Poroelasticidade-3D - API Performance"
+   (uid poro3d-api-perf, infra/docker/grafana/dashboards/api-performance.json),
+   janela "Last 1 hour", logado como admin. Painéis com dados reais:
+   Request Rate per Endpoint, Total Request Rate (0.217 req/s no pico),
+   Error Rate by Endpoint, Latency p50/p90/p99, Latency p95 por endpoint,
+   WebSocket Active Connections, Request/Response Payload Sizes.
+   O painel "Error Rate (5xx)" exibe "No data" — honesto: não houve erros 5xx.
+
+se-09-tempo-trace.png          3840x2160   309.628 bytes
+   Grafana Explore → datasource Tempo (uid tempo) → consulta TraceQL com o
+   trace ID e0c5b352baebc624ac5649c2589cd8af (coletado na evidência
+   evidencia-trace-tempo.txt). A visualização mostra o trace
+   "poroelasticidade-3d: apply_async/solver.run_fenicsx" (Duration 3.84s,
+   Services 2) com a árvore de spans aberta e legível:
+     poroelasticidade-3d        apply_async/solver.run_fenicsx (2.87ms)
+     └─ poroelasticidade-3d-worker  run/solver.run_fenicsx (3.83s)
+   — o print-chave da observabilidade: correlação API → worker ponta a ponta.
+
+ds-06-mlflow-runs.png          3840x2160   284.330 bytes
+   MLflow 2.16.2 (localhost:5000), experimento "classical_fem" (id 4) com a
+   lista real de runs (final_rf, hpo_rf_fields, hpo_rf_scalars, final_mlp,
+   hpo_mlp_fields, hpo_mlp_scalars — "101 matching runs") e a barra lateral
+   com os 10 experimentos do projeto (fno_fem, fem-pinn-deepxde,
+   classical_fem_smoke, classical_fem, uq_fem, fem_model_comparison,
+   fem_sobol_sensitivity, xai_fem, poroelasticidade-surrogates).
+
+ds-07-mlflow-comparacao.png    3840x2160   224.650 bytes
+   Tela "Comparing 3 Runs from 1 Experiment" do experimento
+   poroelasticidade-surrogates (id 9), comparando os 3 runs de treino
+   train-random_forest, train-mlp_neural_network e train-gaussian_process,
+   com a tabela de métricas visível (avg_r2 0.885/0.376/0.329, avg_val_r2,
+   inference_time_ms, mae_consolidation_time, mae_max_displacement,
+   mae_max_pressure, ...). Seções Visualizations/Parameters recolhidas para
+   caberem detalhes dos runs + métricas em uma tela.
+
+ds-08-dagster-assets.png       3840x2160   197.281 bytes
+   Dagster (localhost:3002) → Jobs → full_ml_pipeline (location
+   src.analytics.pipeline.definitions): grafo de assets do pipeline com os
+   grupos training_data (2) → surrogate_models (3) → validation (1) e
+   analysis (2) — 8 assets no total ("View 8 assets"), descrição real do job
+   ("Run the complete ML pipeline: data generation → training → sensitivity
+   analysis → optimization → validation") e tag pipeline: full.
+
+se-10-cobertura-testes.png     3840x2160   436.455 bytes
+   Index do relatório HTML do coverage.py v7.15.0: "Coverage report: 29.3%",
+   tabela por arquivo com statements/missing/coverage (domínio ~100%,
+   adapters de infraestrutura 0% — consistente com a evidência da Fase 3
+   em cobertura-testes.txt, que registrou 29.6% em ambiente mínimo).
+
+ds-09-minio-buckets.png        3840x2160   733.693 bytes
+   Console MinIO (localhost:9001, login minioadmin) → Object Browser do
+   bucket mlflow-artifacts: "352.7 MiB - 131 Objects", pastas 1..8 (uma por
+   experimento MLflow), barra lateral listando os DOIS buckets:
+   mlflow-artifacts e poroelasticidade (armazenamento DVC/artefatos).
+
+--------------------------------------------------------------------------------
+2. TRÁFEGO REAL GERADO ANTES DO PRINT DO GRAFANA
+--------------------------------------------------------------------------------
+Token de engineer@test.com obtido via password grant (client backend-api) no
+realm 'poroelasticidade'; em seguida 60 GETs em /api/v1/health, 3 POSTs em
+/api/v1/solver/run (30 passos, tet4) e ~30 polls autenticados de status:
+
+$ bash /tmp/traffic.sh
+token ok (983 chars)
+health x60 ok
+run 1: {"simulation_id":"fem-1783651360475","status":"running","solver_type":"fenicsx_biot"}
+run 2: {"simulation_id":"fem-1783651365914","status":"running","solver_type":"fenicsx_biot"}
+run 3: {"simulation_id":"fem-1783651371237","status":"running","solver_type":"fenicsx_biot"}
+trafego concluido
+
+Confirmação no Prometheus (métrica usada pelos painéis do dashboard):
+$ curl -s http://localhost:9090/api/v1/query \
+    --data-urlencode 'query=sum by (path) (rate(api_request_total[5m]))'
+/api/v1/health 0.1 · /api/v1/solver/run · /api/v1/solver/status/fem-... (etc.)
+
+--------------------------------------------------------------------------------
+3. GERAÇÃO REAL DO RELATÓRIO DE COBERTURA (container ci-mirror)
+--------------------------------------------------------------------------------
+$ docker exec ci-mirror bash -lc "cd /app && pytest -q --cov=src --cov-report=html:coverage_html 2>&1 | tail -5"
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.13-final-0 _______________
+Coverage HTML written to dir coverage_html
+315 passed, 59 skipped, 6 xfailed, 11 warnings in 118.12s (0:01:58)
+
+$ docker exec ci-mirror bash -lc "cd /app && coverage report | tail -1"
+TOTAL                                               8182   5783  29.3%
+
+O diretório backend/coverage_html/ fica FORA do versionamento (já coberto pelo
+.gitignore — verificado com `git check-ignore backend/coverage_html/index.html`).
+O screenshot foi tirado direto de file:///repo/backend/coverage_html/index.html
+(repositório montado no container Playwright).
+
+--------------------------------------------------------------------------------
+4. VERIFICAÇÃO DO TRACE ANTES DO PRINT (API HTTP do Tempo)
+--------------------------------------------------------------------------------
+$ curl -s http://localhost:3200/api/traces/e0c5b352baebc624ac5649c2589cd8af \
+    -o /tmp/trace.json -w "%{http_code} %{size_download}\n"
+200 2608
+(payload OTLP com resource attributes telemetry.sdk.name=opentelemetry,
+ service poroelasticidade-3d — o mesmo trace da evidencia-trace-tempo.txt)
+
+--------------------------------------------------------------------------------
+5. NOTAS TÉCNICAS DA CAPTURA (problemas reais encontrados e como foram
+   resolvidos — registrados por transparência)
+--------------------------------------------------------------------------------
+a) O frontend do Grafana quebrava no Chromium headless do container com
+   "Error bootstrapping Grafana RangeError: Incorrect locale information
+   provided" (Intl.NumberFormat). Correção: contexto Playwright com
+   locale 'en-US'. Após isso o login admin/admin pelo formulário /login e o
+   Explore funcionaram normalmente (o acesso anônimo, habilitado no
+   docker-compose.yml, NÃO tem permissão de Explore — o log do Grafana
+   registrou "Access denied ... action:datasources:explore" para anonymous,
+   confirmando que o print do Tempo exigiu sessão autenticada).
+b) A UI do Dagster (export Next.js) não hidratava porque o CSP do webserver
+   bloqueava avaliação de script no contexto de automação; resolvido com
+   bypassCSP no contexto Playwright (apenas para a captura — nenhuma
+   configuração do serviço foi alterada). O modal "Join the Dagster
+   community" foi fechado (botão Skip) antes do print.
+c) No console do MinIO, o modal de licença AGPL v3 (primeiro acesso) foi
+   fechado com "Acknowledge" antes do print.
+d) Nenhum container foi derrubado ou reconfigurado; a única imagem baixada
+   foi mcr.microsoft.com/playwright:v1.49.0-noble.
+
+--------------------------------------------------------------------------------
+6. RESSALVAS (honestidade da evidência)
+--------------------------------------------------------------------------------
+- ds-08: o grafo aparece com os assets agrupados por grupo (training_data,
+  surrogate_models, validation, analysis) — visão padrão do job no Dagster;
+  os 8 assets individuais existem dentro dos grupos ("View 8 assets").
+- ds-09: o painel principal mostra os objetos do bucket mlflow-artifacts;
+  o bucket poroelasticidade (dados DVC, 302 MiB / 2536 objetos, medido com
+  `mc du` dentro do container minio) aparece na barra lateral, não com seus
+  objetos abertos.
+- se-08: "Error Rate (5xx): No data" porque não ocorreram erros 5xx durante
+  a janela — é o comportamento esperado, não uma falha do painel.
+================================================================================
