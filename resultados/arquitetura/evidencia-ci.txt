@@ -1,0 +1,147 @@
+﻿Evidencia das execucoes do pipeline CI (GitHub Actions) — Fase 3
+=================================================================
+Data da coleta: 2026-07-10 (gh run view, repositorio luisgpicolo/Poroelasticidade-3D)
+Workflow: .github/workflows/ci.yml (gatilhos: push e pull_request)
+
+Observacao de condicao de gatilho (ci.yml):
+- "Coverage PR Comment" executa apenas em pull requests
+  (if: github.event_name == 'pull_request') — ignorado em execucoes de push.
+- "CodeQL Analysis" executa apenas em repositorio publico
+  (if: !github.event.repository.private) — ignorado no repositorio privado.
+Nas duas execucoes abaixo, as demais verificacoes da Tabela 4 do TCC
+(lint backend em 2 versoes, testes backend em 2 versoes, lint e testes de
+frontend, Trivy backend+frontend, Snyk e License Compliance) concluiram
+com sucesso ("<check>" na saida do gh).
+
+===== gh run view 29035060868 =====
+
+✓ main CI · 29035060868
+Triggered via push about 1 day ago
+
+JOBS
+✓ Frontend Test in 49s (ID 86177724953)
+✓ Backend Test (Python 3.11) in 2m12s (ID 86177724975)
+✓ License Compliance in 1m35s (ID 86177725007)
+✓ Frontend Lint in 56s (ID 86177725008)
+✓ Trivy Container Scan (./backend, backend, ./backend/Dockerfile) in 5m24s (ID 86177725027)
+✓ Snyk Dependency Scan in 50s (ID 86177725029)
+✓ Trivy Container Scan (./frontend, frontend, ./frontend/Dockerfile) in 32s (ID 86177725030)
+✓ Backend Lint (3.12) in 1m46s (ID 86177725042)
+✓ Backend Test (Python 3.12) in 2m26s (ID 86177725109)
+✓ Backend Lint (3.11) in 1m31s (ID 86177725201)
+- CodeQL Analysis in 0s (ID 86177725734)
+- Coverage PR Comment in 0s (ID 86178266252)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Frontend Test: .github#2
+
+! No files were found with the provided path: frontend/coverage/. No artifacts will be uploaded.
+Frontend Test: .github#13
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Test (Python 3.11): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+License Compliance: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Frontend Lint: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, docker/build-push-action@v6, docker/setup-buildx-action@v3. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Trivy Container Scan (./backend, backend, ./backend/Dockerfile): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Snyk Dependency Scan: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, docker/build-push-action@v6, docker/setup-buildx-action@v3. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Trivy Container Scan (./frontend, frontend, ./frontend/Dockerfile): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Lint (3.12): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Test (Python 3.12): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Lint (3.11): .github#2
+
+
+ARTIFACTS
+luisgpicolo~Poroelasticidade-3D~N9O1I0.dockerbuild
+backend-benchmarks-py3.12
+backend-coverage-py3.12
+backend-benchmarks-py3.11
+backend-coverage-py3.11
+license-reports
+luisgpicolo~Poroelasticidade-3D~YNTJUZ.dockerbuild
+
+For more information about a job, try: gh run view --job=<job-id>
+View this run on GitHub: https://github.com/luisgpicolo/Poroelasticidade-3D/actions/runs/29035060868
+
+===== gh run view 29062760974 =====
+
+✓ main CI · 29062760974
+Triggered via push about 15 hours ago
+
+JOBS
+✓ Frontend Test in 49s (ID 86267933335)
+✓ Backend Lint (3.11) in 1m48s (ID 86267933343)
+✓ License Compliance in 1m41s (ID 86267933345)
+✓ Backend Lint (3.12) in 1m49s (ID 86267933350)
+✓ Trivy Container Scan (./frontend, frontend, ./frontend/Dockerfile) in 3m7s (ID 86267933356)
+✓ Snyk Dependency Scan in 53s (ID 86267933360)
+✓ Trivy Container Scan (./backend, backend, ./backend/Dockerfile) in 2m40s (ID 86267933363)
+✓ Backend Test (Python 3.11) in 2m25s (ID 86267933366)
+✓ Frontend Lint in 52s (ID 86267933372)
+✓ Backend Test (Python 3.12) in 2m8s (ID 86267933385)
+- CodeQL Analysis in 0s (ID 86267934022)
+- Coverage PR Comment (ID 86268214918)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Frontend Test: .github#2
+
+! No files were found with the provided path: frontend/coverage/. No artifacts will be uploaded.
+Frontend Test: .github#13
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Lint (3.11): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+License Compliance: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Lint (3.12): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, docker/build-push-action@v6, docker/setup-buildx-action@v3. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Trivy Container Scan (./frontend, frontend, ./frontend/Dockerfile): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Snyk Dependency Scan: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, docker/build-push-action@v6, docker/setup-buildx-action@v3. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Trivy Container Scan (./backend, backend, ./backend/Dockerfile): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Test (Python 3.11): .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Frontend Lint: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Backend Test (Python 3.12): .github#2
+
+
+ARTIFACTS
+luisgpicolo~Poroelasticidade-3D~XLXV3T.dockerbuild
+luisgpicolo~Poroelasticidade-3D~PCAPLQ.dockerbuild
+backend-benchmarks-py3.11
+backend-coverage-py3.11
+backend-benchmarks-py3.12
+backend-coverage-py3.12
+license-reports
+
+For more information about a job, try: gh run view --job=<job-id>
+View this run on GitHub: https://github.com/luisgpicolo/Poroelasticidade-3D/actions/runs/29062760974
+

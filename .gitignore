@@ -140,3 +140,20 @@ backend/solver/results/
 # MLflow local fallback (canonical tracking is the compose server)
 mlflow.db
 mlruns/
+
+# =========================
+# Video de lancamento (video/)
+# =========================
+# Os quadros intermediarios vivem FORA do repositorio, em D:\Temp\poro3d-video
+# (frames/, montagem/, fonts/, capas/). Estas regras sao uma rede de seguranca:
+# se alguem rodar um gerador sem PORO3D_QUADROS/PORO3D_TRAB, os milhares de PNG
+# nao entram no controle de versao. Os MP4 de video/assets/** e os entregaveis
+# de video/*.mp4 CONTINUAM versionados de proposito.
+video/frames/
+video/montagem/
+video/fonts/
+video/capas/
+video/scripts/frames/
+video/scripts/__pycache__/
+video/**/quadro_*.png
+video/**/q_[0-9][0-9][0-9][0-9][0-9].png
