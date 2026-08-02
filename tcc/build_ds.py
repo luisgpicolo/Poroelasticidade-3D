@@ -4,7 +4,7 @@ build_ds.py — Geração idempotente do TCC de Data Science e Analytics (Poro3D
 
 Parte SEMPRE de uma cópia fresca do template oficial USP/Esalq
 ('Template TCC - Implementação de Algoritmo(s) de Machine Learning') e produz
-tcc/TCC_Data_Science_WORKING.docx. Também renderiza a figura do pipeline
+tcc/TCC_Data_Science.docx. Também renderiza a figura do pipeline
 (tcc-assets/ds-00-pipeline.png). Todos os números vêm dos JSONs de resultados
 do repositório (fontes primárias citadas nos comentários). As figuras de
 dados usam as re-renderizações com vírgula decimal de tcc-assets/renders/
@@ -27,7 +27,7 @@ import re
 REPO = Path(r"D:\Projetos\Poroelasticidade-3D")
 TPL = Path(r"D:\Downloads\DOCS TCC FINAL") / (
     "Template TCC - Implementação de Algoritmo(s) de Machine Learning (251, 252).docx")
-OUT = REPO / "tcc" / "TCC_Data_Science_WORKING.docx"
+OUT = REPO / "tcc" / "TCC_Data_Science.docx"
 ASSETS = REPO / "tcc-assets"
 RENDERS = ASSETS / "renders"
 RES = REPO / "resultados"

@@ -3,7 +3,7 @@
 
 Idempotente: SEMPRE parte de uma copia fresca do template oficial
 ('D:/Downloads/DOCS TCC FINAL/Template TCC_PT (251, 252).docx') e produz
-'tcc/TCC_Engenharia_de_Software_WORKING.docx'.
+'tcc/TCC_Engenharia_de_Software.docx'.
 
 Figuras: tcc-assets/renders/*.png (re-renders com virgula decimal, manifest em
 tcc-assets/renders/manifest.json) + screenshots de UI em tcc-assets/*.png.
@@ -22,7 +22,7 @@ from docx.shared import Cm, Pt
 
 TEMPLATE = r"D:\Downloads\DOCS TCC FINAL\Template TCC_PT (251, 252).docx"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(REPO, "tcc", "TCC_Engenharia_de_Software_WORKING.docx")
+OUT = os.path.join(REPO, "tcc", "TCC_Engenharia_de_Software.docx")
 ASSETS = os.path.join(REPO, "tcc-assets")
 RENDERS = os.path.join(ASSETS, "renders")
 RES = os.path.join(REPO, "resultados")
