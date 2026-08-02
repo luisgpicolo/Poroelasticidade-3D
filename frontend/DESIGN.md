@@ -26,6 +26,14 @@ e o rigor tipográfico de ferramentas como o Blender. Fundo preto verdadeiro
 **Proibido:** indigo/violeta `#6366f1`/`#5b5bd6` (era o default de IA), gradientes
 arco-íris em dados, cores fora dos tokens.
 
+**Exceção de SÉRIE DE DADOS (segunda e última permitida fora dos tokens):** gráficos
+estáticos e de vídeo que precisem de mais de duas séries usam, como terceira e quarta
+cores, rosa `#f472b6` e zinco `#e4e4e7`. Motivo: três benchmarks (Terzaghi/Mandel/Cryer)
+e quatro perfis de `Tv` não cabem em teal + âmbar sem perder discriminabilidade, e
+dessaturar o teal produziria duas séries quase idênticas. Vale **só para séries de
+gráfico** — nunca para cromo, componentes ou destaque de marca. Fonte única:
+`SERIES` em `video/scripts/estilo_video.py`; registro em `video/roteiro.md`.
+
 ## 3. Tipografia (via `next/font` em `layout.tsx`)
 
 - **Space Grotesk** (`--font-sans`) — UI, títulos. Voz técnico-geométrica.

@@ -105,7 +105,7 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
       fluid_viscosity: 2e-5,
     },
     description:
-      "Um dos maiores campos de gás do mundo, no arenito Slochteren (~2875 m). Modelado como uma caixa de ~30×30 km e 200 m de espessura média (área real ~900 km²), com pressão inicial ~35 MPa.",
+      "Um dos maiores campos de gás do mundo, no arenito Slochteren (~2875 m). Modelado como uma caixa de 35,8 × 46,3 km e 219 m de espessura média — o envelope do contorno do campo (TNO/Zenodo), cuja área produtiva é ~900 km². Pressão inicial ~35 MPa.",
     poroelasticRelevance:
       "Caso clássico mundial de poroelasticidade: a produção reduziu a pressão de poros de ~35 para ~7-9.5 MPa em ~55 anos, aumentando a tensão efetiva e compactando o arenito — gerando subsidência e sismicidade induzida. Referência para simuladores de consolidação de Biot.",
     dataConfidence:
