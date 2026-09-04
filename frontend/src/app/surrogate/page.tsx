@@ -28,8 +28,12 @@ import {
   Sliders,
 } from "lucide-react";
 import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
-import { gridProps, axisProps, crosshairCursor, barCursor } from "@/components/charts/theme";
+import { gridProps, axisProps, crosshairCursor, barCursor, seriesColor } from "@/components/charts/theme";
 import { Button } from "@/components/ui/button";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { MicroLabel } from "@/components/ui/hud";
+import { useStageIntent } from "@/hooks/use-stage-intent";
+import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -81,18 +85,20 @@ interface PredictionResult {
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
-const mono = "var(--font-mono, monospace)";
-
 const MODEL_LABELS: Record<string, string> = {
   gaussian_process: "Gaussian Process",
   mlp_neural_network: "MLP Neural Net",
   random_forest: "Random Forest",
 };
 
+/** Cor por modelo — estável por nome (não por posição no objeto vindo do
+ * backend) para que o mesmo modelo tenha sempre a mesma cor na tabela, no
+ * scatter e nas barras. Sempre a partir de SERIES/seriesColor (tema
+ * compartilhado), nunca hex à mão. */
 const MODEL_COLORS: Record<string, string> = {
-  gaussian_process: "var(--accent-primary, #2dd4bf)",
-  mlp_neural_network: "var(--status-warning, #fbbf24)",
-  random_forest: "var(--status-success, #34d399)",
+  gaussian_process: seriesColor(0),
+  mlp_neural_network: seriesColor(1),
+  random_forest: seriesColor(2),
 };
 
 const TARGET_LABELS: Record<string, string> = {
@@ -114,7 +120,7 @@ const PARAM_CONFIG = [
 /* ------------------------------------------------------------------ */
 
 function fmt(v: number | undefined | null, digits = 4): string {
-  if (v == null || isNaN(v)) return "--";
+  if (v == null || isNaN(v)) return "—";
   if (Math.abs(v) < 0.001 || Math.abs(v) > 1e6) return v.toExponential(digits);
   return v.toFixed(digits);
 }
@@ -136,23 +142,42 @@ function r2Color(score: number): string {
 
 function Card({
   children,
+  className,
   style,
 }: {
   children: React.ReactNode;
+  className?: string;
   style?: React.CSSProperties;
 }) {
   return (
     <div
-      style={{
-        background: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 10,
-        padding: 20,
-        ...style,
-      }}
+      className={cn("rounded-[10px] border border-subtle bg-surface p-5", className)}
+      style={style}
     >
       {children}
     </div>
+  );
+}
+
+function CardTitle({
+  icon: Icon,
+  children,
+  size = 14,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  children: React.ReactNode;
+  size?: 14 | 16;
+}) {
+  return (
+    <h3
+      className={cn(
+        "mb-3.5 flex items-center gap-2 font-semibold text-primary",
+        size === 16 ? "text-[16px]" : "text-[14px]"
+      )}
+    >
+      <Icon size={size === 16 ? 18 : 16} className="text-accent" />
+      {children}
+    </h3>
   );
 }
 
@@ -167,33 +192,73 @@ function Badge({
 }) {
   return (
     <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 4,
-        fontSize: 11,
-        fontWeight: 700,
-        padding: "3px 8px",
-        borderRadius: 4,
-        background: background ?? "rgba(52, 211, 153, 0.15)",
-        color,
-        letterSpacing: "0.02em",
-      }}
+      className="inline-flex items-center gap-1 rounded px-2 py-[3px] text-[11px] font-bold tracking-[0.02em]"
+      style={{ background: background ?? "rgba(52, 211, 153, 0.15)", color }}
     >
       {children}
     </span>
   );
 }
 
+/** Célula de tabela — alinhamento padrão à direita (dados numéricos);
+ * `left` para nome/rótulo. Mesmo padrão de /optimization (Histórico de
+ * Trials), para as colunas do cabeçalho e do corpo virem do MESMO sistema
+ * de larguras em vez de uma tabela nativa por cima de um grid CSS solto
+ * dentro de um único <td colSpan>. */
+const thClass =
+  "whitespace-nowrap px-2 py-2 text-right text-[10px] font-medium tracking-[0.05em] text-tertiary uppercase";
+const thLeftClass = cn(thClass, "text-left");
+const tdClass =
+  "whitespace-nowrap px-2 py-2 text-right font-mono text-[13px] tabular-nums";
+const tdLeftClass = cn(tdClass, "text-left font-sans");
+
+/** Uma caixa "rótulo → valor" no detalhe expandido de um modelo. */
+function MetricBox({
+  label,
+  value,
+  valueClassName,
+}: {
+  label: string;
+  value: React.ReactNode;
+  valueClassName?: string;
+}) {
+  return (
+    <div className="rounded-md border border-subtle bg-surface px-3 py-2.5">
+      <div className="mb-1">
+        <MicroLabel>{label}</MicroLabel>
+      </div>
+      <span className={cn("font-mono text-[16px] font-semibold text-primary", valueClassName)}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+/** Slider de parâmetro — thumb custom via variantes arbitrárias do
+ * Tailwind (equivalente ao antigo <style>input[type=range]…</style>, mas
+ * sem folha de estilo global própria da rota). */
+const rangeInputClassName = cn(
+  "h-1 w-full appearance-none rounded-sm bg-elevated outline-none",
+  "accent-[var(--accent-primary)]",
+  "[&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none",
+  "[&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:rounded-full",
+  "[&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-surface [&::-webkit-slider-thumb]:bg-accent",
+  "[&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:cursor-pointer",
+  "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-surface [&::-moz-range-thumb]:bg-accent"
+);
+
 /* ------------------------------------------------------------------ */
 /*  Main Page                                                          */
 /* ------------------------------------------------------------------ */
 
 export default function SurrogatePage() {
+  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
+
   const [expandedModel, setExpandedModel] = useState<string | null>(null);
   const [expandedHelp, setExpandedHelp] = useState(false);
   const [results, setResults] = useState<SurrogateResults | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMsg, setProgressMsg] = useState("");
@@ -236,11 +301,15 @@ export default function SurrogatePage() {
             },
           };
           setResults(safe);
-          setError(null);
+          setLoadError(null);
         }
+      } else if (res.status >= 500) {
+        // Canal honestamente indisponível — nunca mostrar "sem resultados"
+        // quando na verdade o backend não respondeu.
+        setLoadError(`Canal indisponível (${res.status}).`);
       }
     } catch {
-      // ignore
+      setLoadError("Não foi possível contatar o serviço de modelos surrogate.");
     } finally {
       setLoading(false);
     }
@@ -374,52 +443,39 @@ export default function SurrogatePage() {
 
   return (
     <ErrorBoundary name="Surrogate Modeling">
-    <div
-      style={{
-        padding: 24,
-        maxWidth: 1400,
-        margin: "0 auto",
-        display: "flex",
-        flexDirection: "column",
-        gap: 24,
-        color: "var(--text-primary)",
-        minHeight: "100%",
-        overflowY: "auto",
-      }}
-    >
-      {/* ── Header ── */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <BrainCircuit size={28} style={{ color: "var(--accent-primary)" }} />
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, letterSpacing: "-0.02em" }}>
-            Modelo Surrogate (Machine Learning)
-          </h1>
-          <p style={{ fontSize: 13, color: "var(--text-tertiary)", margin: "4px 0 0" }}>
-            Treinamento e comparação de modelos surrogate para substituir simulações FEM
-          </p>
+      <div className="mx-auto flex max-w-[1400px] flex-col gap-6 p-6 text-primary">
+        {/* ── Header ── */}
+        <div className="flex items-center gap-3">
+          <BrainCircuit size={28} className="text-accent" />
+          <div>
+            <h1 className="text-[22px] font-bold leading-tight tracking-[-0.02em]">
+              Modelo Surrogate (Machine Learning)
+            </h1>
+            <p className="mt-1 text-[13px] text-tertiary">
+              Treinamento e comparação de modelos surrogate para substituir simulações FEM
+            </p>
+          </div>
         </div>
-      </div>
 
-      {/* ── Educational explainer ── */}
-      <div>
+        {/* ── Educational explainer ── */}
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
           accentColor="var(--accent-primary, #2dd4bf)"
           detail={
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="flex flex-col gap-3">
               <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   Uma simulação FEM completa pode levar de minutos a horas. Modelos surrogate são &ldquo;cópias rápidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padrões: apos ver 100 exemplos de entrada&rarr;saída, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsão — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural clássica, mais rápida para previsão. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaço de Fourier — aprende operadores entre funções. PINN (Physics-Informed Neural Network): rede neural que respeita as equações da física durante o treinamento.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   R2 (coeficiente de determinação): quanto mais próximo de 1.0, melhor. Acima de 0.95 é excelente, acima de 0.90 é bom. MAE (erro absoluto médio): quanto menor, melhor. Speedup: quantas vezes mais rápido que o FEM original — valores acima de 1000x já são muito úteis.
                 </p>
               </DrilldownSection>
@@ -427,813 +483,558 @@ export default function SurrogatePage() {
           }
         >
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 12px",
-              borderRadius: 6,
-              backgroundColor: expandedHelp ? "rgba(45, 212, 191, 0.06)" : "transparent",
-              transition: "background-color 0.15s",
-            }}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-3 py-2.5 transition-colors",
+              expandedHelp ? "bg-accent-subtle" : "bg-transparent"
+            )}
           >
-            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            <span className="text-[13px] text-secondary">
               O que são modelos surrogate e por que são úteis
             </span>
-            <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
+            <span
+              className={cn(
+                "ml-auto text-[10px] text-tertiary transition-transform duration-200",
+                expandedHelp && "rotate-180"
+              )}
+            >
               &#9660;
             </span>
           </div>
         </Drilldown>
-      </div>
 
-      {/* ── Training controls ── */}
-      <Card>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <Button variant="primary" size="lg" onClick={startTraining} disabled={training}>
-            {training ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-            {training ? "Treinando..." : "Treinar Modelos"}
-          </Button>
+        {/* ── Training controls ── */}
+        <Card>
+          <div className="flex flex-wrap items-center gap-4">
+            <Button variant="primary" size="lg" onClick={startTraining} disabled={training}>
+              {training ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+              {training ? "Treinando..." : "Treinar Modelos"}
+            </Button>
 
-          {training && (
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 12,
-                  color: "var(--text-tertiary)",
-                  marginBottom: 4,
-                }}
-              >
-                <span>{progressMsg}</span>
-                <span style={{ fontFamily: mono, fontVariantNumeric: "tabular-nums" }}>{(progress ?? 0).toFixed(1)}%</span>
+            {training && (
+              <div className="min-w-[200px] flex-1">
+                <div className="mb-1 flex justify-between text-[12px] text-tertiary">
+                  <span>{progressMsg}</span>
+                  <span className="font-mono tabular-nums">{(progress ?? 0).toFixed(1)}%</span>
+                </div>
+                <div className="h-0.5 overflow-hidden bg-default">
+                  <div
+                    className="h-full bg-running transition-[width] duration-300 ease-out"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
               </div>
-              <div
-                style={{
-                  height: 2,
-                  background: "var(--border-default)",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${progress}%`,
-                    background: "var(--status-running, #22d3ee)",
-                    transition: "width 300ms ease",
-                  }}
-                />
-              </div>
-            </div>
-          )}
+            )}
 
-          {results && !training && (
-            <Badge color="var(--status-success, #34d399)">
-              <Trophy size={12} />
-              Treinamento concluído
-            </Badge>
+            {results && !training && (
+              <Badge color="var(--status-success, #34d399)">
+                <Trophy size={12} />
+                Treinamento concluído
+              </Badge>
+            )}
+          </div>
+          {error && (
+            <p className="mt-2 text-[13px] text-error">{error}</p>
           )}
-        </div>
-        {error && (
-          <p style={{ color: "var(--status-error, #f87171)", fontSize: 13, marginTop: 8 }}>{error}</p>
+        </Card>
+
+        {/* ── Results ── */}
+        {loading && !results && (
+          <div className="py-10 text-center text-tertiary">
+            <Loader2 size={24} className="mx-auto animate-spin" />
+            <p className="mt-2">Carregando resultados...</p>
+          </div>
         )}
-      </Card>
 
-      {/* ── Results ── */}
-      {loading && !results && (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--text-tertiary)" }}>
-          <Loader2 size={24} style={{ animation: "spin 1s linear infinite" }} />
-          <p style={{ marginTop: 8 }}>Carregando resultados...</p>
-        </div>
-      )}
+        {!loading && !results && loadError && (
+          <OfflineInstrument
+            resource="Modelos Surrogate"
+            message={loadError}
+            alternative="treine um novo lote com “Treinar Modelos” acima"
+          />
+        )}
 
-      {results && (
-        <>
-          {/* ── Two-column layout ── */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-            {/* ── LEFT: Model Comparison Table ── */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              <Card>
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
-                  <Activity size={16} style={{ color: "var(--accent-primary)" }} />
-                  Comparação de Modelos
-                </h3>
-                <div style={{ overflowX: "auto" }}>
-                  <table
-                    style={{
-                      width: "100%",
-                      borderCollapse: "collapse",
-                      fontSize: 13,
-                      fontFamily: mono,
-                    }}
-                  >
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                        <th style={{ textAlign: "left", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          Modelo
-                        </th>
-                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          R² (médio)
-                        </th>
-                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          MAE (médio)
-                        </th>
-                        <th style={{ textAlign: "right", padding: "8px 8px", color: "var(--text-tertiary)", fontWeight: 500, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                          Speedup
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(results.models ?? {}).map(([name, m]) => {
-                        const r2Vals = Object.values(m.r2 ?? {});
-                        const avgR2 =
-                          r2Vals.length > 0 ? r2Vals.reduce((a, b) => a + b, 0) / r2Vals.length : 0;
-                        const maeVals = Object.values(m.mae ?? {});
-                        const avgMAE =
-                          maeVals.length > 0 ? maeVals.reduce((a, b) => a + b, 0) / maeVals.length : 0;
-                        const rmseVals = Object.values(m.rmse ?? {});
-                        const avgRMSE =
-                          rmseVals.length > 0 ? rmseVals.reduce((a, b) => a + b, 0) / rmseVals.length : 0;
-                        const isBest = name === results.best_model;
+        {!loading && !results && !loadError && (
+          <div className="py-10 text-center text-[14px] text-tertiary">
+            Nenhum resultado disponível. Treine os modelos para visualizar a
+            comparação.
+          </div>
+        )}
 
-                        return (
-                          <tr key={name} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                            <td colSpan={4} style={{ padding: 0 }}>
-                              <Drilldown
-                                expanded={expandedModel === name}
-                                onToggle={() => setExpandedModel(expandedModel === name ? null : name)}
-                                accentColor={MODEL_COLORS[name] || "var(--accent-primary)"}
-                                detail={
-                                  <DrilldownSection title="Métricas Detalhadas" accentColor={MODEL_COLORS[name]}>
-                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                                      {/* R2 per target */}
-                                      {Object.entries(m.r2 ?? {}).map(([target, val]) => (
-                                        <div
-                                          key={`r2-${target}`}
-                                          style={{
-                                            padding: "10px 12px",
-                                            borderRadius: 6,
-                                            background: "var(--bg-surface)",
-                                            border: "1px solid var(--border-subtle)",
-                                          }}
-                                        >
-                                          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                                            <span
-                                              style={{
-                                                width: 6,
-                                                height: 6,
-                                                borderRadius: "50%",
-                                                background: r2Color(val),
-                                                flexShrink: 0,
-                                              }}
-                                            />
-                                            <span style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                                              R2 - {TARGET_LABELS[target]?.split(" ")[0] || target}
-                                            </span>
-                                          </div>
-                                          <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: r2Color(val) }}>
-                                            {(val ?? 0).toFixed(4)}
-                                          </span>
-                                        </div>
-                                      ))}
-                                      {/* MAE */}
-                                      <div
-                                        style={{
-                                          padding: "10px 12px",
-                                          borderRadius: 6,
-                                          background: "var(--bg-surface)",
-                                          border: "1px solid var(--border-subtle)",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          MAE (médio)
-                                        </div>
-                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                                          {fmt(avgMAE)}
-                                        </span>
-                                      </div>
-                                      {/* RMSE */}
-                                      <div
-                                        style={{
-                                          padding: "10px 12px",
-                                          borderRadius: 6,
-                                          background: "var(--bg-surface)",
-                                          border: "1px solid var(--border-subtle)",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          RMSE (médio)
-                                        </div>
-                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                                          {fmt(avgRMSE)}
-                                        </span>
-                                      </div>
-                                      {/* Training Time */}
-                                      <div
-                                        style={{
-                                          padding: "10px 12px",
-                                          borderRadius: 6,
-                                          background: "var(--bg-surface)",
-                                          border: "1px solid var(--border-subtle)",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          Tempo Treinamento
-                                        </div>
-                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                                          {(m.training_time_seconds ?? 0).toFixed(2)}s
-                                        </span>
-                                      </div>
-                                      {/* Inference Time */}
-                                      <div
-                                        style={{
-                                          padding: "10px 12px",
-                                          borderRadius: 6,
-                                          background: "var(--bg-surface)",
-                                          border: "1px solid var(--border-subtle)",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          Tempo Inferencia
-                                        </div>
-                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                                          {(m.inference_time_ms ?? 0).toFixed(2)}ms
-                                        </span>
-                                      </div>
-                                      {/* Speedup */}
-                                      <div
-                                        style={{
-                                          padding: "10px 12px",
-                                          borderRadius: 6,
-                                          background: "var(--bg-surface)",
-                                          border: "1px solid var(--border-subtle)",
-                                        }}
-                                      >
-                                        <div style={{ fontSize: 10, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
-                                          Speedup vs FEM
-                                        </div>
-                                        <span style={{ fontSize: 16, fontWeight: 600, fontFamily: mono, color: "var(--accent-primary)" }}>
-                                          {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </DrilldownSection>
-                                }
+        {results && (
+          <>
+            {/* ── Two-column layout ── */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              {/* ── LEFT: Model Comparison Table ── */}
+              <div className="flex flex-col gap-5">
+                <Card>
+                  <CardTitle icon={Activity}>Comparação de Modelos</CardTitle>
+                  <div className="overflow-x-auto rounded-md border border-subtle">
+                    <table className="w-full min-w-[420px] border-collapse font-mono">
+                      <thead>
+                        <tr className="border-b border-subtle">
+                          <th className={thLeftClass}>Modelo</th>
+                          <th className={thClass}>R² (médio)</th>
+                          <th className={thClass}>MAE (médio)</th>
+                          <th className={thClass}>Speedup</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(results.models ?? {}).map(([name, m]) => {
+                          const r2Vals = Object.values(m.r2 ?? {});
+                          const avgR2 =
+                            r2Vals.length > 0 ? r2Vals.reduce((a, b) => a + b, 0) / r2Vals.length : 0;
+                          const maeVals = Object.values(m.mae ?? {});
+                          const avgMAE =
+                            maeVals.length > 0 ? maeVals.reduce((a, b) => a + b, 0) / maeVals.length : 0;
+                          const rmseVals = Object.values(m.rmse ?? {});
+                          const avgRMSE =
+                            rmseVals.length > 0 ? rmseVals.reduce((a, b) => a + b, 0) / rmseVals.length : 0;
+                          const isBest = name === results.best_model;
+                          const isExpanded = expandedModel === name;
+                          const accent = MODEL_COLORS[name] || "var(--text-tertiary)";
+
+                          return (
+                            <React.Fragment key={name}>
+                              <tr
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={isExpanded}
+                                aria-label={`${MODEL_LABELS[name] || name} — expandir métricas detalhadas`}
+                                onClick={() => setExpandedModel(isExpanded ? null : name)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setExpandedModel(isExpanded ? null : name);
+                                  }
+                                }}
+                                className={cn(
+                                  "cursor-pointer border-l-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
+                                  isExpanded ? "border-b-0" : "border-b border-b-subtle",
+                                  isBest ? "bg-accent-subtle" : "bg-transparent"
+                                )}
+                                style={{ borderLeftColor: isBest ? "var(--accent-primary)" : "transparent" }}
                               >
-                                <div
-                                  style={{
-                                    display: "grid",
-                                    gridTemplateColumns: "1fr 1fr 1fr 1fr",
-                                    alignItems: "center",
-                                    minHeight: 32,
-                                    background: isBest ? "rgba(45,212,191,0.08)" : undefined,
-                                    borderLeft: isBest
-                                      ? "2px solid var(--accent-primary)"
-                                      : "2px solid transparent",
-                                  }}
-                                >
-                                  <div style={{ padding: "0 8px", display: "flex", alignItems: "center", gap: 8 }}>
-                                    <span
-                                      style={{
-                                        width: 8,
-                                        height: 8,
-                                        borderRadius: "50%",
-                                        background: MODEL_COLORS[name] || "var(--text-tertiary)",
-                                        flexShrink: 0,
-                                      }}
-                                    />
-                                    <span style={{ fontFamily: "inherit", fontWeight: isBest ? 600 : 400 }}>
-                                      {MODEL_LABELS[name] || name}
-                                    </span>
-                                  </div>
-                                  <div
-                                    style={{
-                                      textAlign: "right",
-                                      padding: "0 8px",
-                                      color: r2Color(avgR2),
-                                      fontWeight: 600,
-                                      fontVariantNumeric: "tabular-nums",
-                                      position: "relative",
-                                    }}
-                                  >
+                                <td className={tdLeftClass}>
+                                  <span className="flex items-center gap-2">
                                     <span
                                       aria-hidden="true"
-                                      style={{
-                                        position: "absolute",
-                                        left: 8,
-                                        bottom: 4,
-                                        height: 3,
-                                        width: `calc((100% - 16px) * ${Math.max(0, Math.min(1, avgR2))})`,
-                                        background: r2Color(avgR2),
-                                        opacity: 0.25,
-                                        borderRadius: 1,
-                                      }}
+                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      style={{ background: accent }}
                                     />
-                                    <span style={{ position: "relative" }}>{(avgR2 ?? 0).toFixed(4)}</span>
-                                  </div>
-                                  <div style={{ textAlign: "right", padding: "0 8px", fontVariantNumeric: "tabular-nums" }}>
-                                    {avgMAE.toExponential(3)}
-                                  </div>
-                                  <div
+                                    <span className={isBest ? "font-semibold" : "font-normal"}>
+                                      {MODEL_LABELS[name] || name}
+                                    </span>
+                                  </span>
+                                </td>
+                                <td className={cn(tdClass, "relative")}>
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-y-2 left-2 rounded-sm opacity-25"
                                     style={{
-                                      textAlign: "right",
-                                      padding: "0 8px",
-                                      color: "var(--accent-primary)",
-                                      fontWeight: 600,
-                                      fontVariantNumeric: "tabular-nums",
+                                      width: `calc((100% - 16px) * ${Math.max(0, Math.min(1, avgR2))})`,
+                                      background: r2Color(avgR2),
                                     }}
-                                  >
-                                    {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
-                                  </div>
-                                </div>
-                              </Drilldown>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              {/* ── Speedup Card ── */}
-              {results.best_model && results.models[results.best_model] && (
-                <Card
-                  style={{
-                    background: "linear-gradient(135deg, var(--bg-surface) 0%, rgba(45,212,191,0.08) 100%)",
-                    textAlign: "center",
-                  }}
-                >
-                  <Zap size={28} style={{ color: "var(--accent-primary)", marginBottom: 8 }} />
-                  <div
-                    style={{
-                      fontSize: 40,
-                      fontWeight: 800,
-                      fontFamily: mono,
-                      color: "var(--accent-primary)",
-                      letterSpacing: "-0.03em",
-                    }}
-                  >
-                    {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
-                  </div>
-                  <div style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 4 }}>
-                    mais rápido que FEM
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--text-tertiary)", marginTop: 8 }}>
-                    Melhor modelo: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
-                    Inferencia: {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(2)} ms/amostra
-                  </div>
-                </Card>
-              )}
-
-              {/* ── Per-target R2 breakdown ── */}
-              <Card>
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
-                  <Gauge size={16} style={{ color: "var(--accent-primary)" }} />
-                  R2 por Variável de Saida
-                </h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {(results.target_names ?? []).map((t) => (
-                    <div key={t}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          fontSize: 12,
-                          color: "var(--text-secondary)",
-                          marginBottom: 3,
-                        }}
-                      >
-                        <span>{TARGET_LABELS[t] || t}</span>
-                      </div>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        {Object.entries(results.models ?? {}).map(([name, m]) => {
-                          const val = m.r2?.[t] ?? 0;
-                          return (
-                            <div
-                              key={name}
-                              style={{
-                                flex: 1,
-                                height: 20,
-                                borderRadius: 4,
-                                background: "var(--bg-elevated)",
-                                position: "relative",
-                                overflow: "hidden",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: `${Math.max(0, Math.min(100, val * 100))}%`,
-                                  height: "100%",
-                                  background: MODEL_COLORS[name],
-                                  borderRadius: 4,
-                                  opacity: 0.7,
-                                }}
-                              />
-                              <span
-                                style={{
-                                  position: "absolute",
-                                  top: 2,
-                                  right: 4,
-                                  fontSize: 10,
-                                  fontFamily: mono,
-                                  fontVariantNumeric: "tabular-nums",
-                                  color: "var(--text-primary)",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {(val ?? 0).toFixed(3)}
-                              </span>
-                            </div>
+                                  />
+                                  <span className="relative font-semibold" style={{ color: r2Color(avgR2) }}>
+                                    {(avgR2 ?? 0).toFixed(4)}
+                                  </span>
+                                </td>
+                                <td className={cn(tdClass, "text-secondary")}>{avgMAE.toExponential(3)}</td>
+                                <td className={cn(tdClass, "font-semibold text-accent")}>
+                                  {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr>
+                                  <td colSpan={4} className="border-b border-subtle p-0">
+                                    <div
+                                      className="animate-[drilldown-in_200ms_ease_both] border-l pl-4 pb-3 pt-2"
+                                      style={{ borderColor: `${accent}33` }}
+                                    >
+                                      <DrilldownSection title="Métricas Detalhadas" accentColor={accent}>
+                                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                                          {Object.entries(m.r2 ?? {}).map(([target, val]) => (
+                                            <MetricBox
+                                              key={`r2-${target}`}
+                                              label={`R2 - ${TARGET_LABELS[target]?.split(" ")[0] || target}`}
+                                              value={(val ?? 0).toFixed(4)}
+                                              valueClassName="!text-[16px]"
+                                            />
+                                          ))}
+                                          <MetricBox label="MAE (médio)" value={fmt(avgMAE)} />
+                                          <MetricBox label="RMSE (médio)" value={fmt(avgRMSE)} />
+                                          <MetricBox
+                                            label="Tempo Treinamento"
+                                            value={`${(m.training_time_seconds ?? 0).toFixed(2)}s`}
+                                          />
+                                          <MetricBox
+                                            label="Tempo Inferencia"
+                                            value={`${(m.inference_time_ms ?? 0).toFixed(2)}ms`}
+                                          />
+                                          <MetricBox
+                                            label="Speedup vs FEM"
+                                            value={`${fmtSpeedup(m?.speedup_vs_fem ?? 0)}x`}
+                                            valueClassName="text-accent"
+                                          />
+                                        </div>
+                                      </DrilldownSection>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
                           );
                         })}
-                      </div>
-                      <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                        {Object.entries(results.models ?? {}).map(([name]) => (
-                          <div
-                            key={name}
-                            style={{ flex: 1, fontSize: 9, color: "var(--text-tertiary)", textAlign: "center" }}
-                          >
-                            {MODEL_LABELS[name]?.split(" ")[0]}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </div>
-
-            {/* ── RIGHT: Charts ── */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              {/* Target selector */}
-              <Card>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-                  <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>
-                    Actual vs Predicted
-                  </h3>
-                  <div style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
-                    {(results.target_names ?? []).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => setActiveTarget(t)}
-                        style={{
-                          padding: "4px 10px",
-                          fontSize: 11,
-                          borderRadius: 4,
-                          border: "1px solid " + (activeTarget === t ? "var(--accent-primary)" : "var(--border-subtle)"),
-                          background: activeTarget === t ? "var(--accent-subtle)" : "transparent",
-                          color: activeTarget === t ? "var(--accent-primary)" : "var(--text-tertiary)",
-                          cursor: "pointer",
-                          fontWeight: activeTarget === t ? 600 : 400,
-                        }}
-                      >
-                        {TARGET_LABELS[t]?.split(" ")[0] || t}
-                      </button>
-                    ))}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
+                </Card>
 
-                {/* Scatter plot */}
-                <div className="chart-reveal" style={{ height: 320 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 20 }}>
-                      <CartesianGrid {...gridProps} />
-                      <XAxis
-                        dataKey="actual"
-                        type="number"
-                        name="Real"
-                        {...axisProps}
-                        label={{ value: "Real", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
-                        tickFormatter={(v: number) => v.toExponential(1)}
-                      />
-                      <YAxis
-                        dataKey="predicted"
-                        type="number"
-                        name="Previsto"
-                        {...axisProps}
-                        label={{ value: "Previsto", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
-                        tickFormatter={(v: number) => v.toExponential(1)}
-                      />
-                      <Tooltip
-                        content={<InstrumentTooltip />}
-                        cursor={crosshairCursor}
-                      />
-                      {/* y=x perfect line */}
-                      <ReferenceLine
-                        segment={(() => {
-                          const data = buildScatterData(targetIdx, results.best_model);
-                          if (data.length === 0) return [{ x: 0, y: 0 }, { x: 1, y: 1 }];
-                          const vals = data.map((d) => d.actual);
-                          const lo = Math.min(...vals);
-                          const hi = Math.max(...vals);
-                          return [{ x: lo, y: lo }, { x: hi, y: hi }];
-                        })()}
-                        stroke="var(--text-tertiary)"
-                        strokeDasharray="6 4"
-                        strokeWidth={1}
-                      />
-                      {Object.keys(results.models ?? {}).map((name) => (
-                        <Scatter
-                          key={name}
-                          name={MODEL_LABELS[name]}
-                          data={buildScatterData(targetIdx, name)}
-                          fill={MODEL_COLORS[name]}
-                          opacity={0.7}
-                          r={3}
-                        />
-                      ))}
-                      <Legend
-                        wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
-                      />
-                    </ScatterChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-
-              {/* Residual distribution */}
-              <Card>
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
-                  Distribuição de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
-                </h3>
-                <div className="chart-reveal" style={{ height: 200 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={buildResidualData(targetIdx)}
-                      margin={{ top: 5, right: 10, bottom: 20, left: 10 }}
-                    >
-                      <CartesianGrid {...gridProps} />
-                      <XAxis
-                        dataKey="range"
-                        {...axisProps}
-                        tick={{ ...axisProps.tick, fontSize: 9 }}
-                        angle={-30}
-                        textAnchor="end"
-                      />
-                      <YAxis {...axisProps} />
-                      <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
-                      <Bar dataKey="count" radius={[3, 3, 0, 0]}>
-                        {buildResidualData(targetIdx).map((_, i) => (
-                          <Cell
-                            key={i}
-                            fill={MODEL_COLORS[results.best_model] || "var(--accent-primary)"}
-                            opacity={0.75}
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-            </div>
-          </div>
-
-          {/* ── Interactive Predictor ── */}
-          <Card>
-            <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-              <Sliders size={18} style={{ color: "var(--accent-primary)" }} />
-              Preditor Interativo
-            </h3>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
-              {/* Sliders */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                {PARAM_CONFIG.map((cfg) => {
-                  const value = params[cfg.key];
-                  // For log-scale, slider works in log space
-                  const sliderMin = cfg.log ? Math.log10(cfg.min) : cfg.min;
-                  const sliderMax = cfg.log ? Math.log10(cfg.max) : cfg.max;
-                  const sliderVal = cfg.log ? Math.log10(value) : value;
-
-                  return (
-                    <div key={cfg.key}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          fontSize: 12,
-                          color: "var(--text-secondary)",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <span>{cfg.label}</span>
-                        <span style={{ fontFamily: mono, color: "var(--accent-primary)" }}>
-                          {cfg.log ? (value ?? 0).toExponential(2) : (value ?? 0).toFixed(3)} {cfg.unit}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={sliderMin}
-                        max={sliderMax}
-                        step={(sliderMax - sliderMin) / 200}
-                        value={sliderVal}
-                        onChange={(e) => {
-                          const raw = parseFloat(e.target.value);
-                          const newVal = cfg.log ? Math.pow(10, raw) : raw;
-                          handleParamChange(cfg.key, newVal);
-                        }}
-                        style={{
-                          width: "100%",
-                          accentColor: "var(--accent-primary)",
-                          height: 4,
-                        }}
-                      />
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          fontSize: 10,
-                          color: "var(--text-tertiary)",
-                          marginTop: 2,
-                        }}
-                      >
-                        <span>{cfg.log ? cfg.min.toExponential(0) : cfg.min}</span>
-                        <span>{cfg.log ? cfg.max.toExponential(0) : cfg.max}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <Button
-                  variant="outline"
-                  onClick={() => predict(params)}
-                  disabled={predicting}
-                  style={{ marginTop: 8 }}
-                >
-                  {predicting ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Zap size={14} />
-                  )}
-                  Prever
-                </Button>
-              </div>
-
-              {/* Prediction results */}
-              <div>
-                {prediction && prediction.predictions ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    {Object.entries(prediction.predictions ?? {}).map(([modelName, pred]) => {
-                      if (pred.error || !pred.values) return null;
-                      const isBest = modelName === results.best_model;
-
-                      return (
-                        <div
-                          key={modelName}
-                          style={{
-                            padding: 14,
-                            borderRadius: 8,
-                            background: isBest ? "rgba(45,212,191,0.08)" : "var(--bg-elevated)",
-                            border: `1px solid ${isBest ? "var(--accent-glow)" : "var(--border-subtle)"}`,
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                            <span
-                              style={{
-                                width: 8,
-                                height: 8,
-                                borderRadius: "50%",
-                                background: MODEL_COLORS[modelName] || "var(--text-tertiary)",
-                              }}
-                            />
-                            <span style={{ fontSize: 13, fontWeight: 600 }}>
-                              {MODEL_LABELS[modelName] || modelName}
-                            </span>
-                            {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
-                          </div>
-
-                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                            {Object.entries(pred.values ?? {}).map(([k, v]) => (
-                              <div
-                                key={k}
-                                style={{
-                                  display: "flex",
-                                  justifyContent: "space-between",
-                                  fontSize: 12,
-                                }}
-                              >
-                                <span style={{ color: "var(--text-tertiary)" }}>
-                                  {TARGET_LABELS[k] || k}
-                                </span>
-                                <span style={{ fontFamily: mono, color: "var(--text-primary)", fontWeight: 600 }}>
-                                  {fmt(v)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Uncertainty for GP */}
-                          {pred.uncertainty && (
-                            <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border-subtle)" }}>
-                              <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
-                                Incerteza (1 sigma):
-                              </span>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 4 }}>
-                                {Object.entries(pred.uncertainty ?? {}).map(([k, v]) => (
-                                  <div
-                                    key={k}
-                                    style={{
-                                      display: "flex",
-                                      justifyContent: "space-between",
-                                      fontSize: 11,
-                                    }}
-                                  >
-                                    <span style={{ color: "var(--text-tertiary)" }}>
-                                      {TARGET_LABELS[k]?.split(" ")[0] || k}
-                                    </span>
-                                    <span style={{ fontFamily: mono, color: "var(--status-warning, #fbbf24)" }}>
-                                      +/- {fmt(v)}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {/* Speedup comparison */}
-                    <div
-                      style={{
-                        padding: 14,
-                        borderRadius: 8,
-                        background: "var(--bg-elevated)",
-                        border: "1px solid var(--border-subtle)",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: 12, color: "var(--text-tertiary)", marginBottom: 6 }}>
-                        Comparação de Tempo
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "center", gap: 24, alignItems: "baseline" }}>
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Surrogate</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-success, #34d399)" }}>
-                            {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
-                          </div>
-                        </div>
-                        <div style={{ fontSize: 16, color: "var(--text-tertiary)" }}>vs</div>
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>FEM</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--status-error, #f87171)" }}>
-                            10s
-                          </div>
-                        </div>
-                        <div style={{ fontSize: 16, color: "var(--text-tertiary)" }}>|</div>
-                        <div>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)" }}>Speedup</div>
-                          <div style={{ fontSize: 20, fontFamily: mono, fontWeight: 700, color: "var(--accent-primary)" }}>
-                            {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div
+                {/* ── Speedup Card ── */}
+                {results.best_model && results.models[results.best_model] && (
+                  <Card
+                    className="text-center"
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      height: "100%",
-                      color: "var(--text-tertiary)",
-                      fontSize: 13,
-                      textAlign: "center",
-                      padding: 40,
+                      background:
+                        "linear-gradient(135deg, var(--bg-surface) 0%, var(--accent-subtle) 100%)",
                     }}
                   >
-                    Ajuste os parâmetros e clique em &ldquo;Prever&rdquo; ou mova os sliders
-                    para obter predicoes em tempo real.
-                  </div>
+                    <Zap size={28} className="mx-auto mb-2 text-accent" />
+                    <div className="font-mono text-[40px] font-extrabold tracking-[-0.03em] text-accent">
+                      {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
+                    </div>
+                    <div className="mt-1 text-[14px] text-secondary">mais rápido que FEM</div>
+                    <div className="mt-2 text-[12px] text-tertiary">
+                      Melhor modelo: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
+                      Inferencia: {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(2)} ms/amostra
+                    </div>
+                  </Card>
                 )}
+
+                {/* ── Per-target R2 breakdown ── */}
+                <Card>
+                  <CardTitle icon={Gauge}>R2 por Variável de Saida</CardTitle>
+                  <div className="flex flex-col gap-2">
+                    {(results.target_names ?? []).map((t) => (
+                      <div key={t}>
+                        <div className="mb-0.5 text-[12px] text-secondary">
+                          {TARGET_LABELS[t] || t}
+                        </div>
+                        <div className="flex gap-1.5">
+                          {Object.entries(results.models ?? {}).map(([name, m]) => {
+                            const val = m.r2?.[t] ?? 0;
+                            return (
+                              <div
+                                key={name}
+                                className="relative h-5 flex-1 overflow-hidden rounded bg-elevated"
+                              >
+                                <div
+                                  className="h-full rounded opacity-70"
+                                  style={{
+                                    width: `${Math.max(0, Math.min(100, val * 100))}%`,
+                                    background: MODEL_COLORS[name],
+                                  }}
+                                />
+                                <span className="absolute right-1 top-0.5 font-mono text-[10px] font-semibold tabular-nums text-primary">
+                                  {(val ?? 0).toFixed(3)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="mt-0.5 flex gap-1.5">
+                          {Object.entries(results.models ?? {}).map(([name]) => (
+                            <div key={name} className="flex-1 text-center text-[9px] text-tertiary">
+                              {MODEL_LABELS[name]?.split(" ")[0]}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+
+              {/* ── RIGHT: Charts ── */}
+              <div className="flex flex-col gap-5">
+                {/* Target selector */}
+                <Card>
+                  <div className="mb-3.5 flex items-center gap-3">
+                    <h3 className="text-[14px] font-semibold text-primary">Actual vs Predicted</h3>
+                    <div className="ml-auto flex gap-1">
+                      {(results.target_names ?? []).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setActiveTarget(t)}
+                          className={cn(
+                            "rounded border px-2.5 py-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
+                            activeTarget === t
+                              ? "border-accent bg-accent-subtle font-semibold text-accent"
+                              : "border-subtle bg-transparent font-normal text-tertiary hover:text-secondary"
+                          )}
+                        >
+                          {TARGET_LABELS[t]?.split(" ")[0] || t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Scatter plot */}
+                  <div className="chart-reveal h-[320px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 20 }}>
+                        <CartesianGrid {...gridProps} />
+                        <XAxis
+                          dataKey="actual"
+                          type="number"
+                          name="Real"
+                          {...axisProps}
+                          label={{ value: "Real", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          tickFormatter={(v: number) => v.toExponential(1)}
+                        />
+                        <YAxis
+                          dataKey="predicted"
+                          type="number"
+                          name="Previsto"
+                          {...axisProps}
+                          label={{ value: "Previsto", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          tickFormatter={(v: number) => v.toExponential(1)}
+                        />
+                        <Tooltip
+                          content={<InstrumentTooltip />}
+                          cursor={crosshairCursor}
+                        />
+                        {/* y=x perfect line */}
+                        <ReferenceLine
+                          segment={(() => {
+                            const data = buildScatterData(targetIdx, results.best_model);
+                            if (data.length === 0) return [{ x: 0, y: 0 }, { x: 1, y: 1 }];
+                            const vals = data.map((d) => d.actual);
+                            const lo = Math.min(...vals);
+                            const hi = Math.max(...vals);
+                            return [{ x: lo, y: lo }, { x: hi, y: hi }];
+                          })()}
+                          stroke="var(--text-tertiary)"
+                          strokeDasharray="6 4"
+                          strokeWidth={1}
+                        />
+                        {Object.keys(results.models ?? {}).map((name) => (
+                          <Scatter
+                            key={name}
+                            name={MODEL_LABELS[name]}
+                            data={buildScatterData(targetIdx, name)}
+                            fill={MODEL_COLORS[name]}
+                            opacity={0.7}
+                            r={3}
+                            isAnimationActive={false}
+                          />
+                        ))}
+                        <Legend
+                          wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
+                        />
+                      </ScatterChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Card>
+
+                {/* Residual distribution */}
+                <Card>
+                  <h3 className="mb-3.5 text-[14px] font-semibold text-primary">
+                    Distribuição de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
+                  </h3>
+                  <div className="chart-reveal h-[200px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={buildResidualData(targetIdx)}
+                        margin={{ top: 5, right: 10, bottom: 20, left: 10 }}
+                      >
+                        <CartesianGrid {...gridProps} />
+                        <XAxis
+                          dataKey="range"
+                          {...axisProps}
+                          tick={{ ...axisProps.tick, fontSize: 9 }}
+                          angle={-30}
+                          textAnchor="end"
+                        />
+                        <YAxis {...axisProps} />
+                        <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
+                        {/* isAnimationActive=false: same fix as /analytics'
+                            Desempenho chart — buildResidualData() returns a
+                            fresh array every render, so recharts' default
+                            height/y tween (an SVG-attribute animation, not
+                            opacity/transform — already out of bounds for
+                            rule 10 on motion) never gets to settle and the
+                            bars stay invisible. */}
+                        <Bar dataKey="count" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+                          {buildResidualData(targetIdx).map((_, i) => (
+                            <Cell
+                              key={i}
+                              fill={MODEL_COLORS[results.best_model] || "var(--accent-primary)"}
+                              opacity={0.75}
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Card>
               </div>
             </div>
-          </Card>
-        </>
-      )}
 
-      <style>{`
-        input[type="range"] {
-          -webkit-appearance: none;
-          appearance: none;
-          background: var(--bg-elevated);
-          border-radius: 2px;
-          outline: none;
-        }
-        input[type="range"]::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          appearance: none;
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: var(--accent-primary);
-          cursor: pointer;
-          border: 2px solid var(--bg-surface);
-        }
-      `}</style>
-    </div>
+            {/* ── Interactive Predictor ── */}
+            <Card>
+              <CardTitle icon={Sliders} size={16}>Preditor Interativo</CardTitle>
+
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                {/* Sliders */}
+                <div className="flex flex-col gap-4">
+                  {PARAM_CONFIG.map((cfg) => {
+                    const value = params[cfg.key];
+                    // For log-scale, slider works in log space
+                    const sliderMin = cfg.log ? Math.log10(cfg.min) : cfg.min;
+                    const sliderMax = cfg.log ? Math.log10(cfg.max) : cfg.max;
+                    const sliderVal = cfg.log ? Math.log10(value) : value;
+
+                    return (
+                      <div key={cfg.key}>
+                        <div className="mb-1 flex justify-between text-[12px] text-secondary">
+                          <span>{cfg.label}</span>
+                          <span className="font-mono text-accent">
+                            {cfg.log ? (value ?? 0).toExponential(2) : (value ?? 0).toFixed(3)} {cfg.unit}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={cfg.label}
+                          min={sliderMin}
+                          max={sliderMax}
+                          step={(sliderMax - sliderMin) / 200}
+                          value={sliderVal}
+                          onChange={(e) => {
+                            const raw = parseFloat(e.target.value);
+                            const newVal = cfg.log ? Math.pow(10, raw) : raw;
+                            handleParamChange(cfg.key, newVal);
+                          }}
+                          className={rangeInputClassName}
+                        />
+                        <div className="mt-0.5 flex justify-between text-[10px] text-tertiary">
+                          <span>{cfg.log ? cfg.min.toExponential(0) : cfg.min}</span>
+                          <span>{cfg.log ? cfg.max.toExponential(0) : cfg.max}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <Button
+                    variant="outline"
+                    onClick={() => predict(params)}
+                    disabled={predicting}
+                    className="mt-2"
+                  >
+                    {predicting ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Zap size={14} />
+                    )}
+                    Prever
+                  </Button>
+                </div>
+
+                {/* Prediction results */}
+                <div>
+                  {prediction && prediction.predictions ? (
+                    <div className="flex flex-col gap-3">
+                      {Object.entries(prediction.predictions ?? {}).map(([modelName, pred]) => {
+                        if (pred.error || !pred.values) return null;
+                        const isBest = modelName === results.best_model;
+
+                        return (
+                          <div
+                            key={modelName}
+                            className="rounded-lg border p-3.5"
+                            style={{
+                              background: isBest ? "var(--accent-subtle)" : "var(--bg-elevated)",
+                              borderColor: isBest ? "var(--accent-glow)" : "var(--border-subtle)",
+                            }}
+                          >
+                            <div className="mb-2.5 flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="h-2 w-2 rounded-full"
+                                style={{ background: MODEL_COLORS[modelName] || "var(--text-tertiary)" }}
+                              />
+                              <span className="text-[13px] font-semibold">
+                                {MODEL_LABELS[modelName] || modelName}
+                              </span>
+                              {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                              {Object.entries(pred.values ?? {}).map(([k, v]) => (
+                                <div key={k} className="flex justify-between text-[12px]">
+                                  <span className="text-tertiary">{TARGET_LABELS[k] || k}</span>
+                                  <span className="font-mono font-semibold text-primary">{fmt(v)}</span>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Uncertainty for GP */}
+                            {pred.uncertainty && (
+                              <div className="mt-2 border-t border-subtle pt-2">
+                                <span className="text-[11px] text-tertiary">Incerteza (1 sigma):</span>
+                                <div className="mt-1 flex flex-col gap-0.5">
+                                  {Object.entries(pred.uncertainty ?? {}).map(([k, v]) => (
+                                    <div key={k} className="flex justify-between text-[11px]">
+                                      <span className="text-tertiary">
+                                        {TARGET_LABELS[k]?.split(" ")[0] || k}
+                                      </span>
+                                      <span className="font-mono text-warning">+/- {fmt(v)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Speedup comparison */}
+                      <div className="rounded-lg border border-subtle bg-elevated p-3.5 text-center">
+                        <div className="mb-1.5 text-[12px] text-tertiary">Comparação de Tempo</div>
+                        <div className="flex items-baseline justify-center gap-6">
+                          <div>
+                            <div className="text-[11px] text-tertiary">Surrogate</div>
+                            <div className="font-mono text-[20px] font-bold text-success">
+                              {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
+                            </div>
+                          </div>
+                          <div className="text-[16px] text-tertiary">vs</div>
+                          <div>
+                            <div className="text-[11px] text-tertiary">FEM</div>
+                            <div className="font-mono text-[20px] font-bold text-error">10s</div>
+                          </div>
+                          <div className="text-[16px] text-tertiary">|</div>
+                          <div>
+                            <div className="text-[11px] text-tertiary">Speedup</div>
+                            <div className="font-mono text-[20px] font-bold text-accent">
+                              {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex h-full min-h-[160px] items-center justify-center px-8 text-center text-[13px] text-tertiary">
+                      Ajuste os parâmetros e clique em &ldquo;Prever&rdquo; ou mova os sliders
+                      para obter predicoes em tempo real.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
+      </div>
     </ErrorBoundary>
   );
 }
