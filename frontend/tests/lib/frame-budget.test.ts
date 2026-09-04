@@ -11,6 +11,7 @@ import {
   describeFrameGap,
   frameAvailability,
   frameCountLabel,
+  frameGapNotice,
 } from "@/lib/frame-budget";
 
 describe("frameAvailability", () => {
@@ -120,5 +121,41 @@ describe("describeFrameGap — quantos foram pedidos, quantos existem, e por qu�
     });
     expect(frase).toMatch(/não chegou|indisponível/i);
     expect(frase).toContain("—");
+  });
+});
+
+describe("frameGapNotice — carregando não é ausente", () => {
+  const densa = {
+    requestedSteps: 50,
+    availableFrames: 0,
+    reason: "densidade-da-malha" as const,
+    nodeCount: 0,
+  };
+
+  it("enquanto a malha está a caminho, nenhum aviso é desenhado", () => {
+    expect(frameGapNotice({ ...densa, meshLoading: true })).toBeNull();
+  });
+
+  it("terminado o carregamento sem malha, o aviso diz que ela não chegou", () => {
+    const frase = frameGapNotice({ ...densa, meshLoading: false });
+    expect(frase).toMatch(/não chegou/i);
+    expect(frase).toContain("—");
+  });
+
+  it("com malha completa não há aviso, carregando ou não", () => {
+    const cheia = { requestedSteps: 50, availableFrames: 51, reason: "densidade-da-malha" as const };
+    expect(frameGapNotice({ ...cheia, meshLoading: false })).toBeNull();
+    expect(frameGapNotice({ ...cheia, meshLoading: true })).toBeNull();
+  });
+
+  it("a lacuna real continua sendo dita depois que a malha chega", () => {
+    const frase = frameGapNotice({
+      requestedSteps: 50,
+      availableFrames: 7,
+      reason: "densidade-da-malha",
+      nodeCount: 46965,
+      meshLoading: false,
+    });
+    expect(frase).toContain("7 de 51 quadros");
   });
 });

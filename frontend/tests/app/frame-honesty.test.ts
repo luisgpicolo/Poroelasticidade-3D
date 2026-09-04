@@ -14,9 +14,18 @@ import {
   buildApiConfig,
   persistenceHeadline,
   persistResultsToLocalStorage,
+  resolveMaterial,
 } from "@/app/solver/run-controls";
-import { forgetRecipes, readRecipe, replayMesh } from "@/lib/mesh-store";
-import { computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import {
+  MESH_CACHE_SCHEMA,
+  forgetRecipes,
+  meshCacheKey,
+  readRecipe,
+  recipeCacheKey,
+  replayMesh,
+  resolveMesh,
+} from "@/lib/mesh-store";
+import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import type { SimConfig, SolverResults } from "@/types/solver";
 
@@ -236,5 +245,152 @@ describe("poda de quadros do cache", () => {
       expect(sim.solver_settings.time_steps).toBe(50);
     },
     120_000,
+  );
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Rodada de conserto 1 — o cache escrito pelo código ANTIGO
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Malha exatamente como a poda REMOVIDA a gravava: sem carimbo de esquema.
+ * É o que está no `localStorage` de quem rodou o app antes deste conserto.
+ */
+function plantarCacheLegado(simId: string, results: SolverResults): number {
+  const m = results.mesh;
+  const nodes = Math.floor(m.vertices.length / 3);
+  const MAX_VIZ_STEPS = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodes))));
+  const stride = Math.max(1, Math.ceil(m.time_steps.length / MAX_VIZ_STEPS));
+  const keep: number[] = [];
+  for (let i = 0; i < m.time_steps.length; i += stride) keep.push(i);
+  if (keep[keep.length - 1] !== m.time_steps.length - 1) keep.push(m.time_steps.length - 1);
+  const fields: Record<string, number[][]> = {};
+  for (const nome of Object.keys(m.fields)) {
+    fields[nome] = keep.map((i) => (m.fields[nome] as number[][])[i]);
+  }
+  localStorage.setItem(
+    meshCacheKey(simId),
+    JSON.stringify({
+      vertices: m.vertices,
+      cells: m.cells,
+      edges: m.edges,
+      time_steps: keep.map((i) => m.time_steps[i]),
+      fields,
+      _savedAt: Date.now(), // sem `_schema`: é a marca da entrada legada
+    }),
+  );
+  return keep.length;
+}
+
+/** Receita gravada como o solver grava, com o tipo de solver escolhido. */
+function plantarReceita(simId: string, cfg: SimConfig, solverType: string): void {
+  localStorage.setItem(
+    recipeCacheKey(simId),
+    JSON.stringify({
+      id: simId,
+      geometry_parameters: { length: cfg.length, width: cfg.width, height: cfg.height },
+      material_properties: resolveMaterial(cfg),
+      solver_settings: {
+        time_steps: cfg.timeSteps,
+        total_time: cfg.totalTime,
+        solver_type: solverType,
+        element_type: cfg.elementType,
+        load_magnitude: cfg.loadMagnitude,
+      },
+    }),
+  );
+}
+
+describe("cache podado pelo código antigo não pode vencer a regeneração", () => {
+  // 1×1×10 com hex8 dá 81 nós; 119 passos dão 61 quadros do solver, e a poda
+  // REMOVIDA guardava 31. É o cenário que a revisão executou.
+  const CFG_LEGADO: SimConfig = {
+    ...BASE_CONFIG,
+    elementType: "hex8",
+    length: 1,
+    width: 1,
+    height: 10,
+    timeSteps: 119,
+  };
+
+  it(
+    "execução regenerável: a entrada sem esquema é recusada e a malha é refeita inteira",
+    async () => {
+      const results = await solve(CFG_LEGADO, "fem-legado");
+      expect(Math.floor(results.mesh.vertices.length / 3)).toBe(81);
+      expect(results.mesh.time_steps.length).toBe(61);
+
+      const guardados = plantarCacheLegado("fem-legado", results);
+      expect(guardados).toBe(31); // o corte da poda morta, congelado no storage
+      plantarReceita("fem-legado", CFG_LEGADO, ANALYTICAL_SOLVER_TYPE);
+
+      const resolvida = await resolveMesh("fem-legado", async () => {
+        throw new Error("a rota não deveria ser chamada");
+      });
+
+      expect(resolvida.source).toBe("replay");
+      expect(resolvida.mesh.time_steps.length).toBe(61);
+    },
+    180_000,
+  );
+
+  it(
+    "execução NÃO regenerável: a entrada legada continua valendo — é a única cópia",
+    async () => {
+      const results = await solve(CFG_LEGADO, "fem-legado-fenicsx");
+      plantarCacheLegado("fem-legado-fenicsx", results);
+      plantarReceita("fem-legado-fenicsx", CFG_LEGADO, "fenicsx_biot");
+
+      const resolvida = await resolveMesh("fem-legado-fenicsx", async () => {
+        throw new Error("a rota não deveria ser chamada");
+      });
+
+      expect(resolvida.source).toBe("cache");
+      expect(resolvida.mesh.time_steps.length).toBe(31);
+    },
+    180_000,
+  );
+
+  it(
+    "cache escrito por ESTE código carrega o esquema e continua sendo preferido",
+    async () => {
+      const results = await solve(CFG_LEGADO, "fem-atual");
+      const outcome = persistResultsToLocalStorage("fem-atual", results, CFG_LEGADO);
+      expect(outcome.mesh.kind).toBe("stored");
+
+      const bruto = JSON.parse(localStorage.getItem(meshCacheKey("fem-atual"))!) as {
+        _schema?: number;
+      };
+      expect(bruto._schema).toBe(MESH_CACHE_SCHEMA);
+
+      const resolvida = await resolveMesh("fem-atual", async () => {
+        throw new Error("a rota não deveria ser chamada");
+      });
+      expect(resolvida.source).toBe("cache");
+      expect(resolvida.mesh.time_steps.length).toBe(61);
+    },
+    180_000,
+  );
+
+  it(
+    "se a regeneração falhar, a entrada legada ainda é melhor que a rota genérica",
+    async () => {
+      const results = await solve(CFG_LEGADO, "fem-legado-sem-replay");
+      plantarCacheLegado("fem-legado-sem-replay", results);
+      // Receita sem as três dimensões: `recipeFromSimulation` devolve `null`,
+      // então não há regeneração possível.
+      localStorage.setItem(
+        recipeCacheKey("fem-legado-sem-replay"),
+        JSON.stringify({ id: "fem-legado-sem-replay", solver_settings: {} }),
+      );
+
+      const resolvida = await resolveMesh("fem-legado-sem-replay", async () => {
+        throw new Error("rota fora do ar");
+      });
+
+      expect(resolvida.source).toBe("cache");
+      expect(resolvida.mesh.time_steps.length).toBe(31);
+    },
+    180_000,
   );
 });

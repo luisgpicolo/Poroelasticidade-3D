@@ -65,6 +65,26 @@ export interface MeshPayload {
 
 /** Chave da malha de uma execução no `localStorage`. */
 export const meshCacheKey = (simId: string) => `poro3d_mesh_${simId}`;
+
+/**
+ * Versão do esquema das entradas de malha, gravada em `_schema`.
+ *
+ * ── Por que existe ──────────────────────────────────────────────────────────
+ * Até a remoção da poda de quadros, o solver gravava aqui uma malha AMOSTRADA:
+ * uma execução de 81 nós e 119 passos produzia 61 quadros e o cache guardava
+ * 31. Essas entradas continuam no `localStorage` de quem usou o app antes, e
+ * `resolveMesh` prefere o cache à regeneração — então a cópia mutilada vencia a
+ * completa, e a tela ainda debitava os 30 quadros perdidos do orçamento de
+ * amostras do solver, que não respondia por eles. Medição falsa com tipografia
+ * de medição.
+ *
+ * Entrada **sem** `_schema` (ou com esquema anterior) é tratada como inválida
+ * **no caminho regenerável**: refazer a malha é barato e é a única cópia
+ * honesta. No caminho NÃO regenerável (`fenicsx_biot`) ela continua valendo —
+ * ali o cache é a única cópia que existe, e recusá-la trocaria uma animação
+ * curta por nenhuma.
+ */
+export const MESH_CACHE_SCHEMA = 2;
 /** Chave da receita (objeto `Simulation`) de uma execução. */
 export const recipeCacheKey = (simId: string) => `poro3d_sim_${simId}`;
 
@@ -152,29 +172,51 @@ export function isUsableMeshPayload(md: unknown): md is MeshPayload {
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Lê a malha guardada pelo solver, ou `null` (ausente, truncada ou vencida). */
-export function readMeshFromCache(simId: string): MeshPayload | null {
+/** Malha guardada, acompanhada do esquema com que foi escrita. */
+export interface MeshCacheEntry {
+  mesh: MeshPayload;
+  /** `_schema` da entrada; `1` para tudo que foi gravado antes do carimbo. */
+  schema: number;
+}
+
+/**
+ * Lê a entrada de cache com o seu esquema, ou `null` (ausente, truncada ou
+ * vencida).
+ *
+ * Quem precisa decidir se uma entrada legada serve — só `resolveMesh` — usa
+ * esta função; os demais chamadores continuam em `readMeshFromCache`.
+ */
+export function readMeshCacheEntry(simId: string): MeshCacheEntry | null {
   if (!storageAvailable()) return null;
   try {
     const raw = localStorage.getItem(meshCacheKey(simId));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    const wrapper = parsed as { data?: unknown; _savedAt?: number };
+    const wrapper = parsed as { data?: unknown; _savedAt?: number; _schema?: number };
     const md: unknown = wrapper.data ?? parsed;
     // Entrada malformada/truncada: cai fora do cache e deixa a regeneração ou a
     // rota de API responder. Não apagamos nada aqui — deletar dado do usuário é
     // outra tarefa; devolver `null` já impede o app de quebrar.
     if (!isUsableMeshPayload(md)) return null;
-    const savedAt =
-      wrapper._savedAt ?? (md as MeshPayload & { _savedAt?: number })._savedAt ?? 0;
+    const extras = md as MeshPayload & { _savedAt?: number; _schema?: number };
+    const savedAt = wrapper._savedAt ?? extras._savedAt ?? 0;
     if (savedAt && Date.now() - savedAt > CACHE_TTL_MS) {
       localStorage.removeItem(meshCacheKey(simId));
       return null;
     }
-    return md;
+    const declarado = wrapper._schema ?? extras._schema;
+    // Ausência de carimbo é informação, não erro: identifica exatamente as
+    // entradas escritas antes deste esquema — as que podem estar amostradas.
+    const schema = typeof declarado === "number" && Number.isFinite(declarado) ? declarado : 1;
+    return { mesh: md, schema };
   } catch {
     return null;
   }
+}
+
+/** Lê a malha guardada pelo solver, ou `null` (ausente, truncada ou vencida). */
+export function readMeshFromCache(simId: string): MeshPayload | null {
+  return readMeshCacheEntry(simId)?.mesh ?? null;
 }
 
 /**
@@ -459,20 +501,35 @@ export function matchesRecipeFootprint(mesh: MeshPayload, recipe: MeshRecipe): b
  * Ordem: cache → regeneração → rota de API. Falha honesta quando nenhuma das
  * três produz geometria desta simulação — nunca um bloco genérico desenhado
  * como se fosse o reservatório.
+ *
+ * A receita é lida ANTES do cache porque é ela que responde se uma entrada
+ * legada (sem `_schema`, possivelmente amostrada pela poda removida) pode ser
+ * descartada em favor da regeneração. Custa uma leitura de 15 a 35 KB.
  */
 export async function resolveMesh(
   simId: string,
   fetchFromApi: (id: string) => Promise<unknown>,
 ): Promise<MeshResolution> {
   const tried: string[] = [];
-
-  const cached = readMeshFromCache(simId);
-  if (cached) return { mesh: cached, source: "cache" };
-  tried.push("cache do navegador (vazio ou incompleto)");
-
   const recipe = readRecipe(simId);
+  const replayable = canReplay(recipe);
 
-  if (recipe && canReplay(recipe)) {
+  const entry = readMeshCacheEntry(simId);
+  if (entry) {
+    // Entrada do esquema corrente, ou execução que ninguém consegue refazer:
+    // nos dois casos o cache é a melhor cópia que existe.
+    if (entry.schema >= MESH_CACHE_SCHEMA || !replayable) {
+      return { mesh: entry.mesh, source: "cache" };
+    }
+    tried.push(
+      `cache do navegador (entrada de esquema ${entry.schema}, anterior à remoção da ` +
+        `poda de quadros — pode estar amostrada, e esta execução pode ser refeita inteira)`,
+    );
+  } else {
+    tried.push("cache do navegador (vazio ou incompleto)");
+  }
+
+  if (recipe && replayable) {
     try {
       const mesh = await replayMesh(recipe);
       if (isUsableMeshPayload(mesh)) return { mesh, source: "replay" };
@@ -492,6 +549,14 @@ export async function resolveMesh(
     );
   } else {
     tried.push("regeneração indisponível — a configuração desta execução não foi encontrada");
+  }
+
+  // A regeneração não veio. Uma malha legada AMOSTRADA desta simulação ainda é
+  // geometria de verdade — melhor que o bloco genérico da rota. Ela só foi
+  // preterida enquanto havia esperança de refazê-la inteira.
+  if (entry) {
+    tried.push("regeneração falhou; voltando à entrada legada do cache");
+    return { mesh: entry.mesh, source: "cache" };
   }
 
   try {

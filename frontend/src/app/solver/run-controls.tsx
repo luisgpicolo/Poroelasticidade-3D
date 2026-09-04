@@ -17,6 +17,7 @@ import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { solverClient } from "@/lib/api-client";
 import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
 import {
+  MESH_CACHE_SCHEMA,
   describeMeshCacheOutcome,
   recipeFromSimulation,
   rememberRecipe,
@@ -359,6 +360,9 @@ export function persistResultsToLocalStorage(
       time_steps: keep.map((i) => allSteps[i]),
       fields: dsFields,
       _savedAt: Date.now(),
+      // Carimbo de esquema: separa esta entrada das que a poda de quadros
+      // gravava amostradas. Sem ele, `resolveMesh` prefere refazer a malha.
+      _schema: MESH_CACHE_SCHEMA,
     };
 
     // A RECEITA (o objeto de simulação) é o que realmente importa: 15 a 35 KB

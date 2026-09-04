@@ -29,9 +29,11 @@ interface TimelineScrubberProps {
    */
   solverSteps?: number;
   /**
-   * Frase em PT-BR explicando a lacuna de quadros, quando a página conhece a
-   * causa. Sem ela o trilho ainda avisa — atribuindo a causa à densidade da
-   * malha, que é a única que ele pode inferir sozinho.
+   * Frase em PT-BR explicando a lacuna de quadros. Quem monta o trilho conhece
+   * a causa; o trilho não. Sem esta prop ele ainda avisa da lacuna, mas diz que
+   * o motivo não foi registrado — chutar "densidade da malha" seria afirmar uma
+   * mecânica do solver do navegador sobre um resultado que pode ter vindo do
+   * backend.
    */
   samplingNotice?: string | null;
   /** Real total simulation time */
@@ -88,7 +90,7 @@ export default function TimelineScrubber({
   const frameGap =
     samplingNotice !== undefined
       ? samplingNotice
-      : describeFrameGap(availability, { reason: 'densidade-da-malha' });
+      : describeFrameGap(availability, { reason: 'desconhecida' });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (noSteps) return;
@@ -104,8 +106,9 @@ export default function TimelineScrubber({
     }
   };
 
-  // Sem quadro nenhum não há posição a exibir: travessão, nunca `F 00/-1` nem
-  // `F 0/0` — zero afirmaria "medi e deu zero".
+  // Sem quadro nenhum não há posição a exibir: travessão, nunca `F 00/-1`, que
+  // é o que `padFrame` produzia com `lastIndex = -1`. Uma malha de UM quadro
+  // rende `F 0/0`, e isso está certo: índice 0 de 0 é medição legítima.
   const frameLabel = noSteps
     ? 'F —/—'
     : `F ${padFrame(currentStepIndex, lastIndex)}/${padFrame(lastIndex, lastIndex)}`;

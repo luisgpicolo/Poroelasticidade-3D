@@ -7,7 +7,7 @@ import { AlertTriangle, PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { readMeshFromCache } from '@/lib/mesh-store';
-import { describeFrameGap, frameAvailability, type FrameGapReason } from '@/lib/frame-budget';
+import { frameGapNotice, type FrameGapReason } from '@/lib/frame-budget';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
 import { useStageIntent } from '@/hooks/use-stage-intent';
@@ -232,6 +232,10 @@ export default function SimulationViewerPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
+  // Carregar não é ausente. A malha vem de um efeito próprio que começa
+  // limpando `meshData`; sem este estado, a janela de 1 a 2 s da regeneração
+  // ficava indistinguível de "a malha não chegou" (DESIGN.md §5.6).
+  const [meshLoading, setMeshLoading] = useState(true);
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
@@ -269,6 +273,7 @@ export default function SimulationViewerPage() {
   useEffect(() => {
     // Clear stale data immediately so the UI shows loading state
     setMeshData(null);
+    setMeshLoading(true);
     setProbeData(null);
     setActiveProbeId(null);
     setIsPlaying(false);
@@ -346,6 +351,10 @@ export default function SimulationViewerPage() {
         if (!cancelled) {
           if (!loadMeshFromLocalStorage()) setMeshData(null);
         }
+      } finally {
+        // Terminou a busca — com malha ou sem. Só a partir daqui a ausência
+        // é uma medição, e não uma espera.
+        if (!cancelled) setMeshLoading(false);
       }
       if (cancelled) return;
 
@@ -391,7 +400,7 @@ export default function SimulationViewerPage() {
    * A causa é atribuída pelo estado da execução, nunca chutada: só uma
    * execução concluída pode culpar a densidade da malha.
    */
-  const frameGapNotice = useMemo(() => {
+  const avisoDeQuadros = useMemo(() => {
     if (!simulation) return null;
     const reason: FrameGapReason =
       simulation.status === 'completed'
@@ -399,11 +408,14 @@ export default function SimulationViewerPage() {
         : simulation.status === 'failed'
           ? 'execucao-interrompida'
           : 'execucao-em-andamento';
-    return describeFrameGap(
-      frameAvailability(simulation.solver_settings?.time_steps, timeSteps.length),
-      { reason, nodeCount: meshShownStats(meshData).nodes },
-    );
-  }, [simulation, timeSteps.length, meshData]);
+    return frameGapNotice({
+      requestedSteps: simulation.solver_settings?.time_steps,
+      availableFrames: timeSteps.length,
+      reason,
+      nodeCount: meshShownStats(meshData)?.nodes,
+      meshLoading,
+    });
+  }, [simulation, timeSteps.length, meshData, meshLoading]);
 
   useEffect(() => {
     setTotalStepsStore(maxStepIndex);
@@ -689,26 +701,26 @@ export default function SimulationViewerPage() {
                   className="inline-flex items-center gap-1"
                   title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado no palco."
                 >
-                  <Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)
+                  <Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '—'} elem. (alvo FEM)
                 </span>
                 <span
                   className="inline-flex items-center gap-1"
                   title="Malha de visualização do palco (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM."
                 >
-                  <Eye size={11} /> {meshShownStats(meshData).nodes.toLocaleString()} nós · {meshShownStats(meshData).faces.toLocaleString()} faces (exibidos)
+                  <Eye size={11} /> {meshShownStats(meshData)?.nodes.toLocaleString() ?? '—'} nós · {meshShownStats(meshData)?.faces.toLocaleString() ?? '—'} faces (exibidos)
                 </span>
                 <span className="inline-flex items-center gap-1"><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
 
               {/* Quadros que faltam, ditos por extenso — o trilho só tem espaço
                   para a razão, e a razão sozinha não explica nada. */}
-              {frameGapNotice && (
+              {avisoDeQuadros && (
                 <p
                   data-testid="frame-gap-notice"
                   className="mt-2 flex items-start gap-1.5 rounded-sm border border-warning bg-accent-warm-subtle px-2 py-1.5 text-[length:var(--text-2xs)] leading-relaxed text-secondary"
                 >
                   <AlertTriangle size={11} className="mt-0.5 shrink-0 text-warning" />
-                  <span>{frameGapNotice}</span>
+                  <span>{avisoDeQuadros}</span>
                 </p>
               )}
             </div>
@@ -724,7 +736,7 @@ export default function SimulationViewerPage() {
               isPlaying={isPlaying}
               playbackSpeed={playbackSpeed}
               solverSteps={simulation.solver_settings?.time_steps}
-              samplingNotice={frameGapNotice}
+              samplingNotice={avisoDeQuadros}
               totalTime={simulation.solver_settings?.total_time}
               onStepChange={handleStepChange}
               onPlayPause={handlePlayPause}
@@ -769,8 +781,15 @@ export default function SimulationViewerPage() {
 /*  arquivos compartilhados)                                           */
 /* ------------------------------------------------------------------ */
 
-function meshShownStats(meshData: MeshData | null): { nodes: number; faces: number } {
-  if (!meshData) return { nodes: 0, faces: 0 };
+/**
+ * Nós e faces da malha em cena, ou `null` quando não há malha.
+ *
+ * Devolvia `{ nodes: 0, faces: 0 }`, e a etiqueta desenhava "0 nós · 0 faces"
+ * durante todo o carregamento — um `0` com cara de medição onde não houve
+ * medição nenhuma (DESIGN.md §5.2).
+ */
+function meshShownStats(meshData: MeshData | null): { nodes: number; faces: number } | null {
+  if (!meshData) return null;
   const nodes = Math.floor((meshData.vertices?.length ?? 0) / 3);
   const cells = meshData.cells ?? [];
   let faces = 0;

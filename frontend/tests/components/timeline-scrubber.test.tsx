@@ -59,6 +59,18 @@ describe("o sintoma na tela", () => {
     expect(screen.queryByTestId("frame-sampling")).toBeNull();
   });
 
+  it("sem frase da página, não chuta a causa: diz que o motivo não foi registrado", () => {
+    renderScrubber({ samplingNotice: undefined });
+    const frase = screen.getByTestId("frame-sampling").getAttribute("aria-label") ?? "";
+    expect(frase).toMatch(/não foi registrado/i);
+    expect(frase).not.toMatch(/orçamento de amostras/i);
+  });
+
+  it("uma malha de um único quadro mostra `F 0/0` — medição legítima, não ausência", () => {
+    renderScrubber({ timeSteps: [0], solverSteps: undefined });
+    expect(screen.getByTestId("frame-readout")).toHaveTextContent("F 0/0");
+  });
+
   it("usa a frase que a página passa, quando ela passa uma", () => {
     renderScrubber({ samplingNotice: "Execução interrompida no passo 7 de 50." });
     expect(screen.getByTestId("frame-sampling").getAttribute("aria-label")).toBe(
@@ -76,7 +88,7 @@ describe("ausência é travessão, nunca zero", () => {
     expect(leitura.textContent).not.toMatch(/-1/);
   });
 
-  it("sem quadros, o tempo também é travessão — não `t = 0.0000 s`", () => {
+  it("sem quadros, o tempo também é travessão — não `t = 0.00e+0 s`", () => {
     renderScrubber({ timeSteps: [] });
     expect(screen.getByTestId("time-readout")).toHaveTextContent("t = — s");
   });

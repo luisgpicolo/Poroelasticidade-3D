@@ -138,3 +138,32 @@ export function describeFrameGap(
       return `${cabeca} O motivo não foi registrado.`;
   }
 }
+
+/**
+ * A frase que a TELA mostra — a mesma de `describeFrameGap`, mais o estado de
+ * carregamento.
+ *
+ * `DESIGN.md` §5.6 pede três estados separados: carregando, vazio desenhado e
+ * erro. Enquanto a malha está a caminho — e numa execução regenerada isso é a
+ * regeneração inteira, 1 a 2 s — não há medição nenhuma, e o aviso âmbar dizia
+ * "a malha desta execução não chegou". Isso funde "carregando" com "ausente":
+ * anuncia uma falha que não aconteceu, e some sozinho quando a malha entra.
+ *
+ * Silêncio aqui não é o silêncio proibido: o palco já desenha "Carregando
+ * malha…" e o trilho já mostra `F —/—`. O que se cala é a ALEGAÇÃO sobre uma
+ * medição que ainda não existe.
+ */
+export function frameGapNotice(input: {
+  requestedSteps: number | undefined | null;
+  availableFrames: number | undefined | null;
+  reason: FrameGapReason;
+  nodeCount?: number;
+  /** A malha ainda está sendo buscada ou regenerada. */
+  meshLoading: boolean;
+}): string | null {
+  if (input.meshLoading) return null;
+  return describeFrameGap(
+    frameAvailability(input.requestedSteps, input.availableFrames),
+    { reason: input.reason, nodeCount: input.nodeCount },
+  );
+}
