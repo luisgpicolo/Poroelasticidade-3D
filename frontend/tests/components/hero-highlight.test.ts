@@ -1,47 +1,41 @@
 /**
- * Trava o realce de ponteiro do herói.
+ * Trava o efeito de ponteiro do herói — a parte de COR.
  *
- * Shader não se testa em jsdom, então o que está aqui é a MATEMÁTICA do efeito,
+ * O efeito mudou de mecanismo (agora é o mouseFrost + plexus do igloo.inc, ver
+ * `hero-frost.test.ts` para a mecânica), mas a garantia que este arquivo
+ * defende é a mesma desde o primeiro defeito relatado pelo dono:
+ *
+ *   "essa cor verde polui as cores do reservatório"
+ *
+ * A resposta continua sendo estrutural: o efeito não injeta cor. A ÚNICA
+ * operação de cor dele é `screenLift`, a mesma aplicação afim nos três canais,
+ * e o resto — a ondulação e a refração — é GEOMETRIA (perturbação de normal),
+ * que não escreve em `gl_FragColor` em lugar nenhum.
+ *
+ * Shader não se testa em jsdom, então o que está aqui é a ÁLGEBRA do efeito,
  * extraída em funções puras que o GLSL espelha literalmente (as mesmas
- * constantes são interpoladas na fonte do shader, e há teste para isso).
- *
- * Os três defeitos que o dono do projeto relatou têm um teste cada:
- *
- *   • "essa cor verde polui as cores do reservatório" → o bloco de MATIZ prova
- *     que o efeito não desloca o H do HSL em nenhum ponto do Turbo, e mostra o
- *     contraexemplo: somar o acento, como antes, desloca.
- *   • "propaga numa distância muito longa de uma vez" → o bloco de ALCANCE mede
- *     a fração da malha real coberta pelo realce.
- *   • "muito bruscos" → o bloco de CONTINUIDADE trava a aproximação exponencial
- *     independente de taxa de quadros, que substituiu a emissão em disparos.
+ * constantes são interpoladas na fonte do shader, e há teste para isso). A
+ * prova na GPU, com o shader real compilado, está no relatório.
  */
 
 import { describe, expect, it } from "vitest";
 
 import {
-  CORE_POWER,
-  CORE_RADIUS,
   EDGE_BASE,
   EDGE_GAIN,
   FACET_MIN,
   FRAGMENT_SOURCE,
-  LUMA_GAIN,
-  RIM_GAIN,
-  SPEC_GAIN,
+  FROST_REFRACT_TILT,
+  FROST_RIM_TILT,
   VERTEX_SOURCE,
-  WAKE_POWER,
-  WAKE_RADIUS,
-  WAKE_WEIGHT,
   applyHighlight,
   approachFactor,
-  highlightFalloff,
-  highlightField,
-  highlightLift,
+  compressLift,
+  edgeTrace,
   screenLift,
   type Rgb,
 } from "@/components/hero/ripple-material";
-import { buildVolveMesh } from "@/components/hero/volve-geometry";
-import volve from "@/lib/reservoir-grids/volve.json";
+import { PLEXUS_TRAIL_HOPS } from "@/lib/plexus-front";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Utilidades de cor
@@ -64,7 +58,7 @@ function hue(color: Rgb): number | null {
   return h < 0 ? h + 360 : h;
 }
 
-/** Luminância relativa, só para provar que o efeito de fato clareia. */
+/** Luminância relativa, só para provar que o traço de fato clareia. */
 function luma(color: Rgb): number {
   return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
 }
@@ -100,11 +94,11 @@ const TURBO_SAMPLES: Rgb[] = Array.from({ length: 64 }, (_, i) => turbo(i / 63))
    MATIZ — o defeito da "cor verde que polui as cores do reservatório"
    ═══════════════════════════════════════════════════════════════════════════ */
 
-describe("realce acromático — o matiz da cor de campo não se desloca", () => {
-  /** Realces de 0 a 1 em passos de 1/32, cobrindo o intervalo inteiro. */
+describe("efeito acromático — o matiz da cor de campo não se desloca", () => {
+  /** Traços de 0 a 1 em passos de 1/32, cobrindo o intervalo inteiro. */
   const LIFTS = Array.from({ length: 33 }, (_, i) => i / 32);
 
-  it("preserva o matiz de toda a escala Turbo, em todo realce", () => {
+  it("preserva o matiz de toda a escala Turbo, em todo traço", () => {
     let comparados = 0;
 
     for (const base of TURBO_SAMPLES) {
@@ -114,7 +108,7 @@ describe("realce acromático — o matiz da cor de campo não se desloca", () =>
         const out = applyHighlight(base, lift);
         const hOut = hue(out);
         if (lift === 1) {
-          // Realce máximo leva ao branco, que é acromático por definição.
+          // Traço máximo leva ao branco, que é acromático por definição.
           expect(hOut).toBeNull();
           continue;
         }
@@ -125,7 +119,7 @@ describe("realce acromático — o matiz da cor de campo não se desloca", () =>
     }
 
     // Guarda contra um teste que passa por não comparar nada: toda amostra do
-    // Turbo tem matiz, e cada uma foi conferida nos 32 realces abaixo de 1.
+    // Turbo tem matiz, e cada uma foi conferida nos 32 traços abaixo de 1.
     const comCor = TURBO_SAMPLES.filter((c) => hue(c) !== null).length;
     expect(comCor).toBe(TURBO_SAMPLES.length);
     expect(comparados).toBe(comCor * 32);
@@ -153,14 +147,14 @@ describe("realce acromático — o matiz da cor de campo não se desloca", () =>
         expect(c).toBeLessThanOrEqual(1);
       }
     }
-    // Sem realce, a cor sai exatamente como entrou.
+    // Sem traço, a cor sai exatamente como entrou.
     for (const base of TURBO_SAMPLES) {
       expect(applyHighlight(base, 0)).toEqual([base[0], base[1], base[2]]);
     }
   });
 
   it("contraexemplo: somar o acento teal, como antes, DESLOCA o matiz", () => {
-    // `#2dd4bf` era o `uAccent` somado sobre a cor de campo.
+    // `#2dd4bf` era o `uAccent` somado sobre a cor de campo na versão de 09-03.
     const acento: Rgb = [0x2d / 255, 0xd4 / 255, 0xbf / 255];
     const somaAcento = (base: Rgb, k: number): Rgb => [
       Math.min(base[0] + acento[0] * k, 1),
@@ -182,173 +176,65 @@ describe("realce acromático — o matiz da cor de campo não se desloca", () =>
   });
 
   it("nenhum caminho do fragment shader trata um canal diferente do outro", () => {
-    // O efeito inteiro é um escalar aplicado pela mesma conta aos três canais.
-    // Se alguém reintroduzir um `uAccent`, este teste cai.
     expect(FRAGMENT_SOURCE).not.toMatch(/uAccent/);
     expect(FRAGMENT_SOURCE).toContain("gl_FragColor.rgb = hScreen(gl_FragColor.rgb, lift);");
-    // Exatamente duas escritas em `gl_FragColor.rgb`: a tinta Turbo e o realce.
+    // Exatamente duas escritas em `gl_FragColor.rgb`: a tinta Turbo e o traço.
     const escritas = FRAGMENT_SOURCE.match(/gl_FragColor\.rgb\s*[+*-]?=/g) ?? [];
     expect(escritas).toHaveLength(2);
   });
+
+  it("o rastro entra como GEOMETRIA: ele mexe em `normal`, nunca em cor", () => {
+    // As duas perturbações — a da iluminação (pelo rim) e a da refração (pelo
+    // valor) — são as únicas escritas em `normal`, e nenhuma delas toca em
+    // `gl_FragColor`. É por isso que a prova de matiz acima cobre o efeito
+    // inteiro: o que o buffer do rastro comanda não é cor.
+    const normais = FRAGMENT_SOURCE.match(/\bnormal = normalize\(normal - hFrostTilt\(/g) ?? [];
+    expect(normais).toHaveLength(2);
+    expect(FRAGMENT_SOURCE).toContain(`${FROST_RIM_TILT.toFixed(2)} * frostRim`);
+    expect(FRAGMENT_SOURCE).toContain(`${FROST_REFRACT_TILT.toFixed(2)} * frostValue`);
+    // O buffer é lido só nos canais r e g, e em nenhum lugar somado a uma cor.
+    expect(FRAGMENT_SOURCE).not.toMatch(/gl_FragColor[^\n]*uFrost/);
+  });
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   ALCANCE — o defeito da "distância muito longa de uma vez"
+   O TRAÇO — a triangulação acesa pela frente do plexus
    ═══════════════════════════════════════════════════════════════════════════ */
 
-describe("decaimento do realce", () => {
-  it("vale 1 no cursor e 0 no alcance", () => {
-    expect(highlightFalloff(0, CORE_RADIUS, CORE_POWER)).toBe(1);
-    expect(highlightFalloff(CORE_RADIUS, CORE_RADIUS, CORE_POWER)).toBe(0);
-    expect(highlightFalloff(0, WAKE_RADIUS, WAKE_POWER)).toBe(1);
-    expect(highlightFalloff(WAKE_RADIUS, WAKE_RADIUS, WAKE_POWER)).toBe(0);
+describe("traço da aresta", () => {
+  it("fora da aresta não existe traço nenhum", () => {
+    expect(edgeTrace(0, 1, 1)).toBe(0);
+    expect(edgeTrace(0, 0, 0)).toBe(0);
   });
 
-  it("a meia distância cai a 1/4 no núcleo e a 1/8 na esteira", () => {
-    // `smoothstep` vale exatamente 1/2 no meio; o expoente faz o resto.
-    expect(highlightFalloff(CORE_RADIUS / 2, CORE_RADIUS, CORE_POWER)).toBeCloseTo(0.25, 12);
-    expect(highlightFalloff(WAKE_RADIUS / 2, WAKE_RADIUS, WAKE_POWER)).toBeCloseTo(0.125, 12);
+  it("sem ponteiro sobra exatamente a triangulação de repouso", () => {
+    expect(edgeTrace(1, 1, 0)).toBe(EDGE_BASE);
+    expect(edgeTrace(1, 0, 1)).toBe(EDGE_BASE);
   });
 
-  it("é monótono decrescente e zera para todo lado além do alcance", () => {
-    let anterior = Infinity;
-    for (let i = 0; i <= 200; i += 1) {
-      const d = (i / 200) * CORE_RADIUS;
-      const v = highlightFalloff(d, CORE_RADIUS, CORE_POWER);
-      expect(v).toBeLessThanOrEqual(anterior + 1e-15);
+  it("a frente do plexus acende a aresta, e só ela", () => {
+    const repouso = compressLift(edgeTrace(1, 0, 1));
+    const aceso = compressLift(edgeTrace(1, 1, 1));
+    expect(aceso).toBeGreaterThan(repouso);
+    expect(aceso).toBeCloseTo(
+      (EDGE_BASE + EDGE_GAIN) / (1 + EDGE_BASE + EDGE_GAIN),
+      12,
+    );
+  });
+
+  it("Reinhard em vez de corte: o traço nunca chega ao branco chapado", () => {
+    expect(compressLift(0)).toBe(0);
+    expect(compressLift(-5)).toBe(0);
+    expect(compressLift(1e6)).toBeLessThan(1);
+    const maximo = compressLift(EDGE_BASE + EDGE_GAIN);
+    expect(EDGE_BASE + EDGE_GAIN).toBeGreaterThan(0.8);
+    expect(maximo).toBeLessThan(0.5);
+    // Monotonia: mais frente, mais traço, sempre.
+    let anterior = -1;
+    for (let i = 0; i <= 100; i += 1) {
+      const v = compressLift(edgeTrace(1, i / 100, 1));
+      expect(v).toBeGreaterThan(anterior);
       anterior = v;
-    }
-    for (const d of [WAKE_RADIUS, 1, 2, 2.75, 1e6]) {
-      expect(highlightField({ distanceToCursor: d, distanceToWake: d, presence: 1 })).toBe(0);
-    }
-  });
-
-  it("zera com o ponteiro fora do objeto, a qualquer distância", () => {
-    expect(highlightField({ distanceToCursor: 0, distanceToWake: 0, presence: 0 })).toBe(0);
-  });
-
-  it("o ganho por faceta só escala o realce, dentro de [FACET_MIN, 1]", () => {
-    const cheio = highlightField({ distanceToCursor: 0.1, distanceToWake: 0.1, presence: 1 });
-    const minimo = highlightField({
-      distanceToCursor: 0.1,
-      distanceToWake: 0.1,
-      presence: 1,
-      facetGain: FACET_MIN,
-    });
-    expect(minimo).toBeCloseTo(cheio * FACET_MIN, 12);
-    expect(minimo).toBeGreaterThan(0);
-  });
-});
-
-describe("alcance medido contra a malha real de Volve", () => {
-  const mesh = buildVolveMesh(volve, { zExaggeration: 1 });
-  const { min, max } = mesh.bounds;
-  const extensao: Rgb = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-  const diagonal = Math.hypot(extensao[0], extensao[1], extensao[2]);
-  const menorVaoHorizontal = Math.min(extensao[0], extensao[2]);
-
-  it("o realce inteiro cabe dentro do objeto, sem atravessá-lo", () => {
-    // A regressão que isto tranca: a versão anterior percorria
-    // RIPPLE_LIFE(2,2 s) × RIPPLE_SPEED(1,15 u/s) = 2,53 unidades, contra
-    // 2,75 de diagonal — cada onda cruzava o reservatório de ponta a ponta.
-    const percursoAntigo = 2.2 * 1.15;
-    expect(percursoAntigo).toBeGreaterThan(0.9 * diagonal);
-
-    const alcanceMaximo = Math.max(CORE_RADIUS, WAKE_RADIUS);
-    expect(2 * alcanceMaximo).toBeLessThan(menorVaoHorizontal);
-    expect(alcanceMaximo).toBeLessThan(diagonal / 4);
-  });
-
-  it("cobre uma fração pequena da ÁREA da superfície", () => {
-    // Cursor no centro da malha: é onde o halo cabe inteiro dentro do sólido,
-    // logo é a cobertura máxima possível (varredura sobre os vértices confirma
-    // que nenhuma outra posição toca mais área que esta).
-    const centro: [number, number, number] = [
-      (min[0] + max[0]) / 2,
-      (min[1] + max[1]) / 2,
-      (min[2] + max[2]) / 2,
-    ];
-
-    const p = mesh.positions;
-    let areaTotal = 0;
-    let areaTocada = 0;
-    let areaVisivel = 0;
-
-    for (let t = 0; t < mesh.triangleCount; t += 1) {
-      const o = t * 9;
-      const ux = p[o + 3] - p[o];
-      const uy = p[o + 4] - p[o + 1];
-      const uz = p[o + 5] - p[o + 2];
-      const vx = p[o + 6] - p[o];
-      const vy = p[o + 7] - p[o + 1];
-      const vz = p[o + 8] - p[o + 2];
-      const area =
-        0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-      areaTotal += area;
-
-      const d = Math.hypot(
-        (p[o] + p[o + 3] + p[o + 6]) / 3 - centro[0],
-        (p[o + 1] + p[o + 4] + p[o + 7]) / 3 - centro[1],
-        (p[o + 2] + p[o + 5] + p[o + 8]) / 3 - centro[2],
-      );
-      const campo = highlightField({
-        distanceToCursor: d,
-        distanceToWake: d,
-        presence: 1,
-      });
-      if (campo > 0) areaTocada += area;
-      if (campo >= 0.05) areaVisivel += area;
-    }
-
-    // Números medidos, não estimados. `> 0` inclui valores da ordem de 1e-9,
-    // invisíveis; `>= 0,05` é a parte que de fato se enxerga.
-    expect(areaTocada / areaTotal).toBeLessThan(0.45);
-    expect(areaVisivel / areaTotal).toBeLessThan(0.15);
-    // E não é zero — o efeito existe.
-    expect(areaVisivel / areaTotal).toBeGreaterThan(0.05);
-  });
-});
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   REALCE — composição dos termos de luz
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-describe("realce composto", () => {
-  it("é zero sem halo e sem aresta", () => {
-    expect(highlightLift({ halo: 0, rim: 1, spec: 1, edge: 0 })).toBe(0);
-  });
-
-  it("longe do cursor sobra apenas a triangulação de repouso", () => {
-    const repouso = highlightLift({ halo: 0, rim: 1, spec: 1, edge: 1 });
-    expect(repouso).toBeCloseTo(EDGE_BASE / (1 + EDGE_BASE), 12);
-    // Perto do cursor a mesma aresta fica bem mais forte: é a malha aparecendo.
-    const sobCursor = highlightLift({ halo: 1, rim: 0, spec: 0, edge: 1 });
-    expect(sobCursor).toBeGreaterThan(repouso * 2);
-  });
-
-  it("cresce com cada termo e nunca chega a 1", () => {
-    const base = highlightLift({ halo: 0.5, rim: 0, spec: 0, edge: 0 });
-    expect(highlightLift({ halo: 0.5, rim: 1, spec: 0, edge: 0 })).toBeGreaterThan(base);
-    expect(highlightLift({ halo: 0.5, rim: 0, spec: 1, edge: 0 })).toBeGreaterThan(base);
-    expect(highlightLift({ halo: 0.5, rim: 0, spec: 0, edge: 1 })).toBeGreaterThan(base);
-
-    // Compressão de Reinhard: mesmo somando tudo, o realce fica longe do branco.
-    const maximo = highlightLift({ halo: 1, rim: 1, spec: 1, edge: 1 });
-    const bruto = LUMA_GAIN + RIM_GAIN + SPEC_GAIN + EDGE_BASE + EDGE_GAIN;
-    expect(bruto).toBeGreaterThan(1); // a soma bruta estouraria para branco
-    expect(maximo).toBeCloseTo(bruto / (1 + bruto), 12);
-    // Mesmo na coincidência improvável de halo + Fresnel + especular + aresta,
-    // o realce fica em ~0,65 e a cor de campo continua visível por baixo.
-    expect(maximo).toBeLessThan(0.7);
-  });
-
-  it("a mistura acromática é a aplicação afim documentada", () => {
-    for (const c of [0, 0.25, 0.5, 0.9, 1]) {
-      for (const lift of [0, 0.3, 0.75, 1]) {
-        expect(screenLift(c, lift)).toBeCloseTo(c * (1 - lift) + lift, 12);
-        expect(screenLift(c, lift)).toBeLessThanOrEqual(1);
-        expect(screenLift(c, lift)).toBeGreaterThanOrEqual(0);
-      }
     }
   });
 });
@@ -357,20 +243,20 @@ describe("realce composto", () => {
    CONTINUIDADE — o defeito do "muito brusco"
    ═══════════════════════════════════════════════════════════════════════════ */
 
-describe("perseguição do ponteiro", () => {
+describe("entrada e saída do ponteiro", () => {
   it("o fator de aproximação vive em [0, 1] e cresce com o passo", () => {
     expect(approachFactor(0, 0.1)).toBe(0);
     expect(approachFactor(-1, 0.1)).toBe(0);
     expect(approachFactor(0.016, 0.1)).toBeGreaterThan(0);
     expect(approachFactor(0.016, 0.1)).toBeLessThan(approachFactor(0.033, 0.1));
-    // Nunca ultrapassa o alvo: sem isso o realce oscilaria em volta do cursor.
+    // Nunca ultrapassa o alvo: sem isso a presença oscilaria em volta de 1.
     expect(approachFactor(1, 0.1)).toBeLessThan(1);
     expect(approachFactor(1, 0.1)).toBeGreaterThan(0.999);
     expect(approachFactor(10, 0.1)).toBeLessThanOrEqual(1);
   });
 
   it("converge no mesmo tempo real a 30, 60 e 144 fps", () => {
-    const tau = 0.045;
+    const tau = 0.08;
     const alvo = 1;
     const segundos = 0.24;
     /** Integra `segundos` exatos em `n` passos iguais de ≈ 1/fps. */
@@ -384,8 +270,6 @@ describe("perseguição do ponteiro", () => {
       return x;
     };
     const analitico = 1 - Math.exp(-segundos / tau);
-    // A aproximação exponencial é EXATAMENTE independente da taxa de quadros:
-    // `alvo - x_n = (alvo - x_0) * exp(-n*dt/tau)` só depende de `n*dt`.
     for (const fps of [30, 60, 144]) {
       expect(integrar(fps)).toBeCloseTo(analitico, 12);
     }
@@ -411,20 +295,18 @@ describe("perseguição do ponteiro", () => {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe("o GLSL carrega as constantes deste módulo", () => {
-  it("interpola alcances, pesos e ganhos", () => {
-    expect(FRAGMENT_SOURCE).toContain(CORE_RADIUS.toFixed(2));
-    expect(FRAGMENT_SOURCE).toContain(WAKE_RADIUS.toFixed(2));
-    expect(FRAGMENT_SOURCE).toContain(WAKE_WEIGHT.toFixed(2));
-    expect(FRAGMENT_SOURCE).toContain(LUMA_GAIN.toFixed(2));
-    expect(FRAGMENT_SOURCE).toContain(RIM_GAIN.toFixed(2));
-    expect(FRAGMENT_SOURCE).toContain(SPEC_GAIN.toFixed(2));
+  it("interpola ganhos, pisos e o comprimento do rastro do plexus", () => {
     expect(FRAGMENT_SOURCE).toContain(EDGE_BASE.toFixed(2));
     expect(FRAGMENT_SOURCE).toContain(EDGE_GAIN.toFixed(2));
     expect(FRAGMENT_SOURCE).toContain(FACET_MIN.toFixed(2));
+    expect(FRAGMENT_SOURCE).toContain(FROST_RIM_TILT.toFixed(2));
+    expect(FRAGMENT_SOURCE).toContain(FROST_REFRACT_TILT.toFixed(2));
+    // O rastro do plexus vem de `plexus-front.ts`, não de um número solto.
+    expect(VERTEX_SOURCE).toContain(PLEXUS_TRAIL_HOPS.toFixed(1));
   });
 
   it("aplica a compressão de Reinhard, não um corte", () => {
-    expect(FRAGMENT_SOURCE).toContain("rawLift / (1.0 + rawLift)");
+    expect(FRAGMENT_SOURCE).toContain("rawTrace / (1.0 + rawTrace)");
   });
 
   it("é ASCII puro, comentários inclusive", () => {
@@ -436,8 +318,18 @@ describe("o GLSL carrega as constantes deste módulo", () => {
     expect(VERTEX_SOURCE).not.toMatch(foraDoAscii);
   });
 
-  it("não sobrou nada da onda viajante", () => {
-    for (const morto of ["uRipples", "uRippleCount", "uTime", "RIPPLE_LIFE"]) {
+  it("não sobrou nada da onda viajante nem do realce por luminosidade", () => {
+    // `uRipples`/`uTime` eram a onda colorida de 09-03; `uCursor`/`uWake` e o
+    // `halo` eram o "lightning que vai clareando", rejeitado em 09-04.
+    for (const morto of [
+      "uRipples",
+      "uRippleCount",
+      "uTime",
+      "RIPPLE_LIFE",
+      "uCursor",
+      "uWake",
+      "halo",
+    ]) {
       expect(FRAGMENT_SOURCE).not.toContain(morto);
       expect(VERTEX_SOURCE).not.toContain(morto);
     }
@@ -447,5 +339,12 @@ describe("o GLSL carrega as constantes deste módulo", () => {
     // No fragment o ruído de interpolação seria amplificado por 43758.
     expect(VERTEX_SOURCE).toContain("43758.5453");
     expect(FRAGMENT_SOURCE).not.toContain("43758.5453");
+  });
+
+  it("a UV do rastro é derivada dos limites, sem atributo `uv` na geometria", () => {
+    // A malha do reservatório não tem `uv` (ver `volve-geometry.ts`), e este
+    // agente não pode tocar naquele arquivo: a UV planar nasce aqui.
+    expect(VERTEX_SOURCE).toContain("vFrostUv = clamp((position.xz - uBoundsMin.xz) / uBoundsSize.xz");
+    expect(VERTEX_SOURCE).not.toMatch(/attribute\s+vec2\s+uv\s*;/);
   });
 });

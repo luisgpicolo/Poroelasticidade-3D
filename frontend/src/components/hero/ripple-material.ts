@@ -1,215 +1,187 @@
 /**
- * Material do reservatório: vidro escuro tingido por profundidade em Turbo, com
- * as arestas das facetas desenhadas no fragment shader e um realce translúcido
- * que segue o cursor.
+ * Material do reservatório e o efeito de ponteiro do herói — o mecanismo do
+ * igloo.inc, lido no bundle deles (`App3D-f554a111.js`) e traduzido para a
+ * nossa malha.
  *
- * O nome do arquivo é histórico. Não há mais "ripple": a versão anterior emitia
- * anéis de luz teal em disparos discretos e somava `uAccent` sobre a cor de
- * campo — três defeitos medidos, e todos foram removidos:
+ * O nome do arquivo é histórico (havia um "ripple" aqui em 2026-09-03; depois
+ * um realce por luminosidade, rejeitado pelo dono com "agora você colocou
+ * apenas um lightning, que vai clareando onde o usuário passa o mouse").
+ * Renomear o arquivo mexeria em import de terceiros numa árvore com outros
+ * agentes ativos, então ele fica.
  *
- * 1. Somar teal (`#2dd4bf`) sobre Turbo desloca o matiz de tudo que o efeito
- *    toca. Turbo é o único colormap do sistema (restrição 6): um efeito que
- *    injeta cor mente sobre o campo que a cor representa. Agora o efeito é
- *    ACROMÁTICO — modula luminância, especular, Fresnel e aresta, nunca matiz.
- * 2. `RIPPLE_LIFE` 2,2 s × `RIPPLE_SPEED` 1,15 u/s dava 2,53 unidades de
- *    percurso, contra 2,75 de diagonal da malha inteira: cada onda atravessava
- *    o reservatório de ponta a ponta. Agora o realce é LOCAL, ancorado no
- *    cursor, com alcance de {@link CORE_RADIUS} / {@link WAKE_RADIUS}.
- * 3. As ondas nasciam em disparos discretos (intervalo + passo mínimo), então o
- *    efeito piscava em degraus. Agora não há emissão: dois centros perseguem a
- *    posição atual do ponteiro por suavização exponencial, quadro a quadro.
+ * ## O que o efeito é agora — dois sistemas somados, como no igloo
  *
- * A referência visual é o bloco de gelo do igloo.inc: luz e facetas, não cor.
+ * 1. **mouseFrost** — um buffer ping-pong 512² onde o cursor pinta o SEGMENTO
+ *    `prev → atual`, e a mancha se propaga sozinha pelos vizinhos (`max` das
+ *    taps), é empurrada por ruído e decai 0,985 por quadro. O buffer grava dois
+ *    canais: `r` = a mancha, `g` = o *rim*, quanto o valor subiu neste quadro —
+ *    a frente de onda. A lei está em `@/lib/splat-field` (referência em CPU,
+ *    testada) e o GLSL em `@/lib/glsl/splat.glsl`; este módulo apenas os LIGA à
+ *    GPU, não os reimplementa.
  *
- * O shader entra por `onBeforeCompile` em cima de um `MeshPhysicalMaterial`.
- * Detalhe que custa caro se ignorado: o material clona `shader.uniforms` na
- * compilação, então os uniforms que o componente atualiza precisam ser criados
- * FORA e enxertados com `Object.assign` — assim o objeto guardado aqui é
- * exatamente o objeto que o programa lê a cada frame.
+ *    O material lê esse buffer e **não pinta cor com ele**: ele PERTURBA a
+ *    normal em dois pontos distintos do `meshphysical_frag`:
  *
- * O núcleo matemático (decaimento, realce combinado, mistura acromática) vive
- * em funções exportadas e testadas; o GLSL interpola as MESMAS constantes, de
- * modo que shader e teste não podem divergir por descuido.
+ *      • depois de `<normal_fragment_maps>`, pelo **rim** — muda a iluminação,
+ *        o Fresnel e o reflexo do ambiente: a crista da onda ondula a
+ *        superfície;
+ *      • depois de `<aomap_fragment>`, isto é, imediatamente antes de
+ *        `<transmission_fragment>`, pelo **valor** — e aí a perturbação entra
+ *        só em `getIBLVolumeRefraction(n, ...)`, que deriva a UV de onde o
+ *        fundo refratado é amostrado. É literalmente o `uv += (r*2-1) * k2` do
+ *        bundle: neste material a UV da refração É a normal.
+ *
+ * 2. **plexus** — a rede que nasce no ponto tocado e cresce vértice a vértice
+ *    pelo grafo da malha, apagando atrás. A lei está em `@/lib/plexus-front`
+ *    (também testada); aqui ela vira UM atributo `vec2 aPlexusHop` (a distância
+ *    em saltos até a origem de cada uma das DUAS frentes vivas) e dois uniforms
+ *    `vec2`. O tempo anda no uniform, não no atributo: por isso a animação não
+ *    custa upload de buffer por quadro — só quando um pulso novo nasce.
+ *
+ *    Quem acende é a ARESTA baricêntrica, em traço neutro. Zero cor.
+ *
+ * ## Por que duas frentes e não uma
+ * Uma frente de BFS não morre: ela se expande até esgotar o grafo. Trocar a
+ * origem "no meio" apagaria de uma vez todas as arestas ainda acesas — um
+ * degrau. Com dois lugares alternados, cada pulso vive
+ * {@link PLEXUS_LIFE_HOPS} saltos e é desligado por `uPlexusFade` no último
+ * salto de vida, de modo que o lugar já está escuro quando é reciclado.
+ *
+ * ## A regra que não se negocia
+ * Turbo é o único colormap do sistema. O efeito **não injeta cor**: a única
+ * operação de cor dele é {@link screenLift}, `c' = c + lift·(1 − c)`, idêntica
+ * nos três canais — a mesma prova de matiz do `a4-report.md`, refeita.
  */
 
-import { DoubleSide, MeshPhysicalMaterial, Vector3 } from "three";
+import {
+  BufferAttribute,
+  type BufferGeometry,
+  ClampToEdgeWrapping,
+  Color,
+  DataTexture,
+  DoubleSide,
+  DynamicDrawUsage,
+  HalfFloatType,
+  LinearFilter,
+  Mesh,
+  MeshPhysicalMaterial,
+  NoColorSpace,
+  OrthographicCamera,
+  PlaneGeometry,
+  RGBAFormat,
+  RawShaderMaterial,
+  RepeatWrapping,
+  Scene,
+  type Texture,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+  type WebGLRenderer,
+} from "three";
+
+import {
+  SPLAT_PROPAGATION_FRAGMENT,
+  SPLAT_QUAD_VERTEX,
+} from "@/lib/glsl/splat.glsl";
+import {
+  PLEXUS_HOP_MS,
+  PLEXUS_TRAIL_HOPS,
+  PLEXUS_UNREACHED,
+  advanceFront,
+  createPlexusFront,
+  graphFromEdges,
+  type PlexusGraph,
+} from "@/lib/plexus-front";
+import { type SplatPoint, clamp01 } from "@/lib/splat-field";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Constantes do efeito
-
-   Escala de referência, medida sobre a malha real de Volve
-   (`buildVolveMesh(volve, { zExaggeration: 1 })`):
-
-     extensão .............. 2,000 × 0,367 × 1,851 unidades locais
-     diagonal .............. 2,750
-     aresta média do triângulo  0,0491  (≈ 40 triângulos por travessia)
-
-   O alcance abaixo é escolhido contra esses números, não arredondado a olho.
+   Constantes
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Teal do design system (`--accent-primary`). Usado pelas luzes da cena — o
- *  efeito de ponteiro NÃO usa cor nenhuma. */
+/** Teal do design system (`--accent-primary`). Usado pelas LUZES da cena — o
+ *  efeito de ponteiro não usa cor nenhuma. */
 export const ACCENT_FALLBACK = "#2dd4bf";
 
-/**
- * Alcance do núcleo do realce, em unidades locais. 0,36 dá diâmetro 0,72 —
- * 36 % da maior extensão horizontal (2,0) e ≈ 15 arestas de triângulo, o que
- * garante triângulos suficientes dentro do halo para a malha se ler. A meia
- * altura do perfil cai por volta de d = 0,13, então a mancha que se enxerga é
- * bem menor que o alcance nominal.
- */
-export const CORE_RADIUS = 0.36;
+/** Lado do buffer de rastro, em texels. É o do bundle: 512². */
+export const FROST_SIZE = 512;
 
-/** Expoente do núcleo: `smoothstep` ao quadrado, para o centro dominar. */
-export const CORE_POWER = 2;
+/** Lado da textura de ruído que advecta a propagação. */
+export const FROST_NOISE_SIZE = 128;
+
+/** Célula do ruído, em texels da textura. Define o comprimento de onda. */
+export const FROST_NOISE_CELL = 16;
 
 /**
- * Alcance da esteira — o segundo centro, que persegue o cursor com atraso maior
- * e desenha o rastro. 0,50 mantém o diâmetro (1,00) abaixo da menor extensão
- * horizontal da malha (1,851): a esteira também não atravessa o objeto. É o
- * alcance máximo do efeito inteiro; além dele o realce é exatamente zero.
+ * Força da advecção, em TEXELS. Não confundir com `SPLAT_ADVECT_SCALE` (3.0),
+ * que é a escala da BUSCA no ruído — a preocupação (4) do `splat-core-report`.
+ * Um texel de empurrão é o bastante para o espalhamento deixar de ser o losango
+ * geométrico do `max` alinhado à grade.
  */
-export const WAKE_RADIUS = 0.5;
-
-/** Expoente da esteira: cubo, cauda mais longa e muito mais fraca. */
-export const WAKE_POWER = 3;
-
-/** Peso da esteira dentro do campo de realce. */
-export const WAKE_WEIGHT = 0.35;
-
-/** Clareamento máximo no centro do realce. */
-export const LUMA_GAIN = 0.22;
-
-/** Ganho do termo de Fresnel — as facetas de perfil acendem primeiro. */
-export const RIM_GAIN = 0.34;
-
-/** Expoente do Fresnel. */
-export const RIM_POWER = 3;
-
-/** Ganho do brilho especular por faceta. */
-export const SPEC_GAIN = 0.55;
-
-/** Dureza do lóbulo especular. Alto de propósito: só um punhado de facetas
- *  acende de cada vez, e é isso que produz a cintilação de gelo. */
-export const SPEC_POWER = 48;
+export const FROST_ADVECT_STRENGTH = 1;
 
 /**
- * Direção da luz-chave do especular, em espaço de VISTA — `(0,35; 0,55; 0,75)`
- * normalizada. Fixa em relação à câmera de propósito: quando o objeto gira, as
- * facetas atravessam o lóbulo uma a uma e a malha cintila.
+ * Ganho da inclinação de normal comandada pelo **rim** (a crista da onda).
+ * Multiplica o gradiente da mancha, que perto da frente vale ~0,2 por texel;
+ * 4,0 dá uma inclinação de ~0,8 no pico — visível como ondulação, longe de
+ * virar a normal do avesso.
  */
-export const SPEC_LIGHT: readonly [number, number, number] = [
-  0.352208, 0.55347, 0.754732,
-];
+export const FROST_RIM_TILT = 4;
+
+/**
+ * Ganho da inclinação de normal comandada pelo **valor** da mancha. Entra só
+ * antes de `<transmission_fragment>`: é o deslocamento da UV da refração.
+ */
+export const FROST_REFRACT_TILT = 1.6;
 
 /** Triangulação de repouso — o que se vê sem cursor nenhum. */
 export const EDGE_BASE = 0.21;
 
-/** Triangulação revelada pelo realce: perto do cursor a malha aparece. */
-export const EDGE_GAIN = 0.55;
+/** Triangulação acesa pela frente do plexus. Traço neutro, sem cor. */
+export const EDGE_GAIN = 0.62;
 
 /** Espessura da aresta, em múltiplos de `fwidth`. */
 export const EDGE_WIDTH = 1.5;
 
 /**
  * Piso do ganho por faceta. Um valor pseudoaleatório constante dentro de cada
- * triângulo multiplica o realce nessa faixa, de modo que a borda da região
- * acesa quebra ao longo das arestas da malha em vez de descrever um círculo
- * liso — é o "se propaga naturalmente com a malha triangulada". Sendo um
- * multiplicador escalar sobre um realce já acromático, não pode mexer no matiz.
+ * triângulo multiplica a ondulação nessa faixa, de modo que a frente quebra ao
+ * longo das arestas da malha em vez de descrever um círculo liso. Sendo um
+ * multiplicador escalar sobre uma perturbação GEOMÉTRICA, não toca em matiz.
  */
 export const FACET_MIN = 0.8;
 
+/** Quantas frentes do plexus vivem ao mesmo tempo. Ver o cabeçalho. */
+export const PLEXUS_SLOTS = 2;
+
+/** Saltos entre um pulso e o próximo. Com 350 ms por salto, 1,05 s. */
+export const PLEXUS_PULSE_HOPS = 3;
+
+/** Vida de um pulso, em saltos: dois períodos, porque os lugares alternam. */
+export const PLEXUS_LIFE_HOPS = PLEXUS_PULSE_HOPS * PLEXUS_SLOTS;
+
+/** Saltos de apagamento no fim da vida do pulso, antes de reciclar o lugar. */
+export const PLEXUS_FADE_HOPS = 1;
+
+/**
+ * Marca de "a frente nunca chega aqui", no atributo. Grande o bastante para
+ * `age − hop` ficar profundamente negativo em qualquer tempo de sessão, e
+ * pequeno o bastante para caber com folga num `float` de 32 bits sem perder o
+ * bit de unidade.
+ */
+export const PLEXUS_FAR = 1e6;
+
 /* ═══════════════════════════════════════════════════════════════════════════
-   Núcleo matemático — mesma conta do GLSL, chamável de teste
+   Núcleo matemático — as mesmas contas do GLSL, chamáveis de teste
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /** Cor linear RGB, cada canal em `[0, 1]`. */
 export type Rgb = readonly [number, number, number];
 
 /**
- * Potência inteira por multiplicação repetida. `Math.pow` não garante o mesmo
- * resultado bit a bit que `x * x`, e o GLSL usa multiplicação explícita — esta
- * versão faz shader e teste concordarem.
- */
-function ipow(x: number, n: number): number {
-  let out = 1;
-  for (let i = 0; i < n; i += 1) out *= x;
-  return out;
-}
-
-/**
- * Perfil de decaimento do realce. Vale exatamente 1 no cursor, exatamente 0 no
- * alcance, e é monótono decrescente entre os dois. É `smoothstep(radius, 0, d)`
- * elevado a `power` — a mesma expressão do GLSL, escrita aberta.
- */
-export function highlightFalloff(
-  distance: number,
-  radius: number,
-  power: number,
-): number {
-  if (!(radius > 0)) return 0;
-  const t = Math.min(Math.max(1 - distance / radius, 0), 1);
-  return ipow(t * t * (3 - 2 * t), power);
-}
-
-export interface HighlightFieldInput {
-  /** Distância do fragmento ao centro rápido (o cursor suavizado). */
-  distanceToCursor: number;
-  /** Distância do fragmento ao centro lento (a esteira). */
-  distanceToWake: number;
-  /** Presença do ponteiro sobre o objeto, em `[0, 1]`. 0 = sem cursor. */
-  presence: number;
-  /** Ganho por faceta, em `[FACET_MIN, 1]`. Padrão 1. */
-  facetGain?: number;
-}
-
-/**
- * Campo de realce combinado, em `[0, 1]`. Zera fora de `WAKE_RADIUS` e zera com
- * `presence = 0` — as duas garantias que sustentam "o efeito não atravessa a
- * malha" e "sai suave quando o mouse deixa o objeto".
- */
-export function highlightField(input: HighlightFieldInput): number {
-  const core = highlightFalloff(input.distanceToCursor, CORE_RADIUS, CORE_POWER);
-  const wake = highlightFalloff(input.distanceToWake, WAKE_RADIUS, WAKE_POWER);
-  const raw = core + WAKE_WEIGHT * wake;
-  const gain = input.facetGain ?? 1;
-  return Math.min(Math.max(raw, 0), 1) * input.presence * gain;
-}
-
-export interface HighlightLiftInput {
-  /** Campo de realce, saída de {@link highlightField}. */
-  halo: number;
-  /** Termo de Fresnel do fragmento, em `[0, 1]`. */
-  rim: number;
-  /** Termo especular do fragmento, em `[0, 1]`. */
-  spec: number;
-  /** Cobertura da aresta baricêntrica, em `[0, 1]`. */
-  edge: number;
-}
-
-/**
- * Realce acromático resultante, em `[0, 1)`.
- *
- * A soma bruta dos termos pode passar de 1; em vez de cortar (`clamp`, que
- * produziria branco chapado e leitura "brusca"), aplica-se a compressão de
- * Reinhard `x / (1 + x)`. Ela é monótona, suave e nunca chega a 1, então o
- * realce clareia sem jamais estourar para branco puro.
- */
-export function highlightLift(input: HighlightLiftInput): number {
-  const raw =
-    LUMA_GAIN * input.halo +
-    RIM_GAIN * input.halo * input.rim +
-    SPEC_GAIN * input.halo * input.spec +
-    input.edge * (EDGE_BASE + EDGE_GAIN * input.halo);
-  const positive = Math.max(raw, 0);
-  return positive / (1 + positive);
-}
-
-/**
  * Mistura "screen" com um cinza: `c' = c + lift * (1 - c)`.
  *
- * É a única operação de cor do efeito, e a razão de o matiz ficar intacto. Ela
+ * É a ÚNICA operação de cor do efeito, e a razão de o matiz ficar intacto. Ela
  * é a aplicação afim `c ↦ (1 - lift) * c + lift`, IDÊNTICA nos três canais, com
  * coeficiente angular `1 - lift ≥ 0`. Logo:
  *
@@ -234,10 +206,83 @@ export function applyHighlight(color: Rgb, lift: number): Rgb {
 }
 
 /**
+ * O traço da aresta, antes da compressão: repouso mais a frente do plexus.
+ * `front` é o máximo entre os lugares vivos, `presence` é a fusão de entrada e
+ * saída do ponteiro.
+ */
+export function edgeTrace(
+  edge: number,
+  front: number,
+  presence: number,
+): number {
+  return edge * (EDGE_BASE + EDGE_GAIN * front * presence);
+}
+
+/**
+ * Compressão de Reinhard `x / (1 + x)`. Monótona, suave e nunca chega a 1:
+ * o traço clareia sem estourar para branco chapado — foi o corte duro que o
+ * dono leu como "brusco" na rodada anterior.
+ */
+export function compressLift(raw: number): number {
+  const positive = Math.max(raw, 0);
+  return positive / (1 + positive);
+}
+
+/**
+ * Intensidade do vértice sob uma frente do plexus, escrita em função do TEMPO
+ * (em saltos) e da distância do vértice à origem (também em saltos).
+ *
+ * É {@link frontIntensity} com o estado desmontado nos dois escalares que o
+ * shader tem: o uniform `uPlexusAge` e o atributo `aPlexusHop`. A igualdade
+ * entre as duas está travada em teste — é ela que autoriza o tempo a andar no
+ * uniform, sem upload de atributo por quadro.
+ */
+export function plexusIntensity(ageHops: number, hop: number): number {
+  const age = ageHops - hop;
+  const rise = clamp01(age);
+  const fall = clamp01(1 - (age - 1) / PLEXUS_TRAIL_HOPS);
+  return rise * fall;
+}
+
+/**
+ * O apagamento do lugar no fim da vida do pulso, em `[0, 1]`. Cai de 1 a 0 nos
+ * {@link PLEXUS_FADE_HOPS} saltos finais, de modo que o lugar está escuro no
+ * instante em que é reciclado por um pulso novo.
+ */
+export function plexusFade(ageHops: number): number {
+  return clamp01((PLEXUS_LIFE_HOPS - ageHops) / PLEXUS_FADE_HOPS);
+}
+
+/**
+ * UV planar a partir de X/Z e dos limites da malha.
+ *
+ * A geometria do reservatório é NÃO INDEXADA e não traz atributo `uv`
+ * (`volve-geometry.ts` grava `position`, `aBarycentric` e `aDepth`, e este
+ * agente não pode tocar naquele arquivo). Como o sólido é um relevo sobre o
+ * plano XZ, a UV planar normalizada pelos limites é a derivação natural — e ela
+ * é calculada no VERTEX SHADER a partir de `position`, sem atributo novo.
+ *
+ * Consequência declarada: topo, base e paredes de uma mesma coluna XZ
+ * compartilham a UV. A parede vertical recebe o valor da coluna, o que faz a
+ * onda descer pela lateral em vez de parar na quina — que é o que se quer.
+ */
+export function planarUv(
+  x: number,
+  z: number,
+  minX: number,
+  minZ: number,
+  sizeX: number,
+  sizeZ: number,
+): SplatPoint {
+  const sx = sizeX > 0 ? sizeX : 1;
+  const sz = sizeZ > 0 ? sizeZ : 1;
+  return { u: clamp01((x - minX) / sx), v: clamp01((z - minZ) / sz) };
+}
+
+/**
  * Fator de aproximação exponencial independente da taxa de quadros:
  * `1 - exp(-dt / tau)`. Com ele, `x += (alvo - x) * fator` converge no mesmo
- * tempo real a 30, 60 ou 144 fps — é o que faz o realce acompanhar o ponteiro
- * sem degraus e sem depender do hardware.
+ * tempo real a 30, 60 ou 144 fps.
  */
 export function approachFactor(deltaSeconds: number, tau: number): number {
   if (!(tau > 0)) return 1;
@@ -246,33 +291,504 @@ export function approachFactor(deltaSeconds: number, tau: number): number {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Uniforms
+   Adjacência da malha — o grafo por onde a frente do plexus anda
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+export interface MeshAdjacency {
+  /** Adjacência dos vértices SOLDADOS. */
+  readonly graph: PlexusGraph;
+  /** Para cada vértice não indexado, o índice do vértice soldado dele. */
+  readonly weld: Int32Array;
+  /** Posições dos vértices soldados, 3 floats cada. */
+  readonly points: Float32Array;
+}
+
+/**
+ * Solda os vértices coincidentes e monta a adjacência a partir dos triângulos.
+ *
+ * A malha do reservatório é não indexada de propósito (as normais precisam sair
+ * planas por face), então cada triângulo carrega três vértices só dele e a
+ * "vizinhança" não existe no buffer: dois triângulos que dividem uma aresta têm
+ * quatro vértices distintos na mesma posição. Sem soldar, o grafo seria uma
+ * poeira de triângulos soltos e a frente do plexus morreria no primeiro salto.
+ *
+ * O `quantum` é a resolução da solda. As coordenadas saem normalizadas em
+ * `[-1, 1]` e os cantos coincidentes são o MESMO número em ponto flutuante
+ * (vêm do mesmo `grid.top[j][i]`), então qualquer quantum abaixo da aresta do
+ * triângulo serve; 1e-5 é folgado nos dois lados.
+ */
+export function buildMeshAdjacency(
+  positions: Float32Array,
+  quantum = 1e-5,
+): MeshAdjacency {
+  const count = Math.floor(positions.length / 3);
+  const weld = new Int32Array(count);
+  const index = new Map<string, number>();
+  const points: number[] = [];
+  const inv = 1 / quantum;
+
+  for (let v = 0; v < count; v += 1) {
+    const x = positions[v * 3];
+    const y = positions[v * 3 + 1];
+    const z = positions[v * 3 + 2];
+    const key = `${Math.round(x * inv)}|${Math.round(y * inv)}|${Math.round(z * inv)}`;
+    let id = index.get(key);
+    if (id === undefined) {
+      id = points.length / 3;
+      index.set(key, id);
+      points.push(x, y, z);
+    }
+    weld[v] = id;
+  }
+
+  const edges: [number, number][] = [];
+  for (let t = 0; t + 2 < count; t += 3) {
+    const a = weld[t];
+    const b = weld[t + 1];
+    const c = weld[t + 2];
+    edges.push([a, b], [b, c], [c, a]);
+  }
+
+  return {
+    graph: graphFromEdges(points.length / 3, edges),
+    weld,
+    points: new Float32Array(points),
+  };
+}
+
+/**
+ * Cache da adjacência, uma entrada por campo. Trocar de campo (a seta) desmonta
+ * a malha e monta outra; sem o cache, voltar ao campo anterior pagaria a solda
+ * de novo. Chaveado pelo nome do campo, que é o mesmo `key` do React.
+ */
+const ADJACENCY_CACHE = new Map<string, MeshAdjacency>();
+
+/** A adjacência do campo, construída na primeira vez e reusada depois. */
+export function meshAdjacency(
+  fieldKey: string,
+  positions: Float32Array,
+): MeshAdjacency {
+  const cached = ADJACENCY_CACHE.get(fieldKey);
+  if (cached && cached.weld.length === positions.length / 3) return cached;
+  const built = buildMeshAdjacency(positions);
+  ADJACENCY_CACHE.set(fieldKey, built);
+  return built;
+}
+
+/** Só para teste: esvazia o cache entre casos. */
+export function clearAdjacencyCache(): void {
+  ADJACENCY_CACHE.clear();
+}
+
+/** O vértice soldado mais próximo de um ponto, em espaço local da malha. */
+export function nearestVertex(
+  points: Float32Array,
+  x: number,
+  y: number,
+  z: number,
+): number {
+  let best = -1;
+  let bestDistance = Infinity;
+  const count = Math.floor(points.length / 3);
+  for (let v = 0; v < count; v += 1) {
+    const dx = points[v * 3] - x;
+    const dy = points[v * 3 + 1] - y;
+    const dz = points[v * 3 + 2] - z;
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = v;
+    }
+  }
+  return best;
+}
+
+/**
+ * Distância em saltos de cada vértice até `origin`, completa.
+ *
+ * Sai de `plexus-front` — a frente é empurrada até esgotar o grafo e a tabela
+ * de distâncias dela é a resposta. Não há BFS reimplementado aqui: a lei é a do
+ * módulo testado, e o que este arquivo faz é apenas adiantá-la, porque o tempo
+ * do shader anda no uniform e não no atributo.
+ *
+ * Vértice inalcançável (malha com ilhas) recebe {@link PLEXUS_FAR}.
+ */
+export function plexusDistances(
+  graph: PlexusGraph,
+  origin: number,
+): Float32Array {
+  let state = createPlexusFront(graph, origin);
+  let guard = graph.length + 2;
+  while (!state.done && guard > 0) {
+    state = advanceFront(state, PLEXUS_HOP_MS);
+    guard -= 1;
+  }
+  const out = new Float32Array(graph.length);
+  for (let v = 0; v < graph.length; v += 1) {
+    const d = state.distance[v];
+    out[v] = d === PLEXUS_UNREACHED ? PLEXUS_FAR : d;
+  }
+  return out;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O atributo do plexus
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** Nome do atributo, compartilhado entre a geometria e o vertex shader. */
+export const PLEXUS_ATTRIBUTE = "aPlexusHop";
+
+/**
+ * Enxerta em `geometry` o atributo `vec2` das duas frentes, cheio de
+ * {@link PLEXUS_FAR} — isto é, tudo apagado. Chamado uma vez, junto com a
+ * criação do material; depois só o conteúdo muda, quando um pulso nasce.
+ */
+export function attachPlexusAttribute(geometry: BufferGeometry): BufferAttribute {
+  const count = geometry.getAttribute("position").count;
+  const data = new Float32Array(count * PLEXUS_SLOTS).fill(PLEXUS_FAR);
+  const attribute = new BufferAttribute(data, PLEXUS_SLOTS);
+  attribute.setUsage(DynamicDrawUsage);
+  geometry.setAttribute(PLEXUS_ATTRIBUTE, attribute);
+  return attribute;
+}
+
+/**
+ * Escreve, no lugar `slot`, a distância em saltos de cada vértice não indexado.
+ * Uma passada sobre `weld`, só quando um pulso nasce — não por quadro.
+ */
+export function writePlexusSlot(
+  attribute: BufferAttribute,
+  slot: number,
+  weld: Int32Array,
+  distances: Float32Array,
+): void {
+  const data = attribute.array as Float32Array;
+  for (let v = 0; v < weld.length; v += 1) {
+    data[v * PLEXUS_SLOTS + slot] = distances[weld[v]];
+  }
+  attribute.needsUpdate = true;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O ruído da advecção
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** PRNG determinístico — o ruído precisa ser o mesmo em toda máquina. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function smoothFade(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Ruído de valor bilinear e PERIÓDICO, em dois canais independentes (`r` e
+ * `g`), que é o que o shader lê como deslocamento `(x, y)`.
+ *
+ * Periódico porque a textura entra com `RepeatWrapping` e a UV é multiplicada
+ * por `SPLAT_ADVECT_SCALE = 3`: uma emenda visível viraria uma linha reta
+ * atravessando o rastro. A célula divide o lado, então o retículo fecha.
+ */
+export function buildAdvectNoise(
+  size = FROST_NOISE_SIZE,
+  cell = FROST_NOISE_CELL,
+  seed = 0x5eed,
+): Uint8Array {
+  const cells = Math.max(1, Math.round(size / cell));
+  const random = mulberry32(seed);
+  const lattice = new Float32Array(cells * cells * 2);
+  for (let i = 0; i < lattice.length; i += 1) lattice[i] = random();
+
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const fx = (x / size) * cells;
+      const fy = (y / size) * cells;
+      const x0 = Math.floor(fx) % cells;
+      const y0 = Math.floor(fy) % cells;
+      const x1 = (x0 + 1) % cells;
+      const y1 = (y0 + 1) % cells;
+      const tx = smoothFade(fx - Math.floor(fx));
+      const ty = smoothFade(fy - Math.floor(fy));
+      const at = (cx: number, cy: number, c: number): number =>
+        lattice[(cy * cells + cx) * 2 + c];
+      for (let c = 0; c < 2; c += 1) {
+        const top = at(x0, y0, c) + (at(x1, y0, c) - at(x0, y0, c)) * tx;
+        const bottom = at(x0, y1, c) + (at(x1, y1, c) - at(x0, y1, c)) * tx;
+        const value = top + (bottom - top) * ty;
+        data[(y * size + x) * 4 + c] = Math.round(clamp01(value) * 255);
+      }
+      data[(y * size + x) * 4 + 2] = 0;
+      data[(y * size + x) * 4 + 3] = 255;
+    }
+  }
+  return data;
+}
+
+function createAdvectTexture(): DataTexture {
+  const texture = new DataTexture(
+    buildAdvectNoise(),
+    FROST_NOISE_SIZE,
+    FROST_NOISE_SIZE,
+    RGBAFormat,
+    UnsignedByteType,
+  );
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Textura 1×1 preta: o valor de `uFrost` antes de existir buffer nenhum. */
+function createEmptyFrost(): DataTexture {
+  const texture = new DataTexture(
+    new Uint8Array([0, 0, 0, 255]),
+    1,
+    1,
+    RGBAFormat,
+    UnsignedByteType,
+  );
+  texture.colorSpace = NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O buffer ping-pong
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+export interface FrostSplat {
+  /** UV do cursor no quadro anterior. */
+  readonly prev: SplatPoint;
+  /** UV do cursor neste quadro. O splat pinta o segmento `prev → curr`. */
+  readonly curr: SplatPoint;
+  /** Raio em UV — de `splatRadius(velocidade)`, calculado na CPU. */
+  readonly radius: number;
+}
+
+/**
+ * O ping-pong do rastro: dois render targets, um quad de tela cheia e o GLSL de
+ * `@/lib/glsl/splat.glsl`.
+ *
+ * ## Meia precisão não é enfeite
+ * Em `RGBA8` o passo do formato é 1/255 ≈ 0,0039. O decaimento de 0,985 por
+ * quadro tira `0,015 · valor` — e para `valor < 0,26` isso já é MENOS que meio
+ * passo do formato: o arredondamento devolve o mesmo byte, a conta empata e a
+ * mancha GRUDA na tela em vez de apagar. É a preocupação (2) do
+ * `splat-core-report.md`, e é a armadilha mais provável desta integração.
+ * Por isso o alvo é `HalfFloatType`; se a máquina não puder renderizar em meia
+ * precisão, {@link FrostBuffer.supported} passa a `false` e quem chama desliga
+ * o efeito de rastro em vez de mostrar uma mancha presa.
+ */
+export class FrostBuffer {
+  readonly size: number;
+  readonly texel: Vector2;
+
+  private read: WebGLRenderTarget | null = null;
+  private write: WebGLRenderTarget | null = null;
+  private readonly scene = new Scene();
+  private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly quad: Mesh;
+  private readonly material: RawShaderMaterial;
+  private readonly advect: DataTexture;
+  private readonly empty: DataTexture;
+  private probed = false;
+  private ok = false;
+
+  constructor(size = FROST_SIZE) {
+    this.size = size;
+    this.texel = new Vector2(1 / size, 1 / size);
+    this.advect = createAdvectTexture();
+    this.empty = createEmptyFrost();
+
+    this.material = new RawShaderMaterial({
+      vertexShader: SPLAT_QUAD_VERTEX,
+      fragmentShader: SPLAT_PROPAGATION_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tBuffer: { value: this.empty as Texture },
+        tAdvect: { value: this.advect as Texture },
+        uTexel: { value: this.texel },
+        uSplatPrevCoords: { value: new Vector2(0.5, 0.5) },
+        uSplatCoords: { value: new Vector2(0.5, 0.5) },
+        uRadius: { value: 0 },
+        uAdvect: { value: FROST_ADVECT_STRENGTH },
+      },
+    });
+
+    this.quad = new Mesh(new PlaneGeometry(2, 2), this.material);
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+  }
+
+  /** A textura que o material do campo deve ler NESTE quadro. */
+  get texture(): Texture {
+    return this.read ? this.read.texture : this.empty;
+  }
+
+  /** Falso quando a máquina não renderiza em meia precisão — ver o cabeçalho. */
+  get supported(): boolean {
+    return this.ok;
+  }
+
+  private target(): WebGLRenderTarget {
+    return new WebGLRenderTarget(this.size, this.size, {
+      type: HalfFloatType,
+      format: RGBAFormat,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      wrapS: ClampToEdgeWrapping,
+      wrapT: ClampToEdgeWrapping,
+      depthBuffer: false,
+      stencilBuffer: false,
+      generateMipmaps: false,
+      colorSpace: NoColorSpace,
+    });
+  }
+
+  /**
+   * Cria os dois alvos, uma vez, quando houver renderizador. A capacidade é
+   * consultada aqui e não no construtor porque o construtor roda no `useMemo`,
+   * antes de existir contexto.
+   */
+  private ensure(renderer: WebGLRenderer): boolean {
+    if (this.probed) return this.ok;
+    this.probed = true;
+    const extensions = renderer.extensions;
+    const renderable =
+      extensions.has("EXT_color_buffer_float") ||
+      extensions.has("EXT_color_buffer_half_float");
+    if (!renderable) {
+      this.ok = false;
+      return false;
+    }
+    this.read = this.target();
+    this.write = this.target();
+    this.ok = true;
+    this.clear(renderer);
+    return true;
+  }
+
+  /**
+   * Um quadro do rastro. Devolve a textura a ler, ou `null` quando o efeito
+   * não pôde ser ligado nesta máquina.
+   *
+   * O alvo corrente do renderizador é guardado e devolvido: este passo roda no
+   * meio do laço de quadro do R3F, e deixar o alvo trocado apagaria a cena.
+   */
+  step(renderer: WebGLRenderer, splat: FrostSplat): Texture | null {
+    if (!this.ensure(renderer)) return null;
+    const read = this.read;
+    const write = this.write;
+    if (!read || !write) return null;
+
+    const uniforms = this.material.uniforms;
+    uniforms.tBuffer.value = read.texture;
+    (uniforms.uSplatPrevCoords.value as Vector2).set(splat.prev.u, splat.prev.v);
+    (uniforms.uSplatCoords.value as Vector2).set(splat.curr.u, splat.curr.v);
+    uniforms.uRadius.value = splat.radius;
+
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(write);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(previous);
+
+    this.read = write;
+    this.write = read;
+    return this.read.texture;
+  }
+
+  /** Zera os dois lados. É o que a troca de campo chama. */
+  clear(renderer: WebGLRenderer): void {
+    if (!this.read || !this.write) return;
+    const previousTarget = renderer.getRenderTarget();
+    const previousColor = renderer.getClearColor(new Color());
+    const previousAlpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    for (const target of [this.read, this.write]) {
+      renderer.setRenderTarget(target);
+      renderer.clear(true, false, false);
+    }
+    renderer.setRenderTarget(previousTarget);
+    renderer.setClearColor(previousColor, previousAlpha);
+  }
+
+  dispose(): void {
+    this.read?.dispose();
+    this.write?.dispose();
+    this.read = null;
+    this.write = null;
+    this.quad.geometry.dispose();
+    this.material.dispose();
+    this.advect.dispose();
+    this.empty.dispose();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Uniforms do material
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export interface HighlightUniforms {
-  /** Centro rápido do realce, em espaço LOCAL da malha. */
-  uCursor: { value: Vector3 };
-  /** Centro lento — a esteira, também em espaço local. */
-  uWake: { value: Vector3 };
+  /** O buffer do rastro: `r` = mancha, `g` = rim. */
+  uFrost: { value: Texture };
+  /** `1 / lado` do buffer — o passo das taps do gradiente. */
+  uFrostTexel: { value: Vector2 };
+  /** Canto mínimo da malha, em espaço local. Base da UV planar. */
+  uBoundsMin: { value: Vector3 };
+  /** Extensão da malha, em espaço local. Escala da UV planar. */
+  uBoundsSize: { value: Vector3 };
   /** Presença do ponteiro sobre o objeto, em `[0, 1]`. */
   uPresence: { value: number };
   /** Espessura da aresta, em múltiplos de `fwidth`. */
   uEdge: { value: number };
+  /** Idade, em saltos, de cada uma das duas frentes do plexus. */
+  uPlexusAge: { value: Vector2 };
+  /** Apagamento de cada frente no fim da vida dela. */
+  uPlexusFade: { value: Vector2 };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Trechos de shader
+
+   TODO o GLSL abaixo é ASCII puro, comentários inclusive. A especificação do
+   WebGL 1 manda `shaderSource` gerar `INVALID_VALUE` diante de qualquer
+   caractere fora do conjunto do GLSL ES 1.00, e isso vale ATE DENTRO DE
+   COMENTARIO — um acento aqui apagaria a cena inteira na maquina que cair no
+   WebGL 1. Ha teste que falha se um byte nao-ASCII entrar.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec3 aBarycentric;
 attribute float aDepth;
+attribute vec2 aPlexusHop;
+
+uniform vec3 uBoundsMin;
+uniform vec3 uBoundsSize;
+uniform vec2 uPlexusAge;
+uniform vec2 uPlexusFade;
+
 varying vec3 vBary;
 varying float vDepth;
-varying vec3 vLocal;
 varying vec3 vFacetNormal;
 varying vec3 vViewRay;
 varying float vFacet;
+varying vec2 vFrostUv;
+varying vec2 vPlexus;
+varying vec3 vTangentU;
+varying vec3 vTangentV;
 `;
 
 /**
@@ -280,43 +796,68 @@ varying float vFacet;
  * o three injeta em todo material não-bruto, então este trecho não depende de
  * nenhum chunk interno.
  *
- * `vFacet` é calculado AQUI, não no fragment: a geometria é não indexada e
- * `computeVertexNormals` dá a cada vértice a normal da própria face, de modo
- * que os três vértices de um triângulo produzem o mesmo valor e o varying chega
- * constante dentro da face. Calcular o mesmo hash no fragment amplificaria o
- * ruído de interpolação por 43758 e o resultado viraria chuvisco.
+ * Três coisas nascem aqui, e nenhuma poderia nascer no fragment:
+ *
+ * • **`vFrostUv`** — a UV planar derivada de `position` e dos limites. Não há
+ *   atributo `uv` na geometria (ver {@link planarUv}), e derivá-la aqui é o que
+ *   evita tocar em `volve-geometry.ts`.
+ * • **`vPlexus`** — a lei de {@link plexusIntensity} para as duas frentes, com
+ *   o tempo vindo do uniform e a distância do atributo. Calculada por VÉRTICE
+ *   de propósito: interpolada dentro do triângulo, ela acende a ARESTA de forma
+ *   contínua entre dois vértices que a frente já alcançou — que é o "ponto a
+ *   ponto" do bundle.
+ * • **`vFacet`** — o hash da normal. A geometria é não indexada e
+ *   `computeVertexNormals` dá a cada vértice a normal da própria face, então o
+ *   varying chega constante dentro da face. Calculado no fragment, o mesmo hash
+ *   amplificaria o ruído de interpolação por 43758 e viraria chuvisco.
  */
 const VERTEX_MAIN = /* glsl */ `
 vBary = aBarycentric;
 vDepth = aDepth;
-vLocal = position;
 vFacetNormal = normalize(normalMatrix * normal);
 vViewRay = -(modelViewMatrix * vec4(position, 1.0)).xyz;
 vFacet = fract(sin(dot(normal, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+
+// UV planar XZ, normalizada pelos limites da malha. uBoundsSize nunca chega
+// zerado: quem escreve o uniform substitui zero por um.
+vFrostUv = clamp((position.xz - uBoundsMin.xz) / uBoundsSize.xz, 0.0, 1.0);
+
+// Base tangente do relevo, em espaco de vista. E ao longo dela que a normal e
+// inclinada pelo gradiente da mancha, no fragment.
+vTangentU = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+vTangentV = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));
+
+// A frente do plexus: frontIntensity() de plexus-front.ts, com o estado
+// desmontado em uniform (tempo) e atributo (distancia em saltos).
+vec2 plexusAge = uPlexusAge - aPlexusHop;
+vec2 plexusRise = clamp(plexusAge, 0.0, 1.0);
+vec2 plexusFall = clamp(1.0 - (plexusAge - 1.0) / ${PLEXUS_TRAIL_HOPS.toFixed(1)}, 0.0, 1.0);
+vPlexus = plexusRise * plexusFall * uPlexusFade;
 `;
 
 /**
  * Turbo (Anton Mikhailov, Google AI Blog 2019) — aproximação polinomial de grau
- * 5, a mesma família de cor do `d3-scale-chromatic`. Vai de roxo escuro a
- * vermelho escuro passando por azul, ciano, verde, amarelo e laranja. Turbo é o
- * único colormap do sistema (restrição 6).
+ * 5, a mesma família de cor do `d3-scale-chromatic`. Turbo é o único colormap
+ * do sistema (restrição 6).
  *
- * `hSmooth` é `smoothstep(r, 0.0, d)` escrito aberto, e `hScreen` é a mistura
- * acromática documentada em {@link screenLift}. As potências são multiplicação
- * explícita: `pow` com base 0 é território de comportamento definido pelo
- * driver, e o resultado tem de bater com o do teste.
+ * `hFrostTilt` devolve a INCLINAÇÃO da normal, não uma cor: é o gradiente da
+ * mancha projetado na base tangente, com o ganho que o chamador escolhe.
  */
 const FRAGMENT_PARS = /* glsl */ `
-uniform vec3 uCursor;
-uniform vec3 uWake;
+uniform sampler2D uFrost;
+uniform vec2 uFrostTexel;
 uniform float uPresence;
 uniform float uEdge;
+
 varying vec3 vBary;
 varying float vDepth;
-varying vec3 vLocal;
 varying vec3 vFacetNormal;
 varying vec3 vViewRay;
 varying float vFacet;
+varying vec2 vFrostUv;
+varying vec2 vPlexus;
+varying vec3 vTangentU;
+varying vec3 vTangentV;
 
 vec3 turbo(float t) {
   t = clamp(t, 0.0, 1.0);
@@ -333,9 +874,23 @@ vec3 turbo(float t) {
   return clamp(rgb, 0.0, 1.0);
 }
 
-float hSmooth(float d, float r) {
-  float t = clamp(1.0 - d / r, 0.0, 1.0);
-  return t * t * (3.0 - 2.0 * t);
+// Gradiente central da mancha (canal r), em UV. Quatro taps.
+vec2 hFrostGradient() {
+  vec2 tx = uFrostTexel;
+  float l = texture2D(uFrost, vFrostUv - vec2(tx.x, 0.0)).r;
+  float r = texture2D(uFrost, vFrostUv + vec2(tx.x, 0.0)).r;
+  float d = texture2D(uFrost, vFrostUv - vec2(0.0, tx.y)).r;
+  float u = texture2D(uFrost, vFrostUv + vec2(0.0, tx.y)).r;
+  return vec2(r - l, u - d) * 0.5;
+}
+
+// A inclinacao aplicada a normal. Escalar de ganho vezes o gradiente, na base
+// tangente do relevo. Geometria, nao cor: nenhum canal e tratado diferente
+// de outro em lugar nenhum deste bloco.
+vec3 hFrostTilt(float gain) {
+  vec2 g = hFrostGradient();
+  float facet = mix(${FACET_MIN.toFixed(2)}, 1.0, vFacet);
+  return (vTangentU * g.x + vTangentV * g.y) * (gain * facet * uPresence);
 }
 
 vec3 hScreen(vec3 c, float lift) {
@@ -344,91 +899,92 @@ vec3 hScreen(vec3 c, float lift) {
 `;
 
 /**
- * Todo o efeito de ponteiro cabe em UM escalar (`lift`) aplicado aos três
- * canais pela mesma conta. Não existe caminho no shader que trate um canal
- * diferente do outro depois de `tint`, e é por isso que o matiz da cor de campo
- * atravessa o efeito intacto.
+ * Bloco 1 — a normal da ILUMINAÇÃO, comandada pelo **rim** (canal `g`).
  *
- * Ordem, na sequência em que aparece abaixo:
+ * Colado logo depois de `<normal_fragment_maps>`, onde `normal` já é a normal
+ * final do fragmento e ainda faltam o Fresnel, o ambiente e a transmissão. A
+ * crista da onda (e só ela: o `rim` é positivo apenas onde o valor SUBIU neste
+ * quadro) inclina a superfície, e o que o olho lê é a onda percorrendo o
+ * sólido — sem que uma única componente de cor tenha sido escrita.
+ */
+const FRAGMENT_NORMAL = /* glsl */ `
+{
+  float frostRim = max(texture2D(uFrost, vFrostUv).g, 0.0);
+  normal = normalize(normal - hFrostTilt(${FROST_RIM_TILT.toFixed(2)} * frostRim));
+}
+`;
+
+/**
+ * Bloco 2 — a normal da REFRAÇÃO, comandada pelo **valor** (canal `r`).
  *
- *   1. `tint`  — a cor de campo em Turbo, como sempre foi. Nada abaixo daqui
- *      mexe no matiz dela.
- *   2. `halo`  — o campo de realce: núcleo rápido mais esteira lenta, ambos
- *      ancorados no cursor, multiplicados pela presença e pelo ganho da faceta.
- *   3. `rim`   — Fresnel. As facetas de perfil acendem primeiro; é o que dá a
- *      leitura de vidro/gelo em vez de tinta.
- *   4. `spec`  — especular por faceta. A malha é não indexada, então cada
- *      triângulo tem a própria normal: vizinhos respondem com intensidades
- *      diferentes e a triangulação aparece como cintilação, não como contorno
- *      pintado.
- *   5. `edge`  — arestas baricêntricas: fracas em repouso, realçadas sob o
- *      cursor. É o "perto do cursor a malha aparece, longe ela some".
- *   6. `lift`  — soma comprimida por Reinhard e aplicada uma única vez.
+ * Colado depois de `<aomap_fragment>`, isto é, imediatamente antes de
+ * `<transmission_fragment>`. Ali a única coisa que ainda lê `normal` é
+ * `getIBLVolumeRefraction(n, ...)`, que calcula `refract()` e converte o raio
+ * em UV de tela para amostrar o alvo de transmissão. Inclinar a normal AQUI é,
+ * ponto a ponto, o `uv += (r*2-1) * k2` do bundle: o fundo visto através do
+ * sólido escorrega por onde a mancha passou.
  *
- * Duas regras de escrita, ambas com motivo:
+ * `r*2-1` do bundle vira `r` centrado da mesma forma: o gradiente de `r` já é a
+ * derivada, então o termo constante `-1` desaparece na conta e o que sobra é o
+ * ganho vezes o valor local.
+ */
+const FRAGMENT_REFRACTION = /* glsl */ `
+{
+  float frostValue = texture2D(uFrost, vFrostUv).r;
+  normal = normalize(normal - hFrostTilt(${FROST_REFRACT_TILT.toFixed(2)} * frostValue));
+}
+`;
+
+/**
+ * Bloco 3 — a cor de campo e o TRAÇO.
  *
- * • O bloco inteiro vive dentro de chaves. O trecho é colado no fim do `main`
- *   do `meshphysical_frag`, onde já existem dezenas de locais declarados pelos
- *   chunks do three; isolar o escopo impede que uma colisão de nome numa versão
- *   futura da biblioteca derrube a compilação, e não custa nada.
- * • O GLSL é ASCII puro, comentários inclusive. A especificação do WebGL 1
- *   manda `shaderSource` gerar `INVALID_VALUE` diante de qualquer caractere
- *   fora do conjunto do GLSL ES 1.00, e isso vale ATÉ DENTRO DE COMENTÁRIO —
- *   um acento aqui apagaria a cena inteira na máquina que cair no WebGL 1.
+ * Aqui existe exatamente uma operação de cor: `hScreen`, o
+ * {@link screenLift} — a mesma aplicação afim nos três canais, com a mesma
+ * prova de matiz do `a4-report.md`. O que ela recebe é o traço da aresta
+ * baricêntrica, aceso pela frente do plexus (`vPlexus`) e comprimido por
+ * Reinhard. Não há halo, não há especular somado, não há Fresnel somado: o
+ * "lightning que vai clareando onde o mouse passa" saiu inteiro.
+ *
+ * O bloco vive dentro de chaves: ele é colado no fim do `main` do
+ * `meshphysical_frag`, onde já existem dezenas de locais dos chunks do three, e
+ * isolar o escopo impede que uma colisão de nome numa versão futura da
+ * biblioteca derrube a compilação.
  */
 const FRAGMENT_MAIN = /* glsl */ `
 {
 vec3 tint = turbo(vDepth);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, 0.55);
 
-// Highlight field: fast core plus slow wake, both anchored at the cursor.
-float core = hSmooth(distance(vLocal, uCursor), ${CORE_RADIUS.toFixed(2)});
-core = core * core;
-float wake = hSmooth(distance(vLocal, uWake), ${WAKE_RADIUS.toFixed(2)});
-wake = wake * wake * wake;
-float facetGain = mix(${FACET_MIN.toFixed(2)}, 1.0, vFacet);
-float halo = clamp(core + ${WAKE_WEIGHT.toFixed(2)} * wake, 0.0, 1.0) *
-  uPresence * facetGain;
-
-// Light, not colour.
-vec3 N = normalize(vFacetNormal);
-vec3 V = normalize(vViewRay);
-
-// Fresnel rim.
-float rim = 1.0 - clamp(dot(N, V), 0.0, 1.0);
-rim = rim * rim * rim;
-
-// Per-facet specular against a view-space key light.
-vec3 H = normalize(V + vec3(
-  ${SPEC_LIGHT[0].toFixed(6)},
-  ${SPEC_LIGHT[1].toFixed(6)},
-  ${SPEC_LIGHT[2].toFixed(6)}
-));
-float specBase = max(dot(N, H), 0.0);
-float spec = pow(specBase, ${SPEC_POWER.toFixed(1)});
-
-// Barycentric wireframe: weak at rest, revealed under the cursor.
+// Aresta baricentrica: o traco da triangulacao, sem segunda passada de desenho.
 float bary = min(min(vBary.x, vBary.y), vBary.z);
 float edge = 1.0 - smoothstep(0.0, fwidth(bary) * uEdge, bary);
 
-// One scalar, three channels. Reinhard compression instead of a hard clamp.
-float rawLift =
-  ${LUMA_GAIN.toFixed(2)} * halo +
-  ${RIM_GAIN.toFixed(2)} * halo * rim +
-  ${SPEC_GAIN.toFixed(2)} * halo * spec +
-  edge * (${EDGE_BASE.toFixed(2)} + ${EDGE_GAIN.toFixed(2)} * halo);
-rawLift = max(rawLift, 0.0);
-float lift = rawLift / (1.0 + rawLift);
+// A frente do plexus: o maximo entre as duas frentes vivas.
+float front = max(vPlexus.x, vPlexus.y);
+
+float rawTrace = edge * (${EDGE_BASE.toFixed(2)} + ${EDGE_GAIN.toFixed(2)} * front * uPresence);
+rawTrace = max(rawTrace, 0.0);
+float lift = rawTrace / (1.0 + rawTrace);
 
 gl_FragColor.rgb = hScreen(gl_FragColor.rgb, lift);
 }
 `;
 
 /** Exposto para teste: garante que o GLSL carrega as constantes deste módulo. */
-export const FRAGMENT_SOURCE = `${FRAGMENT_PARS}\n${FRAGMENT_MAIN}`;
+export const FRAGMENT_SOURCE = `${FRAGMENT_PARS}\n${FRAGMENT_NORMAL}\n${FRAGMENT_REFRACTION}\n${FRAGMENT_MAIN}`;
 
 /** Exposto para teste. */
 export const VERTEX_SOURCE = `${VERTEX_PARS}\n${VERTEX_MAIN}`;
+
+/* Expostos para o arnês de GPU do relatório: a prova de matiz compila SÓ o
+   bloco de traço, e a medição de custo precisa dos três blocos separados para
+   montar um programa mínimo com exatamente o código que a cena injeta. */
+export const FRAGMENT_PARS_BLOCK = FRAGMENT_PARS;
+export const FRAGMENT_NORMAL_BLOCK = FRAGMENT_NORMAL;
+export const FRAGMENT_REFRACTION_BLOCK = FRAGMENT_REFRACTION;
+export const FRAGMENT_TRACE_BLOCK = FRAGMENT_MAIN;
+export const VERTEX_PARS_BLOCK = VERTEX_PARS;
+export const VERTEX_MAIN_BLOCK = VERTEX_MAIN;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Fábrica
@@ -439,10 +995,14 @@ export function createHighlightMaterial(): {
   uniforms: HighlightUniforms;
 } {
   const uniforms: HighlightUniforms = {
-    uCursor: { value: new Vector3() },
-    uWake: { value: new Vector3() },
+    uFrost: { value: createEmptyFrost() },
+    uFrostTexel: { value: new Vector2(1 / FROST_SIZE, 1 / FROST_SIZE) },
+    uBoundsMin: { value: new Vector3(-1, -1, -1) },
+    uBoundsSize: { value: new Vector3(2, 2, 2) },
     uPresence: { value: 0 },
     uEdge: { value: EDGE_WIDTH },
+    uPlexusAge: { value: new Vector2(0, 0) },
+    uPlexusFade: { value: new Vector2(0, 0) },
   };
 
   const material = new MeshPhysicalMaterial({
@@ -458,6 +1018,19 @@ export function createHighlightMaterial(): {
     side: DoubleSide,
   });
 
+  // A marca sólida da abertura usa este mesmo material e NÃO tem o atributo do
+  // plexus (é outra geometria, de outro arquivo, que este agente não pode
+  // tocar). Sem um valor padrão o atributo chegaria indefinido; com ele chega
+  // zero — e `uPlexusAge` também é zero lá, então a frente vale exatamente 0.
+  // `defaultAttributeValues` existe em todo material em tempo de execução (o
+  // `WebGLBindingStates` do three o consulta para qualquer material), mas só a
+  // declaração de `ShaderMaterial` o expõe nos tipos — daí o estreitamento.
+  (
+    material as unknown as {
+      defaultAttributeValues?: Record<string, readonly number[]>;
+    }
+  ).defaultAttributeValues = { [PLEXUS_ATTRIBUTE]: [PLEXUS_FAR, PLEXUS_FAR] };
+
   material.onBeforeCompile = (shader) => {
     // Enxertar (não substituir): o material clona `shader.uniforms`, mas as
     // referências dos objetos sobrevivem ao clone raso — é por isso que o
@@ -471,13 +1044,21 @@ export function createHighlightMaterial(): {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
       .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>\n${FRAGMENT_NORMAL}`,
+      )
+      .replace(
+        "#include <aomap_fragment>",
+        `#include <aomap_fragment>\n${FRAGMENT_REFRACTION}`,
+      )
+      .replace(
         "#include <dithering_fragment>",
         `#include <dithering_fragment>\n${FRAGMENT_MAIN}`,
       );
   };
 
   // Sem isto o three recompila o programa a cada mudança de material.
-  material.customProgramCacheKey = () => "volve-highlight";
+  material.customProgramCacheKey = () => "volve-frost";
 
   return { material, uniforms };
 }

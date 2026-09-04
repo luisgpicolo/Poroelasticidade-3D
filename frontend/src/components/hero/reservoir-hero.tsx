@@ -2,12 +2,13 @@
 
 /**
  * Abertura da plataforma: o reservatório real de Volve como objeto 3D
- * interativo. Sob o cursor acende um realce translúcido que revela a
- * triangulação da superfície e decai em poucos décimos de unidade; arrastar
- * gira o objeto; soltar devolve a rotação automática depois de dois segundos.
+ * interativo. Sob o cursor a superfície ONDULA e REFRATA, e a triangulação
+ * acende vértice a vértice a partir do toque, apagando atrás; arrastar gira o
+ * objeto; soltar devolve a rotação automática depois de dois segundos.
  *
- * O realce é ACROMÁTICO (ver `ripple-material.ts`): ele modula luz, não cor, e
- * portanto não desloca o matiz da escala Turbo que pinta a profundidade.
+ * O efeito NÃO PINTA COR (ver `ripple-material.ts`): ele perturba a normal — e
+ * com ela a refração — e desenha o traço da malha. O matiz da escala Turbo que
+ * pinta a profundidade atravessa o efeito intacto.
  *
  * Todo número em tela vem de `volve.json`. Nenhum valor digitado.
  */
@@ -42,9 +43,27 @@ import { NextFieldArrow } from "./field-selector";
 import { buildMarkSolid, createMarkSolidGeometry } from "./mark-solid";
 import {
   ACCENT_FALLBACK,
+  FrostBuffer,
+  PLEXUS_LIFE_HOPS,
+  PLEXUS_PULSE_HOPS,
+  PLEXUS_SLOTS,
   approachFactor,
+  attachPlexusAttribute,
   createHighlightMaterial,
+  meshAdjacency,
+  nearestVertex,
+  planarUv,
+  plexusDistances,
+  plexusFade,
+  writePlexusSlot,
+  type MeshAdjacency,
 } from "./ripple-material";
+import { PLEXUS_HOP_MS } from "@/lib/plexus-front";
+import {
+  createCursorVelocity,
+  cursorVelocity,
+  splatRadius,
+} from "@/lib/splat-field";
 import { HERO_CAMERA_FOV, HERO_CAMERA_POSITION } from "./framing";
 import {
   FIELD_SCALE_TAU,
@@ -60,17 +79,13 @@ import { OvertureCurtain } from "./overture-curtain";
 /* ═══════════════════════════════════════════════════════════════════════════
    Constantes de interação
 
-   Não há emissão de eventos: o realce PERSEGUE a posição atual do ponteiro,
-   quadro a quadro. A versão anterior emitia ondas em disparos discretos
-   (intervalo mínimo + passo mínimo do cursor) e o efeito piscava em degraus —
-   era a "brusquidão" relatada.
+   Não há emissão de eventos e não há centro perseguindo o ponteiro. O rastro
+   vive num buffer que se propaga sozinho (`FrostBuffer`, o mouseFrost do
+   igloo.inc) e a rede de arestas nasce de pulsos do plexus. O que sobra aqui é
+   só a fusão de PRESENÇA — a entrada e a saída do ponteiro.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Constante de tempo do centro rápido, em segundos. Curta: cola no ponteiro. */
-const CORE_TAU = 0.045;
-/** Constante de tempo da esteira. Longa o bastante para desenhar rastro. */
-const WAKE_TAU = 0.2;
-/** Constante de tempo da entrada do realce, ao pousar sobre o objeto. */
+/** Constante de tempo da entrada do efeito, ao pousar sobre o objeto. */
 const PRESENCE_IN_TAU = 0.08;
 /** Constante de tempo da saída — é o que evita corte seco ao deixar a malha. */
 const PRESENCE_OUT_TAU = 0.3;
@@ -208,11 +223,42 @@ function ReservoirMesh({
 
   // Recalculado a cada troca de campo. O gerador já era genérico no dado — a
   // única coisa que muda é a grade que entra.
-  const { geometry, material, uniforms } = useMemo(() => {
-    const mesh = buildVolveMesh(grid, { zExaggeration: 1 });
-    const { material: mat, uniforms: uni } = createHighlightMaterial();
-    return { geometry: createVolveGeometry(mesh), material: mat, uniforms: uni };
-  }, [grid]);
+  //
+  // O buffer do rastro nasce aqui junto com o material, e morre com ele: trocar
+  // de campo desmonta a malha (o `key` no elemento) e com ela o buffer, então a
+  // mancha do campo anterior não sobrevive à seta. A adjacência do plexus NÃO
+  // nasce aqui — ela é cara e só serve se o ponteiro chegar a tocar o objeto,
+  // então é construída no primeiro contato e guardada em cache por campo.
+  const { geometry, material, uniforms, frost, plexus, positions, boundsMin, boundsSize } =
+    useMemo(() => {
+      const mesh = buildVolveMesh(grid, { zExaggeration: 1 });
+      const geo = createVolveGeometry(mesh);
+      const attribute = attachPlexusAttribute(geo);
+      const { material: mat, uniforms: uni } = createHighlightMaterial();
+
+      const min = new Vector3(...mesh.bounds.min);
+      const size = new Vector3(
+        Math.max(mesh.bounds.max[0] - mesh.bounds.min[0], 1e-6),
+        Math.max(mesh.bounds.max[1] - mesh.bounds.min[1], 1e-6),
+        Math.max(mesh.bounds.max[2] - mesh.bounds.min[2], 1e-6),
+      );
+      uni.uBoundsMin.value.copy(min);
+      uni.uBoundsSize.value.copy(size);
+
+      const buffer = new FrostBuffer();
+      uni.uFrostTexel.value.copy(buffer.texel);
+
+      return {
+        geometry: geo,
+        material: mat,
+        uniforms: uni,
+        frost: buffer,
+        plexus: attribute,
+        positions: mesh.positions,
+        boundsMin: min,
+        boundsSize: size,
+      };
+    }, [grid]);
 
   /* Fusão de entrada do campo novo.
    *
@@ -236,18 +282,64 @@ function ReservoirMesh({
     () => () => {
       geometry.dispose();
       material.dispose();
+      frost.dispose();
     },
-    [geometry, material],
+    [geometry, material, frost],
   );
 
   /** Último ponto de contato do ponteiro, em espaço LOCAL da malha. */
   const targetRef = useRef(new Vector3());
   /** Alvo de presença: 1 com o ponteiro sobre o objeto, 0 fora dele. */
   const presenceTargetRef = useRef(0);
-  /** Falso até o primeiro contato — antes disso não há centro que perseguir. */
-  const seededRef = useRef(false);
 
-  useFrame((_state, delta) => {
+  /**
+   * O estado do rastro entre quadros.
+   *
+   * `prev`/`curr` são as duas pontas do SEGMENTO que o splat pinta — é o que
+   * faz um cursor rápido deixar um traço contínuo em vez de bolinhas soltas.
+   * `moved` acumula o deslocamento em UV entre quadros: a velocidade do bundle
+   * tem um portão de 15 ms, e somar aqui garante que nenhum movimento se perca
+   * quando o navegador entrega vários eventos de ponteiro no mesmo quadro.
+   */
+  const hoverRef = useRef({
+    u: 0.5,
+    v: 0.5,
+    prevU: 0.5,
+    prevV: 0.5,
+    moved: 0,
+    seeded: false,
+  });
+  const velocityRef = useRef(createCursorVelocity());
+  /** Verdadeiro enquanto o buffer ainda tem mancha para apagar. */
+  const frostLiveRef = useRef(false);
+
+  /** Adjacência da malha, construída no primeiro contato e guardada em cache. */
+  const adjacencyRef = useRef<MeshAdjacency | null>(null);
+  const ensureAdjacency = useCallback((): MeshAdjacency => {
+    const cached = adjacencyRef.current;
+    if (cached) return cached;
+    const built = meshAdjacency(grid.name, positions);
+    adjacencyRef.current = built;
+    return built;
+  }, [grid.name, positions]);
+
+  /** Estado dos pulsos do plexus: qual lugar recebe o próximo, e desde quando. */
+  const pulseRef = useRef({ slot: 0, sinceMs: Number.POSITIVE_INFINITY });
+
+  // Troca de campo: a malha é remontada pelo `key`, então estes refs já nascem
+  // limpos. O que NÃO nasce limpo é o cache da adjacência, que é global de
+  // propósito — voltar ao campo anterior não paga a solda de novo.
+  useEffect(() => {
+    adjacencyRef.current = null;
+    pulseRef.current = { slot: 0, sinceMs: Number.POSITIVE_INFINITY };
+    hoverRef.current = { u: 0.5, v: 0.5, prevU: 0.5, prevV: 0.5, moved: 0, seeded: false };
+    velocityRef.current = createCursorVelocity();
+    frostLiveRef.current = false;
+    uniforms.uPlexusAge.value.set(PLEXUS_LIFE_HOPS + 1, PLEXUS_LIFE_HOPS + 1);
+    uniforms.uPlexusFade.value.set(0, 0);
+  }, [grid, uniforms]);
+
+  useFrame((state, delta) => {
     /* ── Fusão de entrada, antes de tudo: ela roda mesmo com o realce
      *    apagado, senão o campo novo ficaria invisível até o ponteiro passar
      *    por cima dele. */
@@ -277,30 +369,107 @@ function ReservoirMesh({
     const target = presenceTargetRef.current;
     const presence = uniforms.uPresence.value;
 
-    // Nada a integrar: realce apagado e ponteiro fora. Sai antes de mexer em
-    // uniform algum, para não marcar o material como sujo à toa.
-    if (target === 0 && presence < PRESENCE_EPSILON) {
+    // Nada a integrar: efeito apagado, ponteiro fora e buffer já limpo. Sai
+    // antes de mexer em uniform algum, para não marcar o material como sujo.
+    if (target === 0 && presence < PRESENCE_EPSILON && !frostLiveRef.current) {
       if (presence !== 0) uniforms.uPresence.value = 0;
       return;
     }
 
-    const step = Math.min(delta, MAX_STEP_SECONDS);
+    /* ── Presença: entra rápido, sai devagar. É ela que faz a SAÍDA ser
+     *    fusão e não corte — da presença cheia a 2 % leva ~1 s. */
+    const tau = target > presence ? PRESENCE_IN_TAU : PRESENCE_OUT_TAU;
+    const nextPresence =
+      presence + (target - presence) * approachFactor(passo, tau);
+    uniforms.uPresence.value =
+      target === 0 && nextPresence < PRESENCE_EPSILON ? 0 : nextPresence;
 
-    // `prefers-reduced-motion`: o realce não viaja nem pulsa. A posição salta
-    // direto para o cursor e a esteira coincide com ele — sobra um realce
-    // estático sob o ponteiro, que só entra e sai por fusão de intensidade.
+    /* `prefers-reduced-motion`: sem propagação e sem rastro. O buffer fica
+     *  zerado — e como toda a perturbação de normal é proporcional ao que está
+     *  no buffer, ela vira exatamente nada — e as frentes do plexus não
+     *  avançam. Sobra o traço estático das arestas, que é o que a spec permite. */
     if (reducedMotion) {
-      uniforms.uCursor.value.copy(targetRef.current);
-      uniforms.uWake.value.copy(targetRef.current);
-    } else {
-      uniforms.uCursor.value.lerp(targetRef.current, approachFactor(step, CORE_TAU));
-      uniforms.uWake.value.lerp(uniforms.uCursor.value, approachFactor(step, WAKE_TAU));
+      uniforms.uPlexusFade.value.set(0, 0);
+      if (frostLiveRef.current) {
+        frost.clear(state.gl);
+        frostLiveRef.current = false;
+      }
+      return;
     }
 
-    const tau = target > presence ? PRESENCE_IN_TAU : PRESENCE_OUT_TAU;
-    const next = presence + (target - presence) * approachFactor(step, tau);
-    uniforms.uPresence.value =
-      target === 0 && next < PRESENCE_EPSILON ? 0 : next;
+    const dtMs = passo * 1000;
+    const hover = hoverRef.current;
+
+    /* ── 1. O buffer do rastro ────────────────────────────────────────
+     *    Uma passada de quad por quadro, e só. A velocidade é a do bundle
+     *    (`splat-field.ts`), o raio sai dela, e o splat pinta o SEGMENTO entre
+     *    a UV do quadro anterior e a deste. */
+    const velocity = cursorVelocity(velocityRef.current, hover.moved, dtMs);
+    velocityRef.current = velocity;
+    hover.moved = 0;
+
+    // Fora do objeto o cursor não pinta: o raio vai a zero e a mancha apaga
+    // sozinha, pelo decaimento de 0,985 que o próprio shader aplica.
+    const radius = target === 1 && hover.seeded ? splatRadius(velocity.value) : 0;
+
+    if (uniforms.uPresence.value > 0 || frostLiveRef.current) {
+      const texture = frost.step(state.gl, {
+        prev: { u: hover.prevU, v: hover.prevV },
+        curr: { u: hover.u, v: hover.v },
+        radius,
+      });
+      if (texture) {
+        uniforms.uFrost.value = texture;
+        frostLiveRef.current = true;
+      }
+      hover.prevU = hover.u;
+      hover.prevV = hover.v;
+    }
+
+    if (uniforms.uPresence.value === 0 && frostLiveRef.current) {
+      frost.clear(state.gl);
+      frostLiveRef.current = false;
+    }
+
+    /* ── 2. As frentes do plexus ──────────────────────────────────────
+     *    Um pulso novo a cada PLEXUS_PULSE_HOPS saltos, com origem no vértice
+     *    mais próximo do hit. Escrever o atributo custa uma passada sobre a
+     *    malha, e acontece só no quadro do nascimento — nos outros o tempo
+     *    anda no uniform. */
+    const pulse = pulseRef.current;
+    if (target === 1 && hover.seeded) {
+      pulse.sinceMs += dtMs;
+      if (pulse.sinceMs >= PLEXUS_PULSE_HOPS * PLEXUS_HOP_MS) {
+        const adjacency = ensureAdjacency();
+        const origin = nearestVertex(
+          adjacency.points,
+          targetRef.current.x,
+          targetRef.current.y,
+          targetRef.current.z,
+        );
+        if (origin >= 0) {
+          writePlexusSlot(
+            plexus,
+            pulse.slot,
+            adjacency.weld,
+            plexusDistances(adjacency.graph, origin),
+          );
+          if (pulse.slot === 0) uniforms.uPlexusAge.value.x = 0;
+          else uniforms.uPlexusAge.value.y = 0;
+          pulse.slot = (pulse.slot + 1) % PLEXUS_SLOTS;
+          pulse.sinceMs = 0;
+        }
+      }
+    }
+
+    const ages = uniforms.uPlexusAge.value;
+    const ceiling = PLEXUS_LIFE_HOPS + 1;
+    const hops = dtMs / PLEXUS_HOP_MS;
+    ages.set(
+      Math.min(ages.x + hops, ceiling),
+      Math.min(ages.y + hops, ceiling),
+    );
+    uniforms.uPlexusFade.value.set(plexusFade(ages.x), plexusFade(ages.y));
   });
 
   const handlePointerMove = useCallback(
@@ -308,21 +477,45 @@ function ReservoirMesh({
       const mesh = meshRef.current;
       if (!mesh) return;
 
-      // `event.point` chega em espaço de MUNDO; o shader compara com
-      // `position`, que é local. Sem esta conversão o realce nasce fora do lugar.
-      mesh.worldToLocal(targetRef.current.copy(event.point));
+      /* `firstHitOnly`: o material é `DoubleSide` e o sólido é fechado, então o
+         raio atravessa e o raycaster devolve a face da frente E a de trás.
+         `event.intersections` chega ordenado por distância, e só a primeira é o
+         ponto que o usuário vê sob o cursor. Sem isto a UV oscilaria entre o
+         topo e a base, e o segmento do splat riscaria a malha inteira. */
+      const hit = event.intersections.length > 0 ? event.intersections[0] : event;
 
-      // Primeiro contato: ancorar os dois centros no ponto, senão o realce
-      // varreria a malha desde a origem até o cursor no quadro seguinte.
-      if (!seededRef.current) {
-        seededRef.current = true;
-        uniforms.uCursor.value.copy(targetRef.current);
-        uniforms.uWake.value.copy(targetRef.current);
+      // `hit.point` chega em espaço de MUNDO; a UV planar é derivada dos
+      // limites LOCAIS da malha. Sem esta conversão o rastro nasce fora do lugar.
+      mesh.worldToLocal(targetRef.current.copy(hit.point));
+
+      const { u, v } = planarUv(
+        targetRef.current.x,
+        targetRef.current.z,
+        boundsMin.x,
+        boundsMin.z,
+        boundsSize.x,
+        boundsSize.z,
+      );
+
+      const hover = hoverRef.current;
+      if (!hover.seeded || presenceTargetRef.current === 0) {
+        // Primeiro contato, ou volta depois de sair: ancorar as duas pontas do
+        // segmento no ponto. Senão o splat riscaria uma linha da última posição
+        // conhecida até aqui — que é justamente o "propaga numa distância muito
+        // longa de uma vez" que o dono rejeitou na primeira rodada.
+        hover.seeded = true;
+        hover.prevU = u;
+        hover.prevV = v;
+        hover.moved = 0;
+      } else {
+        hover.moved += Math.hypot(u - hover.u, v - hover.v);
       }
+      hover.u = u;
+      hover.v = v;
 
       presenceTargetRef.current = 1;
     },
-    [uniforms],
+    [boundsMin, boundsSize],
   );
 
   const handlePointerOut = useCallback(() => {
@@ -348,13 +541,13 @@ function ReservoirMesh({
  * amortecimento), então mexer nela por fora vira uma disputa em que os dois
  * lados escrevem o mesmo campo. O grupo é território livre.
  *
- * E por que isso NÃO quebra o realce calibrado em 0,50 unidades de malha: o
- * shader compara `position` — coordenada **local** do vértice — com `uCursor`,
- * que chega por `mesh.worldToLocal(...)`. Uma escala no pai desfaz-se
- * exatamente nas duas pontas dessa conta. O alcance continua 0,50 u de malha,
- * isto é, os mesmos 18 % da diagonal do objeto, em qualquer tamanho na tela.
- * A escala PROIBIDA pela ruling 3 é a que cresceria a geometria para o campo
- * aparecer maior — essa continua não existindo: quem dá o tamanho é a câmera.
+ * E por que isso NÃO mexe no efeito de ponteiro: a UV do rastro é derivada de
+ * `position` — coordenada **local** do vértice — e dos limites LOCAIS da malha,
+ * e o ponto do cursor chega por `mesh.worldToLocal(...)`. Uma escala no pai
+ * desfaz-se exatamente nas duas pontas dessa conta, então o rastro tem o mesmo
+ * tamanho relativo ao objeto em qualquer tamanho na tela. A escala PROIBIDA
+ * pela ruling 3 é a que cresceria a geometria para o campo aparecer maior —
+ * essa continua não existindo: quem dá o tamanho é a câmera.
  */
 /**
  * A marca como sólido em cena — a etapa (a)/(b) da coreografia.
