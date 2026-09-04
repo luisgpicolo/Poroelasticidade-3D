@@ -2,9 +2,12 @@
 
 /**
  * Abertura da plataforma: o reservatório real de Volve como objeto 3D
- * interativo. O cursor deixa anéis de luz teal que se abrem pela superfície e
- * realçam as facetas por onde passam; arrastar gira o objeto; soltar devolve a
- * rotação automática depois de dois segundos.
+ * interativo. Sob o cursor acende um realce translúcido que revela a
+ * triangulação da superfície e decai em poucos décimos de unidade; arrastar
+ * gira o objeto; soltar devolve a rotação automática depois de dois segundos.
+ *
+ * O realce é ACROMÁTICO (ver `ripple-material.ts`): ele modula luz, não cor, e
+ * portanto não desloca o matiz da escala Turbo que pinta a profundidade.
  *
  * Todo número em tela vem de `volve.json`. Nenhum valor digitado.
  */
@@ -21,18 +24,35 @@ import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
 import { buildReadouts } from "./readouts";
 import {
   ACCENT_FALLBACK,
-  MAX_RIPPLES,
-  createRippleMaterial,
+  approachFactor,
+  createHighlightMaterial,
 } from "./ripple-material";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Constantes de interação (spec §3)
+   Constantes de interação
+
+   Não há emissão de eventos: o realce PERSEGUE a posição atual do ponteiro,
+   quadro a quadro. A versão anterior emitia ondas em disparos discretos
+   (intervalo mínimo + passo mínimo do cursor) e o efeito piscava em degraus —
+   era a "brusquidão" relatada.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Intervalo mínimo entre dois ripples, em segundos. */
-const RIPPLE_INTERVAL = 0.09;
-/** Deslocamento mínimo do cursor, em unidades locais, para gerar outro ripple. */
-const RIPPLE_MIN_STEP = 0.04;
+/** Constante de tempo do centro rápido, em segundos. Curta: cola no ponteiro. */
+const CORE_TAU = 0.045;
+/** Constante de tempo da esteira. Longa o bastante para desenhar rastro. */
+const WAKE_TAU = 0.2;
+/** Constante de tempo da entrada do realce, ao pousar sobre o objeto. */
+const PRESENCE_IN_TAU = 0.08;
+/** Constante de tempo da saída — é o que evita corte seco ao deixar a malha. */
+const PRESENCE_OUT_TAU = 0.3;
+/**
+ * Teto do passo de integração, em segundos. Uma aba em segundo plano devolve
+ * `delta` de vários segundos no primeiro quadro de volta; sem o teto o realce
+ * saltaria de uma ponta à outra assim que a aba voltasse ao foco.
+ */
+const MAX_STEP_SECONDS = 0.05;
+/** Abaixo disto o realce é considerado apagado e para de consumir quadros. */
+const PRESENCE_EPSILON = 1e-4;
 /** Tempo até a rotação automática voltar depois de soltar o objeto. */
 const AUTOROTATE_RESUME_MS = 2000;
 
@@ -88,12 +108,12 @@ function useWebGLSupport(): boolean | null {
    Malha e ondas
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function ReservoirMesh({ rippleEnabled }: { rippleEnabled: boolean }) {
+function ReservoirMesh({ reducedMotion }: { reducedMotion: boolean }) {
   const meshRef = useRef<Mesh>(null);
 
   const { geometry, material, uniforms } = useMemo(() => {
     const mesh = buildVolveMesh(volve, { zExaggeration: 1 });
-    const { material: mat, uniforms: uni } = createRippleMaterial();
+    const { material: mat, uniforms: uni } = createHighlightMaterial();
     return { geometry: createVolveGeometry(mesh), material: mat, uniforms: uni };
   }, []);
 
@@ -105,47 +125,68 @@ function ReservoirMesh({ rippleEnabled }: { rippleEnabled: boolean }) {
     [geometry, material],
   );
 
-  /** Relógio da cena, espelhado fora do `useFrame` para o handler de ponteiro. */
-  const elapsedRef = useRef(0);
-  /** Cursor de escrita do buffer circular de 8 posições. */
-  const writeRef = useRef(0);
-  const lastEmitRef = useRef(Number.NEGATIVE_INFINITY);
-  const lastPointRef = useRef(new Vector3(Infinity, Infinity, Infinity));
-  const scratchRef = useRef(new Vector3());
+  /** Último ponto de contato do ponteiro, em espaço LOCAL da malha. */
+  const targetRef = useRef(new Vector3());
+  /** Alvo de presença: 1 com o ponteiro sobre o objeto, 0 fora dele. */
+  const presenceTargetRef = useRef(0);
+  /** Falso até o primeiro contato — antes disso não há centro que perseguir. */
+  const seededRef = useRef(false);
 
-  useFrame((state) => {
-    elapsedRef.current = state.clock.elapsedTime;
-    uniforms.uTime.value = elapsedRef.current;
+  useFrame((_state, delta) => {
+    const target = presenceTargetRef.current;
+    const presence = uniforms.uPresence.value;
+
+    // Nada a integrar: realce apagado e ponteiro fora. Sai antes de mexer em
+    // uniform algum, para não marcar o material como sujo à toa.
+    if (target === 0 && presence < PRESENCE_EPSILON) {
+      if (presence !== 0) uniforms.uPresence.value = 0;
+      return;
+    }
+
+    const step = Math.min(delta, MAX_STEP_SECONDS);
+
+    // `prefers-reduced-motion`: o realce não viaja nem pulsa. A posição salta
+    // direto para o cursor e a esteira coincide com ele — sobra um realce
+    // estático sob o ponteiro, que só entra e sai por fusão de intensidade.
+    if (reducedMotion) {
+      uniforms.uCursor.value.copy(targetRef.current);
+      uniforms.uWake.value.copy(targetRef.current);
+    } else {
+      uniforms.uCursor.value.lerp(targetRef.current, approachFactor(step, CORE_TAU));
+      uniforms.uWake.value.lerp(uniforms.uCursor.value, approachFactor(step, WAKE_TAU));
+    }
+
+    const tau = target > presence ? PRESENCE_IN_TAU : PRESENCE_OUT_TAU;
+    const next = presence + (target - presence) * approachFactor(step, tau);
+    uniforms.uPresence.value =
+      target === 0 && next < PRESENCE_EPSILON ? 0 : next;
   });
 
   const handlePointerMove = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
-      if (!rippleEnabled) return;
       const mesh = meshRef.current;
       if (!mesh) return;
 
-      const now = elapsedRef.current;
-      if (now - lastEmitRef.current < RIPPLE_INTERVAL) return;
-
       // `event.point` chega em espaço de MUNDO; o shader compara com
-      // `position`, que é local. Sem esta conversão o anel nasce fora do lugar.
-      const local = mesh.worldToLocal(scratchRef.current.copy(event.point));
-      if (local.distanceTo(lastPointRef.current) < RIPPLE_MIN_STEP) return;
+      // `position`, que é local. Sem esta conversão o realce nasce fora do lugar.
+      mesh.worldToLocal(targetRef.current.copy(event.point));
 
-      const slot = (writeRef.current % MAX_RIPPLES) * 4;
-      const ripples = uniforms.uRipples.value;
-      ripples[slot] = local.x;
-      ripples[slot + 1] = local.y;
-      ripples[slot + 2] = local.z;
-      ripples[slot + 3] = now;
+      // Primeiro contato: ancorar os dois centros no ponto, senão o realce
+      // varreria a malha desde a origem até o cursor no quadro seguinte.
+      if (!seededRef.current) {
+        seededRef.current = true;
+        uniforms.uCursor.value.copy(targetRef.current);
+        uniforms.uWake.value.copy(targetRef.current);
+      }
 
-      writeRef.current += 1;
-      uniforms.uRippleCount.value = Math.min(writeRef.current, MAX_RIPPLES);
-      lastEmitRef.current = now;
-      lastPointRef.current.copy(local);
+      presenceTargetRef.current = 1;
     },
-    [rippleEnabled, uniforms],
+    [uniforms],
   );
+
+  const handlePointerOut = useCallback(() => {
+    presenceTargetRef.current = 0;
+  }, []);
 
   return (
     <mesh
@@ -153,18 +194,19 @@ function ReservoirMesh({ rippleEnabled }: { rippleEnabled: boolean }) {
       geometry={geometry}
       material={material}
       onPointerMove={handlePointerMove}
+      onPointerOut={handlePointerOut}
     />
   );
 }
 
 function Scene({
   autoRotate,
-  rippleEnabled,
+  reducedMotion,
   onDragStart,
   onDragEnd,
 }: {
   autoRotate: boolean;
-  rippleEnabled: boolean;
+  reducedMotion: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -195,7 +237,7 @@ function Scene({
           rodada não havia como subir servidor para conferir. Fica, declarada. */}
       <directionalLight position={[0, -4, 2]} intensity={0.6} />
 
-      <ReservoirMesh rippleEnabled={rippleEnabled} />
+      <ReservoirMesh reducedMotion={reducedMotion} />
 
       <OrbitControls
         enableZoom={false}
@@ -352,7 +394,8 @@ export function ReservoirHero() {
 
   useEffect(() => clearResume, [clearResume]);
 
-  // `prefers-reduced-motion`: malha estática, sem rotação e sem ondas.
+  // `prefers-reduced-motion`: malha parada. O realce sob o cursor continua,
+  // porque não viaja nem pulsa — ele apenas acende onde o ponteiro está.
   useEffect(() => {
     if (reducedMotion) {
       clearResume();
@@ -374,7 +417,7 @@ export function ReservoirHero() {
           >
             <Scene
               autoRotate={autoRotate && !reducedMotion}
-              rippleEnabled={!reducedMotion}
+              reducedMotion={reducedMotion}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             />
