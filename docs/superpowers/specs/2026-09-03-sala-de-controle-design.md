@@ -232,13 +232,13 @@ que elas param de desenhar o próprio cromo e passam a renderizar dentro de
 `ModeSurface`, que é transparente. Cada rota declara sua intenção de palco:
 
 ```ts
-// contrato que toda page.tsx da nova estrutura exporta
-export const stageIntent = {
-  specimen: "current" | "none" | "gallery",
-  hud: "full" | "minimal" | "none",
-  surface: "transparent" | "glass-dock" | "glass-full",
-} as const;
+// toda page.tsx declara sua intenção por hook, no topo do componente
+useStageIntent({ specimen: "current", hud: "full", surface: "transparent" });
 ```
+
+No App Router, o layout não consegue ler exports do módulo da página filha (eles são
+compilados separadamente), então a intenção é declarada por hook e não por
+`export const stageIntent`.
 
 | Rota | specimen | hud | surface |
 |---|---|---|---|
