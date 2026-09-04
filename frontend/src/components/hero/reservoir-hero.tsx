@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Vector3, type Mesh } from "three";
 
 import volve from "@/lib/reservoir-grids/volve.json";
@@ -188,9 +188,18 @@ function Scene({
 }) {
   return (
     <>
-      {/* Sem `Environment` do drei: os presets baixam HDRI de CDN, e a
-          restrição 7 proíbe recurso externo novo. A leitura do material físico
-          fica por conta das luzes. */}
+      {/* Ambiente procedural: `Lightformer` como filhos são gerados na GPU em
+          tempo de execução, sem baixar HDRI de CDN — ao contrário de `preset=`.
+          É o que dá ao material transmissivo algo para refratar; sem isso o
+          objeto renderiza a ~8% de alpha sobre preto e some. As cores são do
+          design system, então os reflexos nas facetas são da identidade. */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer intensity={2.2} position={[0, 3, 2]} scale={[6, 3, 1]} color="#dff7f2" />
+        <Lightformer intensity={1.4} position={[-4, 1, 1]} scale={[3, 6, 1]} color="#2dd4bf" />
+        <Lightformer intensity={1.1} position={[4, -1, 1]} scale={[3, 6, 1]} color="#fbbf24" />
+        <Lightformer intensity={0.8} position={[0, -3, 1]} scale={[6, 2, 1]} color="#8a8aa3" />
+      </Environment>
+
       <ambientLight intensity={0.45} />
       <directionalLight position={[4, 6, 3]} intensity={2.4} />
       <directionalLight

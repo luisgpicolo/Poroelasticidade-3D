@@ -126,7 +126,7 @@ vec3 turbo(float t) {
  */
 const FRAGMENT_MAIN = /* glsl */ `
 vec3 tint = turbo(vDepth);
-gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, 0.35);
+gl_FragColor.rgb = mix(gl_FragColor.rgb, tint, 0.55);
 
 float bary = min(min(vBary.x, vBary.y), vBary.z);
 float edge = 1.0 - smoothstep(0.0, fwidth(bary) * uEdge, bary);
@@ -168,8 +168,8 @@ export function createRippleMaterial(): {
 
   const material = new MeshPhysicalMaterial({
     color: 0x0a0a0c,
-    transmission: 0.92,
-    thickness: 0.6,
+    transmission: 0.72,
+    thickness: 0.9,
     roughness: 0.18,
     metalness: 0,
     ior: 1.34,
