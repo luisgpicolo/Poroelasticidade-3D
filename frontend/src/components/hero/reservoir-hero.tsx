@@ -17,11 +17,8 @@ import { Vector3, type Mesh } from "three";
 
 import volve from "@/lib/reservoir-grids/volve.json";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
-import {
-  buildVolveMesh,
-  countActiveCells,
-  createVolveGeometry,
-} from "./volve-geometry";
+import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
+import { buildReadouts } from "./readouts";
 import {
   ACCENT_FALLBACK,
   MAX_RIPPLES,
@@ -43,44 +40,12 @@ const AUTOROTATE_RESUME_MS = 2000;
    Dado real — lido do JSON, nunca digitado
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function ptBR(value: number, digits: number): string {
-  return value.toLocaleString("pt-BR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-}
-
 /**
- * Contagem da máscara que de fato vira sólido: 931 de 2300 células, 40,5 %.
- *
- * O JSON traz `active_fraction: 0.365`, e por um tempo era esse o número em
- * tela — literal ao dado, mas mentindo sobre o objeto ao lado dele. Aquele
- * campo foi calculado sobre a grade 3D original (108×100×63); a máscara 2D
- * reamostrada que virou geometria tem outra proporção. Como a leitura fica
- * encostada no reservatório que descreve, ela passa a sair da própria máscara,
- * e o rótulo diz "células ativas" — não "fração ativa" — para não se confundir
- * com o campo do JSON. Continua sendo dado derivado, nunca digitado.
+ * As leituras vivem em `./readouts` para poderem ser testadas sem montar a
+ * cena 3D — é lá que fica travado que a fração de células ativas sai da máscara
+ * renderizada, e não do campo `active_fraction` do JSON.
  */
-const MASK = countActiveCells(volve);
-
-const READOUTS = [
-  {
-    label: "Extensão",
-    value: `${ptBR(volve.length_m, 0)} × ${ptBR(volve.width_m, 0)}`,
-    unit: "m",
-  },
-  { label: "Relevo do topo", value: ptBR(volve.relief_m, 1), unit: "m" },
-  {
-    label: "Espessura média",
-    value: ptBR(volve.mean_thickness_m, 1),
-    unit: "m",
-  },
-  {
-    label: "Células ativas",
-    value: ptBR((MASK.activeCells / MASK.totalCells) * 100, 1),
-    unit: "%",
-  },
-] as const;
+const READOUTS = buildReadouts(volve);
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Ambiente
