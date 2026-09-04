@@ -32,7 +32,10 @@
  * Guardar 10 MB de dado derivado para não recalcular 1,0 a 2,1 s de uma função
  * determinística é a troca errada quando esse dado simplesmente não cabe.
  * Regenerar preserva a geometria EXATA (mesma função, mesma entrada), devolve
- * os quadros de tempo que a poda descartava (6 de 20, nos presets reais) e
+ * os quadros de tempo que a poda de MAX_VIZ_STEPS descartava — mas NAO mais
+ * do que o solver produz: no Volve (46.965 nos) o orcamento de visualizacao
+ * do proprio terzaghi-solver (piso 6, stride 9) entrega 7 quadros de 51, e
+ * a regeneracao devolve exatamente esses 7; a tela diz "7/51 quadros" e
  * custa zero de cota.
  *
  * Ordem de resolução (`resolveMesh`):

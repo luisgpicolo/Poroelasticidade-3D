@@ -381,11 +381,17 @@ export default function SimulationsPage() {
                           <div className="h-1.5 overflow-hidden rounded-full bg-hover">
                             <div
                               className="h-full rounded-full bg-running transition-[width] duration-300 ease-out"
-                              style={{ width: `${(sim.progress ?? 0) * 100}%` }}
+                              // Sem progresso conhecido nao ha barra a
+                              // desenhar: largura 0 le como "nada", nao como
+                              // "0%" — e o texto ao lado diz travessao.
+                              style={{ width: sim.progress == null ? 0 : `${sim.progress * 100}%` }}
                             />
                           </div>
                           <div className="mt-1 font-mono text-[length:var(--text-xs)] text-tertiary">
-                            {sim.current_step ?? 0} / {sim.total_steps ?? "?"} passos ({((sim.progress ?? 0) * 100).toFixed(0)}%)
+                            {/* Ausencia e travessao, nunca "0 / ? passos (0%)":
+                                isso afirma zero MEDIDO onde a verdade e
+                                "nao sei". Regra do dado honesto. */}
+                            {sim.current_step ?? "—"} / {sim.total_steps ?? "—"} passos ({sim.progress == null ? "—" : `${(sim.progress * 100).toFixed(0)}%`})
                           </div>
                         </div>
                       )}
