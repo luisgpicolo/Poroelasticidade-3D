@@ -23,10 +23,8 @@ import {
 } from "lucide-react";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { useDeploymentMode } from "@/components/deployment-mode";
-import {
-  ReservoirHero,
-  usePrefersReducedMotion,
-} from "@/components/hero/reservoir-hero";
+import { ReservoirHero } from "@/components/hero/reservoir-hero";
+import { Mark } from "@/components/ui/mark";
 import { MicroLabel } from "@/components/ui/hud";
 import { cn } from "@/lib/utils";
 import { useStageIntent } from "@/hooks/use-stage-intent";
@@ -411,12 +409,6 @@ export default function GuidePage() {
   // medir o progresso da transição.
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // O traço do logo se desenha ao carregar — animação que existia antes desta
-  // rota virar herói e que eu tinha perdido ao mover o conteúdo para baixo da
-  // dobra. Restaurada, agora respeitando `prefers-reduced-motion` (Restrição
-  // 10): com movimento reduzido o hexágono já entra desenhado.
-  const reducedMotion = usePrefersReducedMotion();
-
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto bg-base">
       {/* ═══ ABERTURA — o reservatório de Volve ocupa a tela ═══ */}
@@ -430,43 +422,14 @@ export default function GuidePage() {
           className="grid animate-[slide-up_500ms_ease_both] grid-cols-1 items-center gap-10 pb-2 pt-12 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"
         >
           <div>
-            {/* Logo */}
-            <svg
-              width="40"
-              height="40"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-              className="mb-4 block"
-            >
-              <path
-                d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
-                stroke="var(--accent-primary)"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-                {...(reducedMotion
-                  ? {}
-                  : { pathLength: 100, strokeDasharray: "100" })}
-              >
-                {reducedMotion ? null : (
-                  <animate
-                    attributeName="stroke-dashoffset"
-                    from="100"
-                    to="0"
-                    dur="600ms"
-                    fill="freeze"
-                  />
-                )}
-              </path>
-              <path
-                d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
-                stroke="var(--accent-primary)"
-                strokeWidth="1"
-                strokeLinejoin="round"
-                opacity="0.4"
-              />
-              <circle cx="12" cy="12" r="2" fill="var(--accent-primary)" />
-            </svg>
+            {/* A marca — a silhueta real do campo de Volve (`ui/mark.tsx`).
+                Aqui morava um hexágono de 40 px copiado do antigo `SpineMark`:
+                dois desenhos de logo, um deles duplicado à mão, num produto
+                onde a marca É dado gerado da máscara de células ativas. O
+                traço que se desenhava ao carregar saiu junto — ele animava
+                `stroke-dashoffset` em atributo SVG, que a regra 5 do DESIGN.md
+                proíbe, e o `prefers-reduced-motion` só o desligava. */}
+            <Mark size={40} className="mb-4 block" />
 
             <MicroLabel>Guia da plataforma</MicroLabel>
 

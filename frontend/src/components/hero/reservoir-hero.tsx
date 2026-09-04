@@ -27,6 +27,7 @@ import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Vector3, type Group, type Mesh } from "three";
 
 import { useStageStore } from "@/lib/stores/stage";
+import { cn } from "@/lib/utils";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
 import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
 import { buildReadouts } from "./readouts";
@@ -54,6 +55,11 @@ import {
   fieldScale,
   useOvertureScroll,
 } from "./overture-scroll";
+import {
+  reached,
+  useOvertureChoreography,
+} from "./overture-choreography";
+import { OvertureCurtain } from "./overture-curtain";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Constantes de interação
@@ -97,6 +103,21 @@ const AUTOROTATE_RESUME_MS = 2000;
 const FIELD_SWAP_TAU = 0.16;
 /** Escala de onde o campo novo cresce ao entrar. */
 const FIELD_SWAP_FROM = 0.88;
+/**
+ * Constante de tempo da emergência do campo na abertura, em segundos.
+ *
+ * Bem mais longa que a da troca de campo: a etapa (c) é o clima do filme, e
+ * 0,42 s é o que faz o campo "crescer" em vez de "aparecer".
+ */
+const EMERGE_TAU = 0.42;
+/**
+ * Escala de onde o campo emerge na etapa (c).
+ *
+ * 0,28 da largura final ≈ 195 px a 1440×900, que é o tamanho da silhueta
+ * pintada dentro de um `<Mark size={220} />`. É o que faz a marca dissolver
+ * exatamente onde o campo nasce — "o ícone É a silhueta do campo".
+ */
+const EMERGE_FROM = 0.28;
 
 /**
  * Manípulo do `OrbitControls` do drei — é a instância do three, com `.object`
@@ -149,9 +170,12 @@ function useWebGLSupport(): boolean | null {
 function ReservoirMesh({
   grid,
   reducedMotion,
+  revealTarget,
 }: {
   grid: HeroGrid;
   reducedMotion: boolean;
+  /** 1 quando o campo já pode estar em cena; 0 enquanto a marca ainda ocupa o lugar. */
+  revealTarget: number;
 }) {
   const meshRef = useRef<Mesh>(null);
 
@@ -181,6 +205,14 @@ function ReservoirMesh({
     swapRef.current = 0;
   }
 
+  /* Emergência da abertura — a etapa (c) da coreografia.
+   *
+   * Separada da fusão de troca de campo de propósito: elas têm alvos e
+   * durações diferentes e podem estar em curso ao mesmo tempo (trocar de campo
+   * durante a abertura). Multiplicar as duas é o que mantém as duas corretas;
+   * reaproveitar uma variável faria a troca de campo cancelar a emergência. */
+  const revealRef = useRef(revealTarget);
+
   useEffect(
     () => () => {
       geometry.dispose();
@@ -200,22 +232,35 @@ function ReservoirMesh({
     /* ── Fusão de entrada, antes de tudo: ela roda mesmo com o realce
      *    apagado, senão o campo novo ficaria invisível até o ponteiro passar
      *    por cima dele. */
-    if (swapRef.current < 1) {
-      const passo = Math.min(delta, MAX_STEP_SECONDS);
-      swapRef.current = reducedMotion
-        ? 1
-        : Math.min(
-            1,
-            swapRef.current +
-              (1 - swapRef.current) * approachFactor(passo, FIELD_SWAP_TAU),
-          );
+    const passo = Math.min(delta, MAX_STEP_SECONDS);
+    const fundindo = swapRef.current < 1;
+    const emergindo = Math.abs(revealRef.current - revealTarget) > 1e-3;
+
+    if (fundindo || emergindo) {
+      if (reducedMotion) {
+        swapRef.current = 1;
+        revealRef.current = revealTarget;
+      } else {
+        swapRef.current = Math.min(
+          1,
+          swapRef.current +
+            (1 - swapRef.current) * approachFactor(passo, FIELD_SWAP_TAU),
+        );
+        revealRef.current +=
+          (revealTarget - revealRef.current) * approachFactor(passo, EMERGE_TAU);
+      }
       // Abaixo deste resto a diferença não é mais visível em 8 bits.
       if (swapRef.current > 0.999) swapRef.current = 1;
-      material.opacity = swapRef.current;
+      if (Math.abs(revealRef.current - revealTarget) < 1e-3) {
+        revealRef.current = revealTarget;
+      }
+
+      material.opacity = swapRef.current * revealRef.current;
       const mesh = meshRef.current;
       if (mesh) {
         mesh.scale.setScalar(
-          FIELD_SWAP_FROM + (1 - FIELD_SWAP_FROM) * swapRef.current,
+          (FIELD_SWAP_FROM + (1 - FIELD_SWAP_FROM) * swapRef.current) *
+            (EMERGE_FROM + (1 - EMERGE_FROM) * revealRef.current),
         );
       }
     }
@@ -343,6 +388,7 @@ function Scene({
   reducedMotion,
   progressRef,
   controlsRef,
+  revealTarget,
   onControlsChange,
   onDragStart,
   onDragEnd,
@@ -350,6 +396,7 @@ function Scene({
   grid: HeroGrid;
   autoRotate: boolean;
   reducedMotion: boolean;
+  revealTarget: number;
   progressRef: RefObject<number>;
   controlsRef: RefObject<OrbitControlsHandle | null>;
   onControlsChange: () => void;
@@ -389,7 +436,12 @@ function Scene({
             herde o centro do campo anterior. Sem ele o React reaproveitaria a
             instância e a geometria velha vazaria — e ela não é coletada pelo
             GC (regra 7.1 do DESIGN.md). */}
-        <ReservoirMesh key={grid.name} grid={grid} reducedMotion={reducedMotion} />
+        <ReservoirMesh
+          key={grid.name}
+          grid={grid}
+          reducedMotion={reducedMotion}
+          revealTarget={revealTarget}
+        />
       </FieldGroup>
 
       <OrbitControls
@@ -583,23 +635,63 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
     setOverture,
   });
 
-  /* -- Campo em cena --------------------------------------------------- */
+  /* ── Coreografia da abertura ─────────────────────────────────────────
+   * Etapas (a) marca, (b) nome, (c) a marca dissolve e o campo emerge,
+   * (d) campo completo com rotação automática. Com movimento reduzido, e
+   * quando o palco já não está na abertura (o usuário chegou rolado, ou já
+   * entrou na plataforma), ela é pulada inteira. */
+  /* Por que `skip` NÃO é `overture !== "opening"` lido direto:
+   *
+   * quem declara `opening` é a rota, num efeito de layout — e efeitos de
+   * layout do FILHO rodam ANTES dos do pai. No primeiro commit do herói a
+   * store ainda diz `"platform"`, que é o valor inicial dela, não um fato
+   * sobre o usuário. Ler isso direto pulava a coreografia inteira, sempre:
+   * medido no navegador, a cortina nunca chegava a montar.
+   *
+   * O que importa é a TRANSIÇÃO de volta: só depois de ter visto `"opening"`
+   * é que um `"platform"` significa "o usuário rolou e quer a plataforma". */
+  const [skipOverture, setSkipOverture] = useState(false);
+  const viuAberturaRef = useRef(false);
+
+  useEffect(() => {
+    if (overture === "opening") {
+      viuAberturaRef.current = true;
+      return;
+    }
+    if (viuAberturaRef.current) setSkipOverture(true);
+  }, [overture]);
+
+  // E quem chega com a página já rolada (voltar do navegador, âncora, restauro
+  // de rolagem) não pode receber o filme por cima do conteúdo.
+  useEffect(() => {
+    const container = scrollRef?.current;
+    if (container && container.scrollTop > 0) setSkipOverture(true);
+  }, [scrollRef]);
+
+  const { phase, skipToEnd } = useOvertureChoreography({
+    reducedMotion,
+    skip: skipOverture,
+  });
+  const campoEmCena = reached(phase, "emerge");
+  const finalizado = reached(phase, "done");
+
+  /* ── Campo em cena ───────────────────────────────────────────────── */
   const [fieldId, setFieldId] = useState<HeroFieldId>(DEFAULT_HERO_FIELD);
   const field = heroField(fieldId);
 
-  /* -- Zoom ------------------------------------------------------------ */
+  /* ── Zoom ────────────────────────────────────────────────────────── */
   const controlsRef = useRef<OrbitControlsHandle | null>(null);
   const [canZoomIn, setCanZoomIn] = useState(true);
   const [canZoomOut, setCanZoomOut] = useState(true);
 
   /**
-   * Sincroniza os dois botoes com a dolly.
+   * Sincroniza os dois botões com a dolly.
    *
-   * Chamado pelo `onChange` do `OrbitControls`, isto e, uma vez por quadro
-   * enquanto a rotacao automatica roda. Sao dois `useState` de booleano
-   * separados de proposito: escrever o MESMO booleano faz o React abortar sem
+   * Chamado pelo `onChange` do `OrbitControls`, isto é, uma vez por quadro
+   * enquanto a rotação automática roda. São dois `useState` de booleano
+   * separados de propósito: escrever o MESMO booleano faz o React abortar sem
    * re-renderizar, enquanto um objeto `{in, out}` novo a cada quadro
-   * re-renderizaria o heroi inteiro 60 vezes por segundo.
+   * re-renderizaria o herói inteiro 60 vezes por segundo.
    */
   const syncZoomLimits = useCallback(() => {
     const controls = controlsRef.current;
@@ -609,7 +701,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
     setCanZoomOut(distancia < HERO_MAX_DISTANCE * 0.998);
   }, []);
 
-  /** Move a dolly por um fator, presa aos limites. Os botoes +/- usam isto. */
+  /** Move a dolly por um fator, presa aos limites. Os botões +/− usam isto. */
   const zoomBy = useCallback(
     (fator: number) => {
       const controls = controlsRef.current;
@@ -633,22 +725,22 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   /**
    * A roda: quem fica com ela, e quando.
    *
-   * O conflito e real - a mesma roda tem de aproximar o campo E rolar para
-   * dentro da plataforma, e o canvas cobre a area inteira, entao nao ha lugar
+   * O conflito é real — a mesma roda tem de aproximar o campo E rolar para
+   * dentro da plataforma, e o canvas cobre a área inteira, então não há lugar
    * "fora do campo" para rolar. A regra que resolve os dois usos sem tirar
    * nenhum:
    *
-   * - **para baixo, sempre rola.** Descer e o gesto que entra na plataforma;
-   *   sequestra-lo deixaria a rota inicial sem saida pela roda.
+   * - **para baixo, sempre rola.** Descer é o gesto que entra na plataforma;
+   *   sequestrá-lo deixaria a rota inicial sem saída pela roda.
    * - **para cima, com a abertura ativa e a rolagem no topo, aproxima.** Nesse
-   *   ponto nao ha para onde subir a pagina: a roda estaria sem funcao.
-   * - **na plataforma, nunca aproxima** - e o aceite escrito no brief.
+   *   ponto não há para onde subir a página: a roda estaria sem função.
+   * - **na plataforma, nunca aproxima** — é o aceite escrito no brief.
    *
-   * Fase de CAPTURA: o `OrbitControls` escuta `wheel` no proprio canvas, em
+   * Fase de CAPTURA: o `OrbitControls` escuta `wheel` no próprio canvas, em
    * fase de borbulha. O React entrega os manipuladores de captura na raiz,
-   * antes disso, entao `enableZoom` ja esta com o valor certo quando o
-   * controle roda. Nada de `preventDefault` aqui - quem decide isso e o
-   * `OrbitControls`, e so quando o zoom esta ligado.
+   * antes disso, então `enableZoom` já está com o valor certo quando o
+   * controle roda. Nada de `preventDefault` aqui — quem decide isso é o
+   * `OrbitControls`, e só quando o zoom está ligado.
    */
   const handleWheelCapture = useCallback(
     (event: React.WheelEvent<HTMLDivElement>) => {
@@ -697,7 +789,14 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   return (
     <div className="relative h-full w-full overflow-hidden bg-base">
       {/* Cena */}
-      <div className="absolute inset-0" onWheelCapture={handleWheelCapture}>
+      <div
+        className="absolute inset-0"
+        onWheelCapture={handleWheelCapture}
+        /* Quem já mexeu no ponteiro decidiu que quer o produto, não o filme.
+           `onPointerDownCapture` para que o salto aconteça mesmo quando o
+           `OrbitControls` consome o evento no canvas. */
+        onPointerDownCapture={skipToEnd}
+      >
         {webglSupported === false ? (
           <NoWebGLFallback grid={field.grid} />
         ) : webglSupported === true ? (
@@ -708,7 +807,8 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
           >
             <Scene
               grid={field.grid}
-              autoRotate={autoRotate && !reducedMotion}
+              revealTarget={campoEmCena ? 1 : 0}
+              autoRotate={autoRotate && !reducedMotion && finalizado}
               reducedMotion={reducedMotion}
               progressRef={progressRef}
               controlsRef={controlsRef}
@@ -720,10 +820,37 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
         ) : null}
       </div>
 
+      {/* A cortina da abertura: marca, nome, e a saída de cena dos dois.
+          Montada só enquanto a coreografia corre — é o que garante que existe
+          UM `<h1>` de cada vez ("Poro3D" agora, o nome do campo depois). */}
+      {webglSupported !== false && !finalizado ? (
+        <OvertureCurtain phase={phase} />
+      ) : null}
+
       {/* Sobreposições — não capturam o ponteiro, exceto onde é preciso */}
       {webglSupported !== false ? (
         <div
-          className="pointer-events-none absolute inset-0 flex flex-col justify-between"
+          data-testid="hero-overlays"
+          className={cn(
+            "pointer-events-none absolute inset-0 flex flex-col justify-between",
+            "transition-opacity duration-[600ms] ease-[var(--ease-out-instrument)]",
+            // Par do `motion-reduce:hidden` da cortina: com movimento
+            // reduzido as sobreposições entram opacas desde o primeiro pixel,
+            // e não depois que a hidratação descobre a preferência.
+            "motion-reduce:transition-none motion-reduce:opacity-100",
+            finalizado ? "opacity-100" : "opacity-0",
+          )}
+          /* `inert` enquanto a coreografia corre: sem ele o teclado tabularia
+             para o botão "Entrar na plataforma" e para o seletor por baixo de
+             uma camada invisível — o mesmo defeito que a cortina do cromo
+             resolve no `control-room.tsx`, pela mesma razão. */
+          inert={!finalizado}
+          /* Junto com `inert`, pelo mesmo motivo do `ChromeVeil`: enquanto a
+             cortina está no ar o `<h1>` da página é "Poro3D", e o nome do
+             campo não pode aparecer como um segundo título na árvore de
+             acessibilidade. `inert` já faz isso onde é implementado; o
+             `aria-hidden` é a rede para onde não é. */
+          aria-hidden={!finalizado || undefined}
           style={{ padding: "var(--space-8)" }}
         >
           <div className="flex items-start justify-between gap-8">
