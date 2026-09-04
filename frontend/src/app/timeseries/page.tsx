@@ -740,7 +740,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.exponential_fit?.r_squared != null
                     ? result.exponential_fit.r_squared.toFixed(4)
-                    : "--"
+                    : "—"
                 }
                 icon={Target}
                 score={result?.exponential_fit?.r_squared}
@@ -751,7 +751,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.exponential_fit?.tau != null
                     ? result.exponential_fit.tau.toFixed(3)
-                    : "--"
+                    : "—"
                 }
                 icon={Timer}
               />
@@ -760,7 +760,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.arima?.aic != null
                     ? result.arima.aic.toFixed(1)
-                    : "--"
+                    : "—"
                 }
                 icon={BarChart3}
               />
@@ -769,7 +769,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.regression?.r_squared != null
                     ? result.regression.r_squared.toFixed(4)
-                    : "--"
+                    : "—"
                 }
                 icon={Sigma}
                 score={result?.regression?.r_squared}
@@ -779,7 +779,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.exponential_fit?.cv_fitted != null
                     ? result.exponential_fit.cv_fitted.toExponential(2)
-                    : "--"
+                    : "—"
                 }
                 icon={Gauge}
               />
@@ -788,7 +788,7 @@ export default function TimeSeriesPage() {
                 value={
                   result?.arima?.order
                     ? `(${result.arima.order.join(",")})`
-                    : "--"
+                    : "—"
                 }
                 icon={Activity}
               />
@@ -806,15 +806,15 @@ export default function TimeSeriesPage() {
                       <DetailKV label="Modelo" value="ARIMA" />
                       <DetailKV
                         label="Ordem"
-                        value={result?.arima?.order ? `(${result.arima.order.join(",")})` : "--"}
+                        value={result?.arima?.order ? `(${result.arima.order.join(",")})` : "—"}
                       />
                       <DetailKV
                         label="AIC"
-                        value={result?.arima?.aic != null ? result.arima.aic.toFixed(2) : "--"}
+                        value={result?.arima?.aic != null ? result.arima.aic.toFixed(2) : "—"}
                       />
                       <DetailKV
                         label="BIC"
-                        value={result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "--"}
+                        value={result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "—"}
                       />
                       <DetailKV
                         label="Pontos de previsão"
@@ -870,24 +870,24 @@ export default function TimeSeriesPage() {
                       <DetailKV label="Modelo" value="p(t) = p0 * exp(-t/tau)" />
                       <DetailKV
                         label="R²"
-                        value={result?.exponential_fit?.r_squared != null ? result.exponential_fit.r_squared.toFixed(6) : "--"}
+                        value={result?.exponential_fit?.r_squared != null ? result.exponential_fit.r_squared.toFixed(6) : "—"}
                         toneClass={r2ToneClass(result?.exponential_fit?.r_squared)}
                       />
                       <DetailKV
                         label="p0"
-                        value={result?.exponential_fit?.p0 != null ? result.exponential_fit.p0.toExponential(3) : "--"}
+                        value={result?.exponential_fit?.p0 != null ? result.exponential_fit.p0.toExponential(3) : "—"}
                       />
                       <DetailKV
                         label="Tau"
-                        value={result?.exponential_fit?.tau != null ? `${result.exponential_fit.tau.toFixed(4)}s` : "--"}
+                        value={result?.exponential_fit?.tau != null ? `${result.exponential_fit.tau.toFixed(4)}s` : "—"}
                       />
                       <DetailKV
                         label="cv analítico"
-                        value={result?.exponential_fit?.cv_analytical != null ? result.exponential_fit.cv_analytical.toExponential(2) : "--"}
+                        value={result?.exponential_fit?.cv_analytical != null ? result.exponential_fit.cv_analytical.toExponential(2) : "—"}
                       />
                       <DetailKV
                         label="cv ajustado"
-                        value={result?.exponential_fit?.cv_fitted != null ? result.exponential_fit.cv_fitted.toExponential(2) : "--"}
+                        value={result?.exponential_fit?.cv_fitted != null ? result.exponential_fit.cv_fitted.toExponential(2) : "—"}
                       />
                     </div>
                     {result?.exponential_fit?.error && (
@@ -911,16 +911,16 @@ export default function TimeSeriesPage() {
                       <DetailKV label="Modelo" value="ln(p) = slope * t + intercept" />
                       <DetailKV
                         label="R²"
-                        value={result?.regression?.r_squared != null ? result.regression.r_squared.toFixed(6) : "--"}
+                        value={result?.regression?.r_squared != null ? result.regression.r_squared.toFixed(6) : "—"}
                         toneClass={r2ToneClass(result?.regression?.r_squared)}
                       />
                       <DetailKV
                         label="Inclinação"
-                        value={result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "--"}
+                        value={result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "—"}
                       />
                       <DetailKV
                         label="Intercepto"
-                        value={result?.regression?.intercept != null ? result.regression.intercept.toFixed(4) : "--"}
+                        value={result?.regression?.intercept != null ? result.regression.intercept.toFixed(4) : "—"}
                       />
                     </div>
                     {result?.regression?.error && (

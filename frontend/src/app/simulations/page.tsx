@@ -308,7 +308,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">E (Young): </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
+                            {sim.material_properties?.young_modulus?.toExponential(2) ?? "—"} Pa
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Rigidez da rocha — quanto maior, mais resistente à deformação
@@ -317,7 +317,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">ν (Poisson): </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.poisson_ratio ?? "--"}
+                            {sim.material_properties?.poisson_ratio ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Expansão lateral quando comprimida (0 = nenhuma, 0.5 = incompressível)
@@ -326,7 +326,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">k (Permeabilidade): </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.permeability?.toExponential(2) ?? "--"} m/s
+                            {sim.material_properties?.permeability?.toExponential(2) ?? "—"} m/s
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Facilidade com que o fluido percola pela rocha
@@ -335,7 +335,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">Coef. de Biot: </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.biot_coefficient ?? "--"}
+                            {sim.material_properties?.biot_coefficient ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Acoplamento entre pressão de poro e tensão mecânica (0 a 1)
@@ -344,7 +344,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">Porosidade: </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.porosity ?? "--"}
+                            {sim.material_properties?.porosity ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Fração de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)

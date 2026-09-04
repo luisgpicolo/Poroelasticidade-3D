@@ -80,7 +80,7 @@ export function SystemStatus() {
             color: "var(--text-primary)",
           }}
         >
-          {data?.version ?? "--"}
+          {data?.version ?? "—"}
         </span>
       ),
     },

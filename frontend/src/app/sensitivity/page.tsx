@@ -380,7 +380,7 @@ function ScatterTooltip({
   if (!d) return null;
   return (
     <div className="rounded-sm border border-subtle bg-elevated px-2 py-1 font-mono text-[10px]">
-      x: {d.x?.toFixed(4) ?? "--"}, y: {d.y?.toFixed(4) ?? "--"}
+      x: {d.x?.toFixed(4) ?? "—"}, y: {d.y?.toFixed(4) ?? "—"}
     </div>
   );
 }
@@ -665,13 +665,13 @@ export default function SensitivityPage() {
                                 <tbody>
                                   <tr className="border-b border-subtle">
                                     <td className="p-1.5 text-secondary">S1 (1a Ordem)</td>
-                                    <td className="p-1.5 text-right font-semibold text-primary tabular-nums">{param.S1?.toFixed(4) ?? "--"}</td>
-                                    <td className="p-1.5 text-right text-tertiary tabular-nums">{param.S1_conf ? `+/- ${param.S1_conf.toFixed(4)}` : "--"}</td>
+                                    <td className="p-1.5 text-right font-semibold text-primary tabular-nums">{param.S1?.toFixed(4) ?? "—"}</td>
+                                    <td className="p-1.5 text-right text-tertiary tabular-nums">{param.S1_conf ? `+/- ${param.S1_conf.toFixed(4)}` : "—"}</td>
                                   </tr>
                                   <tr>
                                     <td className="p-1.5 text-secondary">ST (Total)</td>
-                                    <td className="p-1.5 text-right font-semibold text-primary tabular-nums">{param.ST?.toFixed(4) ?? "--"}</td>
-                                    <td className="p-1.5 text-right text-tertiary tabular-nums">{param.ST_conf ? `+/- ${param.ST_conf.toFixed(4)}` : "--"}</td>
+                                    <td className="p-1.5 text-right font-semibold text-primary tabular-nums">{param.ST?.toFixed(4) ?? "—"}</td>
+                                    <td className="p-1.5 text-right text-tertiary tabular-nums">{param.ST_conf ? `+/- ${param.ST_conf.toFixed(4)}` : "—"}</td>
                                   </tr>
                                 </tbody>
                               </table>
@@ -687,8 +687,12 @@ export default function SensitivityPage() {
                               </div>
                               <div className="flex flex-col gap-1.5">
                                 {(results?.output_influence ?? []).map((oi) => {
-                                  const val = oi.parameters?.[paramKey] ?? 0;
-                                  const pct = (val * 100).toFixed(1);
+                                  /* Ausência de dado é travessão, nunca zero: um
+                                     "0.0%" afirmaria influência nula medida, que
+                                     é coisa diferente de parâmetro não avaliado. */
+                                  const raw = oi.parameters?.[paramKey];
+                                  const val = raw ?? 0;
+                                  const pct = raw == null ? null : (raw * 100).toFixed(1);
                                   return (
                                     <div key={oi.output} className="flex items-center gap-2">
                                       <span className="w-[110px] shrink-0 font-mono text-[11px] text-tertiary">
@@ -701,7 +705,7 @@ export default function SensitivityPage() {
                                         />
                                       </div>
                                       <span className="w-12 shrink-0 text-right font-mono text-[11px] text-secondary tabular-nums">
-                                        {pct}%
+                                        {pct == null ? "—" : `${pct}%`}
                                       </span>
                                     </div>
                                   );
@@ -725,10 +729,10 @@ export default function SensitivityPage() {
                               {param.label ?? PARAM_LABELS[paramKey] ?? paramKey}
                             </span>
                             <span className="font-mono text-[11px] text-tertiary">
-                              S1={param.S1?.toFixed(3) ?? "--"}
+                              S1={param.S1?.toFixed(3) ?? "—"}
                             </span>
                             <span className="font-mono text-[11px] text-tertiary">
-                              ST={param.ST?.toFixed(3) ?? "--"}
+                              ST={param.ST?.toFixed(3) ?? "—"}
                             </span>
                             <span
                               className={cn(
@@ -798,14 +802,14 @@ export default function SensitivityPage() {
                       label="Parâmetro mais influente"
                       value={
                         results.most_influential
-                          ? `${PARAM_LABELS[results.most_influential?.name] ?? results.most_influential?.name ?? "--"} (S1=${results.most_influential?.S1?.toFixed(2) ?? "--"})`
-                          : "--"
+                          ? `${PARAM_LABELS[results.most_influential?.name] ?? results.most_influential?.name ?? "—"} (S1=${results.most_influential?.S1?.toFixed(2) ?? "—"})`
+                          : "—"
                       }
                     />
                     <MetricCard
                       icon={Hash}
                       label="Número de simulações"
-                      value={String(results.num_simulations ?? "--")}
+                      value={String(results.num_simulations ?? "—")}
                     />
                     <MetricCard
                       icon={FlaskConical}

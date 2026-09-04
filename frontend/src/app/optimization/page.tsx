@@ -131,7 +131,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 function formatSci(v: number | null | undefined, digits = 4): string {
-  if (v == null || !Number.isFinite(v)) return "--";
+  if (v == null || !Number.isFinite(v)) return "—";
   if (Math.abs(v) < 0.01 || Math.abs(v) > 1e6) return v.toExponential(digits);
   return v.toFixed(digits);
 }
@@ -918,13 +918,13 @@ export default function OptimizationPage() {
                               {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
                             </td>
                             <td className={tdClass}>
-                              {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
+                              {t.params?.biot_coefficient?.toFixed(4) ?? "—"}
                             </td>
                             <td className={tdClass}>
-                              {t.params?.porosity?.toFixed(4) ?? "--"}
+                              {t.params?.porosity?.toFixed(4) ?? "—"}
                             </td>
                             <td className={tdClass}>
-                              {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
+                              {t.params?.poisson_ratio?.toFixed(4) ?? "—"}
                             </td>
                             <td className={tdClass}>
                               {formatSci(t.displacement)}
