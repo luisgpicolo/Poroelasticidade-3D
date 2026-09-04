@@ -100,6 +100,14 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
           href={mode.href}
           aria-current={active ? "page" : undefined}
           aria-label={mode.label}
+          /* Camada LEVE do material, nunca `"surface"`: a camada forte abre
+             `backdrop-filter` proprio, e sete icones com desfoque proprio
+             seriam sete regioes permanentes de desfoque por cima do <canvas>
+             WebGL do palco. Medido: existir dentro de regiao de desfoque
+             triplica o custo por elemento (+0,047 ms contra +0,015 ms fora).
+             O anel de foco ja usa `-outline-offset-2`, isto e, desenha para
+             DENTRO, entao o recorte do material nao o come. */
+          data-liquid=""
           onClick={(e) => {
             // Deixa o navegador cuidar de nova aba / nova janela / botão do
             // meio; só intercepta o clique primário de navegação in-page.

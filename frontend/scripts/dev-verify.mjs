@@ -13,17 +13,31 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
 const port = process.argv[2] ?? "3300";
-const ENV_DTS = new URL("../next-env.d.ts", import.meta.url);
+/* O `next dev` REESCREVE dois arquivos VERSIONADOS com o distDir em uso:
+   `next-env.d.ts` (a referencia para `<distDir>/types/routes.d.ts`) e
+   `tsconfig.json` (reformata e injeta os tipos gerados sob o distDir no
+   campo `include`).
+   Como aqui o distDir e outro, os dois passam a apontar para `.next-verify/`,
+   que nao existe na maquina de mais ninguem. Guarda os dois e devolve na
+   saida, para que a verificacao nao suje o repositorio.
 
-/* O `next dev` REESCREVE `next-env.d.ts` com o distDir em uso. Como aqui o
-   distDir e outro, o arquivo — que e versionado — passa a apontar para
-   `./.next-verify/types/routes.d.ts`, um diretorio que nao existe na maquina
-   de mais ninguem. Guarda o conteudo original e devolve na saida, para que a
-   verificacao nao suje o repositorio. */
-const original = existsSync(ENV_DTS) ? readFileSync(ENV_DTS, "utf8") : null;
+   A primeira versao deste script guardava so o `next-env.d.ts`; o
+   `tsconfig.json` ficou sujo na arvore e foi encontrado por outro agente. */
+const ALVOS = ["../next-env.d.ts", "../tsconfig.json"].map(
+  (rel) => new URL(rel, import.meta.url),
+);
+
+const originais = new Map(
+  ALVOS.filter((u) => existsSync(u)).map((u) => [u, readFileSync(u, "utf8")]),
+);
+
 const restaurar = () => {
-  if (original !== null && readFileSync(ENV_DTS, "utf8") !== original) {
-    writeFileSync(ENV_DTS, original);
+  for (const [url, conteudo] of originais) {
+    try {
+      if (readFileSync(url, "utf8") !== conteudo) writeFileSync(url, conteudo);
+    } catch {
+      /* arquivo sumiu entre a leitura e a escrita: nada a restaurar */
+    }
   }
 };
 
