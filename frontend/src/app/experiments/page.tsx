@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { GlassPanel, MicroLabel } from "@/components/ui/hud";
+import { useStageIntent } from "@/hooks/use-stage-intent";
+import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -59,24 +62,80 @@ interface Summary {
   by_type: Record<string, number>;
 }
 
+interface ComparisonData {
+  experiments: ExperimentDetail[];
+  metricKeys: string[];
+  paramKeys: string[];
+}
+
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
+/** Fundo em alpha do próprio token (mesma técnica de --accent-subtle em globals.css); primeiro-plano sempre var(). */
 const TAG_COLORS: Record<string, { bg: string; fg: string }> = {
-  simulation: { bg: "rgba(45,212,191,0.15)", fg: "#2dd4bf" },
-  surrogate_training: { bg: "rgba(34,211,238,0.15)", fg: "#22d3ee" },
-  sensitivity: { bg: "rgba(251,191,36,0.15)", fg: "#fbbf24" },
-  optimization: { bg: "rgba(52,211,153,0.15)", fg: "#34d399" },
+  simulation: { bg: "rgba(45,212,191,0.15)", fg: "var(--accent-primary)" },
+  surrogate_training: { bg: "rgba(34,211,238,0.15)", fg: "var(--status-running)" },
+  sensitivity: { bg: "rgba(251,191,36,0.15)", fg: "var(--accent-warm)" },
+  optimization: { bg: "rgba(52,211,153,0.15)", fg: "var(--status-success)" },
 };
 
 type SortKey = "id" | "name" | "tags" | "created_at" | "duration_s" | "status" | "key_metric";
+
+/* ------------------------------------------------------------------ */
+/*  Sub-components — instrumento (GlassPanel/MicroLabel)                */
+/* ------------------------------------------------------------------ */
+
+function SummaryTile({
+  icon,
+  label,
+  value,
+  toneClass = "text-primary",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  toneClass?: string;
+}) {
+  return (
+    <GlassPanel className="flex flex-col gap-2 p-4">
+      <div className="flex items-center gap-2">
+        <span className={toneClass}>{icon}</span>
+        <MicroLabel>{label}</MicroLabel>
+      </div>
+      <div className={cn("font-mono text-[22px] font-bold tabular-nums", toneClass)}>{value}</div>
+    </GlassPanel>
+  );
+}
+
+function Badge({
+  children,
+  bg,
+  fg,
+  className,
+}: {
+  children: React.ReactNode;
+  bg?: string;
+  fg?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn("inline-block rounded px-2 py-0.5 text-[11px] font-semibold capitalize", className)}
+      style={bg || fg ? { background: bg, color: fg } : undefined}
+    >
+      {children}
+    </span>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
 
 export default function ExperimentsPage() {
+  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
+
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,7 +156,7 @@ export default function ExperimentsPage() {
   // Comparison selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [comparing, setComparing] = useState(false);
-  const [comparisonData, setComparisonData] = useState<any>(null);
+  const [comparisonData, setComparisonData] = useState<ComparisonData | null>(null);
 
   /* ── Fetch ── */
 
@@ -112,8 +171,8 @@ export default function ExperimentsPage() {
       } else {
         setError(data.message || "Failed to fetch experiments");
       }
-    } catch (e: any) {
-      setError(e.message || "Network error");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error");
     } finally {
       setLoading(false);
     }
@@ -136,8 +195,8 @@ export default function ExperimentsPage() {
       } else {
         setError(data.message || "Sync failed");
       }
-    } catch (e: any) {
-      setError(e.message || "Network error");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error");
     } finally {
       setSyncing(false);
     }
@@ -241,41 +300,42 @@ export default function ExperimentsPage() {
     }
   });
 
+  const thClass =
+    "whitespace-nowrap border-b border-subtle text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary select-none";
+  const tdClass = "whitespace-nowrap border-b border-subtle px-3.5 py-2 text-[13px] text-secondary";
+
   /* ── Render ── */
 
   if (loading) {
     return (
-      <div style={styles.center}>
-        <Loader2 size={28} style={{ animation: "spin 1s linear infinite", color: "var(--accent-primary)" }} />
-        <p style={{ color: "var(--text-secondary)", marginTop: 12 }}>Carregando experimentos...</p>
+      <div className="flex h-[50vh] flex-col items-center justify-center gap-3 p-4">
+        <Loader2 size={28} className="animate-spin text-accent" />
+        <p className="text-secondary">Carregando experimentos...</p>
       </div>
     );
   }
 
   return (
     <ErrorBoundary name="Experiments">
-    <div style={styles.page}>
-      {/* ── Header ── */}
-      <div style={styles.header}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Database size={24} style={{ color: "var(--accent-primary)" }} />
-          <div>
-            <h1 style={styles.title}>Rastreamento de Experimentos</h1>
-            <p style={styles.subtitle}>MLOps — registro de simulações, treinamento e otimização</p>
+      <div className="flex flex-col gap-5 p-4 sm:p-5">
+        {/* ── Header ── */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <Database size={22} className="shrink-0 text-accent" />
+            <div>
+              <h1 className="hud m-0 text-[15px] font-semibold text-primary">Rastreamento de Experimentos</h1>
+              <p className="m-0 mt-0.5 text-[12px] text-tertiary">
+                MLOps — registro de simulações, treinamento e otimização
+              </p>
+            </div>
           </div>
+          <Button variant="outline" onClick={handleSync} disabled={syncing}>
+            {syncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            {syncing ? "Sincronizando..." : "Sincronizar Resultados"}
+          </Button>
         </div>
-        <Button variant="outline" onClick={handleSync} disabled={syncing}>
-          {syncing ? (
-            <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
-          ) : (
-            <RefreshCw size={14} />
-          )}
-          {syncing ? "Sincronizando..." : "Sincronizar Resultados"}
-        </Button>
-      </div>
 
-      {/* Educational explainer */}
-      <div style={{ marginBottom: 20 }}>
+        {/* Educational explainer */}
         <Drilldown
           expanded={explainerOpen}
           onToggle={() => setExplainerOpen(!explainerOpen)}
@@ -283,363 +343,335 @@ export default function ExperimentsPage() {
           detail={
             <>
               <DrilldownSection title="O Conceito">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="m-0 text-[13px] leading-[1.6] text-secondary">
                   Cada experimento registra uma &apos;tentativa&apos; de treinar um modelo de ML. O MLflow rastreia automaticamente quais hiperparâmetros foram usados, quais métricas foram alcançadas, e quais artefatos (modelos treinados, scalers) foram gerados. Isso permite reproduzir qualquer resultado e comparar diferentes abordagens.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Hiperparâmetros vs Métricas">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="m-0 text-[13px] leading-[1.6] text-secondary">
                   Hiperparâmetros são as &apos;configurações&apos; do modelo (ex: número de camadas, taxa de aprendizado). Você os define ANTES do treinamento. Métricas são os &apos;resultados&apos; (ex: R², MAE). Você os mede DEPOIS. O objetivo é encontrar os hiperparâmetros que maximizam as métricas.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Comparação">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="m-0 text-[13px] leading-[1.6] text-secondary">
                   Ao selecionar dois ou mais experimentos, você pode compara-los lado a lado. Procure por: qual teve melhor R²? Qual treinou mais rápido? Qual usa menos parâmetros (mais simples)? Um modelo mais simples com métricas parecidas e geralmente preferivel.
                 </p>
               </DrilldownSection>
             </>
           }
         >
-          <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0 }}>
+          <p className="m-0 text-[13px] text-secondary">
             O que são experimentos e como comparar modelos
           </p>
         </Drilldown>
-      </div>
 
-      {error && (
-        <div style={styles.errorBanner}>
-          <AlertCircle size={16} />
-          {error}
-        </div>
-      )}
+        {error && (
+          <div className="flex items-center gap-2 rounded-lg border border-[color:var(--status-error)]/30 bg-[rgba(248,113,113,0.1)] px-4 py-2.5 text-[13px] text-[color:var(--status-error)]">
+            <AlertCircle size={16} className="shrink-0" />
+            {error}
+          </div>
+        )}
 
-      {/* ── Summary cards ── */}
-      {summary && (
-        <div style={styles.cardsRow}>
-          <SummaryCard
-            icon={<FlaskConical size={18} />}
-            label="Total Experimentos"
-            value={summary.total_experiments.toString()}
-            color="var(--accent-primary)"
-          />
-          <SummaryCard
-            icon={<Clock size={18} />}
-            label="Tempo Total de Cálculo"
-            value={formatDuration(summary.total_compute_time_s)}
-            color="var(--status-running)"
-          />
-          <SummaryCard
-            icon={<Award size={18} />}
-            label="Melhor R²"
-            value={summary.best_r2 != null ? summary.best_r2.toFixed(4) : "—"}
-            color="var(--accent-warm)"
-          />
-          <SummaryCard
-            icon={<Target size={18} />}
-            label="Melhor Otimização"
-            value={summary.best_optimization != null ? summary.best_optimization.toFixed(4) : "—"}
-            color="var(--status-success)"
-          />
-        </div>
-      )}
+        {/* ── Summary tiles ── */}
+        {summary && (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <SummaryTile
+              icon={<FlaskConical size={18} />}
+              label="Total Experimentos"
+              value={summary.total_experiments.toString()}
+              toneClass="text-accent"
+            />
+            <SummaryTile
+              icon={<Clock size={18} />}
+              label="Tempo Total de Cálculo"
+              value={formatDuration(summary.total_compute_time_s)}
+              toneClass="text-[color:var(--status-running)]"
+            />
+            <SummaryTile
+              icon={<Award size={18} />}
+              label="Melhor R²"
+              value={summary.best_r2 != null ? summary.best_r2.toFixed(4) : "—"}
+              toneClass="text-[color:var(--accent-warm)]"
+            />
+            <SummaryTile
+              icon={<Target size={18} />}
+              label="Melhor Otimização"
+              value={summary.best_optimization != null ? summary.best_optimization.toFixed(4) : "—"}
+              toneClass="text-success"
+            />
+          </div>
+        )}
 
-      {/* ── Comparison controls ── */}
-      {selectedIds.size >= 2 && (
-        <div style={styles.compareBar}>
-          <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>
-            {selectedIds.size} experimentos selecionados
-          </span>
-          <Button variant="outline" size="sm" onClick={handleCompare} disabled={comparing}>
-            {comparing ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <BarChart3 size={14} />}
-            Comparar
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSelectedIds(new Set());
-              setComparisonData(null);
-            }}
-          >
-            Limpar
-          </Button>
-        </div>
-      )}
+        {/* ── Comparison controls ── */}
+        {selectedIds.size >= 2 && (
+          <div className="flex items-center gap-3 rounded-lg border border-accent-glow bg-accent-subtle px-4 py-2.5">
+            <span className="text-[13px] text-secondary">
+              {selectedIds.size} experimentos selecionados
+            </span>
+            <Button variant="outline" size="sm" onClick={handleCompare} disabled={comparing}>
+              {comparing ? <Loader2 size={14} className="animate-spin" /> : <BarChart3 size={14} />}
+              Comparar
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSelectedIds(new Set());
+                setComparisonData(null);
+              }}
+            >
+              Limpar
+            </Button>
+          </div>
+        )}
 
-      {/* ── Comparison View ── */}
-      {comparisonData && <ComparisonView data={comparisonData} />}
+        {/* ── Comparison View ── */}
+        {comparisonData && <ComparisonView data={comparisonData} />}
 
-      {/* ── Experiment table ── */}
-      <div style={styles.tableContainer}>
-        <table style={styles.table}>
-          <thead>
-            <tr>
-              <th style={styles.th}>
-                <span style={{ width: 20 }} />
-              </th>
-              {(
-                [
-                  ["id", "ID"],
-                  ["name", "Nome"],
-                  ["tags", "Tipo"],
-                  ["created_at", "Data"],
-                  ["duration_s", "Duração"],
-                  ["status", "Status"],
-                  ["key_metric", "Métrica"],
-                ] as [SortKey, string][]
-              ).map(([key, label]) => (
-                <th
-                  key={key}
-                  style={{ ...styles.th, cursor: "pointer" }}
-                  onClick={() => handleSort(key)}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    {label}
-                    {sortKey === key ? (
-                      sortAsc ? (
-                        <ChevronUp size={12} />
-                      ) : (
-                        <ChevronDown size={12} />
-                      )
-                    ) : (
-                      <ArrowUpDown size={10} style={{ opacity: 0.3 }} />
-                    )}
-                  </span>
-                </th>
-              ))}
-              <th style={styles.th} />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.length === 0 && (
+        {/* ── Experiment table ── */}
+        <GlassPanel className="overflow-auto p-0">
+          <table className="w-full border-collapse text-[13px]">
+            <thead>
               <tr>
-                <td colSpan={9} style={{ padding: 20, borderBottom: "none" }}>
-                  <OfflineInstrument
-                    resource="Rastreamento de Experimentos (MLflow)"
-                    message="Nenhum experimento no índice. O rastreamento de experimentos (MLflow) requer o backend Python; os resultados locais aparecem aqui quando indexados."
-                    alternative='sincronizar resultados locais pelo botão acima'
-                  />
-                </td>
-              </tr>
-            )}
-            {sorted.map((exp) => (
-              <React.Fragment key={exp.id}>
-                <tr
-                  className={selectedIds.has(exp.id) ? "exp-row exp-row-selected" : "exp-row"}
-                  onClick={() => handleExpand(exp.id)}
-                  style={{
-                    background: selectedIds.has(exp.id) ? "var(--accent-subtle)" : undefined,
-                    cursor: "pointer",
-                    borderLeft: expandedExp === exp.id ? "2px solid var(--accent-primary)" : "2px solid transparent",
-                    transition: "background 150ms, border-color 150ms",
-                  }}
-                >
-                  {/* Checkbox */}
-                  <td style={styles.td} onClick={(e) => e.stopPropagation()}>
+                <th className={cn(thClass, "px-3.5 py-2.5")}>
+                  <span className="sr-only">Seleção</span>
+                </th>
+                {(
+                  [
+                    ["id", "ID"],
+                    ["name", "Nome"],
+                    ["tags", "Tipo"],
+                    ["created_at", "Data"],
+                    ["duration_s", "Duração"],
+                    ["status", "Status"],
+                    ["key_metric", "Métrica"],
+                  ] as [SortKey, string][]
+                ).map(([key, label]) => (
+                  <th key={key} className={cn(thClass, "p-0")}>
                     <button
-                      onClick={(e) => { e.stopPropagation(); toggleSelect(exp.id); }}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-tertiary)", padding: 0 }}
+                      type="button"
+                      onClick={() => handleSort(key)}
+                      aria-label={`Ordenar por ${label}`}
+                      className="flex h-9 w-full items-center gap-1 whitespace-nowrap px-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary outline-none transition-colors hover:text-primary focus-visible:text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
                     >
-                      {selectedIds.has(exp.id) ? (
-                        <CheckSquare size={16} style={{ color: "var(--accent-primary)" }} />
+                      {label}
+                      {sortKey === key ? (
+                        sortAsc ? <ChevronUp size={12} /> : <ChevronDown size={12} />
                       ) : (
-                        <Square size={16} />
+                        <ArrowUpDown size={10} className="opacity-30" />
                       )}
                     </button>
-                  </td>
-                  {/* ID */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 11 }}>
-                    {exp.id.slice(0, 20)}...
-                  </td>
-                  {/* Name */}
-                  <td style={styles.td}>{exp.name}</td>
-                  {/* Tags */}
-                  <td style={styles.td}>
-                    {(exp.tags ?? []).map((tag) => (
-                      <span
-                        key={tag}
-                        style={{
-                          ...styles.badge,
-                          background: TAG_COLORS[tag]?.bg ?? "var(--bg-elevated)",
-                          color: TAG_COLORS[tag]?.fg ?? "var(--text-secondary)",
-                        }}
-                      >
-                        {tag.replace("_", " ")}
-                      </span>
-                    ))}
-                  </td>
-                  {/* Date */}
-                  <td style={{ ...styles.td, fontSize: 12 }}>
-                    {new Date(exp.created_at).toLocaleDateString("pt-BR")}{" "}
-                    <span style={{ color: "var(--text-tertiary)" }}>
-                      {new Date(exp.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </td>
-                  {/* Duration */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                    {exp.duration_s != null ? formatDuration(exp.duration_s) : "—"}
-                  </td>
-                  {/* Status */}
-                  <td style={styles.td}>
-                    <span
-                      style={{
-                        ...styles.badge,
-                        background: exp.status === "completed" ? "rgba(52,211,153,0.15)" : "rgba(248,113,113,0.15)",
-                        color: exp.status === "completed" ? "var(--status-success)" : "var(--status-error)",
-                      }}
-                    >
-                      {exp.status}
-                    </span>
-                  </td>
-                  {/* Key metric */}
-                  <td style={{ ...styles.td, fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                    {formatKeyMetric(exp.key_metric)}
-                  </td>
-                  {/* Expand indicator */}
-                  <td style={styles.td}>
-                    {expandedExp === exp.id ? <ChevronUp size={16} style={{ color: "var(--text-tertiary)" }} /> : <ChevronDown size={16} style={{ color: "var(--text-tertiary)" }} />}
+                  </th>
+                ))}
+                <th className={cn(thClass, "px-3.5 py-2.5")}>
+                  <span className="sr-only">Expandir</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="border-none p-5">
+                    <OfflineInstrument
+                      resource="Rastreamento de Experimentos (MLflow)"
+                      message="Nenhum experimento no índice. O rastreamento de experimentos (MLflow) requer o backend Python; os resultados locais aparecem aqui quando indexados."
+                      alternative="sincronizar resultados locais pelo botão acima"
+                    />
                   </td>
                 </tr>
-                {expandedExp === exp.id && (
-                  <tr>
-                    <td colSpan={9} style={{ padding: 0, borderBottom: "1px solid var(--border-subtle)" }}>
-                      <div
-                        style={{
-                          borderLeft: "1px solid var(--accent-glow)",
-                          marginLeft: 2,
-                          paddingLeft: 16,
-                          paddingRight: 16,
-                          paddingTop: 8,
-                          paddingBottom: 12,
-                          animation: "drilldown-in 200ms ease both",
-                        }}
-                      >
-                        <DrilldownSection title="Hiperparâmetros">
-                          {expandedDetail ? (
-                            Object.keys(expandedDetail.params || {}).length > 0 ? (
-                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
-                                {Object.entries(expandedDetail.params || {}).map(([k, v]) => (
-                                  <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                                    <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
-                                    <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{JSON.stringify(v)}</span>
+              )}
+              {sorted.map((exp) => {
+                const isSelected = selectedIds.has(exp.id);
+                const isExpanded = expandedExp === exp.id;
+                return (
+                  <React.Fragment key={exp.id}>
+                    <tr
+                      onClick={() => handleExpand(exp.id)}
+                      className={cn(
+                        "cursor-pointer border-l-2 transition-colors duration-150",
+                        isSelected ? "border-l-accent bg-accent-subtle" : isExpanded ? "border-l-accent" : "border-l-transparent",
+                        !isSelected && "hover:bg-hover",
+                      )}
+                    >
+                      {/* Checkbox */}
+                      <td className={tdClass} onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelect(exp.id);
+                          }}
+                          aria-pressed={isSelected}
+                          aria-label={isSelected ? `Remover ${exp.name} da seleção` : `Adicionar ${exp.name} à seleção`}
+                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
+                        >
+                          {isSelected ? (
+                            <CheckSquare size={16} className="text-accent" />
+                          ) : (
+                            <Square size={16} />
+                          )}
+                        </button>
+                      </td>
+                      {/* ID */}
+                      <td className={cn(tdClass, "font-mono text-[11px]")}>
+                        {exp.id.slice(0, 20)}...
+                      </td>
+                      {/* Name */}
+                      <td className={tdClass}>{exp.name}</td>
+                      {/* Tags */}
+                      <td className={tdClass}>
+                        {(exp.tags ?? []).map((tag) => (
+                          <Badge
+                            key={tag}
+                            bg={TAG_COLORS[tag]?.bg ?? "var(--bg-elevated)"}
+                            fg={TAG_COLORS[tag]?.fg ?? "var(--text-secondary)"}
+                          >
+                            {tag.replace("_", " ")}
+                          </Badge>
+                        ))}
+                      </td>
+                      {/* Date */}
+                      <td className={cn(tdClass, "text-[12px]")}>
+                        {new Date(exp.created_at).toLocaleDateString("pt-BR")}{" "}
+                        <span className="text-tertiary">
+                          {new Date(exp.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </td>
+                      {/* Duration */}
+                      <td className={cn(tdClass, "font-mono text-[12px] tabular-nums")}>
+                        {exp.duration_s != null ? formatDuration(exp.duration_s) : "—"}
+                      </td>
+                      {/* Status */}
+                      <td className={tdClass}>
+                        <Badge
+                          bg={exp.status === "completed" ? "rgba(52,211,153,0.15)" : "rgba(248,113,113,0.15)"}
+                          fg={exp.status === "completed" ? "var(--status-success)" : "var(--status-error)"}
+                        >
+                          {exp.status}
+                        </Badge>
+                      </td>
+                      {/* Key metric */}
+                      <td className={cn(tdClass, "font-mono text-[12px] tabular-nums")}>
+                        {formatKeyMetric(exp.key_metric)}
+                      </td>
+                      {/* Expand indicator */}
+                      <td className={tdClass}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleExpand(exp.id);
+                          }}
+                          aria-expanded={isExpanded}
+                          aria-label={isExpanded ? `Recolher detalhes de ${exp.name}` : `Expandir detalhes de ${exp.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
+                        >
+                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </button>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr>
+                        <td colSpan={9} className="border-b border-subtle p-0">
+                          <div className="animate-[drilldown-in_200ms_ease_both] border-l border-accent-glow py-2 pb-3 pl-4 pr-4">
+                            <DrilldownSection title="Hiperparâmetros">
+                              {expandedDetail ? (
+                                Object.keys(expandedDetail.params || {}).length > 0 ? (
+                                  <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
+                                    {Object.entries(expandedDetail.params || {}).map(([k, v]) => (
+                                      <div key={k} className="flex justify-between border-b border-subtle py-1">
+                                        <span className="text-tertiary">{k}</span>
+                                        <span className="font-mono text-[12px] text-primary">{JSON.stringify(v)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[12px] text-tertiary">Nenhum parâmetro registrado</span>
+                                )
+                              ) : (
+                                <div className="flex items-center text-[13px] text-tertiary">
+                                  <Loader2 size={14} className="mr-2 animate-spin" />
+                                  Carregando...
+                                </div>
+                              )}
+                            </DrilldownSection>
+
+                            <DrilldownSection title="Métricas (R², MAE, RMSE, training_time)">
+                              {expandedDetail ? (
+                                Object.keys(expandedDetail.metrics || {}).length > 0 ? (
+                                  <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
+                                    {Object.entries(expandedDetail.metrics || {}).map(([k, v]) => (
+                                      <div key={k} className="flex justify-between border-b border-subtle py-1">
+                                        <span className="text-tertiary">{k}</span>
+                                        <span className="font-mono text-[12px] tabular-nums text-primary">
+                                          {typeof v === "number" ? v.toFixed(6) : JSON.stringify(v)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[12px] text-tertiary">Nenhuma métrica registrada</span>
+                                )
+                              ) : (
+                                <div className="flex items-center text-[13px] text-tertiary">
+                                  <Loader2 size={14} className="mr-2 animate-spin" />
+                                  Carregando...
+                                </div>
+                              )}
+                            </DrilldownSection>
+
+                            {expandedDetail && (expandedDetail.artifacts ?? []).length > 0 && (
+                              <DrilldownSection title="Artefatos">
+                                {(expandedDetail.artifacts ?? []).map((a, i) => (
+                                  <div key={i} className="py-0.5 font-mono text-[11px] text-secondary">
+                                    {a}
                                   </div>
                                 ))}
-                              </div>
-                            ) : (
-                              <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhum parâmetro registrado</span>
-                            )
-                          ) : (
-                            <div style={{ color: "var(--text-tertiary)", fontSize: 13 }}>
-                              <Loader2 size={14} style={{ animation: "spin 1s linear infinite", display: "inline", marginRight: 8 }} />
-                              Carregando...
-                            </div>
-                          )}
-                        </DrilldownSection>
-
-                        <DrilldownSection title="Métricas (R², MAE, RMSE, training_time)">
-                          {expandedDetail ? (
-                            Object.keys(expandedDetail.metrics || {}).length > 0 ? (
-                              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13 }}>
-                                {Object.entries(expandedDetail.metrics || {}).map(([k, v]) => (
-                                  <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                                    <span style={{ color: "var(--text-tertiary)" }}>{k}</span>
-                                    <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: 12 }}>
-                                      {typeof v === "number" ? v.toFixed(6) : JSON.stringify(v)}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <span style={{ color: "var(--text-tertiary)", fontSize: 12 }}>Nenhuma métrica registrada</span>
-                            )
-                          ) : (
-                            <div style={{ color: "var(--text-tertiary)", fontSize: 13 }}>
-                              <Loader2 size={14} style={{ animation: "spin 1s linear infinite", display: "inline", marginRight: 8 }} />
-                              Carregando...
-                            </div>
-                          )}
-                        </DrilldownSection>
-
-                        {expandedDetail && (expandedDetail.artifacts ?? []).length > 0 && (
-                          <DrilldownSection title="Artefatos">
-                            {(expandedDetail.artifacts ?? []).map((a, i) => (
-                              <div key={i} style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", padding: "2px 0" }}>
-                                {a}
-                              </div>
-                            ))}
-                          </DrilldownSection>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
+                              </DrilldownSection>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </GlassPanel>
       </div>
-
-      <style>{`
-        tr.exp-row:not(.exp-row-selected):hover{background:var(--bg-hover)}
-      `}</style>
-    </div>
     </ErrorBoundary>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Sub-components                                                     */
+/*  Comparison view                                                    */
 /* ------------------------------------------------------------------ */
 
-function SummaryCard({
-  icon,
-  label,
-  value,
-  color,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  color: string;
-}) {
-  return (
-    <div style={styles.card}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <span style={{ color }}>{icon}</span>
-        <span style={{ fontSize: 12, color: "var(--text-tertiary)" }}>{label}</span>
-      </div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text-primary)", fontFamily: "var(--font-mono)" }}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function ComparisonView({ data }: { data: any }) {
-  const { experiments, metricKeys, paramKeys } = data as {
-    experiments: ExperimentDetail[];
-    metricKeys: string[];
-    paramKeys: string[];
-  };
+function ComparisonView({ data }: { data: ComparisonData }) {
+  const { experiments, metricKeys, paramKeys } = data;
+  const thClass =
+    "whitespace-nowrap border-b border-subtle px-3.5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary select-none";
+  const tdClass = "whitespace-nowrap border-b border-subtle px-3.5 py-2 text-[13px] text-secondary";
 
   return (
-    <div style={{ ...styles.tableContainer, marginBottom: 16 }}>
-      <h3 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", padding: "12px 16px", margin: 0, borderBottom: "1px solid var(--border-subtle)" }}>
+    <GlassPanel className="overflow-auto p-0">
+      <h3 className="m-0 border-b border-subtle px-4 py-3 text-[14px] font-semibold text-primary">
         Comparação de Experimentos
       </h3>
 
       {/* Parameter diff */}
       {paramKeys.length > 0 && (
         <>
-          <div style={{ padding: "8px 16px", fontSize: 11, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em", background: "rgba(0,0,0,0.1)" }}>
+          <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
             Parâmetros
           </div>
-          <table style={styles.table}>
+          <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
-                <th style={styles.th}>Parâmetro</th>
+                <th className={thClass}>Parâmetro</th>
                 {experiments.map((e) => (
-                  <th key={e.id} style={styles.th}>
+                  <th key={e.id} className={thClass}>
                     {e.name.slice(0, 30)}
                   </th>
                 ))}
@@ -647,20 +679,19 @@ function ComparisonView({ data }: { data: any }) {
             </thead>
             <tbody>
               {paramKeys.map((pk) => {
-                const vals = experiments.map((e) => JSON.stringify((e.params as any)?.[pk] ?? "—"));
+                const vals = experiments.map((e) => JSON.stringify(e.params?.[pk] ?? "—"));
                 const allSame = vals.every((v) => v === vals[0]);
                 return (
                   <tr key={pk}>
-                    <td style={{ ...styles.td, fontWeight: 500 }}>{pk}</td>
+                    <td className={cn(tdClass, "font-medium")}>{pk}</td>
                     {experiments.map((e, i) => (
                       <td
                         key={e.id}
-                        style={{
-                          ...styles.td,
-                          fontFamily: "var(--font-mono)",
-                          fontSize: 12,
-                          color: allSame ? "var(--text-tertiary)" : "#fbbf24",
-                        }}
+                        className={cn(
+                          tdClass,
+                          "font-mono text-[12px]",
+                          allSame ? "text-tertiary" : "text-[color:var(--accent-warm)]",
+                        )}
                       >
                         {vals[i]}
                       </td>
@@ -676,15 +707,15 @@ function ComparisonView({ data }: { data: any }) {
       {/* Metrics comparison */}
       {metricKeys.length > 0 && (
         <>
-          <div style={{ padding: "8px 16px", fontSize: 11, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.05em", background: "rgba(0,0,0,0.1)" }}>
+          <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
             Métricas
           </div>
-          <table style={styles.table}>
+          <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
-                <th style={styles.th}>Métrica</th>
+                <th className={thClass}>Métrica</th>
                 {experiments.map((e) => (
-                  <th key={e.id} style={styles.th}>
+                  <th key={e.id} className={thClass}>
                     {e.name.slice(0, 30)}
                   </th>
                 ))}
@@ -693,27 +724,25 @@ function ComparisonView({ data }: { data: any }) {
             <tbody>
               {metricKeys.map((mk) => {
                 const numVals = experiments.map((e) => {
-                  const v = (e.metrics as any)?.[mk];
+                  const v = e.metrics?.[mk];
                   return typeof v === "number" ? v : null;
                 });
                 const best = numVals.filter((v) => v != null);
                 const maxVal = best.length > 0 ? Math.max(...(best as number[])) : null;
                 return (
                   <tr key={mk}>
-                    <td style={{ ...styles.td, fontWeight: 500 }}>{mk}</td>
+                    <td className={cn(tdClass, "font-medium")}>{mk}</td>
                     {experiments.map((e, i) => {
-                      const v = (e.metrics as any)?.[mk];
+                      const v = e.metrics?.[mk];
                       const isBest = typeof v === "number" && v === maxVal && best.length > 1;
                       return (
                         <td
                           key={e.id}
-                          style={{
-                            ...styles.td,
-                            fontFamily: "var(--font-mono)",
-                            fontSize: 12,
-                            color: isBest ? "var(--status-success)" : "var(--text-primary)",
-                            fontWeight: isBest ? 700 : 400,
-                          }}
+                          className={cn(
+                            tdClass,
+                            "font-mono text-[12px] tabular-nums",
+                            isBest ? "font-bold text-success" : "text-primary",
+                          )}
                         >
                           {typeof v === "number" ? v.toFixed(6) : JSON.stringify(v ?? "—")}
                         </td>
@@ -726,7 +755,7 @@ function ComparisonView({ data }: { data: any }) {
           </table>
         </>
       )}
-    </div>
+    </GlassPanel>
   );
 }
 
@@ -759,151 +788,3 @@ function formatKeyMetric(km: KeyMetric | null | undefined): string {
   }
   return parts.join(" | ");
 }
-
-/* ------------------------------------------------------------------ */
-/*  Styles                                                             */
-/* ------------------------------------------------------------------ */
-
-const styles: Record<string, React.CSSProperties> = {
-  page: {
-    padding: "24px 32px",
-    maxWidth: 1400,
-    margin: "0 auto",
-  },
-  center: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "60vh",
-  },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 24,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: 700,
-    color: "var(--text-primary)",
-    margin: 0,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: "var(--text-tertiary)",
-    margin: 0,
-    marginTop: 2,
-  },
-  btn: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: "8px 16px",
-    borderRadius: 8,
-    border: "1px solid var(--border-subtle)",
-    background: "var(--bg-elevated)",
-    color: "var(--text-primary)",
-    fontSize: 13,
-    fontWeight: 500,
-    cursor: "pointer",
-    transition: "background 150ms",
-  },
-  cardsRow: {
-    display: "grid",
-    gridTemplateColumns: "repeat(4, 1fr)",
-    gap: 16,
-    marginBottom: 24,
-  },
-  card: {
-    padding: "16px 20px",
-    borderRadius: 10,
-    border: "1px solid var(--border-subtle)",
-    background: "var(--bg-surface)",
-  },
-  errorBanner: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: "10px 16px",
-    marginBottom: 16,
-    borderRadius: 8,
-    background: "rgba(248,113,113,0.1)",
-    border: "1px solid rgba(248,113,113,0.25)",
-    color: "var(--status-error)",
-    fontSize: 13,
-  },
-  compareBar: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    padding: "10px 16px",
-    marginBottom: 16,
-    borderRadius: 8,
-    background: "var(--accent-subtle)",
-    border: "1px solid var(--accent-glow)",
-  },
-  btnCompare: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    padding: "6px 14px",
-    borderRadius: 6,
-    border: "none",
-    background: "var(--accent-subtle)",
-    color: "var(--accent-primary)",
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  tableContainer: {
-    borderRadius: 10,
-    border: "1px solid var(--border-subtle)",
-    background: "var(--bg-surface)",
-    overflow: "auto",
-  },
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    fontSize: 13,
-  },
-  th: {
-    padding: "10px 14px",
-    textAlign: "left" as const,
-    fontSize: 11,
-    fontWeight: 600,
-    color: "var(--text-tertiary)",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.04em",
-    borderBottom: "1px solid var(--border-subtle)",
-    whiteSpace: "nowrap" as const,
-    userSelect: "none" as const,
-  },
-  td: {
-    padding: "8px 14px",
-    borderBottom: "1px solid var(--border-subtle)",
-    color: "var(--text-secondary)",
-    fontSize: 13,
-    whiteSpace: "nowrap" as const,
-  },
-  badge: {
-    display: "inline-block",
-    padding: "2px 8px",
-    borderRadius: 4,
-    fontSize: 11,
-    fontWeight: 600,
-    textTransform: "capitalize" as const,
-  },
-  detailTable: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: 4,
-  },
-  detailRow: {
-    display: "flex",
-    justifyContent: "space-between",
-    padding: "4px 0",
-    borderBottom: "1px solid rgba(255,255,255,0.04)",
-    fontSize: 13,
-  },
-};

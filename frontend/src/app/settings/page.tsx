@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { Globe, Cpu, Eye, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useStageIntent } from "@/hooks/use-stage-intent";
+import { cn } from "@/lib/utils";
 
 /* ── Types ── */
 
@@ -17,169 +20,23 @@ interface SettingsForm {
   wireframeDefault: boolean;
 }
 
-/* ── Inline style helpers (CSS vars only) ── */
+/* ── Shared field classes (tokens via Tailwind + :focus-visible, sem JS) ── */
 
-const styles = {
-  page: {
-    minHeight: "100%",
-    padding: "32px",
-    background: "var(--bg-base)",
-    overflowY: "auto" as const,
-  },
-  header: {
-    fontSize: "20px",
-    fontWeight: 600,
-    color: "var(--text-primary)",
-    margin: 0,
-    lineHeight: 1.3,
-  },
-  card: {
-    background: "var(--bg-surface)",
-    border: "1px solid var(--border-subtle)",
-    borderRadius: "var(--radius-lg)",
-    padding: "24px",
-  },
-  sectionTitle: {
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    fontSize: "15px",
-    fontWeight: 600,
-    color: "var(--text-primary)",
-    margin: 0,
-    lineHeight: 1.4,
-  },
-  sectionIcon: {
-    width: "16px",
-    height: "16px",
-    color: "var(--text-tertiary)",
-    flexShrink: 0,
-  } as React.CSSProperties,
-  divider: {
-    border: "none",
-    borderTop: "1px solid var(--border-subtle)",
-    margin: "20px 0",
-  },
-  label: {
-    display: "block",
-    fontSize: "12px",
-    color: "var(--text-secondary)",
-    marginBottom: "6px",
-    lineHeight: 1.4,
-  },
-  input: {
-    width: "100%",
-    padding: "8px 12px",
-    fontSize: "13px",
-    fontFamily: "var(--font-mono)",
-    color: "var(--text-primary)",
-    background: "var(--bg-elevated)",
-    border: "1px solid var(--border-default)",
-    borderRadius: "var(--radius-md)",
-    outline: "none",
-    transition: "border-color var(--transition-fast), box-shadow var(--transition-fast)",
-  },
-  select: {
-    width: "100%",
-    padding: "8px 12px",
-    fontSize: "13px",
-    fontFamily: "var(--font-mono)",
-    color: "var(--text-primary)",
-    background: "var(--bg-elevated)",
-    border: "1px solid var(--border-default)",
-    borderRadius: "var(--radius-md)",
-    outline: "none",
-    cursor: "pointer",
-    transition: "border-color var(--transition-fast), box-shadow var(--transition-fast)",
-    appearance: "none" as const,
-    backgroundImage:
-      'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\' fill=\'none\'%3E%3Cpath d=\'M3 4.5L6 7.5L9 4.5\' stroke=\'%235c5c6e\' stroke-width=\'1.5\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/%3E%3C/svg%3E")',
-    backgroundRepeat: "no-repeat",
-    backgroundPosition: "right 12px center",
-    paddingRight: "36px",
-  },
-  saveBtn: {
-    padding: "8px 20px",
-    fontSize: "13px",
-    fontWeight: 600,
-    color: "#000000",
-    background: "var(--accent-primary)",
-    border: "none",
-    borderRadius: "var(--radius-md)",
-    cursor: "pointer",
-    transition: "background var(--transition-fast), opacity var(--transition-fast)",
-    lineHeight: 1.4,
-  },
-  savedMsg: {
-    fontSize: "13px",
-    color: "var(--status-success)",
-    lineHeight: 1.4,
-  },
-  aboutRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "4px 0",
-  },
-  aboutLabel: {
-    fontSize: "12px",
-    color: "var(--text-secondary)",
-  },
-  aboutValue: {
-    fontSize: "13px",
-    fontFamily: "var(--font-mono)",
-    color: "var(--text-primary)",
-  },
-  aboutLink: {
-    fontSize: "13px",
-    color: "var(--accent-primary)",
-    textDecoration: "none",
-    transition: "color var(--transition-fast)",
-  },
-  /* Toggle switch */
-  switchTrack: (on: boolean): React.CSSProperties => ({
-    position: "relative",
-    display: "inline-flex",
-    alignItems: "center",
-    width: "36px",
-    height: "20px",
-    borderRadius: "10px",
-    background: on ? "var(--accent-primary)" : "var(--bg-elevated)",
-    border: on ? "1px solid var(--accent-primary)" : "1px solid var(--border-default)",
-    cursor: "pointer",
-    transition: "background var(--transition-base), border-color var(--transition-base)",
-    flexShrink: 0,
-    padding: 0,
-  }),
-  switchThumb: (on: boolean): React.CSSProperties => ({
-    position: "absolute",
-    top: "2px",
-    left: on ? "17px" : "2px",
-    width: "14px",
-    height: "14px",
-    borderRadius: "50%",
-    background: "#ffffff",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
-    transition: "left var(--transition-base)",
-    pointerEvents: "none",
-  }),
-} as const;
-
-/* ── Focus handler ── */
-
-function handleFocus(e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) {
-  e.target.style.borderColor = "var(--border-focus)";
-  e.target.style.boxShadow = "0 0 0 3px var(--accent-glow)";
-}
-
-function handleBlur(e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) {
-  e.target.style.borderColor = "var(--border-default)";
-  e.target.style.boxShadow = "none";
-}
+const fieldClass = cn(
+  "w-full rounded-md border border-default bg-elevated px-3 py-2",
+  "font-mono text-[13px] text-primary outline-none",
+  "transition-[border-color,box-shadow] duration-[var(--transition-fast)]",
+  "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
+);
+const labelClass = "mb-1.5 block text-[12px] text-secondary";
+const sectionTitleClass = "m-0 flex items-center gap-2 text-[15px] font-semibold text-primary";
+const sectionIconClass = "h-4 w-4 shrink-0 text-tertiary";
 
 /* ── Component ── */
 
 export default function SettingsPage() {
+  useStageIntent({ specimen: "none", hud: "none", surface: "glass-full" });
+
   const [settings, setSettings] = useState<SettingsForm>(() => {
     const defaults: SettingsForm = {
       apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000",
@@ -216,232 +73,209 @@ export default function SettingsPage() {
   };
 
   return (
-    <div style={styles.page}>
-      <div style={{ maxWidth: "640px", margin: "0 auto" }}>
-        {/* Header */}
-        <h1 style={styles.header}>Configurações</h1>
+    <div className="mx-auto flex max-w-[640px] flex-col pb-8">
+      {/* Header */}
+      <h1 className="hud m-0 text-[20px] font-semibold leading-tight text-primary">Configurações</h1>
 
-        {/* ── Connection ── */}
-        <section style={{ ...styles.card, marginTop: "24px" }}>
-          <h2 style={styles.sectionTitle}>
-            <Globe style={styles.sectionIcon} />
-            Conexão
-          </h2>
-          <hr style={styles.divider} />
+      {/* ── Connection ── */}
+      <section className="mt-6 rounded-lg border border-subtle bg-surface p-6">
+        <h2 className={sectionTitleClass}>
+          <Globe className={sectionIconClass} />
+          Conexão
+        </h2>
+        <hr className="my-5 border-t border-subtle" />
 
-          <div>
-            <label style={styles.label}>URL da API</label>
-            <input
-              type="url"
-              value={settings.apiUrl}
-              onChange={(e) => update("apiUrl", e.target.value)}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              style={styles.input}
-            />
-          </div>
-
-          <div style={{ marginTop: "16px" }}>
-            <label style={styles.label}>URL do WebSocket</label>
-            <input
-              type="url"
-              value={settings.wsUrl}
-              onChange={(e) => update("wsUrl", e.target.value)}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              style={styles.input}
-            />
-          </div>
-        </section>
-
-        {/* ── Solver Defaults ── */}
-        <section style={{ ...styles.card, marginTop: "16px" }}>
-          <h2 style={styles.sectionTitle}>
-            <Cpu style={styles.sectionIcon} />
-            Padrões do Solver
-          </h2>
-          <hr style={styles.divider} />
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-            <div>
-              <label style={styles.label}>Passos de Tempo</label>
-              <input
-                type="number"
-                min={1}
-                value={settings.defaultTimeSteps}
-                onChange={(e) => update("defaultTimeSteps", parseInt(e.target.value, 10) || 1)}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                style={styles.input}
-              />
-            </div>
-            <div>
-              <label style={styles.label}>Tolerância</label>
-              <input
-                type="text"
-                value={settings.defaultTolerance}
-                onChange={(e) => update("defaultTolerance", e.target.value)}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                style={styles.input}
-              />
-            </div>
-            <div>
-              <label style={styles.label}>Tipo de Solver</label>
-              <select
-                value={settings.defaultSolver}
-                onChange={(e) => update("defaultSolver", e.target.value)}
-                onFocus={handleFocus as any}
-                onBlur={handleBlur as any}
-                style={styles.select}
-              >
-                <option value="direct">Direto (LU)</option>
-                <option value="iterative">Iterativo (CG)</option>
-                <option value="multigrid">Multigrade</option>
-              </select>
-            </div>
-            <div>
-              <label style={styles.label}>Elementos da Malha</label>
-              <input
-                type="number"
-                min={1}
-                value={settings.meshElements}
-                onChange={(e) => update("meshElements", parseInt(e.target.value, 10) || 1000)}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                style={styles.input}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* ── Visualization ── */}
-        <section style={{ ...styles.card, marginTop: "16px" }}>
-          <h2 style={styles.sectionTitle}>
-            <Eye style={styles.sectionIcon} />
-            Visualização
-          </h2>
-          <hr style={styles.divider} />
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-            <div>
-              <label style={styles.label}>Mapa de Cores</label>
-              <select
-                value={settings.defaultColorMap}
-                onChange={(e) => update("defaultColorMap", e.target.value)}
-                onFocus={handleFocus as any}
-                onBlur={handleBlur as any}
-                style={styles.select}
-              >
-                <option value="viridis">Viridis</option>
-                <option value="plasma">Plasma</option>
-                <option value="coolwarm">Coolwarm</option>
-                <option value="turbo">Turbo</option>
-              </select>
-            </div>
-            <div>
-              <label style={styles.label}>Campo Padrão</label>
-              <input
-                type="text"
-                value={settings.defaultField}
-                onChange={(e) => update("defaultField", e.target.value)}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                style={styles.input}
-              />
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginTop: "20px",
-            }}
-          >
-            <label style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-              Wireframe
-            </label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.wireframeDefault}
-              onClick={() => update("wireframeDefault", !settings.wireframeDefault)}
-              style={styles.switchTrack(settings.wireframeDefault)}
-            >
-              <span style={styles.switchThumb(settings.wireframeDefault)} />
-            </button>
-          </div>
-        </section>
-
-        {/* ── About ── */}
-        <section style={{ ...styles.card, marginTop: "16px" }}>
-          <h2 style={styles.sectionTitle}>
-            <Info style={styles.sectionIcon} />
-            Sobre
-          </h2>
-          <hr style={styles.divider} />
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Versão</span>
-              <span style={styles.aboutValue}>0.1.0</span>
-            </div>
-            <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Build</span>
-              <span style={styles.aboutValue}>2026.03.21-dev</span>
-            </div>
-            <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Documentação</span>
-              <a
-                href="https://github.com/luisg/Poroelasticidade-3D"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={styles.aboutLink}
-              >
-                Ver documentação
-              </a>
-            </div>
-            <div style={styles.aboutRow}>
-              <span style={styles.aboutLabel}>Código-fonte</span>
-              <a
-                href="https://github.com/luisg/Poroelasticidade-3D"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={styles.aboutLink}
-              >
-                Repositório no GitHub
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Save ── */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: "12px",
-            marginTop: "24px",
-            paddingBottom: "32px",
-          }}
-        >
-          {saved && <span style={styles.savedMsg}>Configurações salvas.</span>}
-          <button
-            onClick={handleSave}
-            onMouseEnter={(e) => {
-              (e.target as HTMLButtonElement).style.background = "var(--accent-hover)";
-            }}
-            onMouseLeave={(e) => {
-              (e.target as HTMLButtonElement).style.background = "var(--accent-primary)";
-            }}
-            style={styles.saveBtn}
-          >
-            Salvar Alterações
-          </button>
+        <div>
+          <label htmlFor="apiUrl" className={labelClass}>URL da API</label>
+          <input
+            id="apiUrl"
+            type="url"
+            value={settings.apiUrl}
+            onChange={(e) => update("apiUrl", e.target.value)}
+            className={fieldClass}
+          />
         </div>
+
+        <div className="mt-4">
+          <label htmlFor="wsUrl" className={labelClass}>URL do WebSocket</label>
+          <input
+            id="wsUrl"
+            type="url"
+            value={settings.wsUrl}
+            onChange={(e) => update("wsUrl", e.target.value)}
+            className={fieldClass}
+          />
+        </div>
+      </section>
+
+      {/* ── Solver Defaults ── */}
+      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
+        <h2 className={sectionTitleClass}>
+          <Cpu className={sectionIconClass} />
+          Padrões do Solver
+        </h2>
+        <hr className="my-5 border-t border-subtle" />
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="defaultTimeSteps" className={labelClass}>Passos de Tempo</label>
+            <input
+              id="defaultTimeSteps"
+              type="number"
+              min={1}
+              value={settings.defaultTimeSteps}
+              onChange={(e) => update("defaultTimeSteps", parseInt(e.target.value, 10) || 1)}
+              className={cn(fieldClass, "tabular-nums")}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultTolerance" className={labelClass}>Tolerância</label>
+            <input
+              id="defaultTolerance"
+              type="text"
+              value={settings.defaultTolerance}
+              onChange={(e) => update("defaultTolerance", e.target.value)}
+              className={fieldClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="defaultSolver" className={labelClass}>Tipo de Solver</label>
+            <select
+              id="defaultSolver"
+              value={settings.defaultSolver}
+              onChange={(e) => update("defaultSolver", e.target.value)}
+              className={cn(fieldClass, "cursor-pointer")}
+            >
+              <option value="direct">Direto (LU)</option>
+              <option value="iterative">Iterativo (CG)</option>
+              <option value="multigrid">Multigrade</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="meshElements" className={labelClass}>Elementos da Malha</label>
+            <input
+              id="meshElements"
+              type="number"
+              min={1}
+              value={settings.meshElements}
+              onChange={(e) => update("meshElements", parseInt(e.target.value, 10) || 1000)}
+              className={cn(fieldClass, "tabular-nums")}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ── Visualization ── */}
+      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
+        <h2 className={sectionTitleClass}>
+          <Eye className={sectionIconClass} />
+          Visualização
+        </h2>
+        <hr className="my-5 border-t border-subtle" />
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="defaultColorMap" className={labelClass}>Mapa de Cores</label>
+            <select
+              id="defaultColorMap"
+              value={settings.defaultColorMap}
+              onChange={(e) => update("defaultColorMap", e.target.value)}
+              className={cn(fieldClass, "cursor-pointer")}
+            >
+              <option value="viridis">Viridis</option>
+              <option value="plasma">Plasma</option>
+              <option value="coolwarm">Coolwarm</option>
+              <option value="turbo">Turbo</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="defaultField" className={labelClass}>Campo Padrão</label>
+            <input
+              id="defaultField"
+              type="text"
+              value={settings.defaultField}
+              onChange={(e) => update("defaultField", e.target.value)}
+              className={fieldClass}
+            />
+          </div>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between">
+          <span id="wireframe-label" className="text-[12px] text-secondary">
+            Wireframe
+          </span>
+          <label className="relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-labelledby="wireframe-label"
+              checked={settings.wireframeDefault}
+              onChange={(e) => update("wireframeDefault", e.target.checked)}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute h-5 w-9 rounded-full border transition-colors duration-150",
+                "border-default bg-elevated",
+                "peer-checked:border-accent peer-checked:bg-accent",
+                "peer-focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
+              )}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-150 peer-checked:translate-x-[15px]"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* ── About ── */}
+      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
+        <h2 className={sectionTitleClass}>
+          <Info className={sectionIconClass} />
+          Sobre
+        </h2>
+        <hr className="my-5 border-t border-subtle" />
+
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-secondary">Versão</span>
+            <span className="font-mono text-[13px] text-primary">0.1.0</span>
+          </div>
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-secondary">Build</span>
+            <span className="font-mono text-[13px] text-primary">2026.03.21-dev</span>
+          </div>
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-secondary">Documentação</span>
+            <a
+              href="https://github.com/luisg/Poroelasticidade-3D"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
+            >
+              Ver documentação
+            </a>
+          </div>
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-secondary">Código-fonte</span>
+            <a
+              href="https://github.com/luisg/Poroelasticidade-3D"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
+            >
+              Repositório no GitHub
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Save ── */}
+      <div className="mt-6 flex items-center justify-end gap-3">
+        {saved && <span className="text-[13px] text-success">Configurações salvas.</span>}
+        <Button onClick={handleSave}>Salvar Alterações</Button>
       </div>
     </div>
   );
