@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Cpu, Eye, Info } from "lucide-react";
+import { Globe, Cpu, Eye, Info, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,7 @@ const fieldClass = cn(
   "transition-[border-color,box-shadow] duration-[var(--transition-fast)]",
   "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
 );
+const selectFieldClass = cn(fieldClass, "cursor-pointer appearance-none pr-9");
 const labelClass = "mb-1.5 block text-[12px] text-secondary";
 const sectionTitleClass = "m-0 flex items-center gap-2 text-[15px] font-semibold text-primary";
 const sectionIconClass = "h-4 w-4 shrink-0 text-tertiary";
@@ -140,16 +141,22 @@ export default function SettingsPage() {
           </div>
           <div>
             <label htmlFor="defaultSolver" className={labelClass}>Tipo de Solver</label>
-            <select
-              id="defaultSolver"
-              value={settings.defaultSolver}
-              onChange={(e) => update("defaultSolver", e.target.value)}
-              className={cn(fieldClass, "cursor-pointer")}
-            >
-              <option value="direct">Direto (LU)</option>
-              <option value="iterative">Iterativo (CG)</option>
-              <option value="multigrid">Multigrade</option>
-            </select>
+            <div className="relative">
+              <select
+                id="defaultSolver"
+                value={settings.defaultSolver}
+                onChange={(e) => update("defaultSolver", e.target.value)}
+                className={selectFieldClass}
+              >
+                <option value="direct">Direto (LU)</option>
+                <option value="iterative">Iterativo (CG)</option>
+                <option value="multigrid">Multigrade</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
+                aria-hidden="true"
+              />
+            </div>
           </div>
           <div>
             <label htmlFor="meshElements" className={labelClass}>Elementos da Malha</label>
@@ -176,17 +183,23 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="defaultColorMap" className={labelClass}>Mapa de Cores</label>
-            <select
-              id="defaultColorMap"
-              value={settings.defaultColorMap}
-              onChange={(e) => update("defaultColorMap", e.target.value)}
-              className={cn(fieldClass, "cursor-pointer")}
-            >
-              <option value="viridis">Viridis</option>
-              <option value="plasma">Plasma</option>
-              <option value="coolwarm">Coolwarm</option>
-              <option value="turbo">Turbo</option>
-            </select>
+            <div className="relative">
+              <select
+                id="defaultColorMap"
+                value={settings.defaultColorMap}
+                onChange={(e) => update("defaultColorMap", e.target.value)}
+                className={selectFieldClass}
+              >
+                <option value="viridis">Viridis</option>
+                <option value="plasma">Plasma</option>
+                <option value="coolwarm">Coolwarm</option>
+                <option value="turbo">Turbo</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
+                aria-hidden="true"
+              />
+            </div>
           </div>
           <div>
             <label htmlFor="defaultField" className={labelClass}>Campo Padrão</label>
