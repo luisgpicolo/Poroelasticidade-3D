@@ -100,6 +100,28 @@
   --leading-normal: 1.5;
   --tracking-label: 0.08em; /* microlabels uppercase mono */
 
+  /* ── Escala tipográfica v2 — degraus de cima (ver spec §3.2) ── */
+  --text-display: 76px;
+  --text-data-hero: 34px;
+  --leading-display: 0.90;
+  --tracking-display: -0.045em;
+  --tracking-data-hero: -0.03em;
+  --tracking-hud: 0.16em;
+
+  /* ── Materialidade da Sala de Controle (spec §3.3) ── */
+  --glass-bg: rgba(6, 6, 8, 0.62);
+  --glass-border: rgba(45, 212, 191, 0.20);
+  --glass-blur: blur(24px) saturate(1.4);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07),
+                  0 20px 64px rgba(0, 0, 0, 0.9);
+  --hud-shadow: 0 2px 16px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.9);
+
+  /* ── Geometria do cromo ── */
+  --spine-width: 46px;
+  --telemetry-height: 42px;
+  --timerail-height: 26px;
+  --stage-min-width: 560px;
+
   /* ── Movimento — assinatura do instrumento.
         Regras do sistema de motion:
         · anima apenas opacity/transform (nunca width/height/color em listas);
@@ -194,6 +216,15 @@
   --spacing-6: var(--space-6);
   --spacing-8: var(--space-8);
   --spacing-10: var(--space-10);
+
+  /* Tipografia v2 — text-display, text-data-hero (valores literais, sem var()) */
+  --text-display: 76px;
+  --text-data-hero: 34px;
+
+  /* Materialidade — glass, shadows (mesma regra dos raios) */
+  --color-glass: rgba(6, 6, 8, 0.62);
+  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 20px 64px rgba(0, 0, 0, 0.9);
+  --shadow-hud: 0 2px 16px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.9);
 
   /* Fontes: font-sans/font-mono já resolvem para as variáveis do next/font
      (--font-sans/--font-mono no <body>); remapear aqui criaria ciclo. */
@@ -464,4 +495,29 @@ body {
     animation: none;
     clip-path: none;
   }
+}
+
+/* Vidro — tudo que flutua sobre o campo. */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Texto sobre o campo 3D: sombra garante contraste sem caixa. */
+.hud {
+  text-shadow: var(--hud-shadow);
+}
+
+/* Atmosfera: scanline de 1px a cada 3px, 2% de branco. */
+.scanline {
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.020) 0px,
+    rgba(255, 255, 255, 0.020) 1px,
+    transparent 1px,
+    transparent 3px
+  );
 }
