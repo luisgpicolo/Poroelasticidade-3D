@@ -127,25 +127,40 @@ describe("coreografia da abertura", () => {
     const renderizar = (phase: OverturePhase) =>
       render(<OvertureCurtain phase={phase} />);
 
-    it("na etapa (a) a marca está visível e o nome ainda não", () => {
+    it("na etapa (a) o nome ainda não entrou — a marca sólida tem o palco só para ela", () => {
       renderizar("mark");
-      expect(screen.getByTestId("mark")).toBeInTheDocument();
-      expect(screen.getByTestId("overture-mark").className).toContain("opacity-100");
       expect(screen.getByTestId("overture-name").className).toContain("opacity-0");
     });
 
-    it("na etapa (b) os dois estão visíveis", () => {
+    it("na etapa (b) o nome entra", () => {
       renderizar("name");
-      expect(screen.getByTestId("overture-mark").className).toContain("opacity-100");
       expect(screen.getByTestId("overture-name").className).toContain("opacity-100");
     });
 
-    it("na etapa (c) a marca dissolve CRESCENDO — a câmera atravessa, ela não encolhe", () => {
+    it("na etapa (c) o nome sai, para o campo ficar sozinho", () => {
       renderizar("emerge");
-      const marca = screen.getByTestId("overture-mark");
-      expect(marca.className).toContain("opacity-0");
-      expect(marca.className).toContain("scale-[1.45]");
       expect(screen.getByTestId("overture-name").className).toContain("opacity-0");
+    });
+
+    it("a cortina NÃO desenha ícone nenhum — a marca é sólido no palco", () => {
+      // A regressão que este caso pega: alguém devolver o `<Mark>` SVG para a
+      // cortina. O ícone da abertura é geometria dentro do `<Canvas>`
+      // (`mark-solid.ts`); um SVG crescendo por cima do canvas lê como um
+      // adesivo esmaecendo sobre um objeto que aparece por baixo, que foi
+      // exatamente a crítica desta rodada.
+      for (const fase of OVERTURE_ORDER) {
+        const { container, unmount } = renderizar(fase);
+        expect(container.querySelector("svg"), fase).toBeNull();
+        expect(container.querySelector('[data-testid="mark"]'), fase).toBeNull();
+        unmount();
+      }
+    });
+
+    it("o nome fica na metade de baixo, longe do centro onde a marca sólida gira", () => {
+      const { container } = renderizar("name");
+      const raiz = container.firstElementChild as HTMLElement;
+      expect(raiz.className).toContain("justify-end");
+      expect(raiz.style.paddingBottom).toBe("12vh");
     });
 
     it("o nome da abertura é o único `<h1>` da cortina", () => {
@@ -168,22 +183,6 @@ describe("coreografia da abertura", () => {
     it("a cortina não captura o ponteiro — o arrasto que gira o campo passa por ela", () => {
       const { container } = renderizar("mark");
       expect(container.firstElementChild?.className).toContain("pointer-events-none");
-    });
-
-    it("nada é animado dentro do `<Mark>`: só o contêiner", () => {
-      // Contrato do D1 (`d1-report.md`): anime o contêiner, nunca os `path`.
-      renderizar("mark");
-      const svg = screen.getByTestId("mark");
-      expect(svg.className.baseVal ?? svg.getAttribute("class") ?? "").not.toContain(
-        "transition",
-      );
-      expect(screen.getByTestId("overture-mark").className).toContain("transition-");
-    });
-
-    it("a marca continua decorativa (a11y): `aria-hidden`, sem nome próprio", () => {
-      renderizar("mark");
-      expect(screen.getByTestId("mark")).toHaveAttribute("aria-hidden", "true");
-      expect(screen.getByTestId("mark")).toHaveAttribute("focusable", "false");
     });
 
     it("movimento: só `opacity`, `transform`, `translate` e `scale`", () => {

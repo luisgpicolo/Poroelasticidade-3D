@@ -51,21 +51,6 @@ export const HERO_CAMERA_DISTANCE = 2.62;
 /** Abertura vertical da câmera, em graus. Mantida — quem cresceu foi a dolly. */
 export const HERO_CAMERA_FOV = 42;
 
-/**
- * Limites da dolly do usuário (`OrbitControls`).
- *
- * `min` não pode deixar a câmera entrar na malha: a maior distância do centro
- * a um vértice de Volve normalizado é 1,236 (medido em `hero-framing.test.ts`),
- * então 1,7 mantém o plano de perto fora do sólido com folga. `max` impede
- * "perder" o campo — a 6,0 a silhueta ainda cobre 22 % da largura no ângulo
- * inicial e 26 % na média do giro, que continua legível.
- */
-export const HERO_MIN_DISTANCE = 1.7;
-export const HERO_MAX_DISTANCE = 6;
-
-/** Passo multiplicativo de cada clique nos botões +/− de zoom. */
-export const HERO_ZOOM_STEP = 1.18;
-
 /** Posição inicial da câmera, já pronta para o `<Canvas camera={...}>`. */
 export const HERO_CAMERA_POSITION: [number, number, number] = [
   HERO_CAMERA_DIRECTION[0] * HERO_CAMERA_DISTANCE,

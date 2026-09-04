@@ -65,3 +65,18 @@ export const DEFAULT_HERO_FIELD: HeroFieldId = "volve";
 export function heroField(id: HeroFieldId): HeroField {
   return HERO_FIELDS.find((f) => f.id === id) ?? HERO_FIELDS[0];
 }
+
+/**
+ * Próximo campo do ciclo. Depois do último volta ao primeiro.
+ *
+ * Cíclico e não "para no fim": o controle em tela é uma seta só, e uma seta que
+ * deixa de funcionar no quinto clique, sem nada que explique por quê, lê como
+ * defeito. O ciclo também é o que dispensa um segundo botão de "anterior".
+ *
+ * Identificador desconhecido cai no primeiro campo — a seta nunca trava.
+ */
+export function nextFieldId(id: HeroFieldId): HeroFieldId {
+  const atual = HERO_FIELDS.findIndex((f) => f.id === id);
+  if (atual < 0) return HERO_FIELDS[0].id;
+  return HERO_FIELDS[(atual + 1) % HERO_FIELDS.length].id;
+}

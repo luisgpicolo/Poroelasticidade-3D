@@ -17,7 +17,6 @@ import {
   HERO_CAMERA_DIRECTION,
   HERO_CAMERA_DISTANCE,
   HERO_CAMERA_FOV,
-  HERO_MIN_DISTANCE,
   projectedWidthFractionRaw,
 } from "@/components/hero/framing";
 
@@ -101,7 +100,9 @@ describe("campos da abertura", () => {
       expect(fracao, campo.id).toBeGreaterThan(0.35);
       expect(fracao, campo.id).toBeLessThan(0.95);
 
-      // E a dolly mínima continua fora do sólido para todos eles.
+      // E a câmera continua fora do sólido para todos eles. Sem dolly (a roda
+      // é da página), a distância é fixa — então esta é a única margem que
+      // existe, e ela precisa valer para os cinco campos, não só para Volve.
       let maxRaio = 0;
       for (let v = 0; v < mesh.positions.length; v += 3) {
         const r = Math.hypot(
@@ -111,7 +112,7 @@ describe("campos da abertura", () => {
         );
         if (r > maxRaio) maxRaio = r;
       }
-      expect(maxRaio, campo.id).toBeLessThan(HERO_MIN_DISTANCE);
+      expect(maxRaio, campo.id).toBeLessThan(HERO_CAMERA_DISTANCE);
     }
   });
 

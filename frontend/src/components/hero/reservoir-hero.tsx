@@ -34,22 +34,18 @@ import { buildReadouts } from "./readouts";
 import {
   DEFAULT_HERO_FIELD,
   heroField,
+  nextFieldId,
   type HeroFieldId,
   type HeroGrid,
 } from "./fields";
-import { FieldSelector } from "./field-selector";
+import { NextFieldArrow } from "./field-selector";
+import { buildMarkSolid, createMarkSolidGeometry } from "./mark-solid";
 import {
   ACCENT_FALLBACK,
   approachFactor,
   createHighlightMaterial,
 } from "./ripple-material";
-import {
-  HERO_CAMERA_FOV,
-  HERO_CAMERA_POSITION,
-  HERO_MAX_DISTANCE,
-  HERO_MIN_DISTANCE,
-  HERO_ZOOM_STEP,
-} from "./framing";
+import { HERO_CAMERA_FOV, HERO_CAMERA_POSITION } from "./framing";
 import {
   FIELD_SCALE_TAU,
   fieldScale,
@@ -120,11 +116,35 @@ const EMERGE_TAU = 0.42;
 const EMERGE_FROM = 0.28;
 
 /**
- * Manípulo do `OrbitControls` do drei — é a instância do three, com `.object`
- * (a câmera) e `.target`. É por ele que os botões +/− movem a dolly, já que eles
- * moram em HTML, fora do `<Canvas>`.
+ * Velocidade do giro da abertura, em radianos por segundo.
+ *
+ * Bem mais rápida que a rotação automática do `OrbitControls` (0,35 de
+ * `autoRotateSpeed` ≈ 0,037 rad/s): na abertura o objeto está pequeno e girando
+ * é como ele se apresenta como sólido. Ela decai a zero durante a emergência,
+ * e a câmera assume o giro lento no fim — é o que evita um degrau de
+ * velocidade na passagem.
  */
-type OrbitControlsHandle = React.ComponentRef<typeof OrbitControls>;
+const OVERTURE_SPIN = 0.55;
+/** Constante de tempo da frenagem do giro da abertura, em segundos. */
+const SPIN_BRAKE_TAU = 0.55;
+/** Constante de tempo da entrada da marca sólida, em segundos. */
+const MARK_ENTRY_TAU = 0.3;
+
+/**
+ * Cruzamento das opacidades entre a marca e o campo, em função do progresso da
+ * emergência. Escalonado de propósito: com fusão linear os dois ficariam a meia
+ * opacidade ao mesmo tempo, e dois sólidos translúcidos sobrepostos leem como
+ * borrão, não como transformação.
+ */
+export function markFade(progress: number): number {
+  const t = Math.min(1, Math.max(0, progress / 0.7));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+export function fieldFade(progress: number): number {
+  const t = Math.min(1, Math.max(0, (progress - 0.3) / 0.7));
+  return t * t * (3 - 2 * t);
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Ambiente
@@ -170,12 +190,19 @@ function useWebGLSupport(): boolean | null {
 function ReservoirMesh({
   grid,
   reducedMotion,
-  revealTarget,
+  revealRef,
 }: {
   grid: HeroGrid;
   reducedMotion: boolean;
-  /** 1 quando o campo já pode estar em cena; 0 enquanto a marca ainda ocupa o lugar. */
-  revealTarget: number;
+  /**
+   * Progresso da emergência, integrado UMA vez pelo `FieldGroup` e lido aqui.
+   *
+   * Compartilhar a integração, em vez de cada malha integrar a sua, é o que
+   * garante que a marca desaparece exatamente na medida em que o campo
+   * aparece. Duas integrações com a mesma constante de tempo divergem no
+   * primeiro quadro em que uma delas perde o passo, e a fusão vira um vão.
+   */
+  revealRef: RefObject<number>;
 }) {
   const meshRef = useRef<Mesh>(null);
 
@@ -205,14 +232,6 @@ function ReservoirMesh({
     swapRef.current = 0;
   }
 
-  /* Emergência da abertura — a etapa (c) da coreografia.
-   *
-   * Separada da fusão de troca de campo de propósito: elas têm alvos e
-   * durações diferentes e podem estar em curso ao mesmo tempo (trocar de campo
-   * durante a abertura). Multiplicar as duas é o que mantém as duas corretas;
-   * reaproveitar uma variável faria a troca de campo cancelar a emergência. */
-  const revealRef = useRef(revealTarget);
-
   useEffect(
     () => () => {
       geometry.dispose();
@@ -233,37 +252,27 @@ function ReservoirMesh({
      *    apagado, senão o campo novo ficaria invisível até o ponteiro passar
      *    por cima dele. */
     const passo = Math.min(delta, MAX_STEP_SECONDS);
-    const fundindo = swapRef.current < 1;
-    const emergindo = Math.abs(revealRef.current - revealTarget) > 1e-3;
-
-    if (fundindo || emergindo) {
-      if (reducedMotion) {
-        swapRef.current = 1;
-        revealRef.current = revealTarget;
-      } else {
-        swapRef.current = Math.min(
-          1,
-          swapRef.current +
-            (1 - swapRef.current) * approachFactor(passo, FIELD_SWAP_TAU),
-        );
-        revealRef.current +=
-          (revealTarget - revealRef.current) * approachFactor(passo, EMERGE_TAU);
-      }
+    if (swapRef.current < 1) {
+      swapRef.current = reducedMotion
+        ? 1
+        : Math.min(
+            1,
+            swapRef.current +
+              (1 - swapRef.current) * approachFactor(passo, FIELD_SWAP_TAU),
+          );
       // Abaixo deste resto a diferença não é mais visível em 8 bits.
       if (swapRef.current > 0.999) swapRef.current = 1;
-      if (Math.abs(revealRef.current - revealTarget) < 1e-3) {
-        revealRef.current = revealTarget;
-      }
-
-      material.opacity = swapRef.current * revealRef.current;
       const mesh = meshRef.current;
       if (mesh) {
         mesh.scale.setScalar(
-          (FIELD_SWAP_FROM + (1 - FIELD_SWAP_FROM) * swapRef.current) *
-            (EMERGE_FROM + (1 - EMERGE_FROM) * revealRef.current),
+          FIELD_SWAP_FROM + (1 - FIELD_SWAP_FROM) * swapRef.current,
         );
       }
     }
+
+    // A opacidade é o produto das duas fusões: a da troca de campo e a da
+    // emergência. Escrita todo quadro porque `revealRef` é de outro dono.
+    material.opacity = swapRef.current * fieldFade(revealRef.current);
 
     const target = presenceTargetRef.current;
     const presence = uniforms.uPresence.value;
@@ -347,39 +356,151 @@ function ReservoirMesh({
  * A escala PROIBIDA pela ruling 3 é a que cresceria a geometria para o campo
  * aparecer maior — essa continua não existindo: quem dá o tamanho é a câmera.
  */
+/**
+ * A marca como sólido em cena — a etapa (a)/(b) da coreografia.
+ *
+ * Mesmo material do campo, mesma normalização, mesmo lugar: a marca e o
+ * reservatório são dois estados de um objeto, não dois objetos. Ela é
+ * desmontada assim que a coreografia termina, porque nada limpa geometria e
+ * material sozinho quando o `<Canvas>` nunca desmonta (DESIGN.md §7.1).
+ */
+function MarkSolidMesh({
+  reducedMotion,
+  revealRef,
+}: {
+  reducedMotion: boolean;
+  revealRef: RefObject<number>;
+}) {
+  const meshRef = useRef<Mesh>(null);
+
+  const { geometry, material } = useMemo(() => {
+    const solido = buildMarkSolid();
+    const { material: mat } = createHighlightMaterial();
+    return { geometry: createMarkSolidGeometry(solido), material: mat };
+  }, []);
+
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      material.dispose();
+    },
+    [geometry, material],
+  );
+
+  /** Entrada da marca: ela não aparece pronta, ela acende. */
+  const entryRef = useRef(reducedMotion ? 1 : 0);
+
+  useFrame((_state, delta) => {
+    const passo = Math.min(delta, MAX_STEP_SECONDS);
+    if (entryRef.current < 1) {
+      entryRef.current = reducedMotion
+        ? 1
+        : Math.min(
+            1,
+            entryRef.current + (1 - entryRef.current) * approachFactor(passo, MARK_ENTRY_TAU),
+          );
+      if (entryRef.current > 0.999) entryRef.current = 1;
+    }
+    material.opacity = entryRef.current * markFade(revealRef.current);
+  });
+
+  return <mesh ref={meshRef} geometry={geometry} material={material} />;
+}
+
+/**
+ * O grupo que carrega a abertura inteira.
+ *
+ * Duas camadas de `<group>`, e a separação importa:
+ *
+ * - a de fora leva o **encolhimento da rolagem** (entrada na plataforma);
+ * - a de dentro leva a **escala da emergência e o giro da abertura**, comuns à
+ *   marca e ao campo. Ser comum é o ponto: os dois crescem juntos, no mesmo
+ *   eixo, e por isso a troca entre eles não tem salto de tamanho nem de
+ *   orientação — é um objeto trocando de malha, que é o que a rodada de
+ *   conserto pediu.
+ *
+ * O progresso da emergência é integrado **aqui, uma vez**, com prioridade
+ * negativa no `useFrame` para rodar antes das malhas: elas leem o valor do
+ * mesmo quadro, não do anterior.
+ *
+ * Nada disso mexe no alcance do realce: o shader compara `position`, que é
+ * coordenada local do vértice, e escala de pai se desfaz nas duas pontas de
+ * `worldToLocal`.
+ */
 function FieldGroup({
   progressRef,
+  revealRef,
+  revealTarget,
+  spinning,
   reducedMotion,
   children,
 }: {
   progressRef: RefObject<number>;
+  revealRef: RefObject<number>;
+  revealTarget: number;
+  spinning: boolean;
   reducedMotion: boolean;
   children: ReactNode;
 }) {
-  const groupRef = useRef<Group>(null);
+  const scrollRef = useRef<Group>(null);
+  const spinRef = useRef<Group>(null);
   /** Escala aplicada, que persegue a escala-alvo da rolagem. */
   const appliedRef = useRef(1);
+  /** Velocidade angular corrente da abertura, em rad/s. */
+  const spinSpeedRef = useRef(reducedMotion || !spinning ? 0 : OVERTURE_SPIN);
 
   useFrame((_state, delta) => {
-    const group = groupRef.current;
-    if (!group) return;
+    const passo = Math.min(delta, MAX_STEP_SECONDS);
 
-    const target = fieldScale(progressRef.current);
+    /* 1. Emergência — integrada uma vez, lida pelas duas malhas. */
     if (reducedMotion) {
-      appliedRef.current = target;
+      revealRef.current = revealTarget;
     } else {
-      // Mesma integração exponencial do realce (independente da taxa de
-      // quadros). Ela existe porque a roda do mouse entrega degraus de dezenas
-      // de pixels: sem suavizar, o campo pula de tamanho a cada clique da roda.
-      appliedRef.current +=
-        (target - appliedRef.current) *
-        approachFactor(Math.min(delta, MAX_STEP_SECONDS), FIELD_SCALE_TAU);
+      revealRef.current +=
+        (revealTarget - revealRef.current) * approachFactor(passo, EMERGE_TAU);
+      if (Math.abs(revealRef.current - revealTarget) < 1e-3) {
+        revealRef.current = revealTarget;
+      }
     }
 
-    group.scale.setScalar(appliedRef.current);
-  });
+    /* 2. Encolhimento da rolagem. */
+    const scroll = scrollRef.current;
+    if (scroll) {
+      const target = fieldScale(progressRef.current);
+      if (reducedMotion) {
+        appliedRef.current = target;
+      } else {
+        // Integração exponencial independente da taxa de quadros. Ela existe
+        // porque a roda entrega degraus de dezenas de pixels: sem suavizar, o
+        // campo pula de tamanho a cada clique da roda.
+        appliedRef.current +=
+          (target - appliedRef.current) * approachFactor(passo, FIELD_SCALE_TAU);
+      }
+      scroll.scale.setScalar(appliedRef.current);
+    }
 
-  return <group ref={groupRef}>{children}</group>;
+    /* 3. Escala da emergência e giro, comuns aos dois sólidos. */
+    const spin = spinRef.current;
+    if (spin) {
+      spin.scale.setScalar(EMERGE_FROM + (1 - EMERGE_FROM) * revealRef.current);
+
+      const alvo = spinning && !reducedMotion ? OVERTURE_SPIN : 0;
+      spinSpeedRef.current +=
+        (alvo - spinSpeedRef.current) * approachFactor(passo, SPIN_BRAKE_TAU);
+      // Freia até parar em vez de cortar: a rotação automática da câmera
+      // assume no fim, e um degrau de velocidade aqui apareceria como um
+      // tranco no exato quadro em que o campo termina de aparecer.
+      if (Math.abs(spinSpeedRef.current) > 1e-4) {
+        spin.rotation.y += spinSpeedRef.current * passo;
+      }
+    }
+  }, -1);
+
+  return (
+    <group ref={scrollRef}>
+      <group ref={spinRef}>{children}</group>
+    </group>
+  );
 }
 
 function Scene({
@@ -387,9 +508,9 @@ function Scene({
   autoRotate,
   reducedMotion,
   progressRef,
-  controlsRef,
+  revealRef,
   revealTarget,
-  onControlsChange,
+  showMark,
   onDragStart,
   onDragEnd,
 }: {
@@ -397,9 +518,10 @@ function Scene({
   autoRotate: boolean;
   reducedMotion: boolean;
   revealTarget: number;
+  /** A marca sólida está em cena? Falso a partir do fim da coreografia. */
+  showMark: boolean;
   progressRef: RefObject<number>;
-  controlsRef: RefObject<OrbitControlsHandle | null>;
-  onControlsChange: () => void;
+  revealRef: RefObject<number>;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -430,7 +552,16 @@ function Scene({
           rodada não havia como subir servidor para conferir. Fica, declarada. */}
       <directionalLight position={[0, -4, 2]} intensity={0.6} />
 
-      <FieldGroup progressRef={progressRef} reducedMotion={reducedMotion}>
+      <FieldGroup
+        progressRef={progressRef}
+        revealRef={revealRef}
+        revealTarget={revealTarget}
+        spinning={showMark}
+        reducedMotion={reducedMotion}
+      >
+        {showMark ? (
+          <MarkSolidMesh reducedMotion={reducedMotion} revealRef={revealRef} />
+        ) : null}
         {/* `key` no campo: a troca desmonta a malha antiga e monta a nova, o
             que garante que `useEffect` de descarte rode e que o realce não
             herde o centro do campo anterior. Sem ele o React reaproveitaria a
@@ -440,24 +571,23 @@ function Scene({
           key={grid.name}
           grid={grid}
           reducedMotion={reducedMotion}
-          revealTarget={revealTarget}
+          revealRef={revealRef}
         />
       </FieldGroup>
 
       <OrbitControls
-        ref={controlsRef}
-        /* Base `false`: na plataforma a roda tem de rolar a página, não
-           aproximar o campo. A abertura reabre o zoom por evento, em fase de
-           captura — ver `handleWheelCapture`. */
+        /* Sem zoom, em estado nenhum: a roda é da PÁGINA. O padrão do
+           `OrbitControls` é `enableZoom: true`, e com ele o controle chama
+           `preventDefault` no `wheel` sobre o canvas — que cobre a área
+           inteira do herói. O resultado seria uma rota inicial de onde não se
+           rola para lugar nenhum. Também não há `preventDefault` nosso em
+           lugar algum: a roda nunca é interceptada. */
         enableZoom={false}
-        minDistance={HERO_MIN_DISTANCE}
-        maxDistance={HERO_MAX_DISTANCE}
         enablePan={false}
         autoRotate={autoRotate}
         autoRotateSpeed={0.35}
         enableDamping
         dampingFactor={0.08}
-        onChange={onControlsChange}
         onStart={onDragStart}
         onEnd={onDragEnd}
       />
@@ -679,80 +809,17 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   const [fieldId, setFieldId] = useState<HeroFieldId>(DEFAULT_HERO_FIELD);
   const field = heroField(fieldId);
 
-  /* ── Zoom ────────────────────────────────────────────────────────── */
-  const controlsRef = useRef<OrbitControlsHandle | null>(null);
-  const [canZoomIn, setCanZoomIn] = useState(true);
-  const [canZoomOut, setCanZoomOut] = useState(true);
-
-  /**
-   * Sincroniza os dois botões com a dolly.
-   *
-   * Chamado pelo `onChange` do `OrbitControls`, isto é, uma vez por quadro
-   * enquanto a rotação automática roda. São dois `useState` de booleano
-   * separados de propósito: escrever o MESMO booleano faz o React abortar sem
-   * re-renderizar, enquanto um objeto `{in, out}` novo a cada quadro
-   * re-renderizaria o herói inteiro 60 vezes por segundo.
-   */
-  const syncZoomLimits = useCallback(() => {
-    const controls = controlsRef.current;
-    if (!controls) return;
-    const distancia = controls.object.position.distanceTo(controls.target);
-    setCanZoomIn(distancia > HERO_MIN_DISTANCE * 1.002);
-    setCanZoomOut(distancia < HERO_MAX_DISTANCE * 0.998);
+  /** Avança ciclicamente para o próximo campo real. */
+  const proximoCampo = useCallback(() => {
+    setFieldId((atual) => nextFieldId(atual));
   }, []);
 
-  /** Move a dolly por um fator, presa aos limites. Os botões +/− usam isto. */
-  const zoomBy = useCallback(
-    (fator: number) => {
-      const controls = controlsRef.current;
-      if (!controls) return;
-      const camera = controls.object;
-      const eixo = new Vector3().subVectors(camera.position, controls.target);
-      const distancia = Math.min(
-        HERO_MAX_DISTANCE,
-        Math.max(HERO_MIN_DISTANCE, eixo.length() * fator),
-      );
-      camera.position.copy(controls.target).add(eixo.setLength(distancia));
-      controls.update();
-      syncZoomLimits();
-    },
-    [syncZoomLimits],
-  );
-
-  const zoomIn = useCallback(() => zoomBy(1 / HERO_ZOOM_STEP), [zoomBy]);
-  const zoomOut = useCallback(() => zoomBy(HERO_ZOOM_STEP), [zoomBy]);
-
-  /**
-   * A roda: quem fica com ela, e quando.
-   *
-   * O conflito é real — a mesma roda tem de aproximar o campo E rolar para
-   * dentro da plataforma, e o canvas cobre a área inteira, então não há lugar
-   * "fora do campo" para rolar. A regra que resolve os dois usos sem tirar
-   * nenhum:
-   *
-   * - **para baixo, sempre rola.** Descer é o gesto que entra na plataforma;
-   *   sequestrá-lo deixaria a rota inicial sem saída pela roda.
-   * - **para cima, com a abertura ativa e a rolagem no topo, aproxima.** Nesse
-   *   ponto não há para onde subir a página: a roda estaria sem função.
-   * - **na plataforma, nunca aproxima** — é o aceite escrito no brief.
-   *
-   * Fase de CAPTURA: o `OrbitControls` escuta `wheel` no próprio canvas, em
-   * fase de borbulha. O React entrega os manipuladores de captura na raiz,
-   * antes disso, então `enableZoom` já está com o valor certo quando o
-   * controle roda. Nada de `preventDefault` aqui — quem decide isso é o
-   * `OrbitControls`, e só quando o zoom está ligado.
-   */
-  const handleWheelCapture = useCallback(
-    (event: React.WheelEvent<HTMLDivElement>) => {
-      const controls = controlsRef.current;
-      if (!controls) return;
-      const container = scrollRef?.current ?? null;
-      const noTopo = container ? container.scrollTop <= 0 : true;
-      controls.enableZoom =
-        overture === "opening" && noTopo && event.deltaY < 0;
-    },
-    [overture, scrollRef],
-  );
+  /* ── Campo em cena: o progresso da emergência ────────────────────────
+   * Vive aqui, e não dentro da cena, porque quem sabe se a coreografia já
+   * passou da etapa (c) é o herói. Começa em 1 quando a abertura foi pulada
+   * (movimento reduzido, ou entrada já na plataforma), senão o campo cresceria
+   * do tamanho do ícone a cada carga com `prefers-reduced-motion`. */
+  const revealRef = useRef(campoEmCena ? 1 : 0);
 
   const clearResume = useCallback(() => {
     if (resumeRef.current !== null) {
@@ -791,10 +858,10 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
       {/* Cena */}
       <div
         className="absolute inset-0"
-        onWheelCapture={handleWheelCapture}
         /* Quem já mexeu no ponteiro decidiu que quer o produto, não o filme.
            `onPointerDownCapture` para que o salto aconteça mesmo quando o
-           `OrbitControls` consome o evento no canvas. */
+           `OrbitControls` consome o evento no canvas. Não há manipulador de
+           roda em lugar nenhum: a roda é da página. */
         onPointerDownCapture={skipToEnd}
       >
         {webglSupported === false ? (
@@ -807,12 +874,12 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
           >
             <Scene
               grid={field.grid}
+              revealRef={revealRef}
               revealTarget={campoEmCena ? 1 : 0}
+              showMark={!finalizado}
               autoRotate={autoRotate && !reducedMotion && finalizado}
               reducedMotion={reducedMotion}
               progressRef={progressRef}
-              controlsRef={controlsRef}
-              onControlsChange={syncZoomLimits}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             />
@@ -853,7 +920,6 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
           aria-hidden={!finalizado || undefined}
           style={{ padding: "var(--space-8)" }}
         >
-          <div className="flex items-start justify-between gap-8">
           <header className="max-w-[46ch]">
             <MicroLabel>{EYEBROW}</MicroLabel>
             <HudText as="h1" className="block font-medium" style={TITLE_STYLE}>
@@ -876,20 +942,15 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             </div>
           </header>
 
-          <FieldSelector
-            value={fieldId}
-            onChange={setFieldId}
-            onZoomIn={zoomIn}
-            onZoomOut={zoomOut}
-            canZoomIn={canZoomIn}
-            canZoomOut={canZoomOut}
-          />
-          </div>
-
           <div className="flex flex-wrap items-end justify-between gap-8">
             <Attribution grid={field.grid} />
             <Readouts grid={field.grid} />
           </div>
+
+          {/* Uma seta só, na borda direita, no centro vertical. O seletor de
+              cinco botões saiu: ele era uma lista de navegação encostada num
+              objeto que já se apresenta sozinho, e competia com ele. */}
+          <NextFieldArrow onClick={proximoCampo} />
         </div>
       ) : null}
     </div>

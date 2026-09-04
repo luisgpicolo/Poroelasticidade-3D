@@ -7,8 +7,6 @@ import {
   HERO_CAMERA_DISTANCE,
   HERO_CAMERA_FOV,
   HERO_CAMERA_POSITION,
-  HERO_MAX_DISTANCE,
-  HERO_MIN_DISTANCE,
   LEGACY_CAMERA_DISTANCE,
   projectedWidthFractionRaw,
   widthFractionOverSpin,
@@ -112,12 +110,10 @@ describe("enquadramento do herói", () => {
     expect(HERO_CAMERA_POSITION[0]).toBeCloseTo(HERO_CAMERA_POSITION[2], 9);
   });
 
-  it("os limites de zoom cercam a distância inicial e não entram na malha", () => {
-    expect(HERO_MIN_DISTANCE).toBeLessThan(HERO_CAMERA_DISTANCE);
-    expect(HERO_MAX_DISTANCE).toBeGreaterThan(HERO_CAMERA_DISTANCE);
-
-    // Nenhum vértice pode ficar mais longe do centro que `HERO_MIN_DISTANCE`,
-    // senão a dolly mínima enfia a câmera dentro do sólido.
+  it("nenhum vértice fica mais longe do centro que a própria câmera", () => {
+    // A câmera não tem mais dolly (a roda é da página), então o único jeito de
+    // ela entrar no sólido seria alguém mexer na distância. Este caso mantém a
+    // margem explícita: 2,62 contra o raio máximo da malha.
     let maxRaio = 0;
     for (let v = 0; v < MESH.positions.length; v += 3) {
       const r = Math.hypot(
@@ -127,10 +123,7 @@ describe("enquadramento do herói", () => {
       );
       if (r > maxRaio) maxRaio = r;
     }
-    expect(maxRaio).toBeLessThan(HERO_MIN_DISTANCE);
-
-    // E na distância máxima o campo ainda é legível (não some).
-    const longe = projectedWidthFractionRaw(MESH.positions, cameraAt(HERO_MAX_DISTANCE));
-    expect(longe).toBeGreaterThan(0.2);
+    expect(maxRaio).toBeLessThan(1.3);
+    expect(HERO_CAMERA_DISTANCE).toBeGreaterThan(maxRaio * 1.5);
   });
 });

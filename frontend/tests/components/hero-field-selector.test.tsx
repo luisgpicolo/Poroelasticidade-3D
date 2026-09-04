@@ -1,158 +1,185 @@
-import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import React, { useState } from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import React from "react";
 
-import { FieldSelector } from "@/components/hero/field-selector";
-import { HERO_FIELDS, type HeroFieldId } from "@/components/hero/fields";
+/* Mock de react-three-fiber/drei — o padrão de referência do repositório (ver
+ * `field-stage.test.tsx`). Aqui ele serve a um propósito específico: sem WebGL
+ * o herói renderiza o estado honesto sem cena, que não desenha a seta. Com o
+ * `<Canvas>` reduzido a um `div` e o `useFrame` a um no-op, o resto do herói —
+ * as sobreposições em HTML, que é o que este arquivo testa — renderiza de
+ * verdade, com a geometria real sendo construída em `useMemo`. */
+vi.mock("@react-three/fiber", () => ({
+  Canvas: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="three-canvas">{children}</div>
+  ),
+  useThree: () => ({ camera: { position: { set: vi.fn() }, lookAt: vi.fn() } }),
+  useFrame: vi.fn(),
+}));
+vi.mock("@react-three/drei", () => ({
+  OrbitControls: () => null,
+  Environment: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Lightformer: () => null,
+}));
+
+import { NextFieldArrow } from "@/components/hero/field-selector";
+import { HERO_FIELDS, nextFieldId } from "@/components/hero/fields";
+import { OVERTURE_STEPS } from "@/components/hero/overture-choreography";
+import { ReservoirHero } from "@/components/hero/reservoir-hero";
+import { useStageStore } from "@/lib/stores/stage";
+
+const estadoInicial = useStageStore.getState();
 
 /**
- * O seletor à direita da abertura.
- *
- * Ele é montado direto, sem o `<Canvas>`: three.js e R3F não sobem em jsdom, e
- * o que precisa ser garantido aqui é o contrato de teclado e de rótulo — não o
- * desenho da malha, que tem os testes dele em `hero-fields.test.ts`.
+ * A seta que troca o campo — o único controle do herói depois da rodada de
+ * conserto. O seletor de cinco botões e os dois de zoom saíram.
  */
-
-function Palco({ inicial = "volve" as HeroFieldId }) {
-  const [value, setValue] = useState<HeroFieldId>(inicial);
-  return (
-    <FieldSelector
-      value={value}
-      onChange={setValue}
-      onZoomIn={() => {}}
-      onZoomOut={() => {}}
-      canZoomIn
-      canZoomOut
-    />
-  );
-}
-
-describe("seletor de campo do herói", () => {
-  it("é um grupo de rádio rotulado, com os cinco campos reais", () => {
-    render(<Palco />);
-    const grupo = screen.getByRole("radiogroup", { name: /campo em cena/i });
-    const opcoes = screen.getAllByRole("radio");
-    expect(opcoes).toHaveLength(HERO_FIELDS.length);
-    for (const campo of HERO_FIELDS) {
-      expect(screen.getByRole("radio", { name: campo.name })).toBeInTheDocument();
-    }
-    expect(grupo).toContainElement(opcoes[0]);
-  });
-
-  it("marca só o campo em cena", () => {
-    render(<Palco />);
-    const marcados = screen
-      .getAllByRole("radio")
-      .filter((b) => b.getAttribute("aria-checked") === "true");
-    expect(marcados).toHaveLength(1);
-    expect(marcados[0]).toHaveAccessibleName(HERO_FIELDS[0].name);
-  });
-
-  it("o grupo tem UMA parada de tabulação, e ela é a opção marcada", () => {
-    // Cinco botões independentes poriam cinco paradas na ordem de tabulação
-    // para escolher uma coisa só. A tabulação móvel é o padrão correto.
-    render(<Palco />);
-    const tabulaveis = screen
-      .getAllByRole("radio")
-      .filter((b) => b.getAttribute("tabindex") === "0");
-    expect(tabulaveis).toHaveLength(1);
-    expect(tabulaveis[0]).toHaveAttribute("aria-checked", "true");
-  });
-
-  it("clicar troca o campo", () => {
-    render(<Palco />);
-    fireEvent.click(screen.getByRole("radio", { name: HERO_FIELDS[2].name }));
-    expect(screen.getByRole("radio", { name: HERO_FIELDS[2].name })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(screen.getByRole("radio", { name: HERO_FIELDS[0].name })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-  });
-
-  it("as setas andam pela lista, dão a volta, e levam o foco junto", () => {
-    render(<Palco />);
-    const primeiro = screen.getByRole("radio", { name: HERO_FIELDS[0].name });
-    primeiro.focus();
-
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
-    const segundo = screen.getByRole("radio", { name: HERO_FIELDS[1].name });
-    expect(segundo).toHaveAttribute("aria-checked", "true");
-    // Mover a seleção sem mover o foco deixaria o leitor de tela anunciando a
-    // opção antiga — por isso o foco é parte da asserção, não um detalhe.
-    expect(segundo).toHaveFocus();
-
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowUp" });
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowUp" });
-    const ultimo = screen.getByRole("radio", {
-      name: HERO_FIELDS[HERO_FIELDS.length - 1].name,
+describe("seta de próximo campo", () => {
+  describe("o ciclo, sem tela", () => {
+    it("passa pelos cinco campos e volta ao primeiro", () => {
+      let id = HERO_FIELDS[0].id;
+      const visitados = [id];
+      for (let i = 0; i < HERO_FIELDS.length; i += 1) {
+        id = nextFieldId(id);
+        visitados.push(id);
+      }
+      // 5 passos a partir do primeiro: os cinco distintos, e o retorno.
+      expect(visitados).toEqual([
+        ...HERO_FIELDS.map((f) => f.id),
+        HERO_FIELDS[0].id,
+      ]);
+      expect(new Set(visitados).size).toBe(HERO_FIELDS.length);
     });
-    expect(ultimo).toHaveAttribute("aria-checked", "true");
-    expect(ultimo).toHaveFocus();
 
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Home" });
-    expect(screen.getByRole("radio", { name: HERO_FIELDS[0].name })).toHaveFocus();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "End" });
-    expect(ultimo).toHaveFocus();
+    it("controle: identificador desconhecido cai no primeiro campo, não trava", () => {
+      // Sem este caso, um `findIndex` devolvendo −1 faria a seta parar de
+      // responder em silêncio se algum dia a seleção vier de fora.
+      // @ts-expect-error — id inválido de propósito
+      expect(nextFieldId("nao-existe")).toBe(HERO_FIELDS[0].id);
+    });
   });
 
-  it("os botões de zoom têm rótulo e chamam os manipuladores", () => {
-    const maisPerto = vi.fn();
-    const maisLonge = vi.fn();
-    render(
-      <FieldSelector
-        value="volve"
-        onChange={() => {}}
-        onZoomIn={maisPerto}
-        onZoomOut={maisLonge}
-        canZoomIn
-        canZoomOut
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /aproximar/i }));
-    fireEvent.click(screen.getByRole("button", { name: /afastar/i }));
-    expect(maisPerto).toHaveBeenCalledTimes(1);
-    expect(maisLonge).toHaveBeenCalledTimes(1);
+  describe("o botão", () => {
+    it("tem nome acessível fixo, alvo de 44 px e o material Liquid Glass", () => {
+      render(<NextFieldArrow onClick={() => {}} />);
+      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      expect(seta.className).toContain("min-h-[44px]");
+      expect(seta.className).toContain("min-w-[44px]");
+      expect(seta).toHaveAttribute("data-liquid");
+      // O invólucro do cromo é `pointer-events-none`; sem isto a seta nasce
+      // morta ao mouse, como a rota inteira já nasceu uma vez.
+      expect(seta.className).toContain("pointer-events-auto");
+    });
+
+    it("fica no centro vertical da borda direita", () => {
+      render(<NextFieldArrow onClick={() => {}} />);
+      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      for (const classe of ["absolute", "top-1/2", "right-0", "-translate-y-1/2"]) {
+        expect(seta.className).toContain(classe);
+      }
+    });
+
+    it("é um `<button>` de verdade — teclado e leitor de tela vêm de graça", () => {
+      const aoClicar = vi.fn();
+      render(<NextFieldArrow onClick={aoClicar} />);
+      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      expect(seta.tagName).toBe("BUTTON");
+      expect(seta).toHaveAttribute("type", "button");
+
+      seta.focus();
+      expect(seta).toHaveFocus();
+      // Enter e Espaço num `<button>` disparam `click` pelo navegador; em
+      // jsdom o equivalente é o `click` do próprio elemento focado.
+      act(() => (document.activeElement as HTMLElement).click());
+      expect(aoClicar).toHaveBeenCalledTimes(1);
+    });
+
+    it("não há segundo controle: nem lista de campos, nem zoom", () => {
+      const { container } = render(<NextFieldArrow onClick={() => {}} />);
+      expect(container.querySelectorAll("button")).toHaveLength(1);
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+      expect(screen.queryByRole("button", { name: /aproximar|afastar/i })).toBeNull();
+    });
   });
 
-  it("nos extremos da dolly o botão fica desabilitado, não inerte-mentiroso", () => {
-    const maisPerto = vi.fn();
-    render(
-      <FieldSelector
-        value="volve"
-        onChange={() => {}}
-        onZoomIn={maisPerto}
-        onZoomOut={() => {}}
-        canZoomIn={false}
-        canZoomOut
-      />,
-    );
-    const botao = screen.getByRole("button", { name: /aproximar/i });
-    expect(botao).toBeDisabled();
-    fireEvent.click(botao);
-    expect(maisPerto).not.toHaveBeenCalled();
+  describe("no herói, com o campo em cena mudando", () => {
+    beforeEach(() => {
+      useStageStore.setState(estadoInicial, true);
+      vi.useFakeTimers();
+      // `useWebGLSupport` sonda um `<canvas>` de verdade; em jsdom ele devolve
+      // `null` e o herói cairia no estado sem cena, que não desenha a seta.
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+        {} as unknown as RenderingContext,
+      );
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
 
-    // Controle: o outro continua vivo — um `disabled` colado nos dois passaria
-    // na asserção acima sem que os limites estivessem sendo respeitados.
-    expect(screen.getByRole("button", { name: /afastar/i })).toBeEnabled();
-  });
+    /** Passa a coreografia inteira e devolve o `<h1>` do campo em cena. */
+    const nomeEmCena = () =>
+      screen.getAllByRole("heading", { level: 1 }).at(-1)?.textContent;
 
-  it("todo alvo clicável tem pelo menos 44 px de altura", () => {
-    // `css: false` no vitest: a asserção é sobre a classe do token de alvo,
-    // que é a fonte do valor (DESIGN.md §6.6).
-    render(<Palco />);
-    for (const alvo of [...screen.getAllByRole("radio"), ...screen.getAllByRole("button")]) {
-      expect(alvo.className).toContain("min-h-[44px]");
-    }
-  });
+    it("cada clique avança o campo, e o nome em cena muda junto", () => {
+      render(<ReservoirHero />);
+      // A abertura corre antes; o controle só entra em cena no fim dela.
+      act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
 
-  it("o seletor recupera o ponteiro (a rota `/` é `transparent`)", () => {
-    // O invólucro de cromo é `pointer-events-none`; sem `pointer-events-auto`
-    // aqui o seletor nasceria morto ao mouse, como já aconteceu com a rota
-    // inteira uma vez.
-    const { container } = render(<Palco />);
-    expect(container.querySelector(".pointer-events-auto")).not.toBeNull();
+      expect(nomeEmCena()).toBe(HERO_FIELDS[0].name);
+      const seta = screen.getByRole("button", { name: "Próximo campo" });
+
+      for (let i = 1; i <= HERO_FIELDS.length; i += 1) {
+        act(() => void fireEvent.click(seta));
+        const esperado = HERO_FIELDS[i % HERO_FIELDS.length].name;
+        expect(nomeEmCena(), `clique ${i}`).toBe(esperado);
+      }
+
+      // Ciclo fechado: cinco cliques e o campo é o primeiro de novo.
+      expect(nomeEmCena()).toBe(HERO_FIELDS[0].name);
+    });
+
+    it("trocar de campo troca também o crédito — atribuição não pode ficar para trás", () => {
+      render(<ReservoirHero />);
+      act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
+
+      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      // Matcher por função, e não `RegExp`: os créditos trazem parênteses e
+      // barras, que num literal de expressão regular deixariam de ser texto.
+      const contem = (trecho: string) => (_: string, el: Element | null) =>
+        (el?.textContent ?? "").includes(trecho);
+
+      expect(
+        screen.getAllByText(contem(HERO_FIELDS[0].grid.credit)).length,
+      ).toBeGreaterThan(0);
+
+      act(() => void fireEvent.click(seta));
+      expect(nomeEmCena()).toBe(HERO_FIELDS[1].name);
+      expect(
+        screen.getAllByText(contem(HERO_FIELDS[1].grid.credit)).length,
+      ).toBeGreaterThan(0);
+      // E o crédito anterior saiu junto — atribuição errada é problema de
+      // licença, não texto desatualizado.
+      expect(screen.queryAllByText(contem(HERO_FIELDS[0].grid.credit))).toHaveLength(0);
+    });
+
+    it("o herói não instala manipulador de roda em lugar nenhum", () => {
+      // R2: a roda é da página. Um `onWheel`/`onWheelCapture` no invólucro do
+      // canvas foi exatamente o que esta rodada mandou remover, e ele não
+      // aparece em `className` nem em teste de comportamento — só na árvore de
+      // props do React, que é o que se inspeciona aqui.
+      const { container } = render(<ReservoirHero />);
+      act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
+
+      const comFibra = [...container.querySelectorAll("*")].filter((el) =>
+        Object.keys(el).some((k) => k.startsWith("__reactProps$")),
+      );
+      expect(comFibra.length).toBeGreaterThan(0); // controle da varredura
+      for (const el of comFibra) {
+        const chave = Object.keys(el).find((k) => k.startsWith("__reactProps$"))!;
+        const props = (el as unknown as Record<string, Record<string, unknown>>)[chave];
+        expect(props.onWheel, el.tagName).toBeUndefined();
+        expect(props.onWheelCapture, el.tagName).toBeUndefined();
+      }
+    });
   });
 });
