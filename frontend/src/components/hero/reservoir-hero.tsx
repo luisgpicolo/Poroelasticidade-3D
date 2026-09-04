@@ -1098,19 +1098,22 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             // reduzido as sobreposições entram opacas desde o primeiro pixel,
             // e não depois que a hidratação descobre a preferência.
             "motion-reduce:transition-none motion-reduce:opacity-100",
+            /* `visibility` no lugar de `inert` + `aria-hidden` (C4).
+             *
+             * Os dois faziam o serviço certo — tirar o CTA e a seta do tab
+             * order e da árvore de acessibilidade enquanto a coreografia corre
+             * — mas `inert` é atributo, sai do SERVIDOR e vale até hidratar, e
+             * atributo nenhum obedece media query. Com `prefers-reduced-motion`
+             * o CTA entrava OPACO pelo `motion-reduce:opacity-100` e mesmo
+             * assim não recebia clique nem foco até o JavaScript assumir.
+             *
+             * `visibility: hidden` faz as três coisas (tira do tab order, tira
+             * da árvore de acessibilidade, bloqueia o ponteiro) e é a única das
+             * duas ferramentas que uma media query alcança — que é o ponto
+             * todo, porque `matchMedia` não existe no servidor. */
+            finalizado ? "visible" : "invisible motion-reduce:visible",
             finalizado ? "opacity-100" : "opacity-0",
           )}
-          /* `inert` enquanto a coreografia corre: sem ele o teclado tabularia
-             para o botão "Entrar na plataforma" e para o seletor por baixo de
-             uma camada invisível — o mesmo defeito que a cortina do cromo
-             resolve no `control-room.tsx`, pela mesma razão. */
-          inert={!finalizado}
-          /* Junto com `inert`, pelo mesmo motivo do `ChromeVeil`: enquanto a
-             cortina está no ar o `<h1>` da página é "Poro3D", e o nome do
-             campo não pode aparecer como um segundo título na árvore de
-             acessibilidade. `inert` já faz isso onde é implementado; o
-             `aria-hidden` é a rede para onde não é. */
-          aria-hidden={!finalizado || undefined}
           style={{ padding: "var(--space-8)" }}
         >
           <header className="max-w-[46ch]">
