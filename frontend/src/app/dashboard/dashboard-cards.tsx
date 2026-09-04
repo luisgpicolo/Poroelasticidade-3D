@@ -26,14 +26,18 @@ const ENTRANCE_DELAY = [
 ] as const;
 
 export function DashboardCards() {
-  const { data: simulations, isLoading } = useSimulations();
+  const { data: simulations, isLoading, error } = useSimulations();
 
-  const total = simulations?.length ?? 0;
+  // Erro é ausência de dado, não zero: "0 simulações" afirma que o
+  // reservatório está vazio, quando a verdade é que a API não respondeu.
+  const total = simulations && !error ? simulations.length : null;
   const completed =
-    simulations?.filter((s) => s.status === "completed").length ?? 0;
+    simulations && !error
+      ? simulations.filter((s) => s.status === "completed").length
+      : null;
 
   const avgMin = (() => {
-    if (!simulations) return null;
+    if (!simulations || error) return null;
     const completedSims = simulations.filter(
       (s) => s.status === "completed" && s.started_at && s.completed_at
     );
