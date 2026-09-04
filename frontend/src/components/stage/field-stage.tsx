@@ -4,12 +4,10 @@ import { Canvas } from "@react-three/fiber";
 import { GizmoHelper, GizmoViewport } from "@react-three/drei";
 import { useStageStore } from "@/lib/stores/stage";
 import { Atmosphere } from "./atmosphere";
+import { AXIS_TRIAD, AXIS_LABEL_COLOR } from "@/components/viewer/vtk-viewer";
 
-/* Convenção cartesiana X=vermelho / Y=verde / Z=azul — a MESMA paleta do
- * gizmo em vtk-viewer.tsx (exceção documentada à paleta no DESIGN.md §4):
- * valores literais porque vão para materiais WebGL (não aceitam var(--...)). */
-const AXIS_TRIAD = ["#e5484d", "#4ade80", "#60a5fa"] as const;
-const AXIS_LABEL_COLOR = "#f0f0f2"; /* = var(--text-primary) */
+// Fonte única (DESIGN.md §4): a tríade de cor dos eixos vem de vtk-viewer.tsx,
+// nunca é redeclarada aqui — evita divergência silenciosa se a paleta mudar.
 
 /**
  * O palco 3D persistente: o único `<Canvas>` do app que não pertence a uma

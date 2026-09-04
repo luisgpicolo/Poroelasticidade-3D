@@ -24,9 +24,10 @@ export function Atmosphere({ intensity }: { intensity: number }) {
       <svg
         data-testid="atmosphere-grain"
         className="absolute inset-0 h-full w-full"
+        viewBox="0 0 256 256"
+        preserveAspectRatio="none"
         width="256"
         height="256"
-        preserveAspectRatio="none"
         style={{ opacity: 0.055 * k, willChange: "opacity" }}
       >
         <filter id="stage-grain">

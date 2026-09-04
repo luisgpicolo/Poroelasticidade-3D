@@ -298,9 +298,11 @@ function SimulationMesh({
 
 /* Convenção cartesiana X=vermelho / Y=verde / Z=azul (padrão de visualização
    científica: ParaView, Blender). Exceção documentada à paleta no DESIGN.md §4 —
-   valores literais porque vão para materiais WebGL (não aceitam var(--...)). */
-const AXIS_TRIAD = ["#e5484d", "#4ade80", "#60a5fa"] as const;
-const AXIS_LABEL_COLOR = "#f0f0f2"; /* = var(--text-primary) */
+   valores literais porque vão para materiais WebGL (não aceitam var(--...)).
+   Fonte única (DESIGN.md): qualquer outro componente que precise da mesma
+   tríade (ex.: FieldStage) importa daqui — nunca duplica os valores. */
+export const AXIS_TRIAD = ["#e5484d", "#4ade80", "#60a5fa"] as const;
+export const AXIS_LABEL_COLOR = "#f0f0f2"; /* = var(--text-primary) */
 
 /** Axis label rendered as an HTML overlay in the 3D scene */
 function AxisLabel({
