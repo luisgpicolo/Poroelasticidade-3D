@@ -12,6 +12,8 @@
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
     "debt": "node scripts/debt-report.mjs",
+    "marca": "node scripts/gerar-marca.mjs",
+    "marca:check": "node scripts/gerar-marca.mjs --check",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

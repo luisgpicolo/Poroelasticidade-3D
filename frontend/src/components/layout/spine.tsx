@@ -14,6 +14,7 @@ import {
   Settings,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Mark } from "@/components/ui/mark";
 import { cn } from "@/lib/utils";
 import { navigateWithTransition } from "@/lib/view-transition";
 
@@ -64,7 +65,13 @@ export function Spine() {
         className="flex h-full shrink-0 flex-col items-center border-r border-default bg-transparent py-3"
       >
         <div className="mb-2 flex h-8 w-full items-center justify-center">
-          <SpineMark />
+          {/* A marca é a silhueta real do campo de Volve, extrudada em três
+              camadas (`components/ui/mark.tsx`). Substituiu o hexágono de
+              contorno que vivia aqui: ele era desenho genérico, e este produto
+              não desenha nada que o dado não sustente. 18px é a medida da
+              espinha — a mesma dos ícones de modo, para que a coluna leia como
+              uma coluna. */}
+          <Mark size={18} />
         </div>
 
         {/* `w-full` aqui e o que faz o `w-full` dos links funcionar. Sem ele
@@ -162,20 +169,5 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
-  );
-}
-
-/** Marca hexagonal minimalista — identidade da espinha (topo da coluna). */
-function SpineMark() {
-  return (
-    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
-        stroke="var(--accent-primary)"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="12" r="1.5" fill="var(--accent-primary)" />
-    </svg>
   );
 }

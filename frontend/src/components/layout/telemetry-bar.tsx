@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Search } from "lucide-react";
 import { useCommandPalette } from "@/components/command-palette";
 import { useDeploymentMode, type DeploymentMode } from "@/components/deployment-mode";
+import { Mark } from "@/components/ui/mark";
 import { useStageStore, type StageField } from "@/lib/stores/stage";
 import { cn } from "@/lib/utils";
 
@@ -69,14 +70,13 @@ function TelemetryDivider() {
 function Wordmark() {
   return (
     <span className="hud flex shrink-0 items-center gap-2 font-mono text-[12px] font-semibold tracking-[0.08em] text-secondary uppercase select-none">
-      <svg width={14} height={14} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
-          stroke="var(--accent-primary)"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
+      {/* A mesma marca da espinha, aqui em 24px: a barra tem 42px de altura, o
+          bloco extrudado ocupa 79% do viewBox (19px pintados) e sobram 11px de
+          folga em cima e embaixo. Menos que isso e as duas camadas da extrusão
+          — 1,8px cada a 24px — deixam de ler como degrau; mais que isso e a
+          marca passa a competir com a trilha de navegação, que é o elemento
+          operante deste cabeçalho. */}
+      <Mark size={24} />
       Poro3D
     </span>
   );

@@ -88,6 +88,35 @@ ganha invólucro nenhum e **herda o `pointer-events-none`**. Se você criar uma
 rota transparente, garanta que o conteúdo dela recupera o ponteiro — e que as
 áreas vazias continuam deixando o clique passar para o campo.
 
+### A marca é o campo, não um símbolo
+
+A marca do produto (`components/ui/mark.tsx`) é a **silhueta real do campo de
+Volve**: o contorno do lobo principal da máscara de células ativas de
+`lib/reservoir-grids/volve.json` — as mesmas 931 células (40,5%) que o herói
+anuncia em tela. Ela é **gerada**, não desenhada: `scripts/gerar-marca.mjs` lê a
+máscara, aplica abertura morfológica de raio 1 (que mata os apêndices de 1–2
+células — a 18 px uma célula vale 0,36 px), pega o maior componente 4-conexo,
+traça o contorno e simplifica por Ramer–Douglas–Peucker. A saída é
+`lib/mark-silhouette.ts`, que **não se edita à mão**; `npm run marca:check`
+acusa divergência.
+
+Isso é a §5 aplicada à identidade: num produto onde nenhum número é inventado, o
+logo também não pode ser. O hexágono de contorno que vivia na espinha era
+desenho genérico e saiu.
+
+**"3D" aqui é leitura de volume, não WebGL.** A marca lê como sólido por três
+camadas de SVG — sombra, lateral extrudada e face de topo, todas o *mesmo* `d`
+transladado por `MARK_DEPTH`. Um terceiro `<canvas>` para um ícone de 18 px
+contrariaria a §7 (um só contexto WebGL) e a métrica `canvasMounts` por um
+ganho que o SVG já entrega.
+
+**A face de topo é Turbo**, gerada pelo mesmo `interpolateTurbo` da malha e da
+chapa (§4), sobre a faixa `MARK_TURBO_RANGE` — raso em cima, profundo embaixo,
+a mesma direção que `hero/volve-geometry.ts` dá à profundidade. As laterais são
+token (`--accent-pressed`). O favicon (`app/icon.svg`) sai do mesmo gerador; ali
+as cores são literais **porque o cromo do navegador não resolve `var(--...)`**,
+mas os literais são lidos de `globals.css`, não digitados.
+
 ## 2. Paleta (tokens em `src/app/globals.css` — fonte única da verdade)
 
 | Papel | Token | Valor | Uso |

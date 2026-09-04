@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GERADO por scripts/gerar-marca.mjs — não editar à mão.
+     Silhueta real do campo de Volve (Volve (Equinor Open Data Licence) — via Volve2OPM).
+     Cores de cromo lidas de src/app/globals.css; cores de dado, de interpolateTurbo. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <defs>
+    <linearGradient id="poro3d-topo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="rgb(43, 224, 183)" />
+      <stop offset="0.125" stop-color="rgb(70, 246, 139)" />
+      <stop offset="0.25" stop-color="rgb(114, 254, 101)" />
+      <stop offset="0.375" stop-color="rgb(166, 247, 72)" />
+      <stop offset="0.5" stop-color="rgb(216, 225, 53)" />
+      <stop offset="0.625" stop-color="rgb(251, 191, 40)" />
+      <stop offset="0.75" stop-color="rgb(255, 147, 32)" />
+      <stop offset="0.875" stop-color="rgb(249, 100, 24)" />
+      <stop offset="1" stop-color="rgb(213, 55, 15)" />
+    </linearGradient>
+  </defs>
+  <rect width="24" height="24" rx="5" fill="#000000" />
+  <g>
+    <path d="M22.5 9.86L21.98 9.86L21.98 11.44L21.45 11.44L21.45 13.01L19.88 16.16L5.7 16.69L5.7 15.64L4.13 15.64L3.6 14.59L3.6 11.96L1.5 7.76L1.5 5.66L4.65 4.09L6.75 4.09L6.75 3.56L15.15 2.51L16.73 5.66L20.4 5.66L20.93 7.24L22.5 8.29Z" transform="translate(0 4.80)" fill="#14b8a6" opacity="0.45" />
+    <path d="M22.5 9.86L21.98 9.86L21.98 11.44L21.45 11.44L21.45 13.01L19.88 16.16L5.7 16.69L5.7 15.64L4.13 15.64L3.6 14.59L3.6 11.96L1.5 7.76L1.5 5.66L4.65 4.09L6.75 4.09L6.75 3.56L15.15 2.51L16.73 5.66L20.4 5.66L20.93 7.24L22.5 8.29Z" transform="translate(0 2.40)" fill="#14b8a6" />
+    <path d="M22.5 9.86L21.98 9.86L21.98 11.44L21.45 11.44L21.45 13.01L19.88 16.16L5.7 16.69L5.7 15.64L4.13 15.64L3.6 14.59L3.6 11.96L1.5 7.76L1.5 5.66L4.65 4.09L6.75 4.09L6.75 3.56L15.15 2.51L16.73 5.66L20.4 5.66L20.93 7.24L22.5 8.29Z" fill="url(#poro3d-topo)" />
+  </g>
+</svg>

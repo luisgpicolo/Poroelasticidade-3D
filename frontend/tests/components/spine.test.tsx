@@ -67,6 +67,20 @@ describe("Spine — indicador do modo ativo", () => {
     expect(ativo.querySelector("span[aria-hidden='true']")?.className).toMatch(/bg-accent/);
   });
 
+  it("a marca do topo é a silhueta de Volve, em 18px", () => {
+    // O hexágono de contorno saiu: era desenho genérico num produto onde nada
+    // é desenhado sem dado por trás. A marca agora é a silhueta real do campo
+    // (`components/ui/mark.tsx`), extrudada em três camadas, no mesmo 18px dos
+    // ícones de modo — a coluna só lê como coluna se todos medirem igual.
+    const { container } = render(<Spine />);
+    const marca = container.querySelector('[data-testid="mark"]');
+    expect(marca).not.toBeNull();
+    expect(marca?.getAttribute("width")).toBe("18");
+    expect(marca?.getAttribute("height")).toBe("18");
+    expect(marca?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelectorAll('[data-testid="mark"] path')).toHaveLength(3);
+  });
+
   it("os modos inativos não desenham barra nem acendem o slot", () => {
     render(<Spine />);
     const inativo = screen.getByRole("link", { name: "Sensibilidade" });
