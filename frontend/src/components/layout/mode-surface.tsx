@@ -52,7 +52,13 @@ export function ModeSurface({
   if (surface === "glass-dock") {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center p-4">
-        <GlassPanel className="pointer-events-auto w-full max-w-5xl overflow-y-auto rounded-xl max-h-[42vh]">
+        {/* `max-h`, nao `h`: o dock ja e dimensionado pelo conteudo, entao o
+            teto so tem efeito em quem encosta nele. A 42vh o /dashboard
+            escondia 35% do proprio conteudo atras de rolagem (577px de
+            conteudo em 376px visiveis) enquanto 53% da tela mostrava grade
+            vazia — medido a 1440x900. A 72vh o conteudo cabe inteiro e ainda
+            sobra palco; as rotas enxutas continuam do tamanho que eram. */}
+        <GlassPanel className="pointer-events-auto max-h-[72vh] w-full max-w-5xl overflow-y-auto rounded-xl">
           {children}
         </GlassPanel>
       </div>
