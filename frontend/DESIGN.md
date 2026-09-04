@@ -270,6 +270,15 @@ pintada ou um número em mono tabular **parecem medição**. Por isso:
    com cara de medição é o pior caso desta seção.
 6. Toda tela de dados tem os três estados: carregando, vazio **desenhado**, e
    erro com `OfflineInstrument`.
+7. **Rota de API nunca fabrica resultado.** `GET …/simulations/[id]/mesh` e
+   `/probes` chegaram a inventar uma simulação de 1×1×1 m quando o registro não
+   existia nesta instância e responder **200** com a malha dela — um cubo
+   indistinguível de dado real, e foi o cubo que apareceu nos reservatórios
+   reais. A motivação (na Vercel, `POST` e `GET` podem cair em lambdas
+   diferentes) era legítima; a resposta certa é **404 com motivo**
+   (`not_found_on_this_instance`) — o cliente já regenera pela receita antes
+   de chegar à rota. Simulação registrada **sem geometria** é **422**, não cubo
+   unitário. Há teste de contrato em `tests/app/api/mesh-routes-honesty.test.ts`.
 7. **Quadro não é passo.** Uma execução de 50 passos costuma ter menos de 51
    quadros de animação: `terzaghi-solver` calcula os campos por nó só dentro de
    um orçamento de amostras, e uma malha de 46.965 nós (Volve) o esgota em 7
