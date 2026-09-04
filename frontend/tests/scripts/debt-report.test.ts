@@ -27,14 +27,12 @@ describe("debt-report", () => {
     expect(metrics.canvasMounts).toBeGreaterThanOrEqual(1);
   });
 
-  it("a config de lint carrega e realmente linta", () => {
-    const out = execFileSync(
-      "npx",
-      ["eslint", "src/app/layout.tsx", "--format", "json"],
-      { encoding: "utf8", cwd: path.resolve(__dirname, "../.."), shell: true, timeout: 30000 },
-    );
-    const results = JSON.parse(out);
-    expect(Array.isArray(results)).toBe(true);
+  it("a config de lint carrega e realmente linta", async () => {
+    const { ESLint } = await import("eslint");
+    const eslint = new ESLint({ cwd: path.resolve(__dirname, "../..") });
+    const results = await eslint.lintFiles(["src/app/layout.tsx"]);
     expect(results.length).toBeGreaterThan(0);
-  }, 35000);
+    // a config carregar já é o teste: uma config inerte lança antes daqui
+    expect(results[0]).toHaveProperty("messages");
+  }, 30000);
 });

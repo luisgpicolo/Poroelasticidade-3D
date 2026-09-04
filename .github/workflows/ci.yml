@@ -172,8 +172,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # ESLint desabilitado até existir eslint.config.mjs no frontend
-      # (o repo nunca teve config; habilitar exige campanha de zerar warnings)
+      - name: ESLint
+        run: npx eslint src --max-warnings=9999
+
       - name: TypeScript type check
         run: npx tsc --noEmit
 
