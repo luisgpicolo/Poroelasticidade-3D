@@ -240,13 +240,21 @@ export default function SimulationViewerPage() {
   const [probesPanelOpen, setProbesPanelOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const narrowDefaultAppliedRef = useRef(false);
+  // Aplicado uma única vez, no primeiro mount — lê `matchMedia` diretamente
+  // (não a `isWideStage` do hook irmão) para não depender da ordem de
+  // flush de dois efeitos: `isWideStage` só reflete o valor real DEPOIS de
+  // um re-render, e por essa janela o guard de "aplicar uma vez" fechava os
+  // painéis mesmo em telas largas. Ler `matchMedia` aqui resolve no mesmo
+  // commit, sem essa corrida.
   useEffect(() => {
-    if (!narrowDefaultAppliedRef.current && !isWideStage) {
+    if (narrowDefaultAppliedRef.current) return;
+    narrowDefaultAppliedRef.current = true;
+    const wide = window.matchMedia(`(min-width: ${WIDE_STAGE_BREAKPOINT}px)`).matches;
+    if (!wide) {
       setLeftPanelOpen(false);
       setRightPanelOpen(false);
-      narrowDefaultAppliedRef.current = true;
     }
-  }, [isWideStage]);
+  }, []);
 
   /* ---- Reset all visualization state when simulation ID changes ---- */
   useEffect(() => {
@@ -750,7 +758,14 @@ function ElementBarDock({
 }) {
   if (!variantsForBar) return null;
   return (
-    <GlassPanel className="flex shrink-0 items-center gap-2 px-3 py-2">
+    // `max-w` + `flex-wrap`: rede de segurança estrutural — mesmo que a soma
+    // de ícone/rótulo/botões extrapole o orçamento de largura num viewport
+    // muito estreito, o conteúdo quebra linha dentro do dock em vez de
+    // empurrar o piso de 560px do palco. A descrição verbosa (`activeElem`)
+    // só aparece a partir de `xl` (1280px, onde o cap solta): abaixo disso
+    // ela sozinha passava de ~270px e era a maior fatia do estouro medido
+    // no fix round 1.
+    <GlassPanel className="flex max-w-[380px] flex-wrap items-center gap-2 px-3 py-2 xl:max-w-none">
       <Grid3X3 size={14} className="shrink-0 text-tertiary" />
       <MicroLabel className="shrink-0">Elemento FEM</MicroLabel>
       <div className="flex flex-wrap gap-1">
@@ -772,7 +787,7 @@ function ElementBarDock({
         ))}
       </div>
       {activeElem && (
-        <span className="font-mono text-[length:var(--text-2xs)] whitespace-nowrap text-tertiary">
+        <span className="hidden font-mono text-[length:var(--text-2xs)] whitespace-nowrap text-tertiary xl:inline">
           {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
         </span>
       )}
