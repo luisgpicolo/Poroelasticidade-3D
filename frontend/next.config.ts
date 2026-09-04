@@ -12,6 +12,15 @@ import type { NextConfig } from "next";
  * tentar resolver módulos de Node.
  */
 const nextConfig: NextConfig = {
+  /* Diretorio de saida por variavel de ambiente, com `.next` de padrao.
+     Um `next dev` e um `next build` que compartilham `.next` se corrompem: o
+     build morre com "Cannot find module './NNNN.js'" vindo do webpack-runtime,
+     e o sintoma nao aponta para a causa. Medido com controle na Task 19 —
+     mesma fonte, mesmo minuto, so mudando o diretorio: `.next` = EXIT 1,
+     isolado = EXIT 0. E um `distDir` FIXO nao resolve, porque o proprio dev
+     server passa a adotar o diretorio novo; so a forma condicional separa os
+     dois. Usado por `npm run dev:verify`. */
+  distDir: process.env.PORO_BUILD_DIR ?? '.next',
   output: 'standalone',
   eslint: {
     ignoreDuringBuilds: false,

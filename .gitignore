@@ -45,6 +45,7 @@ env/
 # =========================
 node_modules/
 .next/
+.next-verify/
 out/
 .nuxt/
 .cache/

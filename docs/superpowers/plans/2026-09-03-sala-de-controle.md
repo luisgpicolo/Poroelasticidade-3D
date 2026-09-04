@@ -73,8 +73,25 @@ Valem para **todas** as tarefas. Nenhum executor pode violá-las.
 9. **Contraste:** botão primário é `#000000` sobre teal, nunca `#ffffff`.
 10. **Commits pequenos**, conventional commits em português, terminando com
     `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
-11. **Gate por tarefa:** `npx vitest run` e `npx tsc --noEmit` verdes antes de
-    commitar. Nunca empilhar duas tarefas sem um gate verde no meio.
+11. **Convenção de hooks de efeito customizados.** Todo wrapper de efeito novo
+    DEVE se chamar `useIsomorphic<Algo>Effect`. Motivo: `react-hooks/exhaustive-deps`
+    só valida efeitos por nome literal, e o `additionalHooks` do
+    `eslint.config.mjs` está travado em `^useIsomorphicLayoutEffect$`. Ao criar o
+    segundo wrapper, ampliar o regex para `^useIsomorphic.*Effect$` — e **não**
+    para `^use[A-Z].*Effect$`, que casaria hooks sem assinatura de efeito e
+    produziria falso positivo (o tipo de alarme que acaba silenciado com
+    `eslint-disable` genérico, mascarando os casos reais).
+12. **Ao verificar uma configuração, inclua um caso de controle.** Um experimento
+    que só mostra "zero warnings" não distingue "a regra não funciona" de "meu
+    arquivo de prova nem está sendo lintado". Ponha lado a lado o caso que DEVE
+    acusar e um caso conhecidamente detectado, e confira que o arquivo cai dentro
+    do glob `files` do bloco de regras. Esta armadilha já custou uma rodada.
+13. **Gate por tarefa:** `npx vitest run`, `npx tsc --noEmit` **e**
+    `npx eslint src --max-warnings=9999` — os três rodados de dentro de
+    `frontend/`, os três sem erro. Nunca empilhar duas tarefas sem um gate verde
+    no meio. O lint entra no gate porque `tsc` não cobre `.mjs` nem `tests/`
+    (o `tsconfig.json` tem `"exclude": ["tests"]`), então sem ele um artefato de
+    lint inerte passa despercebido — foi o que aconteceu na Task 1.
 
 ---
 
@@ -226,20 +243,35 @@ Expected: PASS, 2 testes.
 
 ```js
 // frontend/eslint.config.mjs
-import next from "eslint-config-next";
+import { FlatCompat } from "@eslint/eslintrc";
+
+const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
 
 export default [
-  ...next(),
+  ...compat.extends("next/core-web-vitals"),
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "react/no-unknown-property": "off",
       "@typescript-eslint/no-explicit-any": "warn",
+      // `exhaustive-deps` só reconhece efeitos por nome literal; sem esta opção
+      // o hook isomórfico da Task 5 passa sem validação de dependências.
+      "react-hooks/exhaustive-deps": [
+        "warn",
+        { additionalHooks: "^useIsomorphicLayoutEffect$" },
+      ],
     },
   },
   { ignores: ["src/modules/**", ".next/**", "node_modules/**"] },
 ];
 ```
+
+`eslint-config-next@15.5` exporta config **legado** no CJS, não uma função:
+`import next from "eslint-config-next"; ...next()` quebra com
+`Failed to patch ESLint because the calling module was not recognized`.
+`FlatCompat` (de `@eslint/eslintrc`, já presente como dependência transitiva) é a
+ponte. Verificado nesta máquina: linta 129 arquivos e acusa
+`@next/next/no-img-element` num arquivo de prova.
 
 - [ ] **Step 6: Adicionar scripts ao package.json**
 
@@ -252,14 +284,15 @@ Em `"scripts"`, acrescentar:
 - [ ] **Step 7: Registrar o baseline**
 
 Run: `cd frontend && npm run debt`
-Anotar a saída no corpo do commit. Valores esperados hoje: `inlineStyles 1303`,
-`fixedGrids 30`, `onMouseEnter 37`, `forbiddenHex 6`, `canvasMounts 2`,
-`moduleImports 2`.
+Anotar a saída no corpo do commit. **O medidor é a autoridade** — os números
+abaixo são a saída real dele em `d2963fe`, não greps manuais:
+`inlineStyles 1303` · `fixedGrids 30` · `onMouseEnter 37` · `hardcodedHex 405`
+· `forbiddenHex 5` · `canvasMounts 2` · `moduleImports 8`.
 
 - [ ] **Step 8: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/scripts frontend/eslint.config.mjs frontend/package.json frontend/tests/scripts
 git commit -m "chore(frontend): medidor de divida e eslint flat config"
 ```
@@ -397,7 +430,7 @@ Expected: PASS, 3 testes.
 - [ ] **Step 6: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/app/globals.css frontend/tests/lib/tokens.test.ts
 git commit -m "feat(frontend): tokens v2 da Sala de Controle (escala, vidro, HUD)"
 ```
@@ -414,7 +447,7 @@ git commit -m "feat(frontend): tokens v2 da Sala de Controle (escala, vidro, HUD
 - Consumes: tokens da Task 2.
 - Produces:
   - `<MicroLabel>{children}</MicroLabel>` — mono 10 px, caixa alta, `--tracking-hud`.
-  - `<HudText as?="span"|"p"|"div" tone?="primary"|"secondary"|"tertiary">` — texto com `.hud`.
+  - `<HudText as?="span"|"p"|"div"|"h1"|"h2" tone?="primary"|"secondary"|"tertiary">` — texto com `.hud`. Os degraus `h1`/`h2` existem porque a rota de entrada precisa de um display semântico sobre o campo.
   - `<ChannelReadout label={string} value={string} unit?={string} tone?="accent"|"neutral"|"success"|"warm" align?="left"|"right" />`
   - `<GlassPanel as?="div"|"aside"|"section" className?>` — superfície `.glass`, raio `--radius-lg`.
 
@@ -602,7 +635,7 @@ Expected: PASS, 5 testes.
 - [ ] **Step 5: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/components/ui/hud.tsx frontend/tests/components/hud.test.tsx
 git commit -m "feat(frontend): primitivos de HUD (MicroLabel, HudText, ChannelReadout, GlassPanel)"
 ```
@@ -752,7 +785,7 @@ export interface StageState extends StageIntent {
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
-  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : v > 0 ? hi : lo;
 
 const IDLE_INTENSITY = 0.25;
 
@@ -798,7 +831,7 @@ Expected: PASS, 7 testes.
 - [ ] **Step 5: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/lib/stores/stage.ts frontend/tests/lib/stage-store.test.ts
 git commit -m "feat(frontend): store do palco 3D com clamp de passo e intensidade ociosa"
 ```
@@ -863,8 +896,19 @@ Expected: FAIL — módulo não encontrado.
 // frontend/src/hooks/use-stage-intent.ts
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useStageStore, type StageIntent } from "@/lib/stores/stage";
+
+/**
+ * `useLayoutEffect` no cliente, `useEffect` no servidor.
+ *
+ * O palco 3D não desmonta entre rotas, então a intenção precisa ser aplicada
+ * ANTES do paint — com `useEffect` puro o browser chega a pintar um frame com o
+ * HUD da rota anterior (semântica documentada do React, não acaso).
+ * `useLayoutEffect` sozinho emitiria aviso na pré-renderização do Next.
+ */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
  * Declara, a partir de uma rota, como ela quer o palco 3D.
@@ -877,7 +921,7 @@ export function useStageIntent(intent: StageIntent): void {
   const applyIntent = useStageStore((s) => s.applyIntent);
   const { specimen, hud, surface } = intent;
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     applyIntent({ specimen, hud, surface });
   }, [applyIntent, specimen, hud, surface]);
 }
@@ -903,7 +947,7 @@ e acrescentar uma linha explicando por quê (o layout não lê exports da págin
 - [ ] **Step 6: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/hooks/use-stage-intent.ts frontend/tests/hooks docs/superpowers/specs
 git commit -m "feat(frontend): useStageIntent + correcao do mecanismo no spec"
 ```
@@ -1017,7 +1061,7 @@ Expected: PASS, 3 testes.
 - [ ] **Step 5: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/components/stage frontend/tests/components/atmosphere.test.tsx
 git commit -m "feat(frontend): camada de atmosfera do palco (vinheta, granulado, scanline)"
 ```
@@ -1184,7 +1228,7 @@ Expected: `canvasMounts 2` — `viewport-3d` só morre na Task 18. Registrar.
 - [ ] **Step 7: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/components/stage frontend/src/components/viewer frontend/tests/components/field-stage.test.tsx
 git commit -m "feat(frontend): palco 3D persistente no layout, cena extraida do vtk-viewer"
 ```
@@ -1520,7 +1564,7 @@ Expected: PASS, 3 testes novos.
 - [ ] **Step 6: Gate e commit**
 
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/lib/view-transition.ts frontend/src/components frontend/src/app/globals.css frontend/tests/lib/view-transition.test.ts
 git commit -m "feat(frontend): view transitions com o palco como elemento compartilhado"
 ```
@@ -1570,11 +1614,14 @@ Passos, na ordem, para cada rota:
 10. **Botão primário:** qualquer ação primária da rota passa a `#000000` sobre
     teal (`bg-accent text-base`), nunca `#ffffff` — hoje é 2,2:1 e reprova AA
     (spec §3.5).
-11. **Verificação no navegador, obrigatória:** com o dev server em 3100, abrir a
-    rota em **1440, 1280, 1024 e 768 px**, confirmar em cada largura que
-    `document.querySelectorAll("canvas").length === 1` e que o palco tem
-    largura útil ≥ 560 px, checar `read_console_messages({onlyErrors:true})`
-    vazio, e arquivar um screenshot por largura.
+11. **NÃO suba servidor de desenvolvimento.** Descoberta da Task 8: vários
+    agentes rodando `next dev` sobre o mesmo `frontend/.next/cache` corrompem o
+    cache webpack uns dos outros e travam compilações por minutos
+    (`PackFileCacheStrategy ENOENT`). Na fase paralela, cada agente entrega
+    código + gate; **a verificação no navegador das 12 telas em 1440/1280/1024/768
+    é centralizada na Task 20**, feita uma vez, por um só processo. Se você achar
+    que precisa ver algo rodando, descreva no relatório o que gostaria de ter
+    verificado — eu verifico.
 
 **Aceite por rota:** para os arquivos da rota,
 `grep -c "style={{"` reduzido em ≥ 80% face ao valor inicial da tarefa;
@@ -1624,6 +1671,10 @@ retorna **um** caminho. Commit:
 `bc-panel.tsx`, `status-readout.tsx`, `run-controls.tsx`, `results-section.tsx`
 **Intenção:** `{ specimen: "current", hud: "minimal", surface: "glass-full" }`
 
+`/solver` também consome `VtkViewer` (`solver/page.tsx:2566`, via `dynamic`).
+Migre o consumo para o palco, mas **não remova o `<Canvas>` de `vtk-viewer.tsx`** —
+a Task 13 depende dele e roda em paralelo; a remoção é da Task 19.
+
 **Regra dura:** `persistResultsToLocalStorage` e a poda/evicção de quota
 (linhas ~315–467 do arquivo atual) **movem-se intactas** para o componente que
 as usa. Nenhuma reescrita, nenhuma "melhoria". Antes e depois da decomposição,
@@ -1644,7 +1695,10 @@ linhas. Commit: `refactor(frontend): decompoe o solver em cinco componentes`
 detalhe `{ specimen: "current", hud: "full", surface: "transparent" }`
 
 O detalhe deixa de montar viewer próprio: chama `setSimulation(id)` e
-`setTotalSteps(n)` na store e deixa o palco desenhar. O card de informação que
+`setTotalSteps(n)` na store e deixa o palco desenhar. **Não remova o `<Canvas>` de
+`vtk-viewer.tsx`** — a rota `/solver` (Task 12) também o consome
+(`solver/page.tsx:2566`), as duas tarefas rodam em paralelo, e a remoção é da
+Task 19. O card de informação que
 hoje **cobre o topo do modelo** vira etiqueta de instrumento no canto inferior
 esquerdo, com `GlassPanel` e largura máxima de 300 px.
 
@@ -1884,7 +1938,7 @@ export function resampleToPlate(
 
 - [ ] **Step 5: Gate e commit**
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add frontend/src/lib/resample.ts frontend/tests/lib/resample.test.ts
 git commit -m "feat(frontend): reamostragem do resultado real para a grade da chapa"
 ```
@@ -2127,7 +2181,7 @@ function t90(grid: { times: number[]; values: number[][] }): number {
   passo do trilho de tempo **e** o campo no palco 3D. Screenshot arquivado.
 - [ ] **Step 7: Gate e commit**
 ```bash
-cd frontend && npx vitest run && npx tsc --noEmit
+cd frontend && npx vitest run && npx tsc --noEmit && npx eslint src --max-warnings=9999
 git add -A frontend/src/components/analysis frontend/src/components/probe-chart frontend/tests
 git commit -m "feat(frontend): modo Sondas vira chapa espaco-tempo acoplada ao palco"
 ```
@@ -2160,7 +2214,21 @@ Delete `frontend/tests/components/viewport-3d.test.tsx`
 **Files:** nenhum novo; correções pontuais onde a verificação falhar.
 
 - [ ] **Step 1:** Com o dev server em 3100, para **cada uma das 12 telas** e em **1440, 1280, 1024 e 768 px**: screenshot; `document.querySelectorAll("canvas").length === 1`; palco com largura útil ≥ 560 px; `read_console_messages({onlyErrors:true})` vazio; sem barra de rolagem horizontal (`document.documentElement.scrollWidth <= innerWidth`).
+- [ ] **Step 1b:** `ChannelReadout` (`src/components/ui/hud.tsx`) hoje emite rótulo,
+  valor e unidade como `<span>` irmãos sem relação semântica — um leitor de tela
+  anuncia três textos soltos. Como todas as 12 rotas usam esse primitivo, agrupar
+  com `role="group"` + `aria-label` composto (`"<rótulo>: <valor> <unidade>"`) aqui
+  conserta o app inteiro de uma vez. Achado da revisão da Task 3, adiado de
+  propósito para não inflar aquela tarefa.
 - [ ] **Step 2:** Percorrer cada tela **só pelo teclado**: Tab visita espinha → telemetria → conteúdo → trilho de tempo; foco sempre visível; ⌘K abre e fecha; setas movem o trilho de tempo.
+- [ ] **Step 2b:** Medir o custo do `feTurbulence` da atmosfera com o painel
+  Performance do DevTools, gravando um **resize repetido** da janela e comparando o
+  tempo de Paint/Raster da camada do SVG. Só então decidir. Se for problema real, a
+  correção certa **não** é `viewBox` (tentamos: introduz grão anisotrópico em toda
+  tela não quadrada, porque `baseFrequency` vive em espaço de usuário) — é trocar o
+  filtro por um ruído em ladrilho pré-renderizado como `background-image` data-URI,
+  que é isotrópico e definitivamente barato. Se o custo não aparecer na medição,
+  não mexer.
 - [ ] **Step 3:** Medir contraste do texto HUD sobre a região mais clara do campo (amostrar o pixel, não estimar) — mínimo 4,5:1 no texto secundário.
 - [ ] **Step 4:** Corrigir o que falhar; recomeçar do passo 1 na tela corrigida.
 - [ ] **Step 5:** Commit `fix(frontend): correcoes de responsividade e acessibilidade da verificacao`
