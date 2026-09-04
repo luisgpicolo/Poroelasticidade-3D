@@ -1,6 +1,6 @@
 // frontend/tests/components/mode-surface.test.tsx
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
 import { ModeSurface } from "@/components/layout/mode-surface";
@@ -86,5 +86,111 @@ describe("ModeSurface", () => {
     expect(wrapper).not.toBeNull();
     expect(btn.closest(".pointer-events-auto")).not.toBeNull();
     expect(wrapper).toContainElement(btn.closest(".pointer-events-auto"));
+  });
+
+  it("glass-full não ganha controles de dock — quem tem três tamanhos é o dock", () => {
+    render(
+      <ModeSurface surface="glass-full" specimen="none">
+        <span>conteúdo</span>
+      </ModeSurface>,
+    );
+    expect(screen.queryByRole("button", { name: /fechar o painel/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /expandir o painel/i })).toBeNull();
+  });
+});
+
+/**
+ * O dock desenha SOBRE o campo 3D permanente — isso é o desenho do produto
+ * (DESIGN.md §1), não defeito. O defeito era não haver como sair de baixo dele
+ * nem como lê-lo inteiro: sem fechar e sem expandir, a janela flutuante parece
+ * quebrada. Estes testes prendem os três tamanhos e seus controles.
+ */
+describe("ModeSurface · dock com três tamanhos", () => {
+  const dock = (conteudo = "conteúdo da bancada") => (
+    <ModeSurface surface="glass-dock" specimen="current">
+      <span>{conteudo}</span>
+    </ModeSurface>
+  );
+
+  const btnFechar = () => screen.getByRole("button", { name: /fechar o painel/i });
+  const btnExpandir = () => screen.getByRole("button", { name: /expandir o painel/i });
+  const btnRestaurar = () => screen.getByRole("button", { name: /restaurar o painel/i });
+  const puxador = () => screen.getByRole("button", { name: /mostrar o painel/i });
+
+  it("os dois controles existem, são rotulados e têm alvo de 36px", () => {
+    render(dock());
+    for (const b of [btnFechar(), btnExpandir()]) {
+      expect(b).toHaveAttribute("aria-label");
+      expect(b).toHaveAttribute("aria-controls", "mode-surface-dock");
+      // 36px = `h-9 w-9`; o CSS não é processado no vitest (css: false), então
+      // a régua aqui é a classe que produz a medida.
+      expect(b.className).toMatch(/\bh-9\b/);
+      expect(b.className).toMatch(/\bw-9\b/);
+    }
+    expect(btnFechar()).toHaveAttribute("aria-expanded", "true");
+    expect(btnExpandir()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("fechar recolhe o painel e deixa uma alça — o painel não some sem volta", () => {
+    render(dock());
+    expect(screen.getByText("conteúdo da bancada")).toBeInTheDocument();
+
+    fireEvent.click(btnFechar());
+
+    expect(screen.queryByText("conteúdo da bancada")).toBeNull();
+    expect(puxador()).toHaveAttribute("aria-expanded", "false");
+    // Recolhido, o painel não está no DOM: `aria-controls` aqui seria uma
+    // referência quebrada, então o puxador se anuncia só pelo `aria-expanded`.
+    expect(puxador()).not.toHaveAttribute("aria-controls");
+    expect(puxador().className).toMatch(/\bh-9\b/);
+
+    fireEvent.click(puxador());
+    expect(screen.getByText("conteúdo da bancada")).toBeInTheDocument();
+  });
+
+  it("expandir troca a ancoragem de rodapé por área inteira, sem animar altura", () => {
+    render(dock());
+    const painel = document.getElementById("mode-surface-dock");
+    expect(painel).not.toBeNull();
+    expect(painel?.className).toMatch(/max-h-\[72vh\]/);
+    const involucroNormal = painel?.closest(".pointer-events-none");
+    expect(involucroNormal?.className).toMatch(/bottom-0/);
+
+    fireEvent.click(btnExpandir());
+
+    const expandido = document.getElementById("mode-surface-dock");
+    expect(expandido?.className).not.toMatch(/max-h-\[72vh\]/);
+    expect(expandido?.className).toMatch(/flex-1/);
+    expect(expandido?.closest(".pointer-events-none")?.className).toMatch(/inset-0/);
+    expect(btnRestaurar()).toHaveAttribute("aria-pressed", "true");
+    // Movimento só por opacity/transform (DESIGN.md §6.5): nada de height.
+    expect(expandido?.className).toMatch(/animate-\[slide-up_/);
+    expect(expandido?.className).not.toMatch(/transition-\[?(height|max-height)/);
+  });
+
+  it("Esc devolve o painel expandido ao tamanho normal", () => {
+    render(dock());
+    fireEvent.click(btnExpandir());
+    expect(document.getElementById("mode-surface-dock")?.className).toMatch(/flex-1/);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(document.getElementById("mode-surface-dock")?.className).toMatch(/max-h-\[72vh\]/);
+    expect(btnExpandir()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("Esc no tamanho normal não recolhe nada — esse Esc é da rota", () => {
+    render(dock());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByText("conteúdo da bancada")).toBeInTheDocument();
+    expect(btnFechar()).toBeInTheDocument();
+  });
+
+  it("recolhido, o invólucro segue deixando o clique chegar ao palco", () => {
+    render(dock());
+    fireEvent.click(btnFechar());
+    const alca = puxador();
+    expect(alca.closest(".pointer-events-none")).not.toBeNull();
+    expect(alca.className).toMatch(/pointer-events-auto/);
   });
 });
