@@ -57,4 +57,25 @@ describe("store do palco", () => {
     useStageStore.getState().setZExaggeration(0);
     expect(useStageStore.getState().zExaggeration).toBe(1);
   });
+
+  it("clamp trata os extremos não finitos pelo lado certo", () => {
+    const s = useStageStore.getState();
+    s.setTotalSteps(100);
+    s.setTimestep(Number.POSITIVE_INFINITY);
+    expect(useStageStore.getState().timestep).toBe(100);
+    s.setTimestep(Number.NEGATIVE_INFINITY);
+    expect(useStageStore.getState().timestep).toBe(0);
+    s.setTimestep(Number.NaN);
+    expect(useStageStore.getState().timestep).toBe(0);
+  });
+
+  it("a intensidade segue o corpo de prova, não o HUD", () => {
+    const s = useStageStore.getState();
+    // HUD cheio, sem corpo de prova: tem que ficar ocioso
+    s.applyIntent({ specimen: "none", hud: "full", surface: "transparent" });
+    expect(useStageStore.getState().intensity).toBeCloseTo(0.25);
+    // galeria conta como corpo de prova em cena: intensidade cheia
+    s.applyIntent({ specimen: "gallery", hud: "none", surface: "glass-full" });
+    expect(useStageStore.getState().intensity).toBe(1);
+  });
 });

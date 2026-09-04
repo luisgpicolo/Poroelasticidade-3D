@@ -28,7 +28,7 @@ export interface StageState extends StageIntent {
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
-  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : v > 0 ? hi : lo;
 
 const IDLE_INTENSITY = 0.25;
 
