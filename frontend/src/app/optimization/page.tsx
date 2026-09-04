@@ -32,9 +32,12 @@ import {
   Clock,
 } from "lucide-react";
 import { InstrumentTooltip } from "@/components/charts/instrument-tooltip";
-import { gridProps, axisProps, barCursor, crosshairCursor } from "@/components/charts/theme";
+import { gridProps, axisProps, barCursor, crosshairCursor, seriesColor } from "@/components/charts/theme";
 import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { MicroLabel } from "@/components/ui/hud";
+import { useStageIntent } from "@/hooks/use-stage-intent";
+import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -103,6 +106,12 @@ const PARAM_UNITS: Record<string, string> = {
   poisson_ratio: "",
 };
 
+/** Tom (borda/ícone/valor) por card de melhor solução — sempre um token semântico. */
+const TONE_TEXT: Record<"success" | "accent", string> = {
+  success: "text-success",
+  accent: "text-accent",
+};
+
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
@@ -134,28 +143,20 @@ function formatParam(name: string, value: number): string {
   return value.toFixed(4);
 }
 
-/** Legenda-gradiente horizontal gerada do MESMO interpolador Turbo. */
+/** Legenda-gradiente horizontal gerada do MESMO interpolador Turbo (Restrição 6: único colormap). */
 function TurboLegend({ maxTrial }: { maxTrial: number }) {
   const stops = Array.from({ length: 24 }, (_, i) => {
     const t = i / 23;
     return `${interpolateTurbo(t)} ${(t * 100).toFixed(0)}%`;
   }).join(", ");
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-      <span style={{ fontFamily: mono, fontSize: 10, color: "var(--text-tertiary)" }}>
-        trial 0
-      </span>
+    <div className="mt-2 flex items-center gap-2">
+      <span className="font-mono text-[10px] text-tertiary">trial 0</span>
       <div
-        style={{
-          width: 120,
-          height: 6,
-          borderRadius: 3,
-          background: `linear-gradient(90deg, ${stops})`,
-        }}
+        className="h-1.5 w-[120px] rounded-full"
+        style={{ background: `linear-gradient(90deg, ${stops})` }}
       />
-      <span style={{ fontFamily: mono, fontSize: 10, color: "var(--text-tertiary)" }}>
-        {maxTrial}
-      </span>
+      <span className="font-mono text-[10px] text-tertiary">{maxTrial}</span>
     </div>
   );
 }
@@ -175,7 +176,7 @@ function ParetoDiamond({ cx, cy }: DiamondProps) {
       fill="var(--accent-warm)"
       stroke="var(--accent-warm)"
       strokeWidth={1}
-      style={{ filter: "drop-shadow(0 0 4px rgba(251, 191, 36, 0.4))" }}
+      className="drop-shadow-[0_0_4px_rgba(251,191,36,0.4)]"
     />
   );
 }
@@ -186,21 +187,13 @@ function ParetoDiamond({ cx, cy }: DiamondProps) {
 
 function Card({
   children,
-  style,
+  className,
 }: {
   children: React.ReactNode;
-  style?: React.CSSProperties;
+  className?: string;
 }) {
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: 8,
-        padding: 20,
-        ...style,
-      }}
-    >
+    <div className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
       {children}
     </div>
   );
@@ -210,64 +203,32 @@ function CardTitle({
   icon: Icon,
   children,
 }: {
-  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        marginBottom: 16,
-      }}
-    >
-      <Icon size={15} style={{ color: "var(--accent-primary)" }} />
-      <h2
-        style={{
-          fontSize: 14,
-          fontWeight: 600,
-          color: "var(--text-primary)",
-          margin: 0,
-        }}
-      >
-        {children}
-      </h2>
+    <div className="mb-4 flex items-center gap-2">
+      <Icon size={15} className="text-accent" />
+      <h2 className="text-[14px] font-semibold text-primary">{children}</h2>
     </div>
   );
+}
+
+function CardHint({ children }: { children: React.ReactNode }) {
+  return <p className="mb-3 text-[11px] text-tertiary">{children}</p>;
 }
 
 function ProgressBar({ progress }: { progress: number }) {
   const pct = Math.min(100, Math.max(0, progress));
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <div
-        style={{
-          flex: 1,
-          height: 2,
-          backgroundColor: "var(--border-default)",
-          overflow: "hidden",
-        }}
-      >
+    <div className="flex items-center gap-2.5">
+      <div className="relative h-0.5 flex-1 overflow-hidden bg-default">
         <div
-          style={{
-            width: `${pct}%`,
-            height: "100%",
-            backgroundColor: "var(--status-running, #22d3ee)",
-            transition: "width 0.3s ease",
-          }}
+          className="absolute inset-y-0 left-0 w-full origin-left bg-running transition-transform duration-300 ease-out"
+          style={{ transform: `scaleX(${pct / 100})` }}
         />
       </div>
-      <span
-        style={{
-          fontFamily: mono,
-          fontSize: 11,
-          fontVariantNumeric: "tabular-nums",
-          color: "var(--text-secondary)",
-          minWidth: 44,
-          textAlign: "right",
-        }}
-      >
+      <span className="w-11 shrink-0 text-right font-mono text-[11px] text-secondary tabular-nums">
         {pct.toFixed(1)}%
       </span>
     </div>
@@ -277,75 +238,37 @@ function ProgressBar({ progress }: { progress: number }) {
 function BestSolutionCard({
   title,
   icon: Icon,
-  iconColor,
+  tone,
   label,
   value,
   params,
 }: {
   title: string;
-  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
-  iconColor: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  tone: "success" | "accent";
   label: string;
   value: number;
   params: Record<string, number>;
 }) {
   return (
     <Card>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          marginBottom: 14,
-        }}
-      >
-        <Icon size={16} style={{ color: iconColor }} />
-        <h3
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text-primary)",
-            margin: 0,
-          }}
-        >
-          {title}
-        </h3>
+      <div className="mb-3.5 flex items-center gap-2">
+        <Icon size={16} className={TONE_TEXT[tone]} />
+        <h3 className="text-[13px] font-semibold text-primary">{title}</h3>
       </div>
-      <div
-        style={{
-          fontSize: 11,
-          color: "var(--text-tertiary)",
-          textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          marginBottom: 4,
-        }}
-      >
-        {label}
+      <div className="mb-1">
+        <MicroLabel>{label}</MicroLabel>
       </div>
-      <div
-        style={{
-          fontSize: 22,
-          fontWeight: 700,
-          fontFamily: mono,
-          color: iconColor,
-          marginBottom: 14,
-        }}
-      >
+      <div className={cn("mb-3.5 font-mono text-[22px] font-bold tabular-nums", TONE_TEXT[tone])}>
         {formatSci(value)}
       </div>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "6px 16px",
-        }}
-      >
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
         {Object.entries(params != null && typeof params === "object" ? params : {}).map(([k, v]) => (
-          <div key={k} style={{ fontSize: 11, fontFamily: mono }}>
-            <span style={{ color: "var(--text-tertiary)" }}>
+          <div key={k} className="font-mono text-[11px]">
+            <span className="text-tertiary">
               {PARAM_LABELS[k]?.split(" (")[0] ?? k}:{" "}
             </span>
-            <span style={{ color: "var(--text-secondary)" }}>
+            <span className="text-secondary">
               {formatParam(k, typeof v === "number" ? v : 0)}
             </span>
           </div>
@@ -356,10 +279,22 @@ function BestSolutionCard({
 }
 
 /* ------------------------------------------------------------------ */
+/*  Table style helpers                                                */
+/* ------------------------------------------------------------------ */
+
+const thClass =
+  "whitespace-nowrap px-1.5 py-2 text-right text-[10px] font-semibold tracking-[0.05em] text-tertiary uppercase";
+const tdClass =
+  "whitespace-nowrap px-1.5 py-1.5 text-right text-secondary tabular-nums";
+const tdStateClass = cn(tdClass, "text-left");
+
+/* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
 
 export default function OptimizationPage() {
+  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
+
   const [status, setStatus] = useState<
     "idle" | "running" | "completed" | "error"
   >("idle");
@@ -525,67 +460,42 @@ export default function OptimizationPage() {
 
   return (
     <ErrorBoundary name="Optimization">
-    <div
-      style={{
-        backgroundColor: "var(--bg-base)",
-        minHeight: "100vh",
-        padding: "32px 36px",
-      }}
-    >
-      {/* Header */}
-      <div style={{ marginBottom: 28 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Target
-            size={22}
-            style={{ color: "var(--accent-primary, #2dd4bf)" }}
-          />
-          <h1
-            style={{
-              fontSize: 20,
-              fontWeight: 600,
-              color: "var(--text-primary)",
-              margin: 0,
-              lineHeight: 1.3,
-            }}
-          >
-            Otimização Multi-objetivo
-          </h1>
+      <div className="flex flex-col gap-5 p-5">
+        {/* Header */}
+        <div>
+          <div className="flex items-center gap-2.5">
+            <Target size={16} className="text-accent" />
+            <h1 className="text-[14px] font-semibold text-primary">
+              Otimização Multi-objetivo
+            </h1>
+          </div>
+          <p className="mt-1.5 max-w-[620px] text-[12px] text-tertiary">
+            Busca determinística (amostragem quasi-aleatória semeada) sobre o solver
+            analítico de Terzaghi, com ordenação não-dominada para a Frente de
+            Pareto. Objetivo 1: minimizar subsidência. Objetivo 2: maximizar tempo
+            de consolidação. (A otimização bayesiana/Optuna requer o backend Python.)
+          </p>
         </div>
-        <p
-          style={{
-            fontSize: 13,
-            color: "var(--text-tertiary)",
-            margin: "6px 0 0",
-            maxWidth: 700,
-          }}
-        >
-          Busca determinística (amostragem quasi-aleatória semeada) sobre o solver
-          analítico de Terzaghi, com ordenação não-dominada para a Frente de
-          Pareto. Objetivo 1: minimizar subsidência. Objetivo 2: maximizar tempo
-          de consolidação. (A otimização bayesiana/Optuna requer o backend Python.)
-        </p>
-      </div>
 
-      {/* Educational explainer */}
-      <div style={{ marginBottom: 20 }}>
+        {/* Educational explainer */}
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
           accentColor="var(--accent-primary, #2dd4bf)"
           detail={
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="flex flex-col gap-3">
               <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   Você quer encontrar a combinacao perfeita de parâmetros que minimize o deslocamento do reservatório ou o tempo de consolidação. Testar TODAS as combinacoes possiveis levaria anos. A otimização bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o próximo ponto a testar de forma estrategica, convergindo para o ótimo com muito menos tentativas.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Trials e Convergência" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   Cada trial é uma simulação com parâmetros diferentes. O gráfico de convergência mostra como o melhor resultado vai melhorando a cada trial. No início os trials são mais exploratórios (testando regiões desconhecidas), depois ficam mais focados (refinando a melhor região encontrada).
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #2dd4bf)">
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                <p className="text-[13px] leading-[1.6] text-secondary">
                   Quando há mais de um objetivo (ex: minimizar deslocamento E tempo), não existe uma única solução perfeita — existe um conjunto de soluções onde melhorar um objetivo piora o outro. Esse conjunto é a Frente de Pareto. Cada ponto na frente é &ldquo;ótimo&rdquo; no sentido de que nenhuma outra solução é melhor em TODOS os objetivos.
                 </p>
               </DrilldownSection>
@@ -593,717 +503,564 @@ export default function OptimizationPage() {
           }
         >
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 12px",
-              borderRadius: 6,
-              backgroundColor: expandedHelp ? "rgba(45, 212, 191, 0.06)" : "transparent",
-              transition: "background-color 0.15s",
-            }}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-3 py-2.5 transition-colors",
+              expandedHelp && "bg-accent/6"
+            )}
           >
-            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            <span className="text-[13px] text-secondary">
               O que é otimização bayesiana e como ler os resultados
             </span>
-            <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedHelp ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", marginLeft: "auto" }}>
+            <span
+              className={cn(
+                "ml-auto text-[10px] text-tertiary transition-transform duration-200",
+                expandedHelp && "rotate-180"
+              )}
+            >
               &#9660;
             </span>
           </div>
         </Drilldown>
-      </div>
 
-      {/* Run Optimization */}
-      <Card style={{ marginBottom: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 16,
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 600,
-                color: "var(--text-primary)",
-                marginBottom: 4,
-              }}
+        {/* Run Optimization */}
+        <Card>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="mb-1 text-[14px] font-semibold text-primary">
+                Executar Otimização
+              </div>
+              <div className="text-[12px] text-tertiary">
+                {status === "running"
+                  ? statusMsg || `Progresso: ${(progress ?? 0).toFixed(0)}%`
+                  : status === "completed"
+                    ? "Otimização concluida. Clique para re-executar."
+                    : status === "error"
+                      ? error ?? "Erro na otimização."
+                      : "200 amostras determinísticas sobre o solver analítico. Clique para executar."}
+              </div>
+            </div>
+
+            <Button
+              variant="primary"
+              onClick={handleRun}
+              disabled={status === "running"}
             >
-              Executar Otimização
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
+              {status === "running" ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Play size={14} />
+              )}
               {status === "running"
-                ? statusMsg || `Progresso: ${(progress ?? 0).toFixed(0)}%`
-                : status === "completed"
-                  ? "Otimização concluida. Clique para re-executar."
-                  : status === "error"
-                    ? error ?? "Erro na otimização."
-                    : "200 amostras determinísticas sobre o solver analítico. Clique para executar."}
+                ? "Executando..."
+                : "Executar Otimização"}
+            </Button>
+          </div>
+
+          {status === "running" && (
+            <div className="mt-3">
+              <ProgressBar progress={progress} />
             </div>
-          </div>
+          )}
 
-          <Button
-            variant="primary"
-            onClick={handleRun}
-            disabled={status === "running"}
-          >
-            {status === "running" ? (
-              <Loader2
-                size={14}
-                style={{ animation: "spin 1s linear infinite" }}
-              />
-            ) : (
-              <Play size={14} />
-            )}
-            {status === "running"
-              ? "Executando..."
-              : "Executar Otimização"}
-          </Button>
+          {status === "error" && (
+            <div className="mt-3 flex items-center gap-1.5 text-[12px] text-error">
+              <AlertCircle size={14} />
+              {error}
+            </div>
+          )}
+        </Card>
+
+        {/* Canais que requerem backend Python */}
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          <OfflineInstrument
+            resource="Otimização Bayesiana (BoTorch)"
+            message="A otimização bayesiana (BoTorch) requer o backend Python; indisponível nesta implantação."
+            alternative="busca determinística /api/v1/optimization"
+          />
+          <OfflineInstrument
+            resource="Otimização Evolutiva (NSGA-II)"
+            message="A otimização evolutiva (NSGA-II) requer o backend Python; indisponível nesta implantação."
+            alternative="busca determinística /api/v1/optimization"
+          />
         </div>
 
-        {status === "running" && (
-          <div style={{ marginTop: 12 }}>
-            <ProgressBar progress={progress} />
+        {/* Idle state */}
+        {status === "idle" && !results && (
+          <div className="py-16 text-center text-[14px] text-tertiary">
+            Nenhum resultado disponível. Execute a otimização para visualizar a
+            frente de Pareto.
           </div>
         )}
 
-        {status === "error" && (
-          <div
-            style={{
-              marginTop: 12,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              color: "var(--status-error, #f87171)",
-              fontSize: 12,
-            }}
-          >
-            <AlertCircle size={14} />
-            {error}
-          </div>
-        )}
-      </Card>
-
-      {/* Canais que requerem backend Python */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 20,
-          marginBottom: 20,
-        }}
-      >
-        <OfflineInstrument
-          resource="Otimização Bayesiana (BoTorch)"
-          message="A otimização bayesiana (BoTorch) requer o backend Python; indisponível nesta implantação."
-          alternative="busca determinística /api/v1/optimization"
-        />
-        <OfflineInstrument
-          resource="Otimização Evolutiva (NSGA-II)"
-          message="A otimização evolutiva (NSGA-II) requer o backend Python; indisponível nesta implantação."
-          alternative="busca determinística /api/v1/optimization"
-        />
-      </div>
-
-      {/* Idle state */}
-      {status === "idle" && !results && (
-        <div
-          style={{
-            textAlign: "center",
-            padding: "64px 0",
-            color: "var(--text-tertiary)",
-            fontSize: 14,
-          }}
-        >
-          Nenhum resultado disponível. Execute a otimização para visualizar a
-          frente de Pareto.
-        </div>
-      )}
-
-      {/* Results */}
-      {results && (
-        <>
-          {/* Row 1: Pareto Front + Convergence */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 20,
-              marginBottom: 20,
-            }}
-          >
-            {/* Pareto Front scatter */}
-            <Card>
-              <CardTitle icon={Target}>Frente de Pareto</CardTitle>
-              <p
-                style={{
-                  fontSize: 11,
-                  color: "var(--text-tertiary)",
-                  margin: "-8px 0 12px",
-                }}
-              >
-                Cada ponto é um trial. Pontos Pareto-ótimos destacados com borda
-                e tamanho maior.
-              </p>
-              <div className="chart-reveal" style={{ height: 320 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart
-                    margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
-                  >
-                    <CartesianGrid {...gridProps} />
-                    <XAxis
-                      type="number"
-                      dataKey="x"
-                      name="Deslocamento Max"
-                      domain={["dataMin", "dataMax"]}
-                      {...axisProps}
-                      label={{
-                        value: "Deslocamento Máx.",
-                        position: "insideBottom",
-                        offset: -10,
-                        style: {
-                          fill: "var(--text-tertiary)",
-                          fontSize: 11,
-                          fontFamily: mono,
-                        },
-                      }}
-                    />
-                    <YAxis
-                      type="number"
-                      dataKey="y"
-                      name="T. Consolidação"
-                      {...axisProps}
-                      label={{
-                        value: "T. Consolidação (s)",
-                        angle: -90,
-                        position: "insideLeft",
-                        offset: 10,
-                        style: {
-                          fill: "var(--text-tertiary)",
-                          fontSize: 11,
-                          fontFamily: mono,
-                        },
-                      }}
-                    />
-                    <ZAxis range={[36, 36]} />
-                    <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
-                    {/* Trials não-Pareto coloridos por recência */}
-                    <Scatter data={nonParetoData} name="Trials" isAnimationActive={false}>
-                      {nonParetoData.map((entry, index) => (
-                        <Cell
-                          key={index}
-                          fill={interpolateTurbo(entry.trial / maxTrial)}
-                          fillOpacity={0.6}
+        {/* Results */}
+        {results && (
+          <>
+            {/* Row 1: Pareto Front + Convergence */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              {/* Pareto Front scatter */}
+              <Card>
+                <CardTitle icon={Target}>Frente de Pareto</CardTitle>
+                <CardHint>
+                  Cada ponto é um trial. Pontos Pareto-ótimos destacados com borda
+                  e tamanho maior.
+                </CardHint>
+                <div className="chart-reveal h-[320px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart
+                      margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
+                    >
+                      <CartesianGrid {...gridProps} />
+                      <XAxis
+                        type="number"
+                        dataKey="x"
+                        name="Deslocamento Max"
+                        domain={["dataMin", "dataMax"]}
+                        {...axisProps}
+                        label={{
+                          value: "Deslocamento Máx.",
+                          position: "insideBottom",
+                          offset: -10,
+                          style: {
+                            fill: "var(--text-tertiary)",
+                            fontSize: 11,
+                            fontFamily: mono,
+                          },
+                        }}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        name="T. Consolidação"
+                        {...axisProps}
+                        label={{
+                          value: "T. Consolidação (s)",
+                          angle: -90,
+                          position: "insideLeft",
+                          offset: 10,
+                          style: {
+                            fill: "var(--text-tertiary)",
+                            fontSize: 11,
+                            fontFamily: mono,
+                          },
+                        }}
+                      />
+                      <ZAxis range={[36, 36]} />
+                      <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
+                      {/* Trials não-Pareto coloridos por recência (Turbo — único colormap) */}
+                      <Scatter data={nonParetoData} name="Trials" isAnimationActive={false}>
+                        {nonParetoData.map((entry, index) => (
+                          <Cell
+                            key={index}
+                            fill={interpolateTurbo(entry.trial / maxTrial)}
+                            fillOpacity={0.6}
+                          />
+                        ))}
+                      </Scatter>
+                      {/* Frente de Pareto: pontos losango âmbar ligados por linha teal tracejada */}
+                      <Scatter
+                        data={paretoData}
+                        name="Pareto"
+                        shape={<ParetoDiamond />}
+                        line={{ stroke: "var(--accent-primary)", strokeWidth: 1.5, strokeDasharray: "4 4" }}
+                        lineType="joint"
+                        isAnimationActive={false}
+                      />
+                      {bestMinPoint && (
+                        <ReferenceDot
+                          x={bestMinPoint.x}
+                          y={bestMinPoint.y}
+                          r={4}
+                          fill="var(--status-success)"
+                          stroke="var(--bg-base)"
+                          strokeWidth={1}
+                          label={{ value: "min desl.", position: "top", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
                         />
-                      ))}
-                    </Scatter>
-                    {/* Frente de Pareto: pontos losango âmbar ligados por linha teal tracejada */}
-                    <Scatter
-                      data={paretoData}
-                      name="Pareto"
-                      shape={<ParetoDiamond />}
-                      line={{ stroke: "var(--accent-primary)", strokeWidth: 1.5, strokeDasharray: "4 4" }}
-                      lineType="joint"
-                      isAnimationActive={false}
-                    />
-                    {bestMinPoint && (
-                      <ReferenceDot
-                        x={bestMinPoint.x}
-                        y={bestMinPoint.y}
-                        r={4}
-                        fill="var(--status-success)"
-                        stroke="var(--bg-base)"
-                        strokeWidth={1}
-                        label={{ value: "min desl.", position: "top", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                      )}
+                      {bestMaxPoint && (
+                        <ReferenceDot
+                          x={bestMaxPoint.x}
+                          y={bestMaxPoint.y}
+                          r={4}
+                          fill="var(--accent-primary)"
+                          stroke="var(--bg-base)"
+                          strokeWidth={1}
+                          label={{ value: "max consol.", position: "bottom", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                        />
+                      )}
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+                <TurboLegend maxTrial={maxTrial} />
+              </Card>
+
+              {/* Optimization History (convergence) */}
+              <Card>
+                <CardTitle icon={TrendingDown}>
+                  Histórico de Convergência
+                </CardTitle>
+                <CardHint>
+                  Melhor deslocamento encontrado ao longo dos trials.
+                </CardHint>
+                <div className="chart-reveal h-[320px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                      data={Array.isArray(results.optimization_history) ? results.optimization_history : []}
+                      margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
+                    >
+                      <CartesianGrid {...gridProps} />
+                      <XAxis
+                        dataKey="trial"
+                        {...axisProps}
+                        label={{
+                          value: "Trial",
+                          position: "insideBottom",
+                          offset: -10,
+                          style: {
+                            fill: "var(--text-tertiary)",
+                            fontSize: 11,
+                            fontFamily: mono,
+                          },
+                        }}
                       />
-                    )}
-                    {bestMaxPoint && (
-                      <ReferenceDot
-                        x={bestMaxPoint.x}
-                        y={bestMaxPoint.y}
-                        r={4}
-                        fill="var(--accent-primary)"
-                        stroke="var(--bg-base)"
-                        strokeWidth={1}
-                        label={{ value: "max consol.", position: "bottom", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                      <YAxis
+                        {...axisProps}
+                        label={{
+                          value: "Melhor Deslocamento",
+                          angle: -90,
+                          position: "insideLeft",
+                          offset: 10,
+                          style: {
+                            fill: "var(--text-tertiary)",
+                            fontSize: 11,
+                            fontFamily: mono,
+                          },
+                        }}
                       />
-                    )}
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-              <TurboLegend maxTrial={maxTrial} />
-            </Card>
+                      <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
+                      <Line
+                        type="stepAfter"
+                        dataKey="best_displacement"
+                        name="Melhor Deslocamento"
+                        stroke="var(--accent-primary)"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+            </div>
 
-            {/* Optimization History (convergence) */}
-            <Card>
-              <CardTitle icon={TrendingDown}>
-                Histórico de Convergência
-              </CardTitle>
-              <p
-                style={{
-                  fontSize: 11,
-                  color: "var(--text-tertiary)",
-                  margin: "-8px 0 12px",
-                }}
-              >
-                Melhor deslocamento encontrado ao longo dos trials.
-              </p>
-              <div className="chart-reveal" style={{ height: 320 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={Array.isArray(results.optimization_history) ? results.optimization_history : []}
-                    margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
-                  >
-                    <CartesianGrid {...gridProps} />
-                    <XAxis
-                      dataKey="trial"
-                      {...axisProps}
-                      label={{
-                        value: "Trial",
-                        position: "insideBottom",
-                        offset: -10,
-                        style: {
-                          fill: "var(--text-tertiary)",
-                          fontSize: 11,
-                          fontFamily: mono,
-                        },
-                      }}
-                    />
-                    <YAxis
-                      {...axisProps}
-                      label={{
-                        value: "Melhor Deslocamento",
-                        angle: -90,
-                        position: "insideLeft",
-                        offset: 10,
-                        style: {
-                          fill: "var(--text-tertiary)",
-                          fontSize: 11,
-                          fontFamily: mono,
-                        },
-                      }}
-                    />
-                    <Tooltip content={<InstrumentTooltip />} cursor={crosshairCursor} />
-                    <Line
-                      type="stepAfter"
-                      dataKey="best_displacement"
-                      name="Melhor Deslocamento"
-                      stroke="var(--accent-primary)"
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          </div>
+            {/* Row 2: Best Solutions cards */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              {results.best_min_displacement && (
+                <BestSolutionCard
+                  title="Min Subsidencia"
+                  icon={TrendingDown}
+                  tone="success"
+                  label="Deslocamento Maximo"
+                  value={results.best_min_displacement.value}
+                  params={results.best_min_displacement.params ?? {}}
+                />
+              )}
+              {results.best_max_consolidation && (
+                <BestSolutionCard
+                  title="Max Estabilidade"
+                  icon={Shield}
+                  tone="accent"
+                  label="Tempo de Consolidação (s)"
+                  value={results.best_max_consolidation.value}
+                  params={results.best_max_consolidation.params ?? {}}
+                />
+              )}
+            </div>
 
-          {/* Row 2: Best Solutions cards */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 20,
-              marginBottom: 20,
-            }}
-          >
-            {results.best_min_displacement && (
-            <BestSolutionCard
-              title="Min Subsidencia"
-              icon={TrendingDown}
-              iconColor="var(--status-success, #34d399)"
-              label="Deslocamento Maximo"
-              value={results.best_min_displacement.value}
-              params={results.best_min_displacement.params ?? {}}
-            />
-            )}
-            {results.best_max_consolidation && (
-            <BestSolutionCard
-              title="Max Estabilidade"
-              icon={Shield}
-              iconColor="#2dd4bf"
-              label="Tempo de Consolidação (s)"
-              value={results.best_max_consolidation.value}
-              params={results.best_max_consolidation.params ?? {}}
-            />
-            )}
-          </div>
+            {/* Row 3: Parameter Importance */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              <Card>
+                <CardTitle icon={BarChart3}>
+                  Importancia - Deslocamento
+                </CardTitle>
+                <div className="chart-reveal h-[220px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={importanceData("displacement")}
+                      layout="vertical"
+                      barCategoryGap="20%"
+                    >
+                      <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
+                      <XAxis type="number" domain={[0, 1]} {...axisProps} />
+                      <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                      <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
+                      <Bar
+                        dataKey="value"
+                        name="Importância"
+                        fill={seriesColor(0)}
+                        radius={[0, 3, 3, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
 
-          {/* Row 3: Parameter Importance */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 20,
-              marginBottom: 20,
-            }}
-          >
-            <Card>
-              <CardTitle icon={BarChart3}>
-                Importancia - Deslocamento
-              </CardTitle>
-              <div className="chart-reveal" style={{ height: 220 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={importanceData("displacement")}
-                    layout="vertical"
-                    barCategoryGap="20%"
-                  >
-                    <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                    <XAxis type="number" domain={[0, 1]} {...axisProps} />
-                    <YAxis type="category" dataKey="name" width={110} {...axisProps} />
-                    <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
-                    <Bar
-                      dataKey="value"
-                      name="Importância"
-                      fill="var(--accent-primary)"
-                      radius={[0, 3, 3, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
+              <Card>
+                <CardTitle icon={BarChart3}>
+                  Importancia - T. Consolidação
+                </CardTitle>
+                <div className="chart-reveal h-[220px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={importanceData("consolidation_time")}
+                      layout="vertical"
+                      barCategoryGap="20%"
+                    >
+                      <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
+                      <XAxis type="number" domain={[0, 1]} {...axisProps} />
+                      <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                      <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
+                      <Bar
+                        dataKey="value"
+                        name="Importância"
+                        fill={seriesColor(1)}
+                        radius={[0, 3, 3, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+            </div>
 
-            <Card>
-              <CardTitle icon={BarChart3}>
-                Importancia - T. Consolidação
-              </CardTitle>
-              <div className="chart-reveal" style={{ height: 220 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={importanceData("consolidation_time")}
-                    layout="vertical"
-                    barCategoryGap="20%"
-                  >
-                    <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                    <XAxis type="number" domain={[0, 1]} {...axisProps} />
-                    <YAxis type="category" dataKey="name" width={110} {...axisProps} />
-                    <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
-                    <Bar
-                      dataKey="value"
-                      name="Importância"
-                      fill="var(--status-success)"
-                      radius={[0, 3, 3, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          </div>
-
-          {/* Row 4: Summary metrics */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              gap: 20,
-              marginBottom: 20,
-            }}
-          >
-            <Card>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                <Hash size={12} style={{ color: "var(--text-tertiary)" }} />
-                <span style={{ fontSize: 10, fontWeight: 500, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                  Trials Executados
+            {/* Row 4: Summary metrics */}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+              <Card>
+                <div className="mb-1.5 flex items-center gap-1.5">
+                  <Hash size={12} className="text-tertiary" />
+                  <MicroLabel>Trials Executados</MicroLabel>
+                </div>
+                <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
+                  {results.n_trials ?? 0}
                 </span>
-              </div>
-              <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {results.n_trials ?? 0}
-              </span>
-            </Card>
-            <Card>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                <Target size={12} style={{ color: "var(--text-tertiary)" }} />
-                <span style={{ fontSize: 10, fontWeight: 500, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                  Solucoes Pareto
+              </Card>
+              <Card>
+                <div className="mb-1.5 flex items-center gap-1.5">
+                  <Target size={12} className="text-tertiary" />
+                  <MicroLabel>Solucoes Pareto</MicroLabel>
+                </div>
+                <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
+                  {(results.pareto_front ?? []).length}
                 </span>
-              </div>
-              <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {(results.pareto_front ?? []).length}
-              </span>
-            </Card>
-            <Card>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                <Clock size={12} style={{ color: "var(--text-tertiary)" }} />
-                <span style={{ fontSize: 10, fontWeight: 500, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                  Tempo Total
+              </Card>
+              <Card>
+                <div className="mb-1.5 flex items-center gap-1.5">
+                  <Clock size={12} className="text-tertiary" />
+                  <MicroLabel>Tempo Total</MicroLabel>
+                </div>
+                <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
+                  {(results.elapsed_seconds ?? 0).toFixed(1)}s
                 </span>
-              </div>
-              <span style={{ fontSize: 22, fontWeight: 600, fontFamily: mono, color: "var(--text-primary)" }}>
-                {(results.elapsed_seconds ?? 0).toFixed(1)}s
-              </span>
-            </Card>
-          </div>
+              </Card>
+            </div>
 
-          {/* Row 5: Trial History table */}
-          <Card>
-            <CardTitle icon={Hash}>Histórico de Trials</CardTitle>
-            <div style={{ overflowX: "auto" }}>
-              <table
-                style={{
-                  width: "100%",
-                  borderCollapse: "collapse",
-                  fontSize: 11,
-                  fontFamily: mono,
-                }}
-              >
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <th style={thStyle}>#</th>
-                    <th style={thStyle}>k (m^2)</th>
-                    <th style={thStyle}>E (Pa)</th>
-                    <th style={thStyle}>alpha</th>
-                    <th style={thStyle}>phi</th>
-                    <th style={thStyle}>nu</th>
-                    <th style={thStyle}>Deslocamento</th>
-                    <th style={thStyle}>T. Consol. (s)</th>
-                    <th style={{ ...thStyle, textAlign: "left" }}>Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedTrials.map((t) => {
-                    const isPareto = paretoSet.has(
-                      `${(t.displacement ?? 0).toFixed(8)}_${(t.consolidation_time ?? 0).toFixed(8)}`
-                    );
-                    const isBest = t.number === bestTrialNumber;
-                    return (
-                      <React.Fragment key={t.number}>
-                        <tr
-                          onClick={() =>
-                            setExpandedTrial(expandedTrial === t.number ? null : t.number)
-                          }
-                          style={{
-                            borderBottom: expandedTrial === t.number ? "none" : "1px solid var(--border-subtle)",
-                            backgroundColor: isPareto
-                              ? "rgba(45, 212, 191, 0.08)"
-                              : "transparent",
-                            cursor: "pointer",
-                            borderLeft: expandedTrial === t.number ? "2px solid var(--accent-warm)" : "2px solid transparent",
-                            transition: "border-color 0.15s, background-color 0.15s",
-                          }}
-                        >
-                          <td style={tdStyle}>{t.number}</td>
-                          <td style={tdStyle}>
-                            {formatParam("permeability", t.params?.permeability ?? 0)}
-                          </td>
-                          <td style={tdStyle}>
-                            {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
-                          </td>
-                          <td style={tdStyle}>
-                            {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
-                          </td>
-                          <td style={tdStyle}>
-                            {t.params?.porosity?.toFixed(4) ?? "--"}
-                          </td>
-                          <td style={tdStyle}>
-                            {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
-                          </td>
-                          <td style={tdStyle}>
-                            {formatSci(t.displacement)}
-                          </td>
-                          <td style={tdStyle}>
-                            {formatSci(t.consolidation_time)}
-                          </td>
-                          <td style={tdStateStyle}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                              <span
-                                style={{
-                                  color:
-                                    t.state === "COMPLETE"
-                                      ? "var(--status-success, #34d399)"
-                                      : "var(--status-error, #f87171)",
-                                  fontSize: 10,
-                                }}
-                              >
-                                {t.state === "COMPLETE" ? "OK" : "FAIL"}
-                              </span>
-                              <span style={{ fontSize: 10, color: "var(--text-tertiary)", transform: expandedTrial === t.number ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
-                                &#9660;
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                        {expandedTrial === t.number && (
-                          <tr>
-                            <td colSpan={9} style={{ padding: 0, borderBottom: "1px solid var(--border-subtle)" }}>
-                              <div
-                                style={{
-                                  borderLeft: "1px solid rgba(251, 191, 36, 0.2)",
-                                  marginLeft: 2,
-                                  paddingLeft: 16,
-                                  paddingTop: 8,
-                                  paddingBottom: 12,
-                                  animation: "drilldown-in 200ms ease both",
-                                }}
-                              >
-                                <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="var(--accent-warm)">
-                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                                    {/* Left: Parameters */}
-                                    <div>
-                                      <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
-                                        Parâmetros
-                                      </div>
-                                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                                        {Object.entries(t.params ?? {}).map(([k, v]) => (
-                                          <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, fontFamily: mono }}>
-                                            <span style={{ color: "var(--text-tertiary)" }}>{PARAM_LABELS[k] ?? k}</span>
-                                            <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>
-                                              {formatParam(k, typeof v === "number" ? v : 0)}
-                                              {PARAM_UNITS[k] ? ` ${PARAM_UNITS[k]}` : ""}
-                                            </span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-
-                                    {/* Right: Objectives & Status */}
-                                    <div>
-                                      <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-tertiary)", textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 8 }}>
-                                        Objetivos
-                                      </div>
-                                      <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontFamily: mono }}>
-                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                          <span style={{ color: "var(--text-tertiary)" }}>Deslocamento Max</span>
-                                          <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.displacement)}</span>
-                                        </div>
-                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                          <span style={{ color: "var(--text-tertiary)" }}>T. Consolidação</span>
-                                          <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{formatSci(t.consolidation_time)}</span>
-                                        </div>
-                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                          <span style={{ color: "var(--text-tertiary)" }}>Estado</span>
-                                          <span style={{ color: t.state === "COMPLETE" ? "var(--status-success, #34d399)" : "var(--status-error, #f87171)", fontWeight: 500 }}>
-                                            {t.state}
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      {/* Best / Pareto badges */}
-                                      <div style={{ marginTop: 10, display: "flex", gap: 6 }}>
-                                        {isBest && (
-                                          <span style={{
-                                            display: "inline-block",
-                                            fontSize: 10,
-                                            fontWeight: 600,
-                                            color: "var(--accent-warm)",
-                                            backgroundColor: "var(--accent-warm-subtle)",
-                                            border: "1px solid rgba(251, 191, 36, 0.3)",
-                                            borderRadius: 4,
-                                            padding: "2px 8px",
-                                          }}>
-                                            MELHOR TRIAL
-                                          </span>
-                                        )}
-                                        {isPareto && (
-                                          <span style={{
-                                            display: "inline-block",
-                                            fontSize: 10,
-                                            fontWeight: 600,
-                                            color: "var(--accent-primary, #2dd4bf)",
-                                            backgroundColor: "rgba(45, 212, 191, 0.12)",
-                                            border: "1px solid rgba(45, 212, 191, 0.3)",
-                                            borderRadius: 4,
-                                            padding: "2px 8px",
-                                          }}>
-                                            PARETO
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </DrilldownSection>
+            {/* Row 5: Trial History table */}
+            <Card>
+              <CardTitle icon={Hash}>Histórico de Trials</CardTitle>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse font-mono text-[11px]">
+                  <thead>
+                    <tr className="border-b border-subtle">
+                      <th className={thClass}>#</th>
+                      <th className={thClass}>k (m^2)</th>
+                      <th className={thClass}>E (Pa)</th>
+                      <th className={thClass}>alpha</th>
+                      <th className={thClass}>phi</th>
+                      <th className={thClass}>nu</th>
+                      <th className={thClass}>Deslocamento</th>
+                      <th className={thClass}>T. Consol. (s)</th>
+                      <th className={cn(thClass, "text-left")}>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedTrials.map((t) => {
+                      const isPareto = paretoSet.has(
+                        `${(t.displacement ?? 0).toFixed(8)}_${(t.consolidation_time ?? 0).toFixed(8)}`
+                      );
+                      const isBest = t.number === bestTrialNumber;
+                      const isExpanded = expandedTrial === t.number;
+                      return (
+                        <React.Fragment key={t.number}>
+                          <tr
+                            onClick={() =>
+                              setExpandedTrial(isExpanded ? null : t.number)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setExpandedTrial(isExpanded ? null : t.number);
+                              }
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={isExpanded}
+                            aria-label={`Trial ${t.number}, ${t.state === "COMPLETE" ? "concluído" : "falhou"}${isPareto ? ", Pareto-ótimo" : ""}${isBest ? ", melhor trial" : ""} — expandir detalhes`}
+                            className={cn(
+                              "cursor-pointer border-l-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
+                              isExpanded
+                                ? "border-b-0 border-l-accent-warm"
+                                : "border-b border-l-transparent border-b-subtle",
+                              isPareto ? "bg-accent-subtle" : "bg-transparent"
+                            )}
+                          >
+                            <td className={tdClass}>{t.number}</td>
+                            <td className={tdClass}>
+                              {formatParam("permeability", t.params?.permeability ?? 0)}
+                            </td>
+                            <td className={tdClass}>
+                              {formatParam("young_modulus", t.params?.young_modulus ?? 0)}
+                            </td>
+                            <td className={tdClass}>
+                              {t.params?.biot_coefficient?.toFixed(4) ?? "--"}
+                            </td>
+                            <td className={tdClass}>
+                              {t.params?.porosity?.toFixed(4) ?? "--"}
+                            </td>
+                            <td className={tdClass}>
+                              {t.params?.poisson_ratio?.toFixed(4) ?? "--"}
+                            </td>
+                            <td className={tdClass}>
+                              {formatSci(t.displacement)}
+                            </td>
+                            <td className={tdClass}>
+                              {formatSci(t.consolidation_time)}
+                            </td>
+                            <td className={tdStateClass}>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={cn(
+                                    "text-[10px]",
+                                    t.state === "COMPLETE" ? "text-success" : "text-error"
+                                  )}
+                                >
+                                  {t.state === "COMPLETE" ? "OK" : "FAIL"}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "text-[10px] text-tertiary transition-transform duration-200",
+                                    isExpanded && "rotate-180"
+                                  )}
+                                >
+                                  &#9660;
+                                </span>
                               </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          {isExpanded && (
+                            <tr>
+                              <td colSpan={9} className="border-b border-subtle p-0">
+                                <div className="animate-[drilldown-in_200ms_ease_both] border-l border-l-accent-warm/20 py-2 pt-2 pb-3 pl-4 ml-0.5">
+                                  <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="var(--accent-warm)">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                      {/* Left: Parameters */}
+                                      <div>
+                                        <div className="mb-2">
+                                          <MicroLabel>Parâmetros</MicroLabel>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                          {Object.entries(t.params ?? {}).map(([k, v]) => (
+                                            <div key={k} className="flex justify-between font-mono text-[11px]">
+                                              <span className="text-tertiary">{PARAM_LABELS[k] ?? k}</span>
+                                              <span className="font-medium text-primary">
+                                                {formatParam(k, typeof v === "number" ? v : 0)}
+                                                {PARAM_UNITS[k] ? ` ${PARAM_UNITS[k]}` : ""}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  marginTop: 12,
-                }}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setTrialPage(Math.max(0, trialPage - 1))}
-                  disabled={trialPage === 0}
-                >
-                  Anterior
-                </Button>
-                <span
-                  style={{
-                    fontSize: 11,
-                    color: "var(--text-tertiary)",
-                    fontFamily: mono,
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {trialPage + 1} / {totalPages}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setTrialPage(Math.min(totalPages - 1, trialPage + 1))
-                  }
-                  disabled={trialPage >= totalPages - 1}
-                >
-                  Próximo
-                </Button>
+                                      {/* Right: Objectives & Status */}
+                                      <div>
+                                        <div className="mb-2">
+                                          <MicroLabel>Objetivos</MicroLabel>
+                                        </div>
+                                        <div className="flex flex-col gap-1 font-mono text-[11px]">
+                                          <div className="flex justify-between">
+                                            <span className="text-tertiary">Deslocamento Max</span>
+                                            <span className="font-medium text-primary">{formatSci(t.displacement)}</span>
+                                          </div>
+                                          <div className="flex justify-between">
+                                            <span className="text-tertiary">T. Consolidação</span>
+                                            <span className="font-medium text-primary">{formatSci(t.consolidation_time)}</span>
+                                          </div>
+                                          <div className="flex justify-between">
+                                            <span className="text-tertiary">Estado</span>
+                                            <span
+                                              className={cn(
+                                                "font-medium",
+                                                t.state === "COMPLETE" ? "text-success" : "text-error"
+                                              )}
+                                            >
+                                              {t.state}
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        {/* Best / Pareto badges */}
+                                        <div className="mt-2.5 flex gap-1.5">
+                                          {isBest && (
+                                            <span className="inline-block rounded-sm border border-accent-warm/30 bg-accent-warm-subtle px-2 py-0.5 text-[10px] font-semibold text-accent-warm">
+                                              MELHOR TRIAL
+                                            </span>
+                                          )}
+                                          {isPareto && (
+                                            <span className="inline-block rounded-sm border border-accent/30 bg-accent-subtle px-2 py-0.5 text-[10px] font-semibold text-accent">
+                                              PARETO
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </DrilldownSection>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </Card>
-        </>
-      )}
 
-    </div>
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="mt-3 flex items-center justify-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setTrialPage(Math.max(0, trialPage - 1))}
+                    disabled={trialPage === 0}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="font-mono text-[11px] text-tertiary tabular-nums">
+                    {trialPage + 1} / {totalPages}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setTrialPage(Math.min(totalPages - 1, trialPage + 1))
+                    }
+                    disabled={trialPage >= totalPages - 1}
+                  >
+                    Próximo
+                  </Button>
+                </div>
+              )}
+            </Card>
+          </>
+        )}
+      </div>
     </ErrorBoundary>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/*  Table styles                                                       */
-/* ------------------------------------------------------------------ */
-
-const thStyle: React.CSSProperties = {
-  textAlign: "right",
-  padding: "8px 6px",
-  fontSize: 10,
-  fontWeight: 600,
-  color: "var(--text-tertiary)",
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  whiteSpace: "nowrap",
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: "6px 6px",
-  color: "var(--text-secondary)",
-  whiteSpace: "nowrap",
-  textAlign: "right",
-  fontVariantNumeric: "tabular-nums",
-};
-
-const tdStateStyle: React.CSSProperties = {
-  ...tdStyle,
-  textAlign: "left",
-};
