@@ -66,10 +66,14 @@ export const SPLAT_DECAY = 0.985;
 export const SPLAT_RADIUS_MAX = 0.05;
 
 /** Início do `smoothstep` do raio: abaixo disso o cursor não pinta nada. */
-export const SPLAT_RADIUS_EDGE_LOW = 0.1;
+// 0,1 → 0,05 e 1,0 → 0,8: medido com ponteiro REAL na malha de Volve
+// (1 UV = 861 px a 1440): a 280 px/s o raio ia a 69% do maximo; com este
+// par vai a 91%, e 200 px/s (movimento calmo) a 70%. O botao dominante e o
+// EDGE_HIGH, nao o LOW. Os valores do igloo (0,1/1,0) eram para o objeto deles.
+export const SPLAT_RADIUS_EDGE_LOW = 0.05;
 
 /** Fim do `smoothstep` do raio: daqui para cima o raio é o máximo. */
-export const SPLAT_RADIUS_EDGE_HIGH = 1.0;
+export const SPLAT_RADIUS_EDGE_HIGH = 0.8;
 
 /** Escala da textura de ruído que advecta a propagação (`tAdvect`). */
 export const SPLAT_ADVECT_SCALE = 3.0;

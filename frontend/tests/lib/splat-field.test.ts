@@ -242,8 +242,10 @@ describe("raio por velocidade", () => {
   });
 
   it("abaixo de 0,1 de velocidade não pinta nada — o smoothstep começa ali", () => {
-    expect(splatRadius(0.1)).toBe(0);
-    expect(splatRadius(0.09)).toBe(0);
+    // Portao recalibrado: abaixo de EDGE_LOW (0,05) nada; 0,09 ja pinta.
+    expect(splatRadius(0.05)).toBe(0);
+    expect(splatRadius(0.04)).toBe(0);
+    expect(splatRadius(0.09)).toBeGreaterThan(0);
     expect(splatRadius(0.55)).toBeGreaterThan(0);
     expect(splatRadius(0.55)).toBeLessThan(SPLAT_RADIUS_MAX);
   });

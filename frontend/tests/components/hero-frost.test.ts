@@ -54,6 +54,8 @@ import {
 import { BufferAttribute, BufferGeometry } from "three";
 
 import fixture from "../fixtures/splat-gpu.json";
+import { createHash } from "node:crypto";
+import { SPLAT_PROPAGATION_FRAGMENT } from "@/lib/glsl/splat.glsl";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    UV planar — a geometria não tem `uv`, e este agente não pode dar um a ela
@@ -492,5 +494,19 @@ describe("o shader do buffer concorda com a referência em CPU", () => {
     // geométrico do `max` alinhado à grade.
     expect(fixture.advectedDiffers).toBe(true);
     expect(fixture.advectedMaxDiff).toBeGreaterThan(1e-3);
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   D1 da revisão: o fixture de paridade GLSL×CPU foi gravado numa GPU real a
+   partir de UM texto de shader. Se alguém editar o fragmento, o fixture fica
+   obsoleto e o teste de paridade continuaria verde por acidente (a mutação
+   max→média no GLSL não moveu a paridade; quem a pegou foi um toContain).
+   Prender o hash do fragmento ao fixture fecha isso: shader mudou → regrave.
+   ═══════════════════════════════════════════════════════════════════════════ */
+describe("fixture de paridade preso ao texto do shader (D1)", () => {
+  it("o sha256 do fragmento é o mesmo que gerou o fixture", () => {
+    const h = createHash("sha256").update(SPLAT_PROPAGATION_FRAGMENT, "utf8").digest("hex");
+    expect(h).toBe((fixture as { fragmentSha256: string }).fragmentSha256);
   });
 });

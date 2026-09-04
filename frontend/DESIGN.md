@@ -264,6 +264,12 @@ token. Onze elementos já renderizaram 23% maiores que o pretendido com `tsc`,
   na GPU (desvio ≤ arredondamento float32). O efeito **escurece** parte do que
   toca — desloca luz, não a soma. Custo medido: +0,06 ms/quadro a 1080p.
   Com `prefers-reduced-motion`: sem propagação nem rastro, só o traço estático.
+  **Limitação conhecida — a parede vertical do sólido:** as UVs planares
+  vêm dos bounds em XZ, então na lateral 1 UV vale ~15.351 px (contra 861 na
+  horizontal): arrastar sobre a parede não pinta, e nenhuma constante corrige
+  — precisaria de UV por face. **Diferença deliberada do bundle:** o `max` do
+  igloo exclui o texel central (é o decaimento espacial deles); aqui ele
+  entra, porque na grade de CPU excluí-lo faz o rastro piscar em xadrez.
   **Calibração é o botão sensível:** o portão de velocidade do igloo foi
   ajustado para o objeto deles; aqui `SPLAT_RADIUS_EDGE_LOW`/
   `CURSOR_VELOCITY_GAIN` decidem se movimento humano normal já pinta.

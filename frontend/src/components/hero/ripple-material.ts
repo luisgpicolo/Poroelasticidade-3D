@@ -126,7 +126,11 @@ export const FROST_ADVECT_STRENGTH = 1;
  * 4,0 dá uma inclinação de ~0,8 no pico — visível como ondulação, longe de
  * virar a normal do avesso.
  */
-export const FROST_RIM_TILT = 4;
+// 4 → 6: a revisao viu a frente percorrer a malha (aba a 88 fps) mas a
+// refracao na superficie nao se separava do ruido das facetas no preto.
+// Amplitude da inclinacao da normal pelo rim; nao toca em cor (prova de
+// matiz vale para qualquer valor: a unica operacao de cor e c + lift*(1-c)).
+export const FROST_RIM_TILT = 6;
 
 /**
  * Ganho da inclinação de normal comandada pelo **valor** da mancha. Entra só
