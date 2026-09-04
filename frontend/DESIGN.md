@@ -1,82 +1,241 @@
 # DESIGN.md — Identidade visual do Poroelasticidade-3D
 
-> **Plano de execução premium:** `frontend/PREMIUM-REDESIGN-PLAN.md` contém a auditoria
-> completa (commit base `b062a12`) e o plano faseado que materializa este brief.
 > **Leia este arquivo antes de criar ou alterar QUALQUER interface.**
 > Ele existe para impedir a regressão ao "look default de IA" (indigo + Inter +
-> cards cinza). Toda decisão visual nova deve ser coerente com este brief.
+> cards cinza), e para que a arquitetura da Sala de Controle não seja desfeita
+> por engano na primeira tela nova.
+>
+> **Especificação que originou esta versão:**
+> `docs/superpowers/specs/2026-09-03-sala-de-controle-design.md`, materializada
+> pelo plano `docs/superpowers/plans/2026-09-03-sala-de-controle.md`.
+> `frontend/PREMIUM-REDESIGN-PLAN.md` é a auditoria anterior (commit base
+> `b062a12`), mantida como registro histórico — **está superada** por esta
+> versão em tudo que diz sobre arquitetura de páginas.
 
-## 1. Conceito: "Bancada de instrumentação científica"
+## 1. Conceito: "Sala de Controle"
 
-A interface é um **instrumento de medição**, não um site. Referências:
-painel do ParaView/Petrel, osciloscópios, cluster de instrumentos industriais,
-e o rigor tipográfico de ferramentas como o Blender. Fundo preto verdadeiro
-(AMOLED), dados em destaque, cromo discreto, leituras numéricas em mono.
+O app **não tem páginas**. Tem um campo tridimensional permanente e um cromo que
+flutua sobre ele.
+
+A interface é um **instrumento de medição**, não um site. Referências: painel do
+ParaView/Petrel, osciloscópios, cluster de instrumentos industriais, e o rigor
+tipográfico do Blender. Fundo preto verdadeiro (AMOLED), dados em destaque,
+cromo discreto, leituras numéricas em mono.
+
+O que mudou em relação à versão anterior deste documento — que descrevia uma
+"bancada" feita de páginas com cabeçalho, contêiner e cards:
+
+| Antes | Agora |
+|---|---|
+| Cada rota desenhava seu fundo, título e contêiner | O `ModeSurface` desenha; a rota só entrega conteúdo |
+| Cada rota montava o próprio `<Canvas>` | **Um** `<Canvas>` no layout raiz, que nunca desmonta |
+| Navegar destruía e recriava a cena 3D | Navegar muda o que o palco mostra, não o palco |
+| A rota mandava na tela | A rota **declara uma intenção**; o cromo decide |
+
+### O palco é o chão
+
+`components/stage/field-stage.tsx` monta o único `<Canvas>` do produto, dentro de
+`components/layout/control-room.tsx`, no layout raiz. Ele sobrevive a toda
+navegação. Isso é o que permite a câmera manter o enquadramento entre rotas e a
+malha não recarregar a cada clique — e é o que impõe as regras da seção 6.
+
+### A rota declara, não desenha
+
+Toda rota chama, no topo do componente:
+
+```tsx
+useStageIntent({ specimen, hud, surface });
+```
+
+| Eixo | Valores | Significado |
+|---|---|---|
+| `specimen` | `none` · `current` · `gallery` | o que o palco mostra |
+| `hud` | `none` · `minimal` · `full` | quanta leitura flutua sobre o campo |
+| `surface` | `transparent` · `glass-dock` · `glass-full` | quanto do campo o conteúdo cobre |
+
+Intenções em vigor:
+
+| Rota | specimen | hud | surface |
+|---|---|---|---|
+| `/` | `none` | `none` | `transparent` |
+| `/simulations/[id]` | `current` | `full` | `transparent` |
+| `/dashboard` `/analytics` `/experiments` `/optimization` `/sensitivity` `/surrogate` `/timeseries` | `current` | `minimal` | `glass-dock` |
+| `/simulations` | `gallery` | `minimal` | `glass-full` |
+| `/solver` | `current` | `minimal` | `glass-full` |
+| `/settings` | `none` | `none` | `glass-full` |
+
+`useStageIntent` usa **efeito de layout isomórfico**, não `useEffect`. Com
+`useEffect` a intenção só se aplicaria depois da pintura, e a rota nova exibiria
+por um quadro o HUD da rota anterior. Isso é semântica do React, não um acaso de
+temporização: não troque de volta.
+
+### Ponteiro: o invólucro do cromo é transparente por padrão
+
+`control-room.tsx` envolve o cromo num `absolute inset-0` com
+`pointer-events-none`, e **cada peça recupera o ponteiro** com
+`pointer-events-auto`. Sem isso o invólucro cobre a tela inteira e rouba todo
+clique do `<canvas>` — inclusive nas áreas vazias onde nada é desenhado.
+
+Consequência que já custou uma regressão: uma rota `surface: "transparent"` não
+ganha invólucro nenhum e **herda o `pointer-events-none`**. Se você criar uma
+rota transparente, garanta que o conteúdo dela recupera o ponteiro — e que as
+áreas vazias continuam deixando o clique passar para o campo.
 
 ## 2. Paleta (tokens em `src/app/globals.css` — fonte única da verdade)
 
 | Papel | Token | Valor | Uso |
 |---|---|---|---|
-| Base | `--bg-base` | `#000000` | Preto AMOLED verdadeiro (decisão deliberada — não mudar) |
+| Base | `--bg-base` | `#000000` | Preto AMOLED verdadeiro (deliberado — não mudar) |
 | **Acento primário** | `--accent-primary` | `#2dd4bf` (teal) | Ações, seleção, foco. *Identidade: fluido na rocha* |
 | Acento quente | `--accent-warm` | `#fbbf24` (âmbar) | Cargas, destaques físicos (setas de compressão 3D) |
-| Em execução | `--status-running` | `#22d3ee` (ciano) | Spinners/estados ativos |
+| Em execução | `--status-running` | `#22d3ee` (ciano) | Estados ativos |
 | Sucesso / Aviso / Erro | tokens de status | verde / âmbar / vermelho | Semântica fixa |
 
-**Proibido:** indigo/violeta `#6366f1`/`#5b5bd6` (era o default de IA), gradientes
-arco-íris em dados, cores fora dos tokens.
+**Proibido:** `#6366f1` `#5b5bd6` `#3e63dd` `#8b5cf6` `#8b8bf5` `#3b82f6`
+(indigo/violeta/azul — o default de IA), gradientes arco-íris em dados, cores
+fora dos tokens.
 
-**Exceção de SÉRIE DE DADOS (segunda e última permitida fora dos tokens):** gráficos
-estáticos e de vídeo que precisem de mais de duas séries usam, como terceira e quarta
-cores, rosa `#f472b6` e zinco `#e4e4e7`. Motivo: três benchmarks (Terzaghi/Mandel/Cryer)
-e quatro perfis de `Tv` não cabem em teal + âmbar sem perder discriminabilidade, e
-dessaturar o teal produziria duas séries quase idênticas. Vale **só para séries de
-gráfico** — nunca para cromo, componentes ou destaque de marca. Fonte única:
-`SERIES` em `video/scripts/estilo_video.py`; registro em `video/roteiro.md`.
+Proibido **em qualquer notação**: `rgba(59,130,246,0.15)` é o mesmo `#3b82f6`
+escrito por extenso, e escapou do detector de dívida por meses porque ele só
+olhava hex. O `scripts/debt-report.mjs` agora cobre as duas formas.
+
+**Fallback de variável é código, e conta.** `var(--accent-primary, #3b82f6)`
+carrega a cor proibida ainda que ela nunca pinte. Os tokens desta tabela estão
+todos definidos no `:root`, então o fallback é inalcançável — **escreva
+`var(--accent-primary)` e pronto**.
+
+**Exceção de SÉRIE DE DADOS (segunda e última permitida fora dos tokens):**
+gráficos estáticos e de vídeo que precisem de mais de duas séries usam, como
+terceira e quarta cores, rosa `#f472b6` e zinco `#e4e4e7`. Motivo: três
+benchmarks (Terzaghi/Mandel/Cryer) e quatro perfis de `Tv` não cabem em teal +
+âmbar sem perder discriminabilidade, e dessaturar o teal produziria duas séries
+quase idênticas. Vale **só para séries de gráfico** — nunca para cromo,
+componentes ou destaque de marca. Fonte única: `SERIES` em
+`video/scripts/estilo_video.py`; registro em `video/roteiro.md`.
 
 ## 3. Tipografia (via `next/font` em `layout.tsx`)
 
 - **Space Grotesk** (`--font-sans`) — UI, títulos. Voz técnico-geométrica.
 - **JetBrains Mono** (`--font-mono`) — TODA leitura numérica, logs, unidades,
   coordenadas, badges de BC. Números tabulares globais (`tabular-nums`).
-- Nunca usar Inter/system como identidade. Hierarquia por peso e tamanho
-  (12/13 px corpo denso, 10-11 px apenas para metadados com `--text-tertiary`).
+- Nunca Inter/system como identidade. Hierarquia por peso e tamanho.
+
+**Armadilha medida, e a única forma correta de usar os tamanhos.** Os tokens
+`--text-*` moram no `:root`, **não** no `@theme`. Logo `text-base` do Tailwind
+aplica o default dele (1rem = 16 px) para o tamanho, e só a **cor** vem do
+token. Onze elementos já renderizaram 23% maiores que o pretendido com `tsc`,
+`eslint` e testes todos verdes — nenhum gate pega isso.
+
+```
+❌ className="text-base"                         → 16px
+✅ className="text-[length:var(--text-base)]"    → 13px
+```
 
 ## 4. Visualização científica
 
-- **Colormap: Turbo** (`d3-scale-chromatic`, LUT em `vtk-viewer.tsx`).
-  Alternativa aceitável: viridis. **Rainbow/jet é proibido** (não-uniforme
-  perceptualmente). A legenda DEVE ser gerada do mesmo interpolador do mesh.
-- Viewer 3D: faces de BC usam teal (drenado) e vermelho (engastado); setas de
+- **Colormap: Turbo** (`d3-scale-chromatic`), e só ele. Rainbow/jet é proibido
+  (não é perceptualmente uniforme). A legenda **tem de ser gerada do mesmo
+  interpolador** do mesh ou da chapa — nunca de um gradiente CSS escrito à mão,
+  que mentiria sobre o mapeamento.
+- **Chapa espaço-tempo** (`components/analysis/space-time-plate.tsx`) é o painel
+  de análise: colunas = passos de tempo, linhas = profundidade (topo em cima),
+  cor = campo em Turbo. Cursor vertical no passo corrente, fatia lateral com o
+  perfil do instante, barra de cor rotulada nos extremos **brutos** (unidade
+  real, não normalizada).
+- Viewer 3D: faces de BC em teal (drenado) e vermelho (engastado); setas de
   carga em âmbar. Exagero vertical sempre rotulado "(visual)".
 - **Exceção cartesiana (única permitida fora dos tokens):** a tríade de eixos
-  X/Y/Z do gizmo de orientação e dos rótulos de eixo usa vermelho/verde/azul
-  (`#e5484d`/`#4ade80`/`#60a5fa`) — convenção universal de visualização
-  científica (ParaView, Blender). São literais porque vão para materiais WebGL,
+  X/Y/Z usa vermelho/verde/azul (`#e5484d`/`#4ade80`/`#60a5fa`) — convenção
+  universal (ParaView, Blender). São literais porque vão para materiais WebGL,
   que não resolvem `var(--...)`. Fonte única: `AXIS_TRIAD` em `vtk-viewer.tsx`.
-  Não usar esses valores em cromo/dados/UI — apenas na semântica de eixos 3D.
+  Não usar esses valores em cromo, dados ou UI.
 
-## 5. Regras de implementação
+## 5. Dado honesto — a restrição que não se negocia
 
-1. **Tokens, sempre.** Nenhuma cor/raio/espacamento hardcoded em componente
-   novo — use `var(--...)`. Fallbacks inline devem usar o MESMO valor do token.
-2. **Sem `style={{}}` em código novo** quando houver alternativa — preferir
-   Tailwind (já instalado, v4) e classes; hover/focus em **CSS**
-   (`:hover`/`:focus-visible`), nunca `onMouseEnter` para estilo.
-3. **Primitivos antes de páginas**: botões/inputs/cards novos nascem em
-   `src/components/ui/` com variantes (clsx/tailwind-merge), e as páginas compõem.
-4. **PT-BR com acentuação correta** em todo texto de UI (já auditado — não
-   introduzir strings sem acento). Termos técnicos consagrados podem ficar em
-   inglês (solver, surrogate, speedup).
-5. **Estados obrigatórios** em qualquer tela de dados: loading, vazio, erro —
-   com a mesma linguagem visual (não inventar variações).
-6. **Movimento**: framer-motion já instalado; microinterações ≤200 ms,
-   easing padrão dos tokens; respeitar `prefers-reduced-motion`.
+Cor e tipografia de instrumento são convincentes por natureza: uma célula
+pintada ou um número em mono tabular **parecem medição**. Por isso:
 
-## 6. Dívidas conhecidas (roadmap de migração)
+1. **Zero número, série ou sparkline inventado.** Sem `Math.random()` em caminho
+   de dado, em lugar nenhum.
+2. **Ausência de dado é travessão `—`, nunca zero.** `0` afirma "medi e deu
+   zero", que é coisa diferente de "não sei". Um contador que cai para `0`
+   quando a API falha está mentindo com a mesma tipografia de um número real.
+3. **`--` (dois hifens) não é travessão.** Alinha diferente em fonte tabular e
+   não lê como ausência para leitor de tela. Use `—`.
+4. **Lista vazia é medição legítima** e continua desenhando `0`. Separe os dois
+   casos: falha de rede → `—`; resposta dizendo "nenhum" → `0`.
+5. **`NaN` na grade da chapa é ausência**, e a célula **não recebe cor do
+   Turbo** — sai hachurada. `interpolateTurbo(NaN)` devolve lixo, e pintar lixo
+   com cara de medição é o pior caso desta seção.
+6. Toda tela de dados tem os três estados: carregando, vazio **desenhado**, e
+   erro com `OfflineInstrument`.
 
-- ~1.250 `style={{}}` inline herdados → migrar por página para Tailwind/primitivos.
-- `solver/page.tsx` (~2.300 linhas) → quebrar em componentes.
-- `src/modules/*` é implementação paralela duplicada → consolidar e remover.
-- Grids fixos `1fr 1fr` → responsividade <1280px.
-- A11y: aria/teclado nos controles custom (selects/sliders/timeline).
+## 6. Regras de implementação
+
+1. **Tokens, sempre.** Nenhuma cor, raio ou espaçamento hardcoded em código
+   novo.
+2. **Sem `style={{}}` em código novo** quando houver alternativa — Tailwind
+   (v4) e primitivos. Hover/focus/active em **CSS**
+   (`:hover`/`:focus-visible`/`:active`), nunca `onMouseEnter` para estilo.
+3. **Primitivos antes de páginas.** `components/ui/` tem `MicroLabel`,
+   `HudText`, `ChannelReadout`, `GlassPanel`, `OfflineInstrument`,
+   `AnimatedValue`, `Button`, `StatusDot`. Componha; não recrie.
+4. **PT-BR com acentuação correta** em toda UI e em todo comentário e mensagem
+   de commit. Termos consagrados em inglês são aceitos: solver, surrogate,
+   speedup, benchmark, e os nomes de campo Displacement / Pressure / Von Mises.
+5. **Movimento: só `opacity` e `transform`.** Não anime `clip-path`, `height`,
+   `width`, nem atributo SVG bruto — inclusive por biblioteca: o Recharts anima
+   `height`/`y` em atributo, então `isAnimationActive={false}` é obrigatório.
+   Respeitar `prefers-reduced-motion`.
+6. **Botão primário: preto sobre teal** (`bg-accent text-base`), nunca branco
+   sobre teal. Alvo ≥ 44 px.
+7. **O `@layer base` do reset é estrutural.** O reset `* { margin:0; padding:0 }`
+   **tem** de ficar dentro de `@layer base`. Fora de camada ele vence todo
+   utilitário de espaçamento do Tailwind na cascata, e `p-4` passa a valer
+   `padding: 0px` em silêncio, com os testes verdes — porque eles verificam
+   `className`, não estilo computado. Já aconteceu; há teste de regressão em
+   `tests/lib/tokens.test.ts`.
+
+## 7. Regras do palco permanente
+
+O `<Canvas>` nunca desmonta. Isso troca uma classe de problema por outra, e as
+novas são silenciosas:
+
+1. **Descarte é sua responsabilidade.** Geometrias, materiais e atributos do
+   three.js não são coletados pelo GC. Antes, desmontar o canvas a cada rota
+   chamava `forceContextLoss()` e limpava tudo; agora **nada limpa sozinho**.
+   Um vazamento aqui deixou de durar o tempo da rota e passa a durar o tempo da
+   aba. Atenção especial a `<primitive>`: o React Three Fiber **nunca** o
+   descarta.
+2. **Uma falha no palco não pode derrubar o app.** O `FieldStage` mora no layout
+   raiz: sem fronteira de erro própria, um `TypeError` dentro dele sobe até a
+   fronteira da aplicação e leva junto a espinha e o trilho de tempo — a tela
+   inteira vira fallback, sem como navegar para fora.
+3. **Valide a malha antes de indexá-la.** Um `poro3d_mesh_<id>` truncado por
+   cota do localStorage tem `vertices` e não tem `fields`.
+4. **Falha de carga precisa aparecer.** Uma malha que responde 500 desenha uma
+   grade vazia indistinguível de "nenhuma simulação selecionada". Consuma o
+   `error` do `useStageMesh`, não só o `meshData`.
+
+## 8. Dívidas conhecidas
+
+Números medidos por `npm run debt` (o script é a fonte, não esta tabela).
+
+- `style={{}}` inline herdados: **374**, contra ~1.250 no início. O grosso do
+  que resta está em componentes compartilhados que nunca entraram no escopo de
+  uma rota (`vtk-viewer`, `property-editor`, seletores de fluido e rocha).
+- `hardcodedHex`: **284** — cores literais que ainda não viraram token. Nenhuma
+  delas está na lista de proibidas (`forbiddenHex: 0`).
+- `solver/page.tsx` continua grande; a poda de quota do localStorage mudou de
+  arquivo mas não de forma.
+- **A11y — `role="button"` em `<tr>`** (`analytics`, `surrogate`,
+  `optimization`): as linhas expansíveis têm `tabIndex`, `aria-expanded`,
+  rótulo descritivo, `onKeyDown` com Enter e Espaço, e foco visível — não há
+  armadilha de teclado. O defeito é semântico: `role="button"` **substitui** o
+  `role="row"`, e o leitor de tela perde a linha no modo de navegação por
+  tabela. Consertar direito é reestruturar as três tabelas (botão dentro da
+  célula, linha preservada), não trocar um atributo.
+- **A11y — o campo 3D é só-mouse.** O R3F não põe `tabIndex` no canvas e o
+  `keyEvents` do `OrbitControls` é `false` por padrão. O conteúdo principal do
+  produto não é alcançável por teclado, e o HUD não expõe valor em texto
+  equivalente.
