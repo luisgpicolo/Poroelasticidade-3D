@@ -141,8 +141,8 @@ function PropertySliderRow({ meta, range, currentValue, defaultValue, onChange }
               lineHeight: 1,
               padding: '2px 5px',
               borderRadius: '3px',
-              backgroundColor: 'var(--accent-subtle, rgba(59,130,246,0.15))',
-              color: 'var(--accent-primary, #3b82f6)',
+              backgroundColor: 'var(--accent-subtle)',
+              color: 'var(--accent-primary)',
               fontWeight: 500,
               letterSpacing: '0.02em',
             }}
@@ -175,7 +175,7 @@ function PropertySliderRow({ meta, range, currentValue, defaultValue, onChange }
               width: `${Math.min(Math.max(fillPercent, 0), 100)}%`,
               height: '3px',
               borderRadius: '1.5px',
-              backgroundColor: 'var(--accent-primary, #3b82f6)',
+              backgroundColor: 'var(--accent-primary)',
               opacity: 0.5,
             }}
           />
@@ -347,7 +347,7 @@ const SLIDER_THUMB_CSS = `
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--accent-primary, #3b82f6);
+    background: var(--accent-primary);
     border: none;
     cursor: pointer;
     position: relative;
@@ -357,7 +357,7 @@ const SLIDER_THUMB_CSS = `
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: var(--accent-primary, #3b82f6);
+    background: var(--accent-primary);
     border: none;
     cursor: pointer;
   }

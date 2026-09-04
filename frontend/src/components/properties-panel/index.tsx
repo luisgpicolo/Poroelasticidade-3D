@@ -18,11 +18,16 @@ interface PropertiesPanelProps {
 
 /* ─── Constants ──────────────────────────────────────────────────── */
 
+/* Tokens do tema, nunca hex cru: o azul que estava em "running" pertence à
+   lista de cores proibidas do projeto, e os outros três divergiam da paleta.
+   Mantida a distinção original entre "pending" (âmbar) e "running" (ciano) —
+   o design system usa o mesmo ciano nos dois, e colapsá-los perderia
+   informação na lista de simulações. */
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#f59e0b',
-  running: '#3b82f6',
-  completed: '#22c55e',
-  failed: '#ef4444',
+  pending: 'var(--status-warning)',
+  running: 'var(--status-running)',
+  completed: 'var(--status-success)',
+  failed: 'var(--status-error)',
 };
 
 /* ─── Formatters ─────────────────────────────────────────────────── */

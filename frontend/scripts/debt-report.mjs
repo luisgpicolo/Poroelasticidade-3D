@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
-const FORBIDDEN = /#(6366f1|5b5bd6|3e63dd|8b5cf6|8b8bf5|3b82f6)\b/gi;
+// As mesmas cores em hex E em rgb()/rgba(). A forma rgba escapou desta rede
+// uma vez: `rgba(59,130,246,0.15)` é o #3b82f6 proibido escrito por extenso,
+// e passou despercebido porque o detector só olhava hex.
+const FORBIDDEN =
+  /#(6366f1|5b5bd6|3e63dd|8b5cf6|8b8bf5|3b82f6)\b|rgba?\(\s*(?:99\s*,\s*102\s*,\s*241|91\s*,\s*91\s*,\s*214|62\s*,\s*99\s*,\s*221|139\s*,\s*92\s*,\s*246|139\s*,\s*139\s*,\s*245|59\s*,\s*130\s*,\s*246)\s*[,)]/gi;
 
 function walk(dir, acc = []) {
   for (const name of readdirSync(dir)) {
