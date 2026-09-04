@@ -457,7 +457,7 @@ export default function SimulationViewerPage() {
     return (
       <div className="relative h-full w-full">
         <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
-        <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+        <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
           <GlassPanel className="flex flex-col items-center gap-3 px-6 py-5">
             <Spinner size={40} />
             <span className="text-[length:var(--text-base)] text-tertiary">Carregando simulação…</span>
@@ -485,7 +485,7 @@ export default function SimulationViewerPage() {
     return (
       <div className="relative h-full w-full">
         <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
-        <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+        <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
           <GlassPanel className="max-w-[560px] p-5">
             <OfflineInstrument
               resource="Simulação"
@@ -534,7 +534,7 @@ export default function SimulationViewerPage() {
     <ErrorBoundary name="Simulation Viewer">
       <div className="relative h-full w-full">
         {/* ======== COLUNA ESQUERDA: elemento FEM + árvore ======== */}
-        <div className="absolute top-4 left-4 z-20 flex max-h-[55%] flex-col items-start gap-3">
+        <div className="pointer-events-auto absolute top-4 left-4 z-20 flex max-h-[55%] flex-col items-start gap-3">
           <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
           {leftPanelOpen ? (
             <GlassPanel className="flex min-h-0 w-[168px] flex-1 flex-col overflow-hidden xl:w-[220px]">
@@ -558,7 +558,7 @@ export default function SimulationViewerPage() {
         </div>
 
         {/* ======== COLUNA DIREITA: propriedades + sondas ======== */}
-        <div className="absolute top-4 right-4 z-20 flex max-h-[70%] flex-col items-end gap-3">
+        <div className="pointer-events-auto absolute top-4 right-4 z-20 flex max-h-[70%] flex-col items-end gap-3">
           {rightPanelOpen ? (
             <GlassPanel className="flex min-h-0 w-[200px] flex-1 flex-col overflow-hidden xl:w-[260px]">
               <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
@@ -629,7 +629,7 @@ export default function SimulationViewerPage() {
         {/* ======== ETIQUETA DE INSTRUMENTO: nome, status, BCs (canto inferior esquerdo) ======== */}
         <GlassPanel
           as="aside"
-          className="absolute bottom-4 left-4 z-20 flex max-h-[42%] w-full max-w-[300px] flex-col overflow-hidden"
+          className="pointer-events-auto absolute bottom-4 left-4 z-20 flex max-h-[42%] w-full max-w-[300px] flex-col overflow-hidden"
         >
           <details open className="group flex min-h-0 flex-col">
             <summary className="flex shrink-0 cursor-pointer list-none items-center gap-2 border-b border-subtle px-3 py-2">
@@ -697,7 +697,7 @@ export default function SimulationViewerPage() {
         </div>
 
         {/* ======== FERRAMENTAS: sondas + log (canto inferior direito) ======== */}
-        <div className="absolute right-4 bottom-4 z-20 flex flex-col items-end gap-2">
+        <div className="pointer-events-auto absolute right-4 bottom-4 z-20 flex flex-col items-end gap-2">
           {logOpen && (
             <div className="w-[min(420px,80vw)] overflow-hidden rounded-lg border border-subtle shadow-lg">
               <LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => setLogOpen(false)} />
@@ -765,7 +765,7 @@ function ElementBarDock({
     // só aparece a partir de `xl` (1280px, onde o cap solta): abaixo disso
     // ela sozinha passava de ~270px e era a maior fatia do estouro medido
     // no fix round 1.
-    <GlassPanel className="flex max-w-[380px] flex-wrap items-center gap-2 px-3 py-2 xl:max-w-none">
+    <GlassPanel className="pointer-events-auto flex max-w-[380px] flex-wrap items-center gap-2 px-3 py-2 xl:max-w-none">
       <Grid3X3 size={14} className="shrink-0 text-tertiary" />
       <MicroLabel className="shrink-0">Elemento FEM</MicroLabel>
       <div className="flex flex-wrap gap-1">

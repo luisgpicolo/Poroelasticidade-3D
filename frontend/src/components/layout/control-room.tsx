@@ -27,15 +27,28 @@ export function ControlRoom({ children }: { children: ReactNode }) {
       <div className="relative h-screen w-screen overflow-hidden bg-base">
         <FieldStage />
 
-        <div className="absolute inset-0 flex" style={{ zIndex: 30 }}>
-          <Spine />
+        {/* Ponteiro atravessa o cromo por padrão (spec §4 fix): só as peças
+         * de cromo reais — espinha, telemetria, trilho de tempo, e os
+         * painéis que `ModeSurface`/a rota desenham por cima — recapturam o
+         * ponteiro via `pointer-events-auto`. Sem isso este invólucro
+         * `absolute inset-0` cobre a tela inteira e intercepta todo clique
+         * antes que chegue ao `<canvas>` do `FieldStage` (z0), mesmo nas
+         * áreas vazias onde nenhum cromo é desenhado. */}
+        <div className="pointer-events-none absolute inset-0 flex" style={{ zIndex: 30 }}>
+          <div className="pointer-events-auto">
+            <Spine />
+          </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <TelemetryBar />
+            <div className="pointer-events-auto">
+              <TelemetryBar />
+            </div>
             <div className="relative min-h-0 flex-1">
               {hud !== "none" ? <HudLayer level={hud} /> : null}
               <ModeSurface surface={surface}>{children}</ModeSurface>
             </div>
-            <TimeRail />
+            <div className="pointer-events-auto">
+              <TimeRail />
+            </div>
           </div>
         </div>
       </div>

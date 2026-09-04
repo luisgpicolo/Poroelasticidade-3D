@@ -28,9 +28,14 @@ export function ModeSurface({
   }
 
   if (surface === "glass-full") {
+    // Mesmo padrão do `glass-dock` acima: o invólucro deixa o ponteiro
+    // atravessar (a margem `p-4` sobra pro palco 3D por baixo), só o vidro
+    // sólido recaptura.
     return (
-      <div className="absolute inset-0 z-10 flex p-4">
-        <GlassPanel className="flex-1 overflow-y-auto rounded-xl p-[var(--space-6)]">{children}</GlassPanel>
+      <div className="pointer-events-none absolute inset-0 z-10 flex p-4">
+        <GlassPanel className="pointer-events-auto flex-1 overflow-y-auto rounded-xl p-[var(--space-6)]">
+          {children}
+        </GlassPanel>
       </div>
     );
   }

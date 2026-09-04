@@ -69,4 +69,32 @@ describe("ControlRoom", () => {
     render(<ControlRoom><div>conteúdo do modo</div></ControlRoom>);
     expect(screen.getByText("conteúdo do modo")).toBeInTheDocument();
   });
+
+  // Regressão: o invólucro de cromo (`absolute inset-0`, z30) cobria a tela
+  // inteira com `pointer-events: auto` implícito, então nenhum arrasto
+  // chegava ao `<canvas>` do `FieldStage` por baixo (z0) — nem nas áreas
+  // vazias entre espinha/telemetria/trilho, onde o usuário gira o palco 3D.
+  // `css: false` no vitest não processa Tailwind, então a asserção é sobre
+  // as classes `pointer-events-*`, não sobre o estilo computado.
+  it("o cromo deixa o ponteiro atravessar; espinha, telemetria e trilho de tempo continuam capturando", () => {
+    const { container } = render(<ControlRoom><div>modo</div></ControlRoom>);
+
+    const chrome = container.querySelector('[style*="z-index: 30"]');
+    expect(chrome).not.toBeNull();
+    expect(chrome).toHaveClass("pointer-events-none");
+
+    const nav = screen.getByRole("navigation", { name: /modos/i });
+    const search = screen.getByRole("search");
+    const slider = screen.getByRole("slider", { name: /passo/i });
+
+    expect(nav.closest(".pointer-events-auto")).not.toBeNull();
+    expect(search.closest(".pointer-events-auto")).not.toBeNull();
+    expect(slider.closest(".pointer-events-auto")).not.toBeNull();
+
+    // E os dois continuam dentro do invólucro de cromo (não vazaram pra
+    // fora da árvore que o `ControlRoom` monta).
+    expect(chrome).toContainElement(nav);
+    expect(chrome).toContainElement(search);
+    expect(chrome).toContainElement(slider);
+  });
 });
