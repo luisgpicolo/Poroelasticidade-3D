@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Plus, FlaskConical, Trash2 } from "lucide-react";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { useSimulations, useDeleteSimulation } from "@/hooks/use-simulation";
+import { useStageIntent } from "@/hooks/use-stage-intent";
+import { MicroLabel } from "@/components/ui/hud";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { cn } from "@/lib/utils";
 import type { SimulationStatus } from "@/types/simulation";
 
 /* ------------------------------------------------------------------ */
@@ -27,19 +31,28 @@ const STATUS_LABELS: Record<SimulationStatus, string> = {
   failed: "Falhou",
 };
 
-const STATUS_DOT_COLORS: Record<SimulationStatus, string> = {
-  completed: "var(--status-success, #34d399)",
-  running: "var(--status-running, #22d3ee)",
-  pending: "var(--status-pending, #22d3ee)",
-  failed: "var(--status-error, #f87171)",
+/** Classes de cor por status — só tokens (mapeados em globals.css `@theme`). */
+const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
+  completed: "bg-success",
+  running: "bg-running",
+  pending: "bg-pending",
+  failed: "bg-error",
+};
+
+/** Cor de acento por status para o `Drilldown` (recebe uma string de cor, não classe). */
+const STATUS_ACCENT_VAR: Record<SimulationStatus, string> = {
+  completed: "var(--status-success)",
+  running: "var(--status-running)",
+  pending: "var(--status-pending)",
+  failed: "var(--status-error)",
 };
 
 const COLUMNS = [
-  { label: "Nome", flex: "2.5" },
-  { label: "Status", flex: "0.8" },
-  { label: "Geometria", flex: "1.5" },
-  { label: "Criada", flex: "1.2" },
-  { label: "", flex: "0.4" },
+  { label: "Nome", flexClass: "flex-[2.5]" },
+  { label: "Status", flexClass: "flex-[0.8]" },
+  { label: "Geometria", flexClass: "flex-[1.5]" },
+  { label: "Criada", flexClass: "flex-[1.2]" },
+  { label: "", flexClass: "flex-[0.4]" },
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -79,6 +92,8 @@ function relativeTime(iso: string): string {
 /* ------------------------------------------------------------------ */
 
 export default function SimulationsPage() {
+  useStageIntent({ specimen: "gallery", hud: "minimal", surface: "glass-full" });
+
   const router = useRouter();
   const [activeFilter, setActiveFilter] = useState<SimulationStatus | "all">(
     "all",
@@ -130,60 +145,21 @@ export default function SimulationsPage() {
 
   /* ---------- render ---------- */
   return (
-    <div style={{ padding: "32px 32px 48px" }}>
+    <div className="flex flex-col">
       {/* ---- Header ---- */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-        }}
-      >
+      <div className="flex items-start justify-between">
         <div>
-          <h1
-            style={{
-              fontSize: 20,
-              fontWeight: 600,
-              color: "var(--text-primary)",
-              margin: 0,
-              lineHeight: 1.3,
-            }}
-          >
+          <h1 className="text-[length:var(--text-xl)] leading-[1.3] font-semibold text-primary">
             Simulações
           </h1>
-          <p
-            style={{
-              fontSize: 13,
-              color: "var(--text-tertiary)",
-              margin: "4px 0 0",
-            }}
-          >
+          <p className="mt-1 text-[length:var(--text-base)] text-tertiary">
             Gerencie e monitore suas simulações poroelásticas
           </p>
         </div>
 
         <Link
           href="/simulations/new"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "7px 14px",
-            borderRadius: 6,
-            backgroundColor: "var(--accent-primary)",
-            color: "var(--bg-base, #000000)",
-            fontSize: 13,
-            fontWeight: 500,
-            textDecoration: "none",
-            whiteSpace: "nowrap",
-            transition: "opacity 150ms",
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.opacity = "0.85";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.opacity = "1";
-          }}
+          className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] no-underline transition-opacity hover:opacity-85 focus-visible:opacity-85"
         >
           <Plus size={15} strokeWidth={2.2} />
           Nova Simulação
@@ -191,49 +167,35 @@ export default function SimulationsPage() {
       </div>
 
       {/* ---- Help drilldown ---- */}
-      <div style={{ marginTop: 12, marginBottom: 4 }}>
+      <div className="mt-3 mb-1">
         <Drilldown
           expanded={expandedSim === "__help"}
           onToggle={() => setExpandedSim(expandedSim === "__help" ? null : "__help")}
           accentColor="var(--accent-primary)"
           detail={
             <DrilldownSection>
-              <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                Cada simulação representa uma execução do solver poroelástico com parâmetros específicos. O status indica o progresso: <strong style={{ color: "var(--status-success)" }}>Concluída</strong> significa que o solver terminou com sucesso e os resultados estão disponíveis para visualização 3D. <strong style={{ color: "var(--status-running)" }}>Executando</strong> significa que o solver está processando — você pode acompanhar o progresso em tempo real. <strong style={{ color: "var(--status-error)" }}>Falhou</strong> indica um erro (parâmetros inválidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
+              <p className="m-0 text-[length:var(--text-base)] leading-relaxed text-secondary">
+                Cada simulação representa uma execução do solver poroelástico com parâmetros específicos. O status indica o progresso: <strong className="text-success">Concluída</strong> significa que o solver terminou com sucesso e os resultados estão disponíveis para visualização 3D. <strong className="text-running">Executando</strong> significa que o solver está processando — você pode acompanhar o progresso em tempo real. <strong className="text-error">Falhou</strong> indica um erro (parâmetros inválidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
               </p>
             </DrilldownSection>
           }
         >
-          <span style={{ fontSize: 12, color: "var(--text-tertiary)", cursor: "pointer" }}>Clique em uma simulação para explorar seus detalhes</span>
+          <span className="cursor-pointer text-[length:var(--text-sm)] text-tertiary">
+            Clique em uma simulação para explorar seus detalhes
+          </span>
         </Drilldown>
       </div>
 
       {/* ---- Filter pills ---- */}
       <div
         ref={pillContainerRef}
-        style={{
-          position: "relative",
-          display: "flex",
-          alignItems: "center",
-          gap: 2,
-          marginTop: 24,
-        }}
+        className="relative mt-6 flex items-center gap-0.5"
       >
-        {/* sliding indicator */}
+        {/* sliding indicator — posição/largura calculadas via DOM, inevitavelmente dinâmicas */}
         <div
           aria-hidden
-          style={{
-            position: "absolute",
-            top: 0,
-            left: indicator.left,
-            width: indicator.width,
-            height: "100%",
-            borderRadius: 6,
-            backgroundColor: "var(--bg-active)",
-            borderLeft: "2px solid var(--accent-primary)",
-            transition: "left 200ms ease, width 200ms ease",
-            pointerEvents: "none",
-          }}
+          className="pointer-events-none absolute top-0 h-full rounded-md border-l-2 border-accent bg-active transition-[left,width] duration-200 ease-out"
+          style={{ left: indicator.left, width: indicator.width }}
         />
         {STATUS_FILTERS.map((f) => {
           const isActive = activeFilter === f.value;
@@ -246,29 +208,12 @@ export default function SimulationsPage() {
               onClick={() =>
                 setActiveFilter(f.value as SimulationStatus | "all")
               }
-              style={{
-                position: "relative",
-                zIndex: 1,
-                padding: "6px 14px",
-                borderRadius: 6,
-                border: "none",
-                background: "transparent",
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: "pointer",
-                color: isActive
-                  ? "var(--text-primary)"
-                  : "var(--text-secondary)",
-                transition: "color 150ms",
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive)
-                  e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive)
-                  e.currentTarget.style.backgroundColor = "transparent";
-              }}
+              className={cn(
+                "relative z-[1] min-h-[36px] rounded-md border-none bg-transparent px-3.5 text-[length:var(--text-base)] font-medium transition-colors",
+                isActive
+                  ? "cursor-default text-primary"
+                  : "cursor-pointer text-secondary hover:bg-hover",
+              )}
             >
               {f.label}
             </button>
@@ -278,83 +223,32 @@ export default function SimulationsPage() {
 
       {/* ---- Loading skeleton ---- */}
       {isLoading && (
-        <div style={{ marginTop: 20 }}>
-          <div
-            style={{
-              display: "flex",
-              padding: "0 16px",
-              height: 32,
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
+        <div className="mt-5">
+          <div className="flex h-8 items-center gap-2 px-4">
             {COLUMNS.map((c, i) => (
-              <div key={i} style={{ flex: c.flex }}>
-                <div
-                  style={{
-                    width: 48,
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: "var(--bg-hover)",
-                  }}
-                />
+              <div key={i} className={c.flexClass}>
+                <div className="h-2 w-12 rounded-sm bg-hover" />
               </div>
             ))}
           </div>
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="animate-pulse"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                padding: "0 16px",
-                height: 44,
-                gap: 8,
-                borderBottom: "1px solid var(--border-subtle)",
-              }}
+              className="animate-pulse flex h-11 items-center gap-2 border-b border-subtle px-4"
             >
-              <div style={{ flex: "2.5" }}>
-                <div
-                  style={{
-                    width: `${60 + i * 12}px`,
-                    height: 10,
-                    borderRadius: 4,
-                    backgroundColor: "var(--bg-hover)",
-                  }}
-                />
+              <div className="flex-[2.5]">
+                <div className="h-2.5 rounded-sm bg-hover" style={{ width: `${60 + i * 12}px` }} />
               </div>
-              <div style={{ flex: "0.8" }}>
-                <div
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    backgroundColor: "var(--bg-hover)",
-                  }}
-                />
+              <div className="flex-[0.8]">
+                <div className="h-2 w-2 rounded-full bg-hover" />
               </div>
-              <div style={{ flex: "1.5" }}>
-                <div
-                  style={{
-                    width: 80,
-                    height: 10,
-                    borderRadius: 4,
-                    backgroundColor: "var(--bg-hover)",
-                  }}
-                />
+              <div className="flex-[1.5]">
+                <div className="h-2.5 w-20 rounded-sm bg-hover" />
               </div>
-              <div style={{ flex: "1.2" }}>
-                <div
-                  style={{
-                    width: 44,
-                    height: 10,
-                    borderRadius: 4,
-                    backgroundColor: "var(--bg-hover)",
-                  }}
-                />
+              <div className="flex-[1.2]">
+                <div className="h-2.5 w-11 rounded-sm bg-hover" />
               </div>
-              <div style={{ flex: "0.4" }} />
+              <div className="flex-[0.4]" />
             </div>
           ))}
         </div>
@@ -362,61 +256,29 @@ export default function SimulationsPage() {
 
       {/* ---- Error state ---- */}
       {error && (
-        <div
-          style={{
-            marginTop: 24,
-            padding: "10px 14px",
-            borderRadius: 6,
-            fontSize: 13,
-            backgroundColor:
-              "color-mix(in srgb, var(--status-error) 8%, transparent)",
-            border:
-              "1px solid color-mix(in srgb, var(--status-error) 25%, transparent)",
-            color: "var(--status-error)",
-          }}
-        >
-          Falha ao carregar as simulações. Verifique se o backend está em execução.
+        <div className="mt-6">
+          <OfflineInstrument
+            resource="Lista de simulações"
+            message="Falha ao carregar as simulações. Verifique se o backend está em execução."
+          />
         </div>
       )}
 
       {/* ---- Table ---- */}
       {filtered && filtered.length > 0 && (
-        <div style={{ marginTop: 20 }}>
+        <div className="mt-5">
           {/* column headers */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              padding: "0 16px",
-              height: 32,
-              gap: 8,
-            }}
-          >
+          <div className="flex h-8 items-center gap-2 px-4">
             {COLUMNS.map((c, i) => (
-              <span
-                key={i}
-                style={{
-                  flex: c.flex,
-                  fontSize: 11,
-                  fontWeight: 500,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  color: "var(--text-tertiary)",
-                  userSelect: "none",
-                }}
-              >
-                {c.label}
+              <span key={i} className={c.flexClass}>
+                <MicroLabel>{c.label}</MicroLabel>
               </span>
             ))}
           </div>
 
           {/* rows */}
           {filtered.map((sim, idx) => {
-            const statusAccent =
-              sim.status === "completed" ? "var(--status-success, #34d399)" :
-              sim.status === "running" ? "var(--status-running, #22d3ee)" :
-              sim.status === "failed" ? "var(--status-error, #f87171)" :
-              "var(--text-tertiary)";
+            const statusAccent = STATUS_ACCENT_VAR[sim.status] ?? "var(--text-tertiary)";
 
             const geoParams = sim.geometry_parameters ?? {};
             const geoKeys = Object.keys(geoParams);
@@ -433,131 +295,100 @@ export default function SimulationsPage() {
                 detail={
                   <>
                     <DrilldownSection title="Configuração">
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
+                      <div className="grid grid-cols-1 gap-3 text-[length:var(--text-base)] sm:grid-cols-2">
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>Geometria: </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">Geometria: </span>
+                          <span className="font-mono text-primary">
                             {sim.geometry_type} ({geoDims})
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Dimensões do bloco de rocha simulado (comprimento × largura × altura)
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>E (Young): </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">E (Young): </span>
+                          <span className="font-mono text-primary">
                             {sim.material_properties?.young_modulus?.toExponential(2) ?? "--"} Pa
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Rigidez da rocha — quanto maior, mais resistente à deformação
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>ν (Poisson): </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">ν (Poisson): </span>
+                          <span className="font-mono text-primary">
                             {sim.material_properties?.poisson_ratio ?? "--"}
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Expansão lateral quando comprimida (0 = nenhuma, 0.5 = incompressível)
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>k (Permeabilidade): </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">k (Permeabilidade): </span>
+                          <span className="font-mono text-primary">
                             {sim.material_properties?.permeability?.toExponential(2) ?? "--"} m/s
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Facilidade com que o fluido percola pela rocha
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>Coef. de Biot: </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">Coef. de Biot: </span>
+                          <span className="font-mono text-primary">
                             {sim.material_properties?.biot_coefficient ?? "--"}
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Acoplamento entre pressão de poro e tensão mecânica (0 a 1)
                           </div>
                         </div>
                         <div>
-                          <span style={{ color: "var(--text-tertiary)" }}>Porosidade: </span>
-                          <span style={{ color: "var(--text-primary)", fontFamily: "var(--font-mono, monospace)" }}>
+                          <span className="text-tertiary">Porosidade: </span>
+                          <span className="font-mono text-primary">
                             {sim.material_properties?.porosity ?? "--"}
                           </span>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 2, fontStyle: "italic" }}>
+                          <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             Fração de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)
                           </div>
                         </div>
                       </div>
-                      <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 6, backgroundColor: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
-                        <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
+                      <div className="mt-2.5 rounded-md border border-subtle bg-elevated px-2.5 py-2">
+                        <span className="text-[length:var(--text-xs)] text-tertiary">
                           E = rigidez da rocha, ν = expansão lateral, k = permeabilidade
                         </span>
                       </div>
                     </DrilldownSection>
 
                     <DrilldownSection title="Status">
-                      <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, marginBottom: 8 }}>
-                        <span
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: "50%",
-                            backgroundColor: STATUS_DOT_COLORS[sim.status],
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>
+                      <div className="mb-2 flex items-center gap-3 text-[length:var(--text-base)]">
+                        <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT_CLASS[sim.status])} />
+                        <span className="font-medium text-primary">
                           {STATUS_LABELS[sim.status]}
                         </span>
                         {sim.error_message && (
-                          <span style={{ color: "var(--status-error, #f87171)", fontSize: 12 }}>
+                          <span className="text-[length:var(--text-sm)] text-error">
                             — {sim.error_message}
                           </span>
                         )}
                       </div>
                       {sim.status === "running" && (
-                        <div style={{ marginTop: 4 }}>
-                          <div style={{
-                            height: 6,
-                            borderRadius: 3,
-                            backgroundColor: "rgba(255,255,255,0.08)",
-                            overflow: "hidden",
-                          }}>
-                            <div style={{
-                              height: "100%",
-                              width: `${(sim.progress ?? 0) * 100}%`,
-                              backgroundColor: "var(--status-running, #22d3ee)",
-                              borderRadius: 3,
-                              transition: "width 300ms ease",
-                            }} />
+                        <div className="mt-1">
+                          <div className="h-1.5 overflow-hidden rounded-full bg-hover">
+                            <div
+                              className="h-full rounded-full bg-running transition-[width] duration-300 ease-out"
+                              style={{ width: `${(sim.progress ?? 0) * 100}%` }}
+                            />
                           </div>
-                          <div style={{ fontSize: 11, color: "var(--text-tertiary)", marginTop: 4, fontFamily: "var(--font-mono, monospace)" }}>
+                          <div className="mt-1 font-mono text-[length:var(--text-xs)] text-tertiary">
                             {sim.current_step ?? 0} / {sim.total_steps ?? "?"} passos ({((sim.progress ?? 0) * 100).toFixed(0)}%)
                           </div>
                         </div>
                       )}
                     </DrilldownSection>
 
-                    <div style={{ marginTop: 12 }}>
+                    <div className="mt-3">
                       <button
                         onClick={() => router.push(`/simulations/${sim.id}`)}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "8px 16px",
-                          borderRadius: 6,
-                          border: "1px solid var(--border-subtle)",
-                          background: "var(--bg-elevated)",
-                          color: "var(--text-primary)",
-                          fontSize: 13,
-                          fontWeight: 500,
-                          cursor: "pointer",
-                          transition: "background 150ms",
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-hover)"; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.background = "var(--bg-elevated)"; }}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-subtle bg-elevated px-4 text-[length:var(--text-base)] font-medium text-primary transition-colors hover:bg-hover"
                       >
                         Abrir Detalhes Completos &rarr;
                       </button>
@@ -566,110 +397,36 @@ export default function SimulationsPage() {
                 }
               >
                 <div
-                  className="group"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    padding: "0 16px",
-                    height: 44,
-                    gap: 8,
-                    borderBottom: "1px solid var(--border-subtle)",
-                    cursor: "pointer",
-                    transition: "background-color 150ms",
-                    animation: `sim-slide-up 300ms ${idx * 40}ms both`,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "transparent";
-                  }}
+                  className="group flex h-11 cursor-pointer items-center gap-2 border-b border-subtle px-4 transition-colors hover:bg-hover"
+                  style={{ animation: `sim-slide-up 300ms ${idx * 40}ms both` }}
                 >
                   {/* Name */}
-                  <span
-                    style={{
-                      flex: "2.5",
-                      fontSize: 14,
-                      fontWeight: 500,
-                      color: "var(--text-primary)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <span className="flex-[2.5] overflow-hidden text-[length:var(--text-md)] font-medium text-ellipsis whitespace-nowrap text-primary">
                     {sim.name}
                   </span>
 
                   {/* Status dot */}
-                  <span
-                    style={{
-                      flex: "0.8",
-                      display: "flex",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: "50%",
-                        backgroundColor: STATUS_DOT_COLORS[sim.status],
-                        flexShrink: 0,
-                      }}
-                    />
+                  <span className="flex flex-[0.8] items-center">
+                    <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT_CLASS[sim.status])} />
                   </span>
 
                   {/* Geometry */}
-                  <span
-                    style={{
-                      flex: "1.5",
-                      fontSize: 13,
-                      color: "var(--text-tertiary)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <span className="flex-[1.5] overflow-hidden text-[length:var(--text-base)] text-ellipsis whitespace-nowrap text-tertiary">
                     {formatGeometry(sim.geometry_type, sim.geometry_parameters)}
                   </span>
 
                   {/* Created */}
-                  <span
-                    style={{
-                      flex: "1.2",
-                      fontSize: 13,
-                      fontFamily: "var(--font-mono, monospace)",
-                      color: "var(--text-tertiary)",
-                    }}
-                  >
+                  <span className="flex-[1.2] font-mono text-[length:var(--text-base)] text-tertiary">
                     {relativeTime(sim.created_at)}
                   </span>
 
                   {/* Delete */}
-                  <span style={{ flex: "0.4", display: "flex", justifyContent: "flex-end" }}>
+                  <span className="flex flex-[0.4] justify-end">
                     <button
                       onClick={(e) => handleDelete(e, sim.id)}
                       title="Excluir simulação"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: 4,
-                        border: "none",
-                        borderRadius: 4,
-                        background: "transparent",
-                        color: "var(--text-tertiary)",
-                        cursor: "pointer",
-                        opacity: 0,
-                        transition: "opacity 150ms, color 150ms",
-                      }}
-                      className="group-hover:!opacity-100"
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.color = "var(--status-error, #f87171)";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.color = "var(--text-tertiary)";
-                      }}
+                      aria-label={`Excluir simulação ${sim.name}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-sm border-none bg-transparent text-tertiary opacity-0 transition-[opacity,color] duration-150 group-hover:!opacity-100 hover:text-error"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -683,29 +440,12 @@ export default function SimulationsPage() {
 
       {/* ---- Empty state ---- */}
       {filtered && filtered.length === 0 && !isLoading && (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "80px 0",
-            gap: 10,
-            color: "var(--text-tertiary)",
-          }}
-        >
-          <FlaskConical size={36} style={{ opacity: 0.35 }} />
-          <p
-            style={{
-              fontSize: 14,
-              fontWeight: 500,
-              color: "var(--text-secondary)",
-              margin: 0,
-            }}
-          >
+        <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-tertiary">
+          <FlaskConical size={36} className="opacity-35" />
+          <p className="m-0 text-[length:var(--text-md)] font-medium text-secondary">
             Nenhuma simulação ainda
           </p>
-          <p style={{ fontSize: 13, margin: 0 }}>
+          <p className="m-0 text-[length:var(--text-base)]">
             {activeFilter === "all"
               ? "Crie sua primeira simulação para começar."
               : `Nenhuma simulação com status “${STATUS_LABELS[activeFilter]}”.`}
@@ -715,66 +455,33 @@ export default function SimulationsPage() {
 
       {deleteTarget && (
         <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 50,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "var(--bg-overlay, rgba(0, 0, 0, 0.92))",
-          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
           onClick={() => setDeleteTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              border: "1px solid var(--border-default)",
-              borderRadius: "var(--radius-lg, 8px)",
-              padding: "24px",
-              maxWidth: 400,
-              width: "90%",
-              boxShadow: "var(--shadow-lg, 0 8px 32px rgba(0, 0, 0, 0.8))",
-            }}
+            className="w-[90%] max-w-[400px] rounded-lg border border-default bg-surface p-6 shadow-lg"
           >
-            <h3 style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 8px" }}>
+            <h3 className="m-0 mb-2 text-[length:var(--text-lg)] font-semibold text-primary">
               Excluir Simulação
             </h3>
-            <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: "0 0 20px", lineHeight: 1.5 }}>
+            <p className="m-0 mb-5 text-[length:var(--text-base)] leading-normal text-secondary">
               Tem certeza de que deseja excluir a simulação{" "}
-              <strong style={{ color: "var(--text-primary)" }}>
+              <strong className="text-primary">
                 {simulations?.find((s) => s.id === deleteTarget)?.name ?? deleteTarget}
               </strong>
               ? Esta ação não pode ser desfeita.
             </p>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteTarget(null)}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: 6,
-                  border: "1px solid var(--border-default)",
-                  background: "transparent",
-                  color: "var(--text-secondary)",
-                  fontSize: 13,
-                  cursor: "pointer",
-                }}
+                className="min-h-[36px] rounded-md border border-default bg-transparent px-3.5 text-[length:var(--text-base)] text-secondary transition-colors hover:bg-hover"
               >
                 Cancelar
               </button>
               <button
                 onClick={confirmDelete}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: 6,
-                  border: "none",
-                  background: "var(--status-error, #f87171)",
-                  color: "#fff",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
+                className="min-h-[36px] rounded-md border-none bg-error px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] transition-opacity hover:opacity-85"
               >
                 Excluir
               </button>

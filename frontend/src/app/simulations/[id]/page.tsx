@@ -1,14 +1,19 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, Component, type ReactNode } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
 import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
+import { useStageIntent } from '@/hooks/use-stage-intent';
+import { useStageStore, type StageField } from '@/lib/stores/stage';
+import { GlassPanel, MicroLabel } from '@/components/ui/hud';
+import { OfflineInstrument } from '@/components/ui/offline-instrument';
+import { cn } from '@/lib/utils';
+import type { Simulation, SimulationStatus } from '@/types/simulation';
 
 /* ------------------------------------------------------------------ */
 /*  FEM Element type presets (must match _store.ts IDs)                */
@@ -42,6 +47,27 @@ function getVariantIds(currentId: string | undefined) {
   return null;
 }
 
+/** Traduz o campo local (chaves do backend) para o enum global do palco. */
+const STAGE_FIELD_MAP: Record<string, StageField> = {
+  displacement: 'displacement',
+  pressure: 'pressure',
+  von_mises: 'vonMises',
+};
+
+const STATUS_LABELS: Record<SimulationStatus, string> = {
+  completed: 'Concluída',
+  running: 'Executando',
+  pending: 'Pendente',
+  failed: 'Falhou',
+};
+
+const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
+  completed: 'bg-success',
+  running: 'bg-running',
+  pending: 'bg-pending',
+  failed: 'bg-error',
+};
+
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
@@ -71,17 +97,18 @@ interface ProbeLineData {
 /* ------------------------------------------------------------------ */
 
 const Fallback = () => (
-  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', background: 'var(--bg-base, #000000)' }}>
+  <div className="flex h-full items-center justify-center">
     <Spinner size={24} />
   </div>
 );
 
-/* Dynamic imports (ssr: false) for heavy/canvas components */
-const ThreeJsViewer = dynamic(() => import('@/components/viewer/vtk-viewer').then(m => m.VtkViewer), { ssr: false, loading: Fallback });
+/* Dynamic import (ssr: false) for the heavy/canvas probe chart. O viewer 3D
+ * (`vtk-viewer.tsx`) NÃO é mais montado por esta rota — o palco persistente
+ * (`FieldStage`, camada raiz) desenha o campo a partir da store. O `<Canvas>`
+ * de `vtk-viewer.tsx` permanece intocado: `/solver` ainda o consome. */
 const ProbeLineChart = dynamic(() => import('@/components/probe-chart').then(m => m.ProbeLineChart ?? m.default), { ssr: false, loading: Fallback });
 
 /* Static imports for lightweight UI panels */
-import { TopBar } from '@/components/top-bar';
 import SimulationTree from '@/components/simulation-tree';
 import PropertiesPanel from '@/components/properties-panel';
 import TimelineScrubber from '@/components/timeline-scrubber';
@@ -102,10 +129,10 @@ class SafeBoundary extends Component<{ name: string; children: ReactNode }, { ha
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 16, background: 'var(--bg-surface, #050506)' }}>
-          <div style={{ textAlign: 'center' }}>
-            <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--status-warning, #fbbf24)' }}>{this.props.name} indisponível</p>
-            <p style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)', marginTop: 4 }}>{this.state.msg}</p>
+        <div className="flex h-full items-center justify-center p-4">
+          <div className="text-center">
+            <p className="text-[length:var(--text-sm)] font-medium text-warning">{this.props.name} indisponível</p>
+            <p className="mt-1 text-[length:var(--text-xs)] text-tertiary">{this.state.msg}</p>
           </div>
         </div>
       );
@@ -124,32 +151,49 @@ function fieldMinMax(data: number[]): { min: number; max: number } {
   return { min, max };
 }
 
-/** Small icon toggle button at panel edges */
-function PanelToggle({ onClick, title, children, style }: {
+/** Largura mínima (px) do palco antes de recolher os painéis por padrão —
+ *  abaixo disso, quem cede espaço são os painéis, nunca o campo (piso duro
+ *  de 560px de largura útil a 1024px de viewport). */
+const WIDE_STAGE_BREAKPOINT = 1280;
+
+function useIsWideStage(breakpointPx: number): boolean {
+  const [isWide, setIsWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(`(min-width: ${breakpointPx}px)`);
+    const update = () => setIsWide(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, [breakpointPx]);
+  return isWide;
+}
+
+/** Botão de instrumento: alvo ≥ 36px, hover/focus só em CSS. */
+function PanelToggle({
+  onClick,
+  title,
+  children,
+  active,
+  className,
+}: {
   onClick: () => void;
   title: string;
   children: ReactNode;
-  style?: React.CSSProperties;
+  active?: boolean;
+  className?: string;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       title={title}
-      style={{
-        width: 24,
-        height: 24,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        border: '1px solid var(--border-subtle, #0e0e12)',
-        borderRadius: 4,
-        background: 'var(--bg-elevated, #0a0a0c)',
-        color: 'var(--text-secondary, #b0b0c0)',
-        cursor: 'pointer',
-        padding: 0,
-        flexShrink: 0,
-        ...style,
-      }}
+      aria-label={title}
+      aria-pressed={active}
+      className={cn(
+        'flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-subtle bg-elevated text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:bg-hover',
+        active && 'border-accent bg-accent text-[color:var(--bg-base)] hover:bg-accent-hover hover:text-[color:var(--bg-base)]',
+        className,
+      )}
     >
       {children}
     </button>
@@ -161,14 +205,22 @@ function PanelToggle({ onClick, title, children, style }: {
 /* ------------------------------------------------------------------ */
 
 export default function SimulationViewerPage() {
+  useStageIntent({ specimen: 'current', hud: 'full', surface: 'transparent' });
+
   const params = useParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : params.id?.[0];
   const router = useRouter();
   const { data: simulation, isPending, error } = useSimulation(id);
 
+  /* ---- Store do palco: uma simulação, um passo — única fonte de verdade ---- */
+  const setSimulationStore = useStageStore((s) => s.setSimulation);
+  const setTotalStepsStore = useStageStore((s) => s.setTotalSteps);
+  const setFieldStore = useStageStore((s) => s.setField);
+  const timestep = useStageStore((s) => s.timestep);
+  const setTimestepStore = useStageStore((s) => s.setTimestep);
+
   /* ---- Field / playback state ---- */
   const [activeField, setActiveField] = useState('displacement');
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
@@ -178,13 +230,23 @@ export default function SimulationViewerPage() {
   const [probeField, setProbeField] = useState<'displacement_z' | 'pressure' | 'von_mises'>('displacement_z');
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /* ---- Viewer mode ---- */
+  /* ---- Painéis: recolhidos por padrão abaixo de 1280px — o campo nunca cede. ---- */
+  const isWideStage = useIsWideStage(WIDE_STAGE_BREAKPOINT);
+  const isWideStageRef = useRef(isWideStage);
+  useEffect(() => { isWideStageRef.current = isWideStage; }, [isWideStage]);
 
-  /* ---- Panel visibility state ---- */
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [probesPanelOpen, setProbesPanelOpen] = useState(false);
-  const [bottomPanelCollapsed, setBottomPanelCollapsed] = useState(true);
+  const [logOpen, setLogOpen] = useState(false);
+  const narrowDefaultAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!narrowDefaultAppliedRef.current && !isWideStage) {
+      setLeftPanelOpen(false);
+      setRightPanelOpen(false);
+      narrowDefaultAppliedRef.current = true;
+    }
+  }, [isWideStage]);
 
   /* ---- Reset all visualization state when simulation ID changes ---- */
   useEffect(() => {
@@ -192,10 +254,10 @@ export default function SimulationViewerPage() {
     setMeshData(null);
     setProbeData(null);
     setActiveProbeId(null);
-    setCurrentStepIndex(0);
     setIsPlaying(false);
     setActiveField('displacement');
-  }, [id]);
+    setSimulationStore(id ?? null);
+  }, [id, setSimulationStore]);
 
   /* ---- Load mesh + probe data (sequential: seed server → fetch mesh → fetch probes) ---- */
   useEffect(() => {
@@ -207,7 +269,7 @@ export default function SimulationViewerPage() {
       setMeshData(md);
       const f = Object.keys(md.fields ?? {});
       if (f.length > 0) setActiveField(f[0]);
-      setCurrentStepIndex(0);
+      setTimestepStore(0);
     };
 
     const loadMeshFromLocalStorage = (): boolean => {
@@ -231,7 +293,7 @@ export default function SimulationViewerPage() {
           if (probes.length > 0) {
             setProbeData(probes);
             setActiveProbeId(probes[0].id);
-            setProbesPanelOpen(true);
+            if (isWideStageRef.current) setProbesPanelOpen(true);
             return true;
           }
         }
@@ -284,7 +346,7 @@ export default function SimulationViewerPage() {
         setProbeData(lines);
         if (lines.length > 0) {
           setActiveProbeId(lines[0].id);
-          setProbesPanelOpen(true);
+          if (isWideStageRef.current) setProbesPanelOpen(true);
         }
       } catch (err) {
         if (cancelled) return;
@@ -297,12 +359,21 @@ export default function SimulationViewerPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [id, simulation]);
+  }, [id, simulation, setTimestepStore]);
 
   /* ---- Derived ---- */
   const timeSteps = meshData?.time_steps ?? [];
   const totalSteps = timeSteps.length;
   const maxStepIndex = Math.max(0, totalSteps - 1);
+  const currentStepIndex = Math.min(timestep, maxStepIndex);
+
+  useEffect(() => {
+    setTotalStepsStore(maxStepIndex);
+  }, [maxStepIndex, setTotalStepsStore]);
+
+  useEffect(() => {
+    setFieldStore(STAGE_FIELD_MAP[activeField] ?? 'displacement');
+  }, [activeField, setFieldStore]);
 
   const { currentFieldMin, currentFieldMax } = useMemo(() => {
     if (!meshData) return { currentFieldMin: undefined, currentFieldMax: undefined };
@@ -333,91 +404,56 @@ export default function SimulationViewerPage() {
     };
   }, [meshData, currentStepIndex]);
 
-  /* Size of the visualization mesh actually rendered (nodes + surface faces),
-   * so the card can contrast it with the FEM target element count. */
-  const shownMesh = useMemo(() => {
-    if (!meshData) return { nodes: 0, faces: 0 };
-    const nodes = Math.floor((meshData.vertices?.length ?? 0) / 3);
-    const cells = meshData.cells ?? [];
-    let faces = 0;
-    let ptr = 0;
-    while (ptr < cells.length) {
-      faces++;
-      ptr += (cells[ptr] ?? 0) + 1;
-    }
-    return { nodes, faces };
-  }, [meshData]);
-
-  /* ---- Playback ---- */
+  /* ---- Playback — avança o passo da STORE (única fonte de verdade,
+   *  compartilhada com o TimeRail global). Lê o estado fresco a cada tick via
+   *  `getState()` para não recriar o intervalo a cada passo. ---- */
   useEffect(() => {
     if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
     if (!isPlaying || totalSteps <= 1) return;
     const ms = 500 / playbackSpeed;
     intervalRef.current = setInterval(() => {
-      setCurrentStepIndex(prev => { if (prev >= maxStepIndex) { setIsPlaying(false); return prev; } return prev + 1; });
+      const store = useStageStore.getState();
+      const next = store.timestep + 1;
+      if (next > maxStepIndex) { setIsPlaying(false); return; }
+      store.setTimestep(next);
     }, ms);
     return () => { if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; } };
   }, [isPlaying, playbackSpeed, maxStepIndex, totalSteps]);
 
   const handlePlayPause = useCallback(() => {
-    setIsPlaying(prev => { if (!prev) setCurrentStepIndex(idx => idx >= maxStepIndex ? 0 : idx); return !prev; });
-  }, [maxStepIndex]);
-  const handleStepForward = useCallback(() => { setIsPlaying(false); setCurrentStepIndex(p => Math.min(maxStepIndex, p + 1)); }, [maxStepIndex]);
-  const handleStepBackward = useCallback(() => { setIsPlaying(false); setCurrentStepIndex(p => Math.max(0, p - 1)); }, []);
-  const handleStepChange = useCallback((i: number) => { setIsPlaying(false); setCurrentStepIndex(i); }, []);
+    if (!isPlaying && currentStepIndex >= maxStepIndex) setTimestepStore(0);
+    setIsPlaying((p) => !p);
+  }, [isPlaying, currentStepIndex, maxStepIndex, setTimestepStore]);
+  const handleStepForward = useCallback(() => {
+    setIsPlaying(false);
+    setTimestepStore(Math.min(maxStepIndex, currentStepIndex + 1));
+  }, [currentStepIndex, maxStepIndex, setTimestepStore]);
+  const handleStepBackward = useCallback(() => {
+    setIsPlaying(false);
+    setTimestepStore(Math.max(0, currentStepIndex - 1));
+  }, [currentStepIndex, setTimestepStore]);
+  const handleStepChange = useCallback((i: number) => {
+    setIsPlaying(false);
+    setTimestepStore(i);
+  }, [setTimestepStore]);
   const handleSpeedChange = useCallback((s: number) => setPlaybackSpeed(s), []);
 
   /* ---- Element variant bar (available during loading/error for navigation) ---- */
   const variantsForBar = getVariantIds(id);
-  const renderElementBar = () => {
-    if (!variantsForBar) return null;
-    const activeElem = ELEMENT_SUFFIXES.find(e => e.suffix === variantsForBar.currentSuffix);
-    return (
-      <div style={{
-        height: 36, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8,
-        padding: '0 12px', background: 'var(--bg-surface, #050506)',
-        borderBottom: '1px solid var(--border-subtle, #0e0e12)',
-      }}>
-        <Grid3X3 size={14} style={{ color: 'var(--text-tertiary, #707088)', flexShrink: 0 }} />
-        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', whiteSpace: 'nowrap' }}>
-          Elemento FEM:
-        </span>
-        <div style={{ display: 'flex', gap: 3 }}>
-          {variantsForBar.variants.map((v) => (
-            <button key={v.id}
-              onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
-              title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
-              style={{
-                padding: '4px 10px', fontSize: 11, fontFamily: 'var(--font-mono)',
-                fontWeight: v.isActive ? 600 : 400,
-                color: v.isActive ? '#fff' : 'var(--text-secondary, #b0b0c0)',
-                background: v.isActive ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #0a0a0c)',
-                border: v.isActive ? '1px solid var(--accent-primary, #2dd4bf)' : '1px solid var(--border-subtle, #0e0e12)',
-                borderRadius: 4, cursor: v.isActive ? 'default' : 'pointer',
-                transition: 'all 150ms ease', whiteSpace: 'nowrap',
-              }}
-            >{v.label}</button>
-          ))}
-        </div>
-        {activeElem && (
-          <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary, #707088)' }}>
-            {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
-          </span>
-        )}
-      </div>
-    );
-  };
+  const activeElem = variantsForBar
+    ? ELEMENT_SUFFIXES.find((e) => e.suffix === variantsForBar.currentSuffix)
+    : undefined;
 
   /* ---- Loading state ---- */
   if (isPending) {
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #000000)' }}>
-        {renderElementBar()}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ textAlign: 'center' }}>
+      <div className="relative h-full w-full">
+        <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+          <GlassPanel className="flex flex-col items-center gap-3 px-6 py-5">
             <Spinner size={40} />
-            <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-tertiary, #707088)' }}>Carregando simulação…</p>
-          </div>
+            <span className="text-[length:var(--text-base)] text-tertiary">Carregando simulação…</span>
+          </GlassPanel>
         </div>
       </div>
     );
@@ -439,14 +475,16 @@ export default function SimulationViewerPage() {
     const debugText = JSON.stringify(debugInfo, null, 2);
 
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-base, #000000)' }}>
-        {renderElementBar()}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <div style={{ textAlign: 'center', maxWidth: 600 }}>
-            <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--status-error, #f87171)' }}>Simulação não encontrada ou falha ao carregar.</p>
-            {error && <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary, #707088)' }}>{error.message}</p>}
-            <details style={{ marginTop: 16, textAlign: 'left' }}>
-              <summary style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)', cursor: 'pointer', userSelect: 'none' }}>
+      <div className="relative h-full w-full">
+        <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+          <GlassPanel className="max-w-[560px] p-5">
+            <OfflineInstrument
+              resource="Simulação"
+              message={error?.message ?? 'Simulação não encontrada ou falha ao carregar.'}
+            />
+            <details className="group mt-3">
+              <summary className="cursor-pointer text-[length:var(--text-xs)] text-tertiary select-none">
                 Informações de depuração (copie e cole)
               </summary>
               <pre
@@ -454,33 +492,18 @@ export default function SimulationViewerPage() {
                   const el = e.currentTarget;
                   if (typeof window !== 'undefined') {
                     navigator.clipboard.writeText(el.textContent ?? '').then(() => {
-                      el.style.borderColor = 'var(--status-success, #34d399)';
-                      setTimeout(() => { el.style.borderColor = 'var(--border-subtle, #0e0e12)'; }, 1500);
+                      el.classList.add('border-success');
+                      setTimeout(() => el.classList.remove('border-success'), 1500);
                     });
                   }
                 }}
-                style={{
-                  marginTop: 8,
-                  padding: 12,
-                  background: 'rgba(0,0,0,0.4)',
-                  border: '1px solid var(--border-subtle, #0e0e12)',
-                  borderRadius: 6,
-                  fontSize: 10,
-                  fontFamily: 'var(--font-mono, monospace)',
-                  color: 'var(--text-secondary, #b0b0c0)',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-all',
-                  cursor: 'pointer',
-                  transition: 'border-color 300ms',
-                  maxHeight: 200,
-                  overflow: 'auto',
-                }}
+                className="mt-2 max-h-[200px] cursor-pointer overflow-auto rounded-md border border-subtle bg-base/40 p-3 font-mono text-[length:var(--text-2xs)] break-all whitespace-pre-wrap text-secondary transition-colors"
                 title="Clique para copiar"
               >
                 {debugText}
               </pre>
             </details>
-          </div>
+          </GlassPanel>
         </div>
       </div>
     );
@@ -494,519 +517,373 @@ export default function SimulationViewerPage() {
 
   const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? probeData?.[0] ?? null;
 
-  const bottomHeight = bottomPanelCollapsed ? 32 : 160;
-
   /* ================================================================ */
-  /*  RENDER                                                           */
+  /*  RENDER — o viewer 3D é o palco persistente (layout raiz); esta    */
+  /*  rota só desenha os instrumentos flutuantes sobre ele.             */
   /* ================================================================ */
 
   return (
     <ErrorBoundary name="Simulation Viewer">
-    <div style={{
-      height: '100vh',
-      width: '100vw',
-      overflow: 'hidden',
-      display: 'flex',
-      flexDirection: 'column',
-      background: 'var(--bg-base, #000000)',
-    }}>
-      {/* ======== TOP BAR (44px) ======== */}
-      <div style={{ height: 44, flexShrink: 0, borderBottom: '1px solid var(--border-subtle, #0e0e12)' }}>
-        <SafeBoundary name="TopBar">
-          <TopBar simulationName={simulation.name} status={simulation.status} detail={statusDetail} />
-        </SafeBoundary>
-      </div>
-
-      {/* ======== ELEMENT TYPE SELECTOR BAR (36px) ======== */}
-      {renderElementBar()}
-
-      {/* ======== MIDDLE ROW (flex-1) ======== */}
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        overflow: 'hidden',
-        minHeight: 0,
-      }}>
-
-        {/* ---- LEFT PANEL: SimTree (220px, collapsible) ---- */}
-        <div style={{
-          width: leftPanelOpen ? 220 : 0,
-          flexShrink: 0,
-          overflow: 'hidden',
-          transition: 'width 0.2s ease',
-          background: 'var(--bg-surface, #050506)',
-          borderRight: leftPanelOpen ? '1px solid var(--border-subtle, #0e0e12)' : 'none',
-          display: 'flex',
-          flexDirection: 'column',
-        }}>
-          {/* Tree header with collapse toggle */}
-          <div style={{
-            height: 36,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0 8px',
-            borderBottom: '1px solid var(--border-subtle, #0e0e12)',
-          }}>
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Árvore da Simulação
-            </span>
-            <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Recolher painel esquerdo">
+      <div className="relative h-full w-full">
+        {/* ======== COLUNA ESQUERDA: elemento FEM + árvore ======== */}
+        <div className="absolute top-4 left-4 z-20 flex max-h-[55%] flex-col items-start gap-3">
+          <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
+          {leftPanelOpen ? (
+            <GlassPanel className="flex min-h-0 w-[168px] flex-1 flex-col overflow-hidden xl:w-[220px]">
+              <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
+                <MicroLabel>Árvore</MicroLabel>
+                <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Recolher árvore da simulação" className="h-6 w-6">
+                  <PanelLeft size={13} />
+                </PanelToggle>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto">
+                <SafeBoundary name="SimulationTree">
+                  <SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField} />
+                </SafeBoundary>
+              </div>
+            </GlassPanel>
+          ) : (
+            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expandir árvore da simulação">
               <PanelLeft size={14} />
             </PanelToggle>
-          </div>
-          <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-            <SafeBoundary name="SimulationTree">
-              <SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField} />
-            </SafeBoundary>
-          </div>
+          )}
         </div>
 
-        {/* Left panel expand button (visible when collapsed) */}
-        {!leftPanelOpen && (
-          <div style={{
-            width: 28,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'center',
-            paddingTop: 8,
-            background: 'var(--bg-surface, #050506)',
-            borderRight: '1px solid var(--border-subtle, #0e0e12)',
-          }}>
-            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expandir painel esquerdo">
-              <PanelLeft size={14} />
-            </PanelToggle>
-          </div>
-        )}
-
-        {/* ---- CENTER: Viewport + Timeline ---- */}
-        <div style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          minWidth: 0,
-        }}>
-          {/* Viewport (flex-1, fills ALL remaining space) */}
-          <div style={{ flex: 1, position: 'relative', minHeight: 0, overflow: 'hidden' }}>
-            <SafeBoundary name="3D Viewer">
-              <ThreeJsViewer
-                simulationId={simulation.id}
-                activeField={activeField}
-                currentStepIndex={currentStepIndex}
-                onFieldChange={setActiveField}
-                onMeshDataLoaded={(md) => {
-                  setMeshData(md);
-                  const fields = Object.keys(md.fields ?? {});
-                  if (fields.length > 0) setActiveField(fields[0]);
-                  setCurrentStepIndex(0);
-                }}
-              />
-            </SafeBoundary>
-
-            {/* Simulation info overlay (top-left of viewport) — collapsible */}
-            <details
-              open
-              style={{
-                position: 'absolute',
-                top: 8,
-                left: 8,
-                zIndex: 10,
-                maxWidth: 420,
-                maxHeight: 'calc(100% - 60px)',
-                overflowY: 'auto',
-                background: 'rgba(9,9,11,0.90)',
-                backdropFilter: 'blur(12px)',
-                borderRadius: 'var(--radius-lg, 8px)',
-                border: '1px solid var(--border-subtle, #0e0e12)',
-                padding: '10px 14px',
-                animation: 'fade-in 0.5s ease',
-              }}
-            >
-              <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary, #f0f0f2)', cursor: 'pointer', marginBottom: 6, listStyle: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>▼</span>
-                {simulation.name}
-              </summary>
-              <div style={{ fontSize: 11, lineHeight: 1.7, color: 'var(--text-secondary, #b0b0c0)', whiteSpace: 'pre-line' }}>
-                {simulation.description || 'Sem descrição.'}
+        {/* ======== COLUNA DIREITA: propriedades + sondas ======== */}
+        <div className="absolute top-4 right-4 z-20 flex max-h-[70%] flex-col items-end gap-3">
+          {rightPanelOpen ? (
+            <GlassPanel className="flex min-h-0 w-[200px] flex-1 flex-col overflow-hidden xl:w-[260px]">
+              <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
+                <MicroLabel>Propriedades</MicroLabel>
+                <PanelToggle onClick={() => setRightPanelOpen(false)} title="Recolher propriedades" className="h-6 w-6">
+                  <PanelRight size={13} />
+                </PanelToggle>
               </div>
-              {/* Boundary conditions summary — structured display */}
-              {(() => {
-                const bcs = simulation.boundary_conditions;
-                if (!bcs) return null;
-
-                const badgeStyle = (bg: string, fg: string): React.CSSProperties => ({
-                  fontSize: 10,
-                  fontFamily: 'var(--font-mono)',
-                  padding: '2px 8px',
-                  borderRadius: 4,
-                  background: bg,
-                  color: fg,
-                  border: `1px solid ${fg}`,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                });
-                const sectionLabel: React.CSSProperties = {
-                  fontSize: 9,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.08em',
-                  color: 'var(--text-tertiary, #707088)',
-                  marginBottom: 3,
-                  marginTop: 8,
-                };
-                const rowStyle: React.CSSProperties = {
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 4,
-                  marginBottom: 2,
-                };
-
-                // Colors
-                const fixed  = { bg: 'rgba(248,113,113,0.12)',  fg: 'var(--status-error, #f87171)' };
-                const sealed = { bg: 'rgba(248,113,113,0.12)',  fg: 'var(--status-error, #f87171)' };
-                const drained = { bg: 'rgba(52,211,153,0.12)', fg: 'var(--status-success, #34d399)' };
-                const roller = { bg: 'rgba(45,212,191,0.12)',   fg: 'var(--accent-primary, #2dd4bf)' };
-                const compression = { bg: 'rgba(251,191,36,0.12)', fg: 'var(--accent-warm, #fbbf24)' };
-
-                // Extract traction BCs (loading)
-                const tractionBcs = bcs.displacement?.filter(bc => bc.type === 'traction') ?? [];
-                // Extract displacement BCs (fixed / roller)
-                const dispBcs = bcs.displacement?.filter(bc => bc.type !== 'traction') ?? [];
-                // Group displacement faces
-                const fixedFaces = dispBcs.filter(bc => bc.type === 'displacement');
-                const rollerFaces = dispBcs.filter(bc => (bc.type as string) === 'roller');
-                const freeFaces: string[] = [];
-                // Determine free faces: faces with traction that are not also in fixed/roller
-                const constrainedFaceSet = new Set([
-                  ...fixedFaces.map(bc => bc.face),
-                  ...rollerFaces.map(bc => bc.face),
-                ]);
-                for (const t of tractionBcs) {
-                  if (!constrainedFaceSet.has(t.face)) freeFaces.push(t.face);
-                }
-
-                // Group pressure BCs
-                const drainedFaces = bcs.pressure?.filter(bc => bc.type === 'pressure' && bc.value === 0) ?? [];
-                const sealedFaces = bcs.pressure?.filter(bc => bc.type === 'flux' && bc.value === 0) ?? [];
-
-                // Collapse lateral faces into a single label
-                const lateralSet = new Set(['left', 'right', 'front', 'back']);
-                const collapseLaterals = (faces: string[]): string[] => {
-                  const laterals = faces.filter(f => lateralSet.has(f));
-                  const others = faces.filter(f => !lateralSet.has(f));
-                  if (laterals.length === 4) return [...others, 'laterals'];
-                  return [...others, ...laterals];
-                };
-
-                return (
-                  <>
-                    {/* LOADING */}
-                    {tractionBcs.length > 0 && (
-                      <>
-                        <div style={sectionLabel}>Carregamento</div>
-                        <div style={rowStyle}>
-                          {tractionBcs.map((bc, i) => {
-                            const val = typeof bc.value === 'number' ? bc.value : 0;
-                            const label = val < 0 ? 'compressão' : 'tração';
-                            return (
-                              <span key={`t${i}`} style={badgeStyle(compression.bg, compression.fg)}>
-                                {`σ_zz = ${val.toExponential(2)} Pa (${label} em ${bc.face})`}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-
-                    {/* DISPLACEMENT BCs */}
-                    {dispBcs.length > 0 && (
-                      <>
-                        <div style={sectionLabel}>BCs de Deslocamento</div>
-                        <div style={rowStyle}>
-                          {fixedFaces.length > 0 && collapseLaterals(fixedFaces.map(b => b.face)).map((face, i) => (
-                            <span key={`fix${i}`} style={badgeStyle(fixed.bg, fixed.fg)}>
-                              <Lock size={10} /> {face}: fixa (engastada)
-                            </span>
-                          ))}
-                          {rollerFaces.length > 0 && collapseLaterals(rollerFaces.map(b => b.face)).map((face, i) => (
-                            <span key={`rol${i}`} style={badgeStyle(roller.bg, roller.fg)}>
-                              <MoveHorizontal size={10} /> {face}: roller (confinamento)
-                            </span>
-                          ))}
-                          {freeFaces.length > 0 && collapseLaterals(freeFaces).map((face, i) => (
-                            <span key={`free${i}`} style={badgeStyle(compression.bg, compression.fg)}>
-                              <MoveVertical size={10} /> {face}: livre (recalque)
-                            </span>
-                          ))}
-                        </div>
-                      </>
-                    )}
-
-                    {/* FLUID BCs */}
-                    {(drainedFaces.length > 0 || sealedFaces.length > 0) && (
-                      <>
-                        <div style={sectionLabel}>BCs de Fluido</div>
-                        <div style={rowStyle}>
-                          {drainedFaces.length > 0 && collapseLaterals(drainedFaces.map(b => b.face)).map((face, i) => (
-                            <span key={`dr${i}`} style={badgeStyle(drained.bg, drained.fg)}>
-                              <Droplets size={10} /> {face}: drenada (p = 0, fluido sai)
-                            </span>
-                          ))}
-                          {sealedFaces.length > 0 && collapseLaterals(sealedFaces.map(b => b.face)).map((face, i) => (
-                            <span key={`sl${i}`} style={badgeStyle(sealed.bg, sealed.fg)}>
-                              <Ban size={10} /> {face}: selada (impermeável)
-                            </span>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-              {/* Time + mesh info */}
-              <div style={{ marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-primary, #f0f0f2)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Timer size={11} /> {simulation.solver_settings?.total_time}s</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Ruler size={11} /> {simulation.solver_settings?.time_steps} passos</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado neste viewer."><Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Malha de visualização efetivamente exibida no navegador (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM; os campos são 1-D na profundidade (uniformes em x,y)."><Eye size={11} /> {shownMesh.nodes.toLocaleString()} nós · {shownMesh.faces.toLocaleString()} faces (exibidos)</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
-              </div>
-            </details>
-
-            {/* Floating toggle buttons */}
-            <div style={{
-              position: 'absolute',
-              top: 8,
-              right: 8,
-              zIndex: 10,
-              display: 'flex',
-              gap: 4,
-            }}>
-              <PanelToggle
-                onClick={() => setProbesPanelOpen(v => !v)}
-                title={probesPanelOpen ? 'Ocultar gráfico de sondas' : 'Mostrar gráfico de sondas'}
-                style={{
-                  background: probesPanelOpen ? 'var(--accent-primary, #2dd4bf)' : 'var(--bg-elevated, #0a0a0c)',
-                  color: probesPanelOpen ? 'var(--bg-base, #000000)' : 'var(--text-secondary, #b0b0c0)',
-                }}
-              >
-                <BarChart3 size={14} />
-              </PanelToggle>
-            </div>
-          </div>
-
-          {/* Timeline (48px) */}
-          <div style={{
-            height: 48,
-            flexShrink: 0,
-            borderTop: '1px solid var(--border-subtle, #0e0e12)',
-            background: 'var(--bg-surface, #050506)',
-          }}>
-            <SafeBoundary name="Timeline">
-              <TimelineScrubber
-                timeSteps={timeSteps}
-                currentStepIndex={currentStepIndex}
-                isPlaying={isPlaying}
-                playbackSpeed={playbackSpeed}
-                solverSteps={simulation.solver_settings?.time_steps}
-                totalTime={simulation.solver_settings?.total_time}
-                onStepChange={handleStepChange}
-                onPlayPause={handlePlayPause}
-                onStepForward={handleStepForward}
-                onStepBackward={handleStepBackward}
-                onSpeedChange={handleSpeedChange}
-              />
-            </SafeBoundary>
-          </div>
-        </div>
-
-        {/* ---- PROBE PANEL (360px, toggleable) ---- */}
-        {probesPanelOpen && (
-          <div style={{
-            width: 360,
-            flexShrink: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
-            background: 'var(--bg-surface, #050506)',
-          }}>
-            {/* Probe header */}
-            <div style={{
-              height: 36,
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 8px 0 12px',
-              borderBottom: '1px solid var(--border-subtle, #0e0e12)',
-            }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Análise de Sondas
-              </span>
-              {probeData && probeData.length > 0 && (
-                <select
-                  value={activeProbeId ?? ''}
-                  onChange={e => setActiveProbeId(e.target.value)}
-                  style={{
-                    fontSize: 11,
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    border: '1px solid var(--border-subtle, #0e0e12)',
-                    background: 'var(--bg-elevated, #0a0a0c)',
-                    color: 'var(--text-secondary, #b0b0c0)',
-                  }}
-                >
-                  {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
-              )}
-            </div>
-            {/* Probe chart */}
-            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              {probeError ? (
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  height: '100%', padding: 16,
-                  color: 'var(--status-error, #f87171)',
-                  fontFamily: 'var(--font-mono, monospace)', fontSize: 12,
-                  textAlign: 'center', lineHeight: 1.6,
-                }}>
-                  <div>
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Erro ao carregar dados da sonda</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707088)' }}>{probeError}</div>
-                  </div>
-                </div>
-              ) : (
-                <SafeBoundary name="Probe Chart">
-                  <ProbeLineChart
-                    probeData={activeProbe ?? probeData as never}
-                    activeProbeId={activeProbeId}
-                    activeField={probeField}
-                    currentStepIndex={currentStepIndex}
-                    onFieldChange={setProbeField}
+              <div className="min-h-0 flex-1 overflow-auto">
+                <SafeBoundary name="Properties">
+                  <PropertiesPanel
+                    simulation={simulation}
+                    fieldMin={currentFieldMin}
+                    fieldMax={currentFieldMax}
+                    activeField={activeField}
+                    maxDisplacement={maxDisplacement}
+                    maxPressure={maxPressure}
+                    maxVonMises={maxVonMises}
                   />
                 </SafeBoundary>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ---- RIGHT PANEL: Properties (260px, collapsible) ---- */}
-        {rightPanelOpen && (
-          <div style={{
-            width: 260,
-            flexShrink: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
-            background: 'var(--bg-surface, #050506)',
-          }}>
-            {/* Properties header with collapse toggle */}
-            <div style={{
-              height: 36,
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 8px',
-              borderBottom: '1px solid var(--border-subtle, #0e0e12)',
-            }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Propriedades
-              </span>
-              <PanelToggle onClick={() => setRightPanelOpen(false)} title="Recolher painel direito">
-                <PanelRight size={14} />
-              </PanelToggle>
-            </div>
-            <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-              <SafeBoundary name="Properties">
-                <PropertiesPanel
-                  simulation={simulation}
-                  fieldMin={currentFieldMin}
-                  fieldMax={currentFieldMax}
-                  activeField={activeField}
-                  maxDisplacement={maxDisplacement}
-                  maxPressure={maxPressure}
-                  maxVonMises={maxVonMises}
-                />
-              </SafeBoundary>
-            </div>
-          </div>
-        )}
-
-        {/* Right panel expand button (visible when collapsed) */}
-        {!rightPanelOpen && (
-          <div style={{
-            width: 28,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'center',
-            paddingTop: 8,
-            background: 'var(--bg-surface, #050506)',
-            borderLeft: '1px solid var(--border-subtle, #0e0e12)',
-          }}>
-            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expandir painel direito">
+              </div>
+            </GlassPanel>
+          ) : (
+            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expandir propriedades">
               <PanelRight size={14} />
             </PanelToggle>
-          </div>
-        )}
-      </div>
+          )}
 
-      {/* ======== BOTTOM: Log Panel (collapsible 160px / 32px) ======== */}
-      <div style={{
-        height: bottomHeight,
-        flexShrink: 0,
-        overflow: 'hidden',
-        borderTop: '1px solid var(--border-subtle, #0e0e12)',
-        background: 'var(--bg-surface, #050506)',
-        transition: 'height 0.2s ease',
-        display: 'flex',
-        flexDirection: 'column',
-      }}>
-        {/* Log header with toggle */}
-        <div
-          onClick={() => setBottomPanelCollapsed(v => !v)}
-          style={{
-            height: 32,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0 12px',
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary, #b0b0c0)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Log de Saída
-          </span>
-          <PanelToggle
-            onClick={() => { setBottomPanelCollapsed(v => !v); }}
-            title={bottomPanelCollapsed ? 'Expandir painel de log' : 'Recolher painel de log'}
-          >
-            {bottomPanelCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </PanelToggle>
+          {probesPanelOpen && (
+            <GlassPanel className="flex min-h-0 w-[240px] flex-1 flex-col overflow-hidden xl:w-[360px]">
+              <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-subtle px-2">
+                <MicroLabel className="shrink-0">Sondas</MicroLabel>
+                {probeData && probeData.length > 0 && (
+                  <select
+                    value={activeProbeId ?? ''}
+                    onChange={(e) => setActiveProbeId(e.target.value)}
+                    aria-label="Sonda ativa"
+                    className="min-w-0 flex-1 rounded-sm border border-subtle bg-elevated px-1.5 py-1 text-[length:var(--text-xs)] text-secondary"
+                  >
+                    {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                )}
+              </div>
+              <div className="min-h-[160px] flex-1 overflow-hidden">
+                {probeError ? (
+                  <div className="flex h-full items-center justify-center p-4 text-center font-mono text-[length:var(--text-xs)] text-error">
+                    <div>
+                      <div className="font-semibold">Erro ao carregar dados da sonda</div>
+                      <div className="mt-1 text-tertiary">{probeError}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <SafeBoundary name="Probe Chart">
+                    <ProbeLineChart
+                      probeData={activeProbe ?? probeData as never}
+                      activeProbeId={activeProbeId}
+                      activeField={probeField}
+                      currentStepIndex={currentStepIndex}
+                      onFieldChange={setProbeField}
+                    />
+                  </SafeBoundary>
+                )}
+              </div>
+            </GlassPanel>
+          )}
         </div>
-        {/* Log content */}
-        {!bottomPanelCollapsed && (
-          <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
-            <SafeBoundary name="Log Panel">
-              <LogPanel
-                simulation={simulation}
-                isCollapsed={bottomPanelCollapsed}
-                onToggleCollapse={() => setBottomPanelCollapsed(v => !v)}
-              />
-            </SafeBoundary>
+
+        {/* ======== ETIQUETA DE INSTRUMENTO: nome, status, BCs (canto inferior esquerdo) ======== */}
+        <GlassPanel
+          as="aside"
+          className="absolute bottom-4 left-4 z-20 flex max-h-[42%] w-full max-w-[300px] flex-col overflow-hidden"
+        >
+          <details open className="group flex min-h-0 flex-col">
+            <summary className="flex shrink-0 cursor-pointer list-none items-center gap-2 border-b border-subtle px-3 py-2">
+              <span className={cn('h-2 w-2 shrink-0 rounded-full', STATUS_DOT_CLASS[simulation.status])} />
+              <span className="min-w-0 flex-1 truncate text-[length:var(--text-base)] font-semibold text-primary">
+                {simulation.name}
+              </span>
+              <ChevronDown size={14} className="shrink-0 text-tertiary transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="min-h-0 overflow-y-auto px-3 py-2.5">
+              <div className="text-[length:var(--text-xs)] text-secondary">
+                {STATUS_LABELS[simulation.status]}
+                {statusDetail ? ` · ${statusDetail}` : ''}
+                {simulation.error_message && (
+                  <span className="text-error"> — {simulation.error_message}</span>
+                )}
+              </div>
+
+              {simulation.description && (
+                <p className="mt-1.5 text-[length:var(--text-xs)] leading-relaxed whitespace-pre-line text-secondary">
+                  {simulation.description}
+                </p>
+              )}
+
+              <BoundaryConditionsSummary simulation={simulation} />
+
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[length:var(--text-2xs)] text-primary">
+                <span className="inline-flex items-center gap-1"><Timer size={11} /> {simulation.solver_settings?.total_time}s</span>
+                <span className="inline-flex items-center gap-1"><Ruler size={11} /> {simulation.solver_settings?.time_steps} passos</span>
+                <span
+                  className="inline-flex items-center gap-1"
+                  title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado no palco."
+                >
+                  <Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '?'} elem. (alvo FEM)
+                </span>
+                <span
+                  className="inline-flex items-center gap-1"
+                  title="Malha de visualização do palco (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM."
+                >
+                  <Eye size={11} /> {meshShownStats(meshData).nodes.toLocaleString()} nós · {meshShownStats(meshData).faces.toLocaleString()} faces (exibidos)
+                </span>
+                <span className="inline-flex items-center gap-1"><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
+              </div>
+            </div>
+          </details>
+        </GlassPanel>
+
+        {/* ======== TRANSPORTE: scrubber da linha do tempo (centro-inferior) ======== */}
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
+          <div className="pointer-events-auto w-[min(620px,100%)] overflow-hidden rounded-lg border border-subtle shadow-lg">
+            <TimelineScrubber
+              timeSteps={timeSteps}
+              currentStepIndex={currentStepIndex}
+              isPlaying={isPlaying}
+              playbackSpeed={playbackSpeed}
+              solverSteps={simulation.solver_settings?.time_steps}
+              totalTime={simulation.solver_settings?.total_time}
+              onStepChange={handleStepChange}
+              onPlayPause={handlePlayPause}
+              onStepForward={handleStepForward}
+              onStepBackward={handleStepBackward}
+              onSpeedChange={handleSpeedChange}
+            />
           </div>
-        )}
+        </div>
+
+        {/* ======== FERRAMENTAS: sondas + log (canto inferior direito) ======== */}
+        <div className="absolute right-4 bottom-4 z-20 flex flex-col items-end gap-2">
+          {logOpen && (
+            <div className="w-[min(420px,80vw)] overflow-hidden rounded-lg border border-subtle shadow-lg">
+              <LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => setLogOpen(false)} />
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <PanelToggle
+              onClick={() => setProbesPanelOpen((v) => !v)}
+              title={probesPanelOpen ? 'Ocultar gráfico de sondas' : 'Mostrar gráfico de sondas'}
+              active={probesPanelOpen}
+            >
+              <BarChart3 size={15} />
+            </PanelToggle>
+            <PanelToggle
+              onClick={() => setLogOpen((v) => !v)}
+              title={logOpen ? 'Ocultar log de saída' : 'Mostrar log de saída'}
+              active={logOpen}
+            >
+              {logOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            </PanelToggle>
+          </div>
+        </div>
       </div>
-    </div>
     </ErrorBoundary>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sub-componentes (mesmo arquivo — não fazem parte do contrato de     */
+/*  arquivos compartilhados)                                           */
+/* ------------------------------------------------------------------ */
+
+function meshShownStats(meshData: MeshData | null): { nodes: number; faces: number } {
+  if (!meshData) return { nodes: 0, faces: 0 };
+  const nodes = Math.floor((meshData.vertices?.length ?? 0) / 3);
+  const cells = meshData.cells ?? [];
+  let faces = 0;
+  let ptr = 0;
+  while (ptr < cells.length) {
+    faces++;
+    ptr += (cells[ptr] ?? 0) + 1;
+  }
+  return { nodes, faces };
+}
+
+type Variants = NonNullable<ReturnType<typeof getVariantIds>>;
+
+/** Dock do seletor de elemento FEM — visível em todos os estados (carregando,
+ *  erro, carregado) para permitir navegar entre variantes sem esperar a carga. */
+function ElementBarDock({
+  variantsForBar,
+  activeElem,
+  router,
+}: {
+  variantsForBar: Variants | null;
+  activeElem: (typeof ELEMENT_SUFFIXES)[number] | undefined;
+  router: ReturnType<typeof useRouter>;
+}) {
+  if (!variantsForBar) return null;
+  return (
+    <GlassPanel className="flex shrink-0 items-center gap-2 px-3 py-2">
+      <Grid3X3 size={14} className="shrink-0 text-tertiary" />
+      <MicroLabel className="shrink-0">Elemento FEM</MicroLabel>
+      <div className="flex flex-wrap gap-1">
+        {variantsForBar.variants.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
+            title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
+            className={cn(
+              'rounded-sm border px-2.5 py-1 font-mono text-[length:var(--text-xs)] whitespace-nowrap transition-colors',
+              v.isActive
+                ? 'cursor-default border-accent bg-accent font-semibold text-[color:var(--bg-base)]'
+                : 'cursor-pointer border-subtle bg-elevated font-normal text-secondary hover:bg-hover',
+            )}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+      {activeElem && (
+        <span className="font-mono text-[length:var(--text-2xs)] whitespace-nowrap text-tertiary">
+          {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
+        </span>
+      )}
+    </GlassPanel>
+  );
+}
+
+/** Resumo estruturado das condições de contorno — extraído do overlay antigo,
+ *  agora dentro da etiqueta de instrumento (canto inferior esquerdo). */
+function BoundaryConditionsSummary({ simulation }: { simulation: Simulation }) {
+  const bcs = simulation.boundary_conditions;
+  if (!bcs) return null;
+
+  const badgeClass = (toneClass: string) =>
+    cn(
+      'inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[length:var(--text-2xs)]',
+      toneClass,
+    );
+  const FIXED = badgeClass('border-error bg-error/10 text-error');
+  const DRAINED = badgeClass('border-success bg-success/10 text-success');
+  const ROLLER = badgeClass('border-accent bg-accent/10 text-accent');
+  const COMPRESSION = badgeClass('border-accent-warm bg-accent-warm-subtle text-accent-warm');
+
+  // Extract traction BCs (loading)
+  const tractionBcs = bcs.displacement?.filter(bc => bc.type === 'traction') ?? [];
+  // Extract displacement BCs (fixed / roller)
+  const dispBcs = bcs.displacement?.filter(bc => bc.type !== 'traction') ?? [];
+  // Group displacement faces
+  const fixedFaces = dispBcs.filter(bc => bc.type === 'displacement');
+  const rollerFaces = dispBcs.filter(bc => (bc.type as string) === 'roller');
+  const freeFaces: string[] = [];
+  const constrainedFaceSet = new Set([
+    ...fixedFaces.map(bc => bc.face),
+    ...rollerFaces.map(bc => bc.face),
+  ]);
+  for (const t of tractionBcs) {
+    if (!constrainedFaceSet.has(t.face)) freeFaces.push(t.face);
+  }
+
+  // Group pressure BCs
+  const drainedFaces = bcs.pressure?.filter(bc => bc.type === 'pressure' && bc.value === 0) ?? [];
+  const sealedFaces = bcs.pressure?.filter(bc => bc.type === 'flux' && bc.value === 0) ?? [];
+
+  // Collapse lateral faces into a single label
+  const lateralSet = new Set(['left', 'right', 'front', 'back']);
+  const collapseLaterals = (faces: string[]): string[] => {
+    const laterals = faces.filter(f => lateralSet.has(f));
+    const others = faces.filter(f => !lateralSet.has(f));
+    if (laterals.length === 4) return [...others, 'laterals'];
+    return [...others, ...laterals];
+  };
+
+  return (
+    <>
+      {tractionBcs.length > 0 && (
+        <>
+          <MicroLabel className="mt-2 block">Carregamento</MicroLabel>
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {tractionBcs.map((bc, i) => {
+              const val = typeof bc.value === 'number' ? bc.value : 0;
+              const label = val < 0 ? 'compressão' : 'tração';
+              return (
+                <span key={`t${i}`} className={COMPRESSION}>
+                  {`σ_zz = ${val.toExponential(2)} Pa (${label} em ${bc.face})`}
+                </span>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {dispBcs.length > 0 && (
+        <>
+          <MicroLabel className="mt-2 block">BCs de Deslocamento</MicroLabel>
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {fixedFaces.length > 0 && collapseLaterals(fixedFaces.map(b => b.face)).map((face, i) => (
+              <span key={`fix${i}`} className={FIXED}>
+                <Lock size={10} /> {face}: fixa (engastada)
+              </span>
+            ))}
+            {rollerFaces.length > 0 && collapseLaterals(rollerFaces.map(b => b.face)).map((face, i) => (
+              <span key={`rol${i}`} className={ROLLER}>
+                <MoveHorizontal size={10} /> {face}: roller (confinamento)
+              </span>
+            ))}
+            {freeFaces.length > 0 && collapseLaterals(freeFaces).map((face, i) => (
+              <span key={`free${i}`} className={COMPRESSION}>
+                <MoveVertical size={10} /> {face}: livre (recalque)
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+
+      {(drainedFaces.length > 0 || sealedFaces.length > 0) && (
+        <>
+          <MicroLabel className="mt-2 block">BCs de Fluido</MicroLabel>
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {drainedFaces.length > 0 && collapseLaterals(drainedFaces.map(b => b.face)).map((face, i) => (
+              <span key={`dr${i}`} className={DRAINED}>
+                <Droplets size={10} /> {face}: drenada (p = 0)
+              </span>
+            ))}
+            {sealedFaces.length > 0 && collapseLaterals(sealedFaces.map(b => b.face)).map((face, i) => (
+              <span key={`sl${i}`} className={FIXED}>
+                <Ban size={10} /> {face}: selada
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }

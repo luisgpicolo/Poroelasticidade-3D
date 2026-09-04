@@ -16,7 +16,7 @@ export default function NewSimulationRedirect() {
   }, [router]);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "var(--text-secondary)" }}>
+    <div className="flex h-full items-center justify-center text-secondary">
       Redirecionando para o Solver...
     </div>
   );
