@@ -39,7 +39,7 @@ interface DeploymentModeCtx {
   backendUrl: string;
   solverLabel: string;
   routeLabel: string;
-  /** Latência medida do último health check bem-sucedido (ms) — null se não houver medição para o modo atual. */
+  /** Latency medida do último health check bem-sucedido (ms) — null se não houver medição para o modo atual. */
   healthLatencyMs: number | null;
 }
 
@@ -100,47 +100,47 @@ function hostOf(url: string): string {
 }
 
 /**
- * Mensagem de recusa: **o que aconteceu e o que fazer**. "Falhou" sozinho
+ * Mensagem de recusa: **o que aconteceu e o que fazer**. "Failed" sozinho
  * devolve o usuário ao mesmo clique que já não funcionou.
  */
 function unreachableReason(mode: DeploymentMode, url: string, ms: number, timedOut: boolean): string {
-  const prazo = timedOut ? `não respondeu em ${ms / 1000} s` : "não pôde ser alcançado";
+  const prazo = timedOut ? `did not respond within ${ms / 1000} s` : "could not be reached";
   if (mode === "local") {
     return (
-      `Docker não está conectado: ${LOCAL_URL} ${prazo}. ` +
-      "Suba o backend com `docker compose up -d`, confirme que a porta 8000 está publicada " +
+      `Docker is not connected: ${LOCAL_URL} ${prazo}. ` +
+      "Start the backend with `docker compose up -d`, then confirm port 8000 is published " +
       "e tente de novo."
     );
   }
   if (mode === "tunnel") {
     return (
-      `O túnel ${hostOf(url)} ${prazo}. ` +
-      "Reinicie o ngrok e atualize NEXT_PUBLIC_BACKEND_URL com a URL nova — ela muda a cada reinício."
+      `The tunnel ${hostOf(url)} ${prazo}. ` +
+      "Restart ngrok and update NEXT_PUBLIC_BACKEND_URL with the new URL — it changes after every restart."
     );
   }
   return (
     `As rotas de API do Next ${prazo} em ${HEALTH_PATH}. ` +
-    "Recarregue a página; se persistir, o deploy está fora do ar."
+    "Reload the page; if the issue persists, the deployment is offline."
   );
 }
 
 function unhealthyReason(mode: DeploymentMode, url: string, status: number): string {
   if (mode === "local") {
     return (
-      `O backend local respondeu HTTP ${status} em ${HEALTH_PATH}: o contêiner está de pé, ` +
-      "mas o serviço não está saudável. Veja `docker compose logs -f` antes de tentar de novo."
+      `The local backend returned HTTP ${status} at ${HEALTH_PATH}: the container is running, ` +
+      "but the service is unhealthy. Check `docker compose logs -f` before retrying."
     );
   }
   if (mode === "tunnel") {
     return (
-      `O túnel ${hostOf(url)} respondeu HTTP ${status}. ` +
-      "Em 404 o ngrok está no ar e o Docker por trás dele não; em 502 o ngrok não alcança a porta 8000. " +
-      "Confira o contêiner antes de tentar de novo."
+      `The ${hostOf(url)} tunnel returned HTTP ${status}. ` +
+      "With 404, ngrok is running but Docker behind it is not; with 502, ngrok cannot reach port 8000. " +
+      "Check the container before retrying."
     );
   }
   return (
     `As rotas de API do Next responderam HTTP ${status} em ${HEALTH_PATH}. ` +
-    "Recarregue a página; se persistir, o deploy está fora do ar."
+    "Reload the page; if the issue persists, the deployment is offline."
   );
 }
 
@@ -154,8 +154,8 @@ async function probeMode(mode: DeploymentMode, tunnelUrl: string): Promise<Probe
     return {
       ok: false,
       reason:
-        "Nenhum túnel configurado: defina NEXT_PUBLIC_BACKEND_URL com a URL pública do ngrok " +
-        "no ambiente do frontend e recarregue a página.",
+        "No tunnel is configured: set NEXT_PUBLIC_BACKEND_URL to ngrok's public URL " +
+        "in the frontend environment and reload the page.",
     };
   }
 
@@ -266,7 +266,7 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   const solverLabel =
     mode === "local" ? "FEniCSx (Docker Local)" :
     mode === "tunnel" ? "FEniCSx (Docker via Tunnel)" :
-    "Analítico (Terzaghi)";
+    "Analytical (Terzaghi)";
 
   const routeLabel =
     mode === "local" ? "Browser -> localhost:8000 -> Celery -> Worker (DOLFINx)" :

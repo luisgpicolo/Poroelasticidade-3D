@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       status: "requires_backend",
-      message: "A previsão por LSTM requer o backend Python (PyTorch).",
+      message: "LSTM forecasting requires the Python backend (PyTorch).",
     },
     { status: 503 },
   );

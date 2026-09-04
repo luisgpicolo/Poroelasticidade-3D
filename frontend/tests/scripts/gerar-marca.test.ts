@@ -208,7 +208,9 @@ describe("gerar-marca — o gerador da silhueta", () => {
     expect(espinha).not.toContain("SpineMark");
     expect(espinha).toContain("<Mark size={18} />");
     // A barra de telemetria acompanha o wordmark "Poro3D" com a marca.
-    expect(telemetria).toContain("<Mark size={24} />");
+    // The telemetry uses this same 24px mark in static and projected-solid
+    // modes; the dynamic `rotating` flag must not reintroduce another logo.
+    expect(telemetria).toContain("<Mark size={24} rotating={rotating} />");
     expect(telemetria).toContain("Poro3D");
   });
 });

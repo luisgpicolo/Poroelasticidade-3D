@@ -41,23 +41,23 @@ export function SystemStatus() {
   const isOnline = !isLoading && !error && !!data;
   const state: ConnState = isLoading ? "checking" : isOnline ? "online" : "offline";
   const statusLabel =
-    state === "checking" ? "Verificando…" : state === "online" ? "Online" : "Offline";
+    state === "checking" ? "Checking…" : state === "online" ? "Online" : "Offline";
 
   if (error) {
     return (
       <div className="overflow-hidden rounded-lg border border-subtle bg-surface">
         <div className="px-5 pb-3 pt-4">
           <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
-            Status do Sistema
+            System Status
           </h2>
         </div>
         <div className="border-t border-subtle px-5 py-4">
           <OfflineInstrument
-            resource="Status do Sistema (API)"
+            resource="System Status (API)"
             message={
               error instanceof Error
                 ? error.message
-                : "Não foi possível verificar o status do backend."
+                : "Could not check backend status."
             }
           />
         </div>
@@ -67,7 +67,7 @@ export function SystemStatus() {
 
   const rows: { label: string; value: ReactNode }[] = [
     {
-      label: "Status da API",
+      label: "API Status",
       value: (
         <span className="flex items-center justify-end gap-2">
           <span
@@ -84,7 +84,7 @@ export function SystemStatus() {
       ),
     },
     {
-      label: "Versão",
+      label: "Version",
       value: (
         <span className="font-mono text-[length:var(--text-base)] tabular-nums text-primary">
           {data?.version ?? "—"}
@@ -94,7 +94,7 @@ export function SystemStatus() {
     ...(data?.uptime !== undefined
       ? [
           {
-            label: "Tempo ativo",
+            label: "Uptime",
             value: (
               <span className="font-mono text-[length:var(--text-base)] tabular-nums text-primary">
                 {formatUptime(data.uptime)}
@@ -110,12 +110,12 @@ export function SystemStatus() {
       {/* Header */}
       <div className="px-5 pb-3 pt-4">
         <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
-          Status do Sistema
+          System Status
         </h2>
       </div>
 
       {/* Linhas */}
-      <div role="status" aria-label={`Status do sistema: ${statusLabel}`}>
+      <div role="status" aria-label={`System status: ${statusLabel}`}>
         {rows.map((row) => (
           <div
             key={row.label}

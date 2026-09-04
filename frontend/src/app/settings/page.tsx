@@ -76,18 +76,18 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto flex max-w-[640px] flex-col pb-8">
       {/* Header */}
-      <h1 className="hud m-0 text-[20px] font-semibold leading-tight text-primary">Configurações</h1>
+      <h1 className="hud m-0 text-[20px] font-semibold leading-tight text-primary">Settings</h1>
 
       {/* ── Connection ── */}
       <section className="mt-6 rounded-lg border border-subtle bg-surface p-6">
         <h2 className={sectionTitleClass}>
           <Globe className={sectionIconClass} />
-          Conexão
+          Connection
         </h2>
         <hr className="my-5 border-t border-subtle" />
 
         <div>
-          <label htmlFor="apiUrl" className={labelClass}>URL da API</label>
+          <label htmlFor="apiUrl" className={labelClass}>API URL</label>
           <input
             id="apiUrl"
             type="url"
@@ -98,7 +98,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="mt-4">
-          <label htmlFor="wsUrl" className={labelClass}>URL do WebSocket</label>
+          <label htmlFor="wsUrl" className={labelClass}>WebSocket URL</label>
           <input
             id="wsUrl"
             type="url"
@@ -113,13 +113,13 @@ export default function SettingsPage() {
       <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
         <h2 className={sectionTitleClass}>
           <Cpu className={sectionIconClass} />
-          Padrões do Solver
+          Solver Defaults
         </h2>
         <hr className="my-5 border-t border-subtle" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="defaultTimeSteps" className={labelClass}>Passos de Tempo</label>
+            <label htmlFor="defaultTimeSteps" className={labelClass}>Time Steps</label>
             <input
               id="defaultTimeSteps"
               type="number"
@@ -130,7 +130,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label htmlFor="defaultTolerance" className={labelClass}>Tolerância</label>
+            <label htmlFor="defaultTolerance" className={labelClass}>Tolerance</label>
             <input
               id="defaultTolerance"
               type="text"
@@ -140,7 +140,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label htmlFor="defaultSolver" className={labelClass}>Tipo de Solver</label>
+            <label htmlFor="defaultSolver" className={labelClass}>Solver Type</label>
             <div className="relative">
               <select
                 id="defaultSolver"
@@ -148,9 +148,9 @@ export default function SettingsPage() {
                 onChange={(e) => update("defaultSolver", e.target.value)}
                 className={selectFieldClass}
               >
-                <option value="direct">Direto (LU)</option>
-                <option value="iterative">Iterativo (CG)</option>
-                <option value="multigrid">Multigrade</option>
+                <option value="direct">Direct (LU)</option>
+                <option value="iterative">Iterative (CG)</option>
+                <option value="multigrid">Multigrid</option>
               </select>
               <ChevronDown
                 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
@@ -159,7 +159,7 @@ export default function SettingsPage() {
             </div>
           </div>
           <div>
-            <label htmlFor="meshElements" className={labelClass}>Elementos da Malha</label>
+            <label htmlFor="meshElements" className={labelClass}>Mesh Elements</label>
             <input
               id="meshElements"
               type="number"
@@ -176,13 +176,13 @@ export default function SettingsPage() {
       <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
         <h2 className={sectionTitleClass}>
           <Eye className={sectionIconClass} />
-          Visualização
+          Visualization
         </h2>
         <hr className="my-5 border-t border-subtle" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="defaultColorMap" className={labelClass}>Mapa de Cores</label>
+            <label htmlFor="defaultColorMap" className={labelClass}>Color Map</label>
             <div className="relative">
               <select
                 id="defaultColorMap"
@@ -202,7 +202,7 @@ export default function SettingsPage() {
             </div>
           </div>
           <div>
-            <label htmlFor="defaultField" className={labelClass}>Campo Padrão</label>
+            <label htmlFor="defaultField" className={labelClass}>Default Field</label>
             <input
               id="defaultField"
               type="text"
@@ -247,13 +247,13 @@ export default function SettingsPage() {
       <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
         <h2 className={sectionTitleClass}>
           <Info className={sectionIconClass} />
-          Sobre
+          About
         </h2>
         <hr className="my-5 border-t border-subtle" />
 
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Versão</span>
+            <span className="text-[12px] text-secondary">Version</span>
             <span className="font-mono text-[13px] text-primary">0.1.0</span>
           </div>
           <div className="flex items-center justify-between py-1">
@@ -261,25 +261,25 @@ export default function SettingsPage() {
             <span className="font-mono text-[13px] text-primary">2026.03.21-dev</span>
           </div>
           <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Documentação</span>
+            <span className="text-[12px] text-secondary">Documentation</span>
             <a
-              href="https://github.com/luisg/Poroelasticidade-3D"
+              href="https://github.com/luisgpicolo/Poroelasticidade-3D"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
             >
-              Ver documentação
+              View documentation
             </a>
           </div>
           <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Código-fonte</span>
+            <span className="text-[12px] text-secondary">Source code</span>
             <a
-              href="https://github.com/luisg/Poroelasticidade-3D"
+              href="https://github.com/luisgpicolo/Poroelasticidade-3D"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
             >
-              Repositório no GitHub
+              GitHub repository
             </a>
           </div>
         </div>
@@ -287,8 +287,8 @@ export default function SettingsPage() {
 
       {/* ── Save ── */}
       <div className="mt-6 flex items-center justify-end gap-3">
-        {saved && <span className="text-[13px] text-success">Configurações salvas.</span>}
-        <Button onClick={handleSave}>Salvar Alterações</Button>
+        {saved && <span className="text-[13px] text-success">Settings saved.</span>}
+        <Button onClick={handleSave}>Save Changes</Button>
       </div>
     </div>
   );

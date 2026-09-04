@@ -37,7 +37,7 @@ export type SolverTone = "warm" | "success" | "muted";
 /** Rótulo + tom do distintivo do solver que produziu (ou produz) o resultado. */
 export function formatSolverType(type: string): { label: string; tone: SolverTone } {
   if (type === "analytical_terzaghi" || type?.includes("terzaghi") || type?.includes("analytical")) {
-    return { label: "Solução Analítica (Terzaghi)", tone: "warm" };
+    return { label: "Analytical Solution (Terzaghi)", tone: "warm" };
   }
   if (type?.includes("fenicsx") || type?.includes("fem") || type?.includes("FEM")) {
     return { label: "FEM Real (FEniCSx)", tone: "success" };
@@ -60,7 +60,7 @@ export function classifyLogLine(line: string): { level: LogLevel; label: string 
     return { level: "meta", label: "····" };
   }
   if (line.includes("[ERROR]") || line.includes("ERROR")) return { level: "error", label: "ERROR" };
-  if (line.includes("[AVISO]") || line.includes("[WS ERROR]")) return { level: "warn", label: "AVISO" };
+  if (line.includes("[AVISO]") || line.includes("[WARNING]") || line.includes("[WS ERROR]")) return { level: "warn", label: "WARNING" };
   if (line.startsWith("[STEP")) return { level: "step", label: "STEP" };
   if (line.includes("completa") || line.includes("Completed") || line.includes("completo")) {
     return { level: "info", label: "OK" };
@@ -94,7 +94,7 @@ function SegmentedGauge({ progress, completed }: { progress: number; completed: 
   return (
     <div className="mb-4">
       <div className="mb-1.5 flex items-center justify-between">
-        <MicroLabel>Progresso</MicroLabel>
+        <MicroLabel>Progress</MicroLabel>
         <span
           className={cn(
             "font-mono text-[length:var(--text-xl)] tabular-nums",
@@ -139,7 +139,7 @@ function ReadoutRuler({
         <ChannelReadout label="Step" value={step} tone={tone === "muted" ? "neutral" : readTone} />
       </div>
       <div className="border-l border-subtle px-3 py-2">
-        <ChannelReadout label="Tempo" value={elapsed} tone={tone === "muted" ? "neutral" : readTone} />
+        <ChannelReadout label="Time" value={elapsed} tone={tone === "muted" ? "neutral" : readTone} />
       </div>
       <div className="border-l border-subtle px-3 py-2">
         <ChannelReadout label="Solver" value={solver} tone={tone === "success" ? "success" : "neutral"} />
@@ -166,7 +166,7 @@ function LogConsole({ lines, running }: { lines: string[]; running: boolean }) {
       <div
         ref={logRef}
         role="log"
-        aria-label="Console do solver"
+        aria-label="Solver console"
         className={cn(
           "overflow-y-auto rounded-sm border border-subtle bg-base/70 py-2.5",
           "font-mono text-[length:var(--text-xs)] leading-[1.7] transition-[max-height] duration-200",
@@ -227,7 +227,7 @@ function ConvergencePlot({
             className="h-[7px] w-[7px] rounded-full bg-running animate-[pulse-dot_1.4s_ease-in-out_infinite]"
           />
         )}
-        <MicroLabel>Convergência · resíduo</MicroLabel>
+        <MicroLabel>Convergence · residual</MicroLabel>
       </div>
       <div className="h-[120px] w-full">
         <ResponsiveContainer width="100%" height="100%">
@@ -275,7 +275,7 @@ function ConvergencePlot({
               }}
               formatter={(value: number) => [
                 value != null && isFinite(value) ? value.toExponential(2) : "N/A",
-                "Resíduo",
+                "Residual",
               ]}
               labelFormatter={(label: number) => `Step ${label}`}
             />
@@ -336,7 +336,7 @@ export function StatusReadout({
   const live = status === "running" || status === "completed";
 
   return (
-    <Panel title="Status da Simulação" icon={<Activity size={16} className="text-tertiary" />}>
+    <Panel title="Simulation Status" icon={<Activity size={16} className="text-tertiary" />}>
       {solverType && (
         <div className="mb-4 flex justify-end">
           <span
@@ -394,7 +394,7 @@ export function StatusReadout({
           <ReadoutRuler
             step={`${currentStep}/${totalSteps}`}
             elapsed={formatElapsed(elapsed)}
-            solver={solverType ? (solverType.includes("terzaghi") ? "Analítico" : "FEniCSx") : "—"}
+            solver={solverType ? (solverType.includes("terzaghi") ? "Analytical" : "FEniCSx") : "—"}
             tone={status === "completed" ? "success" : solverType ? "neutral" : "muted"}
           />
 
@@ -415,11 +415,11 @@ export function StatusReadout({
           <OfflineInstrument
             resource="Solver FEniCSx"
             message={errorMsg ?? undefined}
-            alternative="fallback analítico (Terzaghi 1D) no navegador"
+            alternative="analytical fallback (Terzaghi 1D) in the browser"
           />
         ) : (
           <div className="rounded-md border border-dashed border-default p-5 text-center text-[length:var(--text-base)] text-error">
-            {errorMsg || "Erro na simulação. Verifique os logs acima."}
+            {errorMsg || "Simulation error. Check the logs above."}
           </div>
         ))}
     </Panel>

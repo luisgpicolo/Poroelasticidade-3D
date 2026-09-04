@@ -9,9 +9,10 @@ import React from "react";
  * as sobreposições em HTML, que é o que este arquivo testa — renderiza de
  * verdade, com a geometria real sendo construída em `useMemo`. */
 vi.mock("@react-three/fiber", () => ({
-  Canvas: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="three-canvas">{children}</div>
-  ),
+  Canvas: ({ children, onCreated }: { children: React.ReactNode; onCreated?: () => void }) => {
+    onCreated?.();
+    return <div data-testid="three-canvas">{children}</div>;
+  },
   useThree: () => ({ camera: { position: { set: vi.fn() }, lookAt: vi.fn() } }),
   useFrame: vi.fn(),
 }));
@@ -120,9 +121,9 @@ describe("seta de próximo campo", () => {
   describe("o botão", () => {
     it("tem nome acessível fixo, alvo de 44 px e o material Liquid Glass", () => {
       render(<NextFieldArrow onClick={() => {}} />);
-      const seta = screen.getByRole("button", { name: "Próximo campo" });
-      expect(seta.className).toContain("min-h-[44px]");
-      expect(seta.className).toContain("min-w-[44px]");
+      const seta = screen.getByRole("button", { name: "Next reservoir field" });
+      expect(seta.className).toContain("min-h-[60px]");
+      expect(seta.className).toContain("min-w-[60px]");
       expect(seta).toHaveAttribute("data-liquid");
       // O invólucro do cromo é `pointer-events-none`; sem isto a seta nasce
       // morta ao mouse, como a rota inteira já nasceu uma vez.
@@ -131,8 +132,8 @@ describe("seta de próximo campo", () => {
 
     it("fica no centro vertical da borda direita", () => {
       render(<NextFieldArrow onClick={() => {}} />);
-      const seta = screen.getByRole("button", { name: "Próximo campo" });
-      for (const classe of ["absolute", "top-1/2", "right-0", "-translate-y-1/2"]) {
+      const seta = screen.getByRole("button", { name: "Next reservoir field" });
+      for (const classe of ["absolute", "top-1/2", "right-3", "sm:right-8", "-translate-y-1/2"]) {
         expect(seta.className).toContain(classe);
       }
     });
@@ -140,7 +141,7 @@ describe("seta de próximo campo", () => {
     it("é um `<button>` de verdade — teclado e leitor de tela vêm de graça", () => {
       const aoClicar = vi.fn();
       render(<NextFieldArrow onClick={aoClicar} />);
-      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      const seta = screen.getByRole("button", { name: "Next reservoir field" });
       expect(seta.tagName).toBe("BUTTON");
       expect(seta).toHaveAttribute("type", "button");
 
@@ -185,7 +186,7 @@ describe("seta de próximo campo", () => {
       act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
 
       expect(nomeEmCena()).toBe(HERO_FIELDS[0].name);
-      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      const seta = screen.getByRole("button", { name: "Next reservoir field" });
 
       for (let i = 1; i <= HERO_FIELDS.length; i += 1) {
         act(() => void fireEvent.click(seta));
@@ -201,7 +202,7 @@ describe("seta de próximo campo", () => {
       render(<ReservoirHero />);
       act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
 
-      const seta = screen.getByRole("button", { name: "Próximo campo" });
+      const seta = screen.getByRole("button", { name: "Next reservoir field" });
       // Matcher por função, e não `RegExp`: os créditos trazem parênteses e
       // barras, que num literal de expressão regular deixariam de ser texto.
       const contem = (trecho: string) => (_: string, el: Element | null) =>

@@ -94,8 +94,8 @@ describe("ModeSurface", () => {
         <span>conteúdo</span>
       </ModeSurface>,
     );
-    expect(screen.queryByRole("button", { name: /fechar o painel/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /expandir o painel/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /close panel/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /expand panel/i })).toBeNull();
   });
 });
 
@@ -112,10 +112,10 @@ describe("ModeSurface · dock com três tamanhos", () => {
     </ModeSurface>
   );
 
-  const btnFechar = () => screen.getByRole("button", { name: /fechar o painel/i });
-  const btnExpandir = () => screen.getByRole("button", { name: /expandir o painel/i });
-  const btnRestaurar = () => screen.getByRole("button", { name: /restaurar o painel/i });
-  const puxador = () => screen.getByRole("button", { name: /mostrar o painel/i });
+  const btnFechar = () => screen.getByRole("button", { name: /close panel/i });
+  const btnExpandir = () => screen.getByRole("button", { name: /expand panel/i });
+  const btnRestaurar = () => screen.getByRole("button", { name: /restore panel/i });
+  const puxador = () => screen.getByRole("button", { name: /show this workspace panel/i });
 
   it("os dois controles existem, são rotulados e têm alvo de 36px", () => {
     render(dock());

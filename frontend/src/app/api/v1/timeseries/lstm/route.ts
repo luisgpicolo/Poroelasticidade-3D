@@ -13,7 +13,7 @@ import { proxyJson } from "../../solver/_backend-proxy";
 const REQUIRES_BACKEND = {
   status: "requires_backend",
   message:
-    "A previsão por LSTM requer o backend Python (PyTorch); indisponível nesta implantação.",
+    "LSTM forecasting requires the Python backend (PyTorch), which is unavailable in this deployment.",
 };
 
 export async function GET(request: NextRequest) {

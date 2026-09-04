@@ -196,13 +196,13 @@ function EmptyPlate({ deltaLabel }: { deltaLabel: string }) {
       className="flex h-full flex-col items-center justify-center gap-2 p-4"
       data-testid="plate-empty"
     >
-      <MicroLabel>Sem dados</MicroLabel>
+      <MicroLabel>No data</MicroLabel>
       <span className="text-center text-[length:var(--text-sm)] text-tertiary">
-        Execute uma simulação para ver a chapa
+          Run a simulation to view the plate
       </span>
       <div className="mt-4 flex flex-wrap items-start justify-center gap-x-8 gap-y-3">
         <div data-testid="plate-readout-probe">
-          <ChannelReadout label="Sonda" value="—" />
+          <ChannelReadout label="Probe" value="—" />
         </div>
         <div data-testid="plate-readout-delta">
           <ChannelReadout label={deltaLabel} value="—" />
@@ -437,7 +437,7 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
             data-testid="plate-scrub"
             role="slider"
             tabIndex={0}
-            aria-label="Passo da simulação na chapa espaço-tempo"
+            aria-label="Simulation step on the space-time plate"
             aria-orientation="horizontal"
             aria-valuemin={0}
             aria-valuemax={totalSteps}
@@ -533,13 +533,13 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
         {/* ── Eixo de tempo ── */}
         <div className="col-start-2 row-start-3 flex items-baseline justify-between gap-1 pt-1">
           <span className={AXIS_NUM}>{grid.times[0].toFixed(2)}</span>
-          <span className={cn(AXIS_UNIT, "min-w-0 truncate")}>tempo · s</span>
+          <span className={cn(AXIS_UNIT, "min-w-0 truncate")}>time · s</span>
           <span className={AXIS_NUM}>
             {grid.times[grid.times.length - 1].toFixed(2)}
           </span>
         </div>
         <div className="col-start-3 row-start-3 pt-1">
-          <span className={cn(AXIS_UNIT, "block truncate")}>perfil</span>
+          <span className={cn(AXIS_UNIT, "block truncate")}>profile</span>
         </div>
 
         {/* ── Barra de cor: mesmo interpolador da chapa, extremos em unidade
@@ -587,7 +587,7 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
       <div className="flex flex-wrap items-start gap-x-8 gap-y-3 border-t border-subtle pt-3">
         <div data-testid="plate-readout-probe">
           <ChannelReadout
-            label={`Sonda z ${MET(probeZ)} m`}
+            label={`Probe z ${MET(probeZ)} m`}
             value={EXP(probeValue)}
             unit={Number.isFinite(probeValue) ? unit : undefined}
           />

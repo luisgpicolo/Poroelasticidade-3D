@@ -59,6 +59,8 @@ export function reached(phase: OverturePhase, marco: OverturePhase): boolean {
 }
 
 export interface ChoreographyOptions {
+  /** False until the visual stage has produced its first frame. */
+  ready?: boolean;
   /**
    * Movimento reduzido: a coreografia inteira é pulada e o estado final entra
    * de uma vez. É a exigência da ruling 2 e da regra 5 do DESIGN.md — com
@@ -85,6 +87,7 @@ export interface ChoreographyOptions {
 export function useOvertureChoreography({
   reducedMotion,
   skip,
+  ready = true,
 }: ChoreographyOptions): { phase: OverturePhase; skipToEnd: () => void } {
   const [phase, setPhase] = useState<OverturePhase>(() =>
     reducedMotion || skip ? "done" : "mark",
@@ -95,6 +98,9 @@ export function useOvertureChoreography({
       setPhase("done");
       return;
     }
+    // Do not spend the opening while WebGL support is still being probed or
+    // while the canvas has not painted its first frame.
+    if (!ready) return;
     if (phase === "done") return;
 
     const relogios = OVERTURE_ORDER.filter(
@@ -108,7 +114,7 @@ export function useOvertureChoreography({
     // mas ele entra porque `skipToEnd` pode saltar no meio: reagendar a partir
     // da etapa nova é o que impede um relógio velho de puxar a coreografia de
     // volta para trás.
-  }, [reducedMotion, skip, phase]);
+  }, [reducedMotion, skip, ready, phase]);
 
   return { phase, skipToEnd: () => setPhase("done") };
 }

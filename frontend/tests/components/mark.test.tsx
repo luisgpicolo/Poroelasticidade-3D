@@ -4,7 +4,8 @@ import { render, screen } from "@testing-library/react";
 import { interpolateTurbo } from "d3-scale-chromatic";
 import React from "react";
 
-import { Mark } from "@/components/ui/mark";
+import { Mark, projectMarkSolid } from "@/components/ui/mark";
+import { getDefaultMarkSolid } from "@/components/hero/mark-solid";
 import {
   MARK_DEPTH,
   MARK_GRADIENT_STOPS,
@@ -118,6 +119,24 @@ describe("Mark — a marca do Poro3D", () => {
     const cls = container.querySelector("svg")?.getAttribute("class") ?? "";
     expect(cls).toContain("shrink-0");
     expect(cls).toContain("opacity-80");
+  });
+
+  it("projects the same extruded mark for the primary wordmark", () => {
+    const { container } = render(<Mark rotating />);
+    const svg = container.querySelector("svg");
+    expect(svg).toHaveAttribute("data-testid", "mark-solid");
+    // The solid is triangulated, so it has many projected facets rather than
+    // a planar logo pretending to rotate.
+    expect(container.querySelectorAll("polygon").length).toBeGreaterThan(3);
+  });
+
+  it("changes the projected facets when the shared solid rotates", () => {
+    const solid = getDefaultMarkSolid();
+    const front = projectMarkSolid(solid, 0, 0.46);
+    const turned = projectMarkSolid(solid, Math.PI / 2, 0.46);
+    expect(front.length).toBe(solid.triangleCount);
+    expect(turned.length).toBe(solid.triangleCount);
+    expect(turned.map((face) => face.points)).not.toEqual(front.map((face) => face.points));
   });
 
   it("nenhuma cor proibida sai no DOM", () => {

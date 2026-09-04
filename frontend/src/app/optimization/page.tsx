@@ -91,10 +91,10 @@ interface StatusResponse {
 const mono = "var(--font-mono, monospace)";
 
 const PARAM_LABELS: Record<string, string> = {
-  permeability: "Permeabilidade (k)",
+  permeability: "Permeability (k)",
   young_modulus: "M. Young (E)",
   biot_coefficient: "Coef. Biot (alpha)",
-  porosity: "Porosidade (phi)",
+  porosity: "Porosity (phi)",
   poisson_ratio: "Coef. Poisson (nu)",
 };
 
@@ -376,7 +376,7 @@ export default function OptimizationPage() {
     setStatus("running");
     setProgress(0);
     setError(null);
-    setStatusMsg("Iniciando otimização...");
+    setStatusMsg("Starting optimization...");
 
     try {
       await fetchJson("/api/v1/optimization", { method: "POST" });
@@ -466,14 +466,14 @@ export default function OptimizationPage() {
           <div className="flex items-center gap-2.5">
             <Target size={16} className="text-accent" />
             <h1 className="text-[14px] font-semibold text-primary">
-              Otimização Multi-objetivo
+              Multi-objective Optimization
             </h1>
           </div>
           <p className="mt-1.5 max-w-[620px] text-[12px] text-tertiary">
-            Busca determinística (amostragem quasi-aleatória semeada) sobre o solver
-            analítico de Terzaghi, com ordenação não-dominada para a Frente de
-            Pareto. Objetivo 1: minimizar subsidência. Objetivo 2: maximizar tempo
-            de consolidação. (A otimização bayesiana/Optuna requer o backend Python.)
+            Deterministic search (seeded quasi-random sampling) over the Terzaghi
+            analytical solver, with non-dominated sorting for the Pareto front.
+            Objective 1: minimize subsidence. Objective 2: maximize consolidation
+            time. (Bayesian optimization/Optuna requires the Python backend.)
           </p>
         </div>
 
@@ -484,19 +484,19 @@ export default function OptimizationPage() {
           accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div className="flex flex-col gap-3">
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="The Concept" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Você quer encontrar a combinacao perfeita de parâmetros que minimize o deslocamento do reservatório ou o tempo de consolidação. Testar TODAS as combinacoes possiveis levaria anos. A otimização bayesiana e inteligente: ela aprende com cada tentativa (trial) e escolhe o próximo ponto a testar de forma estrategica, convergindo para o ótimo com muito menos tentativas.
+                  You want to find parameter combinations that minimize reservoir displacement or consolidation time. Testing every possible combination would take years. Bayesian optimization learns from each trial and strategically selects the next point to test, converging on the optimum with far fewer trials.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Trials e Convergência" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="Trials and Convergence" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Cada trial é uma simulação com parâmetros diferentes. O gráfico de convergência mostra como o melhor resultado vai melhorando a cada trial. No início os trials são mais exploratórios (testando regiões desconhecidas), depois ficam mais focados (refinando a melhor região encontrada).
+                  Each trial is a simulation with different parameters. The convergence chart shows how the best result improves with each trial. Early trials explore unknown regions; later ones focus on refining the best region found.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Frente de Pareto" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="Pareto Front" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Quando há mais de um objetivo (ex: minimizar deslocamento E tempo), não existe uma única solução perfeita — existe um conjunto de soluções onde melhorar um objetivo piora o outro. Esse conjunto é a Frente de Pareto. Cada ponto na frente é &ldquo;ótimo&rdquo; no sentido de que nenhuma outra solução é melhor em TODOS os objetivos.
+                  With more than one objective (for example, minimizing displacement and time), there is no single perfect solution. Instead, there is a set of solutions where improving one objective worsens another. This is the Pareto front. Each point is optimal because no other solution is better in every objective.
                 </p>
               </DrilldownSection>
             </div>
@@ -509,7 +509,7 @@ export default function OptimizationPage() {
             )}
           >
             <span className="text-[13px] text-secondary">
-              O que é otimização bayesiana e como ler os resultados
+              What Bayesian optimization is and how to read the results
             </span>
             <span
               className={cn(
@@ -527,16 +527,16 @@ export default function OptimizationPage() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="mb-1 text-[14px] font-semibold text-primary">
-                Executar Otimização
+                Run Optimization
               </div>
               <div className="text-[12px] text-tertiary">
                 {status === "running"
-                  ? statusMsg || `Progresso: ${(progress ?? 0).toFixed(0)}%`
+                  ? statusMsg || `Progress: ${(progress ?? 0).toFixed(0)}%`
                   : status === "completed"
-                    ? "Otimização concluida. Clique para re-executar."
+                    ? "Optimization completed. Click to run again."
                     : status === "error"
-                      ? error ?? "Erro na otimização."
-                      : "200 amostras determinísticas sobre o solver analítico. Clique para executar."}
+                      ? error ?? "Optimization error."
+                      : "200 deterministic samples over the analytical solver. Click to run."}
               </div>
             </div>
 
@@ -551,8 +551,8 @@ export default function OptimizationPage() {
                 <Play size={14} />
               )}
               {status === "running"
-                ? "Executando..."
-                : "Executar Otimização"}
+                ? "Running..."
+                : "Run Optimization"}
             </Button>
           </div>
 
@@ -573,21 +573,21 @@ export default function OptimizationPage() {
         {/* Canais que requerem backend Python */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <OfflineInstrument
-            resource="Otimização Bayesiana (BoTorch)"
-            message="A otimização bayesiana (BoTorch) requer o backend Python; indisponível nesta implantação."
-            alternative="busca determinística /api/v1/optimization"
+            resource="Bayesian Optimization (BoTorch)"
+            message="Bayesian optimization (BoTorch) requires the Python backend and is unavailable in this deployment."
+            alternative="deterministic search /api/v1/optimization"
           />
           <OfflineInstrument
-            resource="Otimização Evolutiva (NSGA-II)"
-            message="A otimização evolutiva (NSGA-II) requer o backend Python; indisponível nesta implantação."
-            alternative="busca determinística /api/v1/optimization"
+            resource="Evolutionary Optimization (NSGA-II)"
+            message="Evolutionary optimization (NSGA-II) requires the Python backend and is unavailable in this deployment."
+            alternative="deterministic search /api/v1/optimization"
           />
         </div>
 
         {/* Idle state */}
         {status === "idle" && !results && (
           <div className="py-16 text-center text-[14px] text-tertiary">
-            Nenhum resultado disponível. Execute a otimização para visualizar a
+            No results available. Run optimization to view the
             frente de Pareto.
           </div>
         )}
@@ -599,9 +599,9 @@ export default function OptimizationPage() {
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {/* Pareto Front scatter */}
               <Card>
-                <CardTitle icon={Target}>Frente de Pareto</CardTitle>
+                <CardTitle icon={Target}>Pareto front</CardTitle>
                 <CardHint>
-                  Cada ponto é um trial. Pontos Pareto-ótimos destacados com borda
+                  Each point is a trial. Pareto-optimal points are highlighted with a
                   e tamanho maior.
                 </CardHint>
                 <div className="chart-reveal h-[320px]">
@@ -613,11 +613,11 @@ export default function OptimizationPage() {
                       <XAxis
                         type="number"
                         dataKey="x"
-                        name="Deslocamento Max"
+                        name="Max. Displacement"
                         domain={["dataMin", "dataMax"]}
                         {...axisProps}
                         label={{
-                          value: "Deslocamento Máx.",
+                          value: "Max. Displacement",
                           position: "insideBottom",
                           offset: -10,
                           style: {
@@ -630,10 +630,10 @@ export default function OptimizationPage() {
                       <YAxis
                         type="number"
                         dataKey="y"
-                        name="T. Consolidação"
+                        name="Consolidation Time"
                         {...axisProps}
                         label={{
-                          value: "T. Consolidação (s)",
+                          value: "Consolidation Time (s)",
                           angle: -90,
                           position: "insideLeft",
                           offset: 10,
@@ -656,7 +656,7 @@ export default function OptimizationPage() {
                           />
                         ))}
                       </Scatter>
-                      {/* Frente de Pareto: pontos losango âmbar ligados por linha teal tracejada */}
+                      {/* Pareto front: pontos losango âmbar ligados por linha teal tracejada */}
                       <Scatter
                         data={paretoData}
                         name="Pareto"
@@ -696,10 +696,10 @@ export default function OptimizationPage() {
               {/* Optimization History (convergence) */}
               <Card>
                 <CardTitle icon={TrendingDown}>
-                  Histórico de Convergência
+                  Convergence History
                 </CardTitle>
                 <CardHint>
-                  Melhor deslocamento encontrado ao longo dos trials.
+                  Best displacement found across trials.
                 </CardHint>
                 <div className="chart-reveal h-[320px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -725,7 +725,7 @@ export default function OptimizationPage() {
                       <YAxis
                         {...axisProps}
                         label={{
-                          value: "Melhor Deslocamento",
+                          value: "Best Displacement",
                           angle: -90,
                           position: "insideLeft",
                           offset: 10,
@@ -740,7 +740,7 @@ export default function OptimizationPage() {
                       <Line
                         type="stepAfter"
                         dataKey="best_displacement"
-                        name="Melhor Deslocamento"
+                        name="Best Displacement"
                         stroke="var(--accent-primary)"
                         strokeWidth={2}
                         dot={false}
@@ -758,7 +758,7 @@ export default function OptimizationPage() {
                   title="Min Subsidencia"
                   icon={TrendingDown}
                   tone="success"
-                  label="Deslocamento Maximo"
+                  label="Maximum Displacement"
                   value={results.best_min_displacement.value}
                   params={results.best_min_displacement.params ?? {}}
                 />
@@ -768,7 +768,7 @@ export default function OptimizationPage() {
                   title="Max Estabilidade"
                   icon={Shield}
                   tone="accent"
-                  label="Tempo de Consolidação (s)"
+                  label="Consolidation Time (s)"
                   value={results.best_max_consolidation.value}
                   params={results.best_max_consolidation.params ?? {}}
                 />
@@ -779,7 +779,7 @@ export default function OptimizationPage() {
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               <Card>
                 <CardTitle icon={BarChart3}>
-                  Importancia - Deslocamento
+                  Importance - Displacement
                 </CardTitle>
                 <div className="chart-reveal h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -794,7 +794,7 @@ export default function OptimizationPage() {
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
                         dataKey="value"
-                        name="Importância"
+                        name="Importance"
                         fill={seriesColor(0)}
                         radius={[0, 3, 3, 0]}
                       />
@@ -805,7 +805,7 @@ export default function OptimizationPage() {
 
               <Card>
                 <CardTitle icon={BarChart3}>
-                  Importancia - T. Consolidação
+                  Importance - Consolidation Time
                 </CardTitle>
                 <div className="chart-reveal h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -820,7 +820,7 @@ export default function OptimizationPage() {
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
                         dataKey="value"
-                        name="Importância"
+                        name="Importance"
                         fill={seriesColor(1)}
                         radius={[0, 3, 3, 0]}
                       />
@@ -835,7 +835,7 @@ export default function OptimizationPage() {
               <Card>
                 <div className="mb-1.5 flex items-center gap-1.5">
                   <Hash size={12} className="text-tertiary" />
-                  <MicroLabel>Trials Executados</MicroLabel>
+                  <MicroLabel>Completed trials</MicroLabel>
                 </div>
                 <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
                   {results.n_trials ?? 0}
@@ -853,7 +853,7 @@ export default function OptimizationPage() {
               <Card>
                 <div className="mb-1.5 flex items-center gap-1.5">
                   <Clock size={12} className="text-tertiary" />
-                  <MicroLabel>Tempo Total</MicroLabel>
+                  <MicroLabel>Total Time</MicroLabel>
                 </div>
                 <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
                   {(results.elapsed_seconds ?? 0).toFixed(1)}s
@@ -863,7 +863,7 @@ export default function OptimizationPage() {
 
             {/* Row 5: Trial History table */}
             <Card>
-              <CardTitle icon={Hash}>Histórico de Trials</CardTitle>
+              <CardTitle icon={Hash}>Trial History</CardTitle>
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse font-mono text-[11px]">
                   <thead>
@@ -874,9 +874,9 @@ export default function OptimizationPage() {
                       <th className={thClass}>alpha</th>
                       <th className={thClass}>phi</th>
                       <th className={thClass}>nu</th>
-                      <th className={thClass}>Deslocamento</th>
+                      <th className={thClass}>Displacement</th>
                       <th className={thClass}>T. Consol. (s)</th>
-                      <th className={cn(thClass, "text-left")}>Estado</th>
+                      <th className={cn(thClass, "text-left")}>Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -901,7 +901,7 @@ export default function OptimizationPage() {
                             role="button"
                             tabIndex={0}
                             aria-expanded={isExpanded}
-                            aria-label={`Trial ${t.number}, ${t.state === "COMPLETE" ? "concluído" : "falhou"}${isPareto ? ", Pareto-ótimo" : ""}${isBest ? ", melhor trial" : ""} — expandir detalhes`}
+                            aria-label={`Trial ${t.number}, ${t.state === "COMPLETE" ? "completed" : "failed"}${isPareto ? ", Pareto-optimal" : ""}${isBest ? ", best trial" : ""} — expand details`}
                             className={cn(
                               "cursor-pointer border-l-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
                               isExpanded
@@ -957,12 +957,12 @@ export default function OptimizationPage() {
                             <tr>
                               <td colSpan={9} className="border-b border-subtle p-0">
                                 <div className="animate-[drilldown-in_200ms_ease_both] border-l border-l-accent-warm/20 py-2 pt-2 pb-3 pl-4 ml-0.5">
-                                  <DrilldownSection title={`Trial #${t.number} - Detalhes`} accentColor="var(--accent-warm)">
+                                  <DrilldownSection title={`Trial #${t.number} - Details`} accentColor="var(--accent-warm)">
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                       {/* Left: Parameters */}
                                       <div>
                                         <div className="mb-2">
-                                          <MicroLabel>Parâmetros</MicroLabel>
+                                          <MicroLabel>Parameters</MicroLabel>
                                         </div>
                                         <div className="flex flex-col gap-1">
                                           {Object.entries(t.params ?? {}).map(([k, v]) => (
@@ -980,19 +980,19 @@ export default function OptimizationPage() {
                                       {/* Right: Objectives & Status */}
                                       <div>
                                         <div className="mb-2">
-                                          <MicroLabel>Objetivos</MicroLabel>
+                                          <MicroLabel>Objectives</MicroLabel>
                                         </div>
                                         <div className="flex flex-col gap-1 font-mono text-[11px]">
                                           <div className="flex justify-between">
-                                            <span className="text-tertiary">Deslocamento Max</span>
+                                            <span className="text-tertiary">Max. Displacement</span>
                                             <span className="font-medium text-primary">{formatSci(t.displacement)}</span>
                                           </div>
                                           <div className="flex justify-between">
-                                            <span className="text-tertiary">T. Consolidação</span>
+                                            <span className="text-tertiary">Consolidation Time</span>
                                             <span className="font-medium text-primary">{formatSci(t.consolidation_time)}</span>
                                           </div>
                                           <div className="flex justify-between">
-                                            <span className="text-tertiary">Estado</span>
+                                            <span className="text-tertiary">Status</span>
                                             <span
                                               className={cn(
                                                 "font-medium",
@@ -1008,7 +1008,7 @@ export default function OptimizationPage() {
                                         <div className="mt-2.5 flex gap-1.5">
                                           {isBest && (
                                             <span className="inline-block rounded-sm border border-accent-warm/30 bg-accent-warm-subtle px-2 py-0.5 text-[10px] font-semibold text-accent-warm">
-                                              MELHOR TRIAL
+                                              BEST TRIAL
                                             </span>
                                           )}
                                           {isPareto && (
@@ -1040,7 +1040,7 @@ export default function OptimizationPage() {
                     onClick={() => setTrialPage(Math.max(0, trialPage - 1))}
                     disabled={trialPage === 0}
                   >
-                    Anterior
+                    Previous
                   </Button>
                   <span className="font-mono text-[11px] text-tertiary tabular-nums">
                     {trialPage + 1} / {totalPages}
@@ -1053,7 +1053,7 @@ export default function OptimizationPage() {
                     }
                     disabled={trialPage >= totalPages - 1}
                   >
-                    Próximo
+                    Next
                   </Button>
                 </div>
               )}

@@ -14,6 +14,6 @@ export async function GET() {
   return NextResponse.json({
     status: "completed",
     progress: 100,
-    message: "Resultados reais pré-treinados disponíveis.",
+    message: "Measured results from pretrained models are available.",
   });
 }

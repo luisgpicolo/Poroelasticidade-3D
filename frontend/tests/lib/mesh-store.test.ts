@@ -133,7 +133,7 @@ describe("saveMeshToCache", () => {
     const outcome = saveMeshToCache("fem-1", JSON.stringify(tinyMesh()), rejectingWriter);
 
     expect(outcome.kind).toBe("quota-exceeded");
-    expect(describeMeshCacheOutcome(outcome)).toMatch(/cota do domínio esgotada/);
+    expect(describeMeshCacheOutcome(outcome)).toMatch(/domain quota exhausted/);
   });
 
   it("toda falha tem frase em PT-BR; só o sucesso é mudo", () => {
@@ -345,7 +345,7 @@ describe("resolveMesh", () => {
     };
 
     await expect(resolveMesh("fem-fem", async () => cube)).rejects.toThrow(
-      /bloco genérico, não este reservatório/,
+      /generic block, not this reservoir/,
     );
   });
 
@@ -381,7 +381,7 @@ describe("resolveMesh", () => {
       resolveMesh("fem-nada", async () => {
         throw new Error("HTTP 500");
       }),
-    ).rejects.toThrow(/cache do navegador.*configuração desta execução não foi encontrada.*HTTP 500/s);
+    ).rejects.toThrow(/browser cache.*configuration.*was not found.*HTTP 500/s);
   });
 });
 

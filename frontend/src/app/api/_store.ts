@@ -14,21 +14,21 @@ const now = new Date().toISOString();
    ───────────────────────────────────────────────────────────────────────────── */
 
 const CONSOLIDATION_DESCRIPTION =
-  `Ensaio de consolidação drenada de um cubo de rocha porosa saturada com fluido (Berea Sandstone), ` +
-  `utilizado para caracterização de rochas-reservatório.\n\n` +
-  `CONFIGURAÇÃO FÍSICA:\n` +
-  `• Tensão compressiva σ_zz = −1 MPa (P₀) aplicada na face INFERIOR (z=0).\n` +
-  `• Face SUPERIOR (z=H): ENGASTADA — deslocamento nulo em todas as direções (u_x=u_y=u_z=0).\n` +
-  `• Faces LATERAIS: ROLLER (confinamento) — sem deslocamento normal, livre tangencialmente.\n` +
-  `• Face INFERIOR (z=0): DRENADA (p=0, Dirichlet) — o fluido pode escoar para fora pela base.\n` +
-  `• Demais faces: IMPERMEÁVEIS (dP/dn=0, Neumann) — seladas, sem fluxo de fluido.\n\n` +
-  `CONDIÇÃO INICIAL:\n` +
-  `• Poropressão em excesso uniforme p₀ = 1 MPa em todo o domínio.\n\n` +
-  `EVOLUÇÃO TEMPORAL:\n` +
-  `A água só pode sair pela base. A poropressão em excesso dissipa progressivamente de baixo ` +
-  `para cima conforme o fluido drena pela face inferior. O esqueleto sólido consolida (assenta) ` +
-  `à medida que a poropressão diminui. O objetivo é observar como a pressão, o deslocamento e a ` +
-  `tensão de von Mises evoluem no tempo em função da resolução da malha de elementos finitos.`;
+  `Drained consolidation test of a fluid-saturated porous rock cube (Berea Sandstone), ` +
+  `used to characterize reservoir rocks.\n\n` +
+  `PHYSICAL SETUP:\n` +
+  `• Compressive stress σ_zz = −1 MPa (P₀) applied to the BOTTOM face (z=0).\n` +
+  `• TOP face (z=H): FIXED — zero displacement in all directions (u_x=u_y=u_z=0).\n` +
+  `• SIDE faces: ROLLER (confinement) — no normal displacement, free tangential movement.\n` +
+  `• BOTTOM face (z=0): DRAINED (p=0, Dirichlet) — fluid can leave through the base.\n` +
+  `• Other faces: IMPERMEABLE (dP/dn=0, Neumann) — sealed, with no fluid flow.\n\n` +
+  `INITIAL CONDITION:\n` +
+  `• Uniform excess pore pressure p₀ = 1 MPa throughout the domain.\n\n` +
+  `TIME EVOLUTION:\n` +
+  `Water can only leave through the base. Excess pore pressure gradually dissipates from the bottom ` +
+  `upwards as fluid drains through the bottom face. The solid skeleton consolidates (settles) ` +
+  `as pore pressure decreases. Observe how pressure, displacement and ` +
+  `von Mises stress evolve over time at different finite element mesh resolutions.`;
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Shared material: Berea Sandstone (rocha de referência)
@@ -87,63 +87,63 @@ const ELEMENT_CONFIGS: ElementConfig[] = [
   {
     id: "tet4",
     label: "Tet4",
-    fullName: "Tetraedro Linear",
-    family: "Tetraedros",
+    fullName: "Linear tetrahedron",
+    family: "Tetrahedra",
     nodes: 4,
     order: "Linear (P1)",
     elements: 1536,
     nodesPerSide: 5,
     expectedTime: "2.1s",
-    description: "Elemento tetraédrico linear com 4 nós nos vértices. Funções de forma lineares (N = 1/(6V)(α + βx + γy + δz)). Implementação mais simples, mas requer malhas refinadas para precisão. Mesma formulação usada na monografia de graduação.",
+    description: "Linear tetrahedral element with 4 corner nodes and linear shape functions (N = 1/(6V)(α + βx + γy + δz)). A simple formulation that requires mesh refinement for accuracy.",
   },
   {
     id: "tet10",
     label: "Tet10",
-    fullName: "Tetraedro Quadrático",
-    family: "Tetraedros",
+    fullName: "Quadratic tetrahedron",
+    family: "Tetrahedra",
     nodes: 10,
-    order: "Quadrático (P2)",
+    order: "Quadratic (P2)",
     elements: 500,
     nodesPerSide: 4,
     expectedTime: "3.8s",
-    description: "Elemento tetraédrico quadrático com 10 nós (4 vértices + 6 mid-edge). Funções de forma quadráticas permitem curvas dentro de cada elemento. Dramaticamente mais preciso: 500 Tet10 > 5000 Tet4. É o P2 do par Taylor-Hood P2-P1 (deslocamento quadrático, pressão linear).",
+    description: "Quadratic tetrahedral element with 10 nodes (4 corners and 6 edge midpoints). Quadratic shape functions represent variation within each element. Used for displacement in the Taylor–Hood P2–P1 pair with linear pressure.",
   },
   {
     id: "hex8",
     label: "Hex8",
-    fullName: "Hexaedro Trilinear",
-    family: "Hexaedros",
+    fullName: "Trilinear hexahedron",
+    family: "Hexahedra",
     nodes: 8,
     order: "Linear (Q1)",
     elements: 1000,
     nodesPerSide: 5,
     expectedTime: "1.5s",
-    description: "Elemento hexaédrico trilinear ('tijolo') com 8 nós nos vértices. Para domínios regulares (caixas, cilindros, camadas), hexaedros são mais eficientes que tetraedros — mesma precisão com menos elementos. A indústria de reservatórios (Eclipse, CMG, IMEX) usa quase exclusivamente Hex8.",
+    description: "Trilinear hexahedral (brick) element with 8 corner nodes. Commonly used for structured reservoir grids and regular domains. Accuracy depends on mesh resolution and the problem being solved.",
   },
   {
     id: "hex27",
     label: "Hex27",
-    fullName: "Hexaedro Lagrangiano Completo",
-    family: "Hexaedros",
+    fullName: "Full Lagrange hexahedron",
+    family: "Hexahedra",
     nodes: 27,
-    order: "Quadrático (Q2)",
+    order: "Quadratic (Q2)",
     elements: 343,
     nodesPerSide: 4,
     expectedTime: "8.2s",
-    description: "Elemento hexaédrico quadrático completo com 27 nós (8 vértices + 12 mid-edge + 6 mid-face + 1 centroide). O elemento mais preciso do FEM 3D para domínios regulares. Cada elemento captura variações quadráticas completas em todas as direções.",
+    description: "Full quadratic hexahedral element with 27 nodes (8 corners, 12 edge midpoints, 6 face centers and 1 center). Represents quadratic variation in all three directions.",
   },
 ];
 
 const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
   id: `demo-consolidation-${elem.id}`,
-  name: `Consolidação Drenada — ${elem.fullName} (${elem.label})`,
+  name: `Drained consolidation — ${elem.fullName} (${elem.label})`,
   description:
     CONSOLIDATION_DESCRIPTION +
-    `\n\nELEMENTO: ${elem.fullName} (${elem.label}) — ${elem.nodes} nós/elemento, ordem ${elem.order}.\n` +
+    `\n\nELEMENT: ${elem.fullName} (${elem.label}) — ${elem.nodes} nodes/element, order ${elem.order}.\n` +
     `${elem.description}\n` +
-    `MALHA: ${elem.elements.toLocaleString()} elementos (${elem.nodesPerSide}³ nós por direção).\n` +
-    `TEMPO DE SIMULAÇÃO ESTIMADO: ${elem.expectedTime}.\n` +
-    `ROCHA: Berea Sandstone (E=14.4 GPa, ν=0.20, k=190 mD, α=0.79, φ=21%).`,
+    `MESH: ${elem.elements.toLocaleString("en-US")} elements (${elem.nodesPerSide}³ nodes per direction).\n` +
+    `ESTIMATED SIMULATION TIME: ${elem.expectedTime}.\n` +
+    `ROCK: Berea Sandstone (E=14.4 GPa, ν=0.20, k=190 mD, α=0.79, φ=21%).`,
   status: "completed" as const,
   progress: 100,
   current_step: 100,
@@ -174,9 +174,9 @@ const benchmarkDemos: Simulation[] = [
     id: "demo-terzaghi-tet4",
     name: "Terzaghi 1-D Consolidation (Benchmark)",
     description:
-      "Problema clássico de Terzaghi: consolidação unidimensional de uma coluna de solo saturado. " +
-      "Carga vertical aplicada no topo, drenagem pela base. Solução analítica conhecida para " +
-      "validação do código numérico.",
+      "Classic Terzaghi problem: one-dimensional consolidation of a saturated soil column. " +
+      "Vertical load applied at the top, with drainage through the base. A known analytical solution for " +
+      "numerical code validation.",
     status: "completed",
     progress: 100,
     current_step: 100,
@@ -225,9 +225,9 @@ const benchmarkDemos: Simulation[] = [
     id: "demo-mandel-tet4",
     name: "Mandel Problem (Benchmark)",
     description:
-      "Problema de Mandel: amostra retangular larga confinada lateralmente com drenagem nas " +
-      "faces laterais. Exibe o efeito Mandel-Cryer — aumento transitório de poropressão no " +
-      "centro antes da dissipação. Solução analítica 2D para validação.",
+      "Mandel problem: a wide rectangular sample with lateral confinement and drainage through the " +
+      "side faces. Exhibits the Mandel–Cryer effect: a transient rise in pore pressure at the " +
+      "center before dissipation. A 2D analytical benchmark.",
     status: "completed",
     progress: 100,
     current_step: 200,
@@ -274,9 +274,9 @@ const benchmarkDemos: Simulation[] = [
     id: "demo-cryer-tet4",
     name: "Cryer Sphere Consolidation (Benchmark)",
     description:
-      "Problema de Cryer: esfera poroelástica saturada sob pressão hidrostática uniforme com " +
-      "drenagem na superfície externa. Demonstra o efeito Mandel-Cryer — pico de poropressão " +
-      "no centro antes da dissipação completa. Solução analítica 3D esférica.",
+      "Cryer problem: a saturated poroelastic sphere under uniform hydrostatic pressure with " +
+      "drainage at the outer surface. Demonstrates the Mandel–Cryer effect: a peak in pore pressure " +
+      "at the center before full dissipation. A spherical 3D analytical benchmark.",
     status: "completed",
     progress: 100,
     current_step: 150,

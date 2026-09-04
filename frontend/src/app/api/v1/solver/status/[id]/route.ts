@@ -33,18 +33,18 @@ export async function GET(
       const now = new Date().toISOString();
       const solverLabel =
         results.solver_type === "analytical_terzaghi"
-          ? "Solução Analítica (Terzaghi)"
-          : "FEM Real (FEniCSx)";
+          ? "Analytical solution (Terzaghi)"
+          : "FEM (FEniCSx)";
 
       const sim: Simulation = {
         id: simId,
         name: `FEniCSx — ${results.element_type?.toUpperCase() || "Tet4"} (${solverLabel})`,
         description:
-          `Simulação executada pelo solver ${solverLabel}.\n` +
-          `Elemento: ${results.element_type || "tet4"}\n` +
+          `Simulation run with solver ${solverLabel}.\n` +
+          `Element: ${results.element_type || "tet4"}\n` +
           `Material: E=${p.E?.toExponential(2) || "?"} Pa, ν=${p.nu || "?"}, ` +
           `k=${p.k?.toExponential(2) || "?"} m², α=${p.alpha || "?"}\n` +
-          `Carga: σ_zz = -${p.P0?.toExponential(2) || "?"} Pa\n` +
+          `Load: σ_zz = -${p.P0?.toExponential(2) || "?"} Pa\n` +
           `cv = ${p.cv?.toExponential(4) || "?"} m²/s`,
         status: "completed",
         progress: 100,

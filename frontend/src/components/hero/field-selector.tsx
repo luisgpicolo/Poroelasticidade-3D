@@ -29,7 +29,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Alvo mínimo de toque (DESIGN.md §6.6). */
-const ALVO = "min-h-[44px] min-w-[44px]";
+const ALVO = "min-h-[60px] min-w-[60px]";
 
 export interface NextFieldArrowProps {
   onClick: () => void;
@@ -42,8 +42,8 @@ export function NextFieldArrow({ onClick, className }: NextFieldArrowProps) {
       type="button"
       data-testid="next-field-arrow"
       onClick={onClick}
-      aria-label="Próximo campo"
-      title="Próximo campo"
+      aria-label="Next reservoir field"
+      title="Next reservoir field"
       // Material Liquid Glass (globals.css §9): o realce especular já é
       // alimentado pelo `LiquidPointer` que vive no `ControlRoom`, então basta
       // declarar o alvo.
@@ -53,15 +53,16 @@ export function NextFieldArrow({ onClick, className }: NextFieldArrowProps) {
         // `pointer-events-auto`: o invólucro do cromo e as sobreposições do
         // herói são `pointer-events-none`, e sem isto a seta nasceria morta ao
         // mouse — foi assim que a rota inicial inteira já regrediu uma vez.
-        "pointer-events-auto absolute top-1/2 right-0 -translate-y-1/2",
-        "flex cursor-pointer items-center justify-center rounded-l-lg",
-        "text-tertiary transition-colors duration-150 hover:text-primary",
-        "focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-2",
+        "pointer-events-auto absolute top-1/2 right-3 sm:right-8 -translate-y-1/2",
+        "flex cursor-pointer items-center justify-center rounded-full border border-[color:var(--accent-primary)]",
+        "bg-elevated text-accent shadow-[0_0_0_1px_var(--accent-glow),0_0_28px_var(--accent-glow)]",
+        "transition-[transform,color,border-color,box-shadow] duration-200 hover:scale-105 hover:border-[color:var(--text-primary)] hover:text-primary hover:shadow-[0_0_0_2px_var(--accent-glow),0_0_36px_var(--accent-glow)]",
+        "focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-offset-2",
         "focus-visible:outline-[color:var(--accent-primary)]",
         className,
       )}
     >
-      <ChevronRight size={20} aria-hidden="true" />
+      <ChevronRight size={25} strokeWidth={2.4} aria-hidden="true" />
     </button>
   );
 }

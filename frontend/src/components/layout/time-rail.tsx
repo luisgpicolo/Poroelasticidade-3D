@@ -23,7 +23,7 @@ export function TimeRail() {
   // (Volve com 50 passos entrega 7 quadros). Chamar isso de "passo" é a mesma
   // afirmação falsa que o trilho de tempo da rota já corrigiu; a contagem de
   // passos e a lacuna moram lá, com espaço para explicá-la.
-  const valueText = hasSteps ? `quadro ${timestep} de ${totalSteps}` : "sem simulação carregada";
+  const valueText = hasSteps ? `frame ${timestep} of ${totalSteps}` : "no simulation loaded";
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
@@ -86,7 +86,7 @@ export function TimeRail() {
         <div
           role="slider"
           tabIndex={0}
-          aria-label="Quadro da simulação"
+          aria-label="Simulation frame"
           aria-valuemin={0}
           aria-valuemax={totalSteps}
           aria-valuenow={timestep}

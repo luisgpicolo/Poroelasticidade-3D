@@ -37,16 +37,16 @@ interface ModeItem {
 }
 
 const MODES: ModeItem[] = [
-  { label: "Guia da Plataforma", href: "/", icon: BookOpen },
+  { label: "Platform guide", href: "/", icon: BookOpen },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Simulações", href: "/simulations", icon: FlaskConical },
-  { label: "Nova Simulação", href: "/solver", icon: Plus, accent: true },
+  { label: "Simulations", href: "/simulations", icon: FlaskConical },
+  { label: "New simulation", href: "/solver", icon: Plus, accent: true },
   { label: "Analytics", href: "/analytics", icon: BrainCircuit },
-  { label: "Séries Temporais", href: "/timeseries", icon: LineChart },
-  { label: "Sensibilidade", href: "/sensitivity", icon: BarChart3 },
+  { label: "Time series", href: "/timeseries", icon: LineChart },
+  { label: "Sensitivity", href: "/sensitivity", icon: BarChart3 },
 ];
 
-const SETTINGS: ModeItem = { label: "Configurações", href: "/settings", icon: Settings };
+const SETTINGS: ModeItem = { label: "Settings", href: "/settings", icon: Settings };
 
 /** Ativo em `/x` cobre `/x` e `/x/algo`, exceto a raiz (só ativa em `/` exata). */
 function isModeActive(pathname: string, href: string): boolean {
@@ -60,7 +60,7 @@ export function Spine() {
   return (
     <Tooltip.Provider delayDuration={300} skipDelayDuration={0}>
       <nav
-        aria-label="Modos"
+        aria-label="Modes"
         style={{ width: "var(--spine-width)" }}
         className="flex h-full shrink-0 flex-col items-center border-r border-default bg-transparent py-3"
       >

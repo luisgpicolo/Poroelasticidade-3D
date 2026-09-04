@@ -14,6 +14,6 @@ export async function GET() {
   return NextResponse.json({
     status: "completed",
     progress: 100,
-    message: "Análise de sensibilidade de Sobol concluída.",
+    message: "Sobol sensitivity analysis completed.",
   });
 }

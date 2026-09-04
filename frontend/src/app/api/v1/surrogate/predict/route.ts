@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
         },
       },
       message:
-        "Predição pela física analítica de Terzaghi (modelos surrogate de ML requerem o backend Python).",
+        "Prediction using analytical Terzaghi physics (ML surrogate models require the Python backend).",
     });
   } catch (error) {
     const message =

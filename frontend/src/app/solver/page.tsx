@@ -82,7 +82,7 @@ export default function SolverPage() {
   >([]);
   const [logLines, setLogLines] = useState<string[]>([
     "# Poroelastic Solver v1.0",
-    "# Aguardando configuração...",
+    "# Waiting for configuration...",
   ]);
 
   // Fallback analítico — quando a API Docker/FEniCSx está offline, a simulação
@@ -152,8 +152,8 @@ export default function SolverPage() {
       setProgress(100);
       setLogLines((prev) => [
         ...prev,
-        `[INFO] Simulação completa via WebSocket. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
-        "[INFO] Carregando resultados...",
+        `[INFO] Simulation completed via WebSocket. Total time: ${(data.elapsed ?? 0).toFixed(1)}s`,
+        "[INFO] Loading results...",
       ]);
 
       if (!simId) return;
@@ -176,9 +176,9 @@ export default function SolverPage() {
           setPersistence(persisted);
           setLogLines((prev) => [
             ...prev,
-            `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
+            `[INFO] Results loaded: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
             ...persistenceLogLines(persisted),
-            `[INFO] Redirecionando para o painel de visualização...`,
+            `[INFO] Redirecting to the visualization panel...`,
           ]);
           setTimeout(() => {
             if (typeof window !== "undefined") {
@@ -189,7 +189,7 @@ export default function SolverPage() {
         .catch((err) => {
           setLogLines((prev) => [
             ...prev,
-            `[ERROR] Falha ao buscar resultados: ${err}`,
+            `[ERROR] Failed to fetch results: ${err}`,
           ]);
         });
     }, [simId, config]),
@@ -244,8 +244,8 @@ export default function SolverPage() {
           setProgress(100);
           setLogLines((prev) => [
             ...prev,
-            `[INFO] Simulação completa. Tempo total: ${(data.elapsed ?? 0).toFixed(1)}s`,
-            "[INFO] Carregando resultados...",
+            `[INFO] Simulation completed. Total time: ${(data.elapsed ?? 0).toFixed(1)}s`,
+            "[INFO] Loading results...",
           ]);
 
           // Capture solver_type from status (always available, even if results are large)
@@ -257,7 +257,7 @@ export default function SolverPage() {
 
           if (!resultsData) {
             try {
-              setLogLines((prev) => [...prev, "[INFO] Baixando resultados do servidor..."]);
+              setLogLines((prev) => [...prev, "[INFO] Downloading results from the server..."]);
               const resResults = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${id}`);
               if (resResults.ok) {
                 resultsData = await resResults.json();
@@ -277,11 +277,11 @@ export default function SolverPage() {
             setPersistence(persisted);
             setLogLines((prev) => [
               ...prev,
-              `[INFO] Resultados carregados: ${resultsData!.mesh?.time_steps?.length ?? 0} time steps`,
+              `[INFO] Results loaded: ${resultsData!.mesh?.time_steps?.length ?? 0} time steps`,
               `[INFO] Solver: ${formatSolverType(resultsData!.solver_type ?? "").label}`,
-              `[INFO] Vértices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Células: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
+              `[INFO] Vertices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Cells: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
               ...persistenceLogLines(persisted),
-              `[INFO] Redirecionando para o painel de visualização...`,
+              `[INFO] Redirecting to the visualization panel...`,
             ]);
             setTimeout(() => {
               if (typeof window !== "undefined") {
@@ -291,7 +291,7 @@ export default function SolverPage() {
           } else {
             setLogLines((prev) => [
               ...prev,
-              `[ERROR] Falha ao buscar resultados`,
+              `[ERROR] Failed to fetch results`,
             ]);
           }
         } else if (data.status === "stopped") {
@@ -303,18 +303,18 @@ export default function SolverPage() {
           setSimId(null);
           setLogLines((prev) => [
             ...prev,
-            `[INFO] Simulação PARADA pelo usuário no step ${data.step ?? '?'}/${data.total_steps ?? '?'}`,
-            `[INFO] Tempo decorrido: ${(data.elapsed ?? 0).toFixed(1)}s`,
-            "[INFO] Pronto para nova configuração.",
+            `[INFO] Simulation STOPPED by user at step ${data.step ?? '?'}/${data.total_steps ?? '?'}`,
+            `[INFO] Elapsed time: ${(data.elapsed ?? 0).toFixed(1)}s`,
+            "[INFO] Ready for a new configuration.",
           ]);
         } else if (data.status === "error") {
           if (pollingRef.current) clearInterval(pollingRef.current);
           pollingRef.current = null;
           setStatus("error");
-          setErrorMsg(data.error || "Erro desconhecido");
+          setErrorMsg(data.error || "Unknown error");
           setLogLines((prev) => [
             ...prev,
-            `[ERROR] ${data.error || "Erro na simulação"}`,
+            `[ERROR] ${data.error || "Simulation error"}`,
           ]);
         }
       } catch {
@@ -333,10 +333,10 @@ export default function SolverPage() {
       setLogLines((prev) => [
         ...prev,
         "",
-        "[AVISO] API FEM indisponível — os serviços Docker estão desligados.",
-        "[AVISO] Resolvendo esta simulação ANALITICAMENTE (Terzaghi 1D) no navegador.",
+        "[WARNING] FEM API unavailable — Docker services are stopped.",
+        "[WARNING] Solving this simulation ANALYTICALLY (Terzaghi 1D) in the browser.",
         `[INFO] Solver: ${formatSolverType("analytical_terzaghi").label}`,
-        "[INFO] Calculando...",
+        "[INFO] Calculating...",
       ]);
 
       try {
@@ -358,8 +358,8 @@ export default function SolverPage() {
           setSimId(null);
           setLogLines((prev) => [
             ...prev,
-            "[INFO] Simulação analítica abortada pelo usuário.",
-            "[INFO] Pronto para nova configuração.",
+            "[INFO] Analytical simulation aborted by user.",
+            "[INFO] Ready for a new configuration.",
           ]);
           return;
         }
@@ -372,12 +372,12 @@ export default function SolverPage() {
         setPersistence(persisted);
         setLogLines((prev) => [
           ...prev,
-          `[INFO] Simulação analítica completa. Tempo: ${resultsData.elapsed_seconds.toFixed(2)}s`,
-          `[INFO] Resultados: ${resultsData.mesh.time_steps.length} time steps | ${Math.floor(
+          `[INFO] Analytical simulation completed. Time: ${resultsData.elapsed_seconds.toFixed(2)}s`,
+          `[INFO] Results: ${resultsData.mesh.time_steps.length} time steps | ${Math.floor(
             resultsData.mesh.vertices.length / 3,
           )} vertices`,
           ...persistenceLogLines(persisted),
-          "[INFO] Redirecionando para o painel de visualização...",
+          "[INFO] Redirecting to the visualization panel...",
         ]);
         setTimeout(() => {
           if (typeof window !== "undefined") {
@@ -387,7 +387,7 @@ export default function SolverPage() {
       } catch (err) {
         setStatus("error");
         setErrorMsg(err instanceof Error ? err.message : String(err));
-        setLogLines((prev) => [...prev, `[ERROR] Falha no solver analítico: ${err}`]);
+        setLogLines((prev) => [...prev, `[ERROR] Analytical solver failed: ${err}`]);
       }
     },
     [],
@@ -417,7 +417,7 @@ export default function SolverPage() {
       `[INFO] Rock: ${ROCK_TYPES.find((r) => r.id === cfgToUse.rockId)?.name ?? cfgToUse.rockId}`,
       `[INFO] Fluid: ${FLUID_TYPES.find((f) => f.id === cfgToUse.fluidId)?.name ?? cfgToUse.fluidId}`,
       `[INFO] Time steps: ${cfgToUse.timeSteps} | dt=${(cfgToUse.totalTime / cfgToUse.timeSteps).toFixed(4)}`,
-      "[INFO] Enviando para o solver...",
+      "[INFO] Sending to the solver...",
     ]);
 
     const base = solverClient.getBaseUrl();
@@ -448,7 +448,7 @@ export default function SolverPage() {
         setSimId(id);
         setLogLines((prev) => [
           ...prev,
-          `[AVISO] A API FEM não respondeu corretamente (HTTP ${res.status}).`,
+          `[WARNING] The FEM API did not respond correctly (HTTP ${res.status}).`,
         ]);
         await runAnalyticalInBrowser(cfgToUse, id);
         return;
@@ -459,8 +459,8 @@ export default function SolverPage() {
       setSimId(id);
       setLogLines((prev) => [
         ...prev,
-        `[INFO] Simulação iniciada: ${id}`,
-        "[INFO] Polling status a cada 1s...",
+        `[INFO] Simulation started: ${id}`,
+        "[INFO] Polling status every second...",
       ]);
 
       startPolling(id);
@@ -471,7 +471,7 @@ export default function SolverPage() {
       setSimId(id);
       setLogLines((prev) => [
         ...prev,
-        `[AVISO] Não foi possível conectar a API: ${
+        `[WARNING] Could not connect to the API: ${
           err instanceof Error ? err.message : String(err)
         }`,
       ]);
@@ -484,7 +484,7 @@ export default function SolverPage() {
     // Analytical (in-browser) run → just flip the cancel flag.
     if (analyticalMode) {
       analyticalStopRef.current = true;
-      setLogLines((prev) => [...prev, "[INFO] Parando solver analítico..."]);
+      setLogLines((prev) => [...prev, "[INFO] Stopping analytical solver..."]);
       return;
     }
     try {
@@ -495,17 +495,17 @@ export default function SolverPage() {
       });
       // Stop polling immediately
       if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
-      setLogLines((prev) => [...prev, "[INFO] Sinal de parada enviado ao solver...", "[INFO] Aguardando finalizacao..."]);
+      setLogLines((prev) => [...prev, "[INFO] Stop signal sent to solver...", "[INFO] Waiting for completion..."]);
       // Reset after a short delay to let the solver write the stop status
       setTimeout(() => {
         setStatus("idle");
         setProgress(0);
         setSimId(null);
         setResults(null);
-        setLogLines((prev) => [...prev, "[INFO] Simulação abortada. Pronto para nova configuração."]);
+        setLogLines((prev) => [...prev, "[INFO] Simulation aborted. Ready for a new configuration."]);
       }, 2000);
     } catch {
-      setLogLines((prev) => [...prev, "[ERROR] Falha ao enviar sinal de parada"]);
+      setLogLines((prev) => [...prev, "[ERROR] Failed to send stop signal"]);
     }
   }, [analyticalMode, simId]);
 

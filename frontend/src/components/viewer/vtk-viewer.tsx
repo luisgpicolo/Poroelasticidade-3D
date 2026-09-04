@@ -520,7 +520,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       {/* Bottom face label */}
       <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMin]}
-        lines={["\u03C3_zz = \u2013P\u2080 (compress\u00E3o)", "p = 0 (drenado)"]}
+        lines={["\u03C3_zz = \u2013P\u2080 (compression)", "p = 0 (drained)"]}
         borderColor="#2dd4bf"
       />
 

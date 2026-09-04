@@ -34,7 +34,7 @@ function BcDiagram({ loadMagnitude, className }: BcDiagramProps) {
       width={120}
       height={160}
       role="img"
-      aria-label="Diagrama da coluna poroelástica: topo engastado, laterais em roller, base carregada e drenada"
+      aria-label="Poroelastic column diagram: fixed top, roller sides, loaded and drained base"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
     >

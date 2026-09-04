@@ -29,7 +29,7 @@
 import { BufferAttribute, BufferGeometry } from "three";
 
 import { MARK_DEPTH, MARK_POINTS, MARK_TURBO_RANGE } from "@/lib/mark-silhouette";
-import { NORMALIZED_SPAN } from "./volve-geometry";
+import { NORMALIZED_SPAN, createFacetSeeds } from "./volve-geometry";
 import {
   CAP_SPACING,
   buildCapMesh,
@@ -67,6 +67,18 @@ export interface MarkSolidData {
 export interface BuildMarkSolidOptions extends CapMeshOptions {
   /** Espessura em unidades de viewBox. Padrão `MARK_SOLID_DEPTH`. */
   depth?: number;
+}
+
+let defaultSolid: MarkSolidData | undefined;
+
+/**
+ * The opening and telemetry mark use the same immutable default geometry.
+ * Building its Delaunay cap is intentionally careful but expensive, so cache
+ * it per JS runtime rather than repeating that work when chrome fades in.
+ */
+export function getDefaultMarkSolid(): MarkSolidData {
+  defaultSolid ??= buildMarkSolid();
+  return defaultSolid;
 }
 
 /**
@@ -237,6 +249,7 @@ export function createMarkSolidGeometry(data: MarkSolidData): BufferGeometry {
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setAttribute("aBarycentric", new BufferAttribute(data.barycentric, 3));
   geometry.setAttribute("aDepth", new BufferAttribute(data.depth, 1));
+  geometry.setAttribute("aFacetSeed", new BufferAttribute(createFacetSeeds(data.positions), 1));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;

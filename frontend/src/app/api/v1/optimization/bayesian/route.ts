@@ -12,7 +12,7 @@ import { proxyJson } from "../../solver/_backend-proxy";
 const REQUIRES_BACKEND = {
   status: "requires_backend",
   message:
-    "A otimização bayesiana (BoTorch) requer o backend Python; indisponível nesta implantação. Use a otimização determinística em /api/v1/optimization.",
+    "Bayesian optimization (BoTorch) requires the Python backend, which is unavailable in this deployment. Use deterministic optimization at /api/v1/optimization.",
 };
 
 export async function POST(request: NextRequest) {

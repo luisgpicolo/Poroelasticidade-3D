@@ -42,11 +42,11 @@ export interface Readout {
  * Com o "%" no rótulo, a unidade sai do valor — o número fica curto (`40,5`) e
  * a linha não diz "%" duas vezes.
  */
-export const ACTIVE_CELLS_LABEL = "% de células ativas";
+export const ACTIVE_CELLS_LABEL = "Active cells";
 
-/** Formata em pt-BR (vírgula decimal, ponto de milhar). */
+/** English display formatting. The export name is retained for callers. */
 export function ptBR(value: number, digits: number): string {
-  return value.toLocaleString("pt-BR", {
+  return value.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
@@ -67,16 +67,16 @@ export function activeCellPercent(grid: Pick<VolveGrid, "active">): number {
 export function buildReadouts(grid: ReservoirReadoutSource): Readout[] {
   return [
     {
-      label: "Extensão",
+      label: "Footprint",
       value: `${ptBR(grid.length_m, 0)} × ${ptBR(grid.width_m, 0)}`,
       unit: "m",
     },
-    { label: "Relevo do topo", value: ptBR(grid.relief_m, 1), unit: "m" },
+    { label: "Top relief", value: ptBR(grid.relief_m, 1), unit: "m" },
     {
-      label: "Espessura média",
+      label: "Mean thickness",
       value: ptBR(grid.mean_thickness_m, 1),
       unit: "m",
     },
-    { label: ACTIVE_CELLS_LABEL, value: ptBR(activeCellPercent(grid), 1) },
+    { label: ACTIVE_CELLS_LABEL, value: ptBR(activeCellPercent(grid), 1), unit: "%" },
   ];
 }

@@ -9,7 +9,7 @@ offline, o frontend resolve analiticamente no navegador (`terzaghi-solver.ts`).
 - **Antes de qualquer trabalho de UI, leia `frontend/DESIGN.md`** e siga o brief
   (paleta teal/âmbar sobre preto AMOLED, Space Grotesk + JetBrains Mono, tokens
   CSS como fonte única, colormap Turbo — rainbow/jet proibido).
-- Todo texto de interface em **português brasileiro com acentuação correta**.
+- All user-facing interface text is in **English**, with English number/date formatting.
 - Hover/focus em CSS (`:hover`/`:focus-visible`), nunca via `onMouseEnter`.
 - Componentes novos: sem `style={{}}` inline quando evitável — Tailwind v4 +
   primitivos em `src/components/ui/`.
@@ -34,6 +34,8 @@ offline, o frontend resolve analiticamente no navegador (`terzaghi-solver.ts`).
 
 ## Fluxo de git deste repositório
 
-Commits direto na `main`, **sempre** criando antes um branch de backup
-`backup/main-pre-<slug>` e dando push dele (rede de segurança para rollback).
-Mensagens em conventional commits.
+The user authorized committing and pushing the verified frontend revision to
+`main` after backing up the completed cloud version. Cloud commit `2a3aa431`
+was cloned with full history to `D:\Backups\Poro3D\cloud-20260904-191819-2a3aa431`
+and verified before integration. Recheck remote main before pushing; if it has
+advanced, preserve that version and integrate it first. Never force-push.

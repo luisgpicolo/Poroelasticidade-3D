@@ -1,5 +1,5 @@
 /**
- * O trilho de tempo mostrava `F 0/6 · 50 passos` para uma execução de 50
+ * O trilho de tempo mostrava `F 0/6 · 50 steps` para uma execução de 50
  * passos com 7 quadros: afirmava 50 e entregava 7, sem uma palavra sobre a
  * diferença. Estes testes prendem a leitura honesta.
  */
@@ -31,24 +31,24 @@ function renderScrubber(
 }
 
 describe("o sintoma na tela", () => {
-  it("com 7 quadros para 50 passos, diz quantos existem contra quantos foram pedidos", () => {
+  it("com 7 quadros para 50 steps, diz quantos existem contra quantos foram pedidos", () => {
     renderScrubber();
 
     const aviso = screen.getByTestId("frame-sampling");
-    expect(aviso).toHaveTextContent("7/51 quadros");
+    expect(aviso).toHaveTextContent("7/51 frames");
     // O texto acessível carrega a frase inteira — número pedido, número real
     // e a causa.
     const frase = aviso.getAttribute("aria-label") ?? "";
-    expect(frase).toContain("50 passos");
+    expect(frase).toContain("50 requested steps");
     expect(frase).toContain("7");
     expect(frase).toContain("51");
   });
 
-  it("nunca mais o `· 50 passos` solto ao lado de 6 quadros", () => {
+  it("nunca mais o `· 50 steps` solto ao lado de 6 quadros", () => {
     renderScrubber();
     const leitura = screen.getByTestId("frame-readout");
     expect(leitura).toHaveTextContent("F 0/6");
-    expect(leitura.textContent).not.toMatch(/50 passos/);
+    expect(leitura.textContent).not.toMatch(/50 steps/);
   });
 
   it("animação completa não desenha aviso nenhum", () => {
@@ -59,11 +59,11 @@ describe("o sintoma na tela", () => {
     expect(screen.queryByTestId("frame-sampling")).toBeNull();
   });
 
-  it("sem frase da página, não chuta a causa: diz que o motivo não foi registrado", () => {
+  it("sem frase da página, não chuta a causa: diz que o motivo was not recorded", () => {
     renderScrubber({ samplingNotice: undefined });
     const frase = screen.getByTestId("frame-sampling").getAttribute("aria-label") ?? "";
-    expect(frase).toMatch(/não foi registrado/i);
-    expect(frase).not.toMatch(/orçamento de amostras/i);
+    expect(frase).toMatch(/was not recorded/i);
+    expect(frase).not.toMatch(/sample budget/i);
   });
 
   it("uma malha de um único quadro mostra `F 0/0` — medição legítima, não ausência", () => {
@@ -95,7 +95,7 @@ describe("ausência é travessão, nunca zero", () => {
 
   it("sem quadros, os controles de transporte ficam desabilitados", () => {
     renderScrubber({ timeSteps: [] });
-    expect(screen.getByLabelText("Reproduzir")).toBeDisabled();
-    expect(screen.getByLabelText("Próximo quadro")).toBeDisabled();
+    expect(screen.getByLabelText("Play")).toBeDisabled();
+    expect(screen.getByLabelText("Next frame")).toBeDisabled();
   });
 });

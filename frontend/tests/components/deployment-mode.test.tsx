@@ -65,7 +65,7 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
     // Ninguém fica preso: quem estava em nuvem continua em nuvem.
     expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
     const motivo = screen.getByTestId("refusal").textContent ?? "";
-    expect(motivo).toMatch(/Docker não está conectado/i);
+    expect(motivo).toMatch(/Docker is not connected/i);
     // A mensagem tem de dizer o conserto, não só que falhou.
     expect(motivo).toMatch(/docker compose up/i);
     expect(screen.getByTestId("probing")).toHaveTextContent("—");

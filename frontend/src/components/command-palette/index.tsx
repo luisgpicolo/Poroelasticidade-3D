@@ -78,13 +78,13 @@ interface NavDestination {
 const NAV_DESTINATIONS: NavDestination[] = [
   { label: 'Guia da Plataforma', href: '/', icon: BookOpen },
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, shortcut: 'G D' },
-  { label: 'Simulações', href: '/simulations', icon: FlaskConical, shortcut: 'G S' },
-  { label: 'Nova Simulação', href: '/solver', icon: Plus },
+  { label: 'Simulations', href: '/simulations', icon: FlaskConical, shortcut: 'G S' },
+  { label: 'New Simulation', href: '/solver', icon: Plus },
   { label: 'Analytics', href: '/analytics', icon: BrainCircuit, shortcut: 'G A' },
-  { label: 'Séries Temporais', href: '/timeseries', icon: LineChart },
+  { label: 'Time Series', href: '/timeseries', icon: LineChart },
   { label: 'Sensibilidade', href: '/sensitivity', icon: BarChart3 },
   { label: 'Experimentos', href: '/experiments', icon: Database },
-  { label: 'Otimização', href: '/optimization', icon: Target },
+  { label: 'Optimization', href: '/optimization', icon: Target },
   { label: 'Surrogate ML', href: '/surrogate', icon: BrainCircuit },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
@@ -261,7 +261,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     const nav: CommandItem[] = NAV_DESTINATIONS.map((dest) => ({
       id: `nav-${dest.href === '/' ? 'guide' : dest.href.slice(1)}`,
       label: dest.label,
-      category: 'Navegação',
+      category: 'Navigation',
       icon: dest.icon,
       shortcut: dest.shortcut,
       onSelect: () => { router.push(dest.href); close(); },
@@ -270,7 +270,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     const sims: CommandItem[] = (simulations ?? []).map((sim) => ({
       id: `sim-${sim.id}`,
       label: sim.name,
-      category: 'Simulações',
+      category: 'Simulations',
       statusColor: statusColors[sim.status],
       onSelect: () => { router.push(`/simulations/${sim.id}`); close(); },
     }));
@@ -279,14 +279,14 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       {
         id: 'action-toggle-solver',
         label: 'Alternar solver',
-        category: 'Ações',
+        category: 'Actions',
         icon: RefreshCw,
         onSelect: () => { setMode(NEXT_MODE[mode]); close(); },
       },
       {
         id: 'action-copy-route',
         label: 'Copiar rota do backend',
-        category: 'Ações',
+        category: 'Actions',
         icon: Copy,
         onSelect: () => {
           navigator.clipboard.writeText(routeLabel).catch(() => {});
@@ -318,7 +318,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
   const grouped = useMemo(() => {
     const map = new Map<string, { item: CommandItem; indices: number[] }[]>();
-    const categoryOrder = ['Navegação', 'Simulações', 'Ações'];
+    const categoryOrder = ['Navigation', 'Simulations', 'Actions'];
     for (const entry of filtered) {
       const group = map.get(entry.item.category) ?? [];
       group.push(entry);
@@ -483,7 +483,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder="Digite um comando ou busque…"
-                  aria-label="Buscar comandos"
+              aria-label="Search commands"
                   style={{
                     flex: 1,
                     height: '100%',
@@ -530,7 +530,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
                       color: 'var(--text-tertiary)',
                     }}
                   >
-                    Nenhum resultado.
+              No results.
                   </div>
                 )}
 

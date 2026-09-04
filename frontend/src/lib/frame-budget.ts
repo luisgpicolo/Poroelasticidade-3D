@@ -81,7 +81,7 @@ export function frameAvailability(
   };
 }
 
-const nf = (n: number) => n.toLocaleString("pt-BR");
+const nf = (n: number) => n.toLocaleString("en-US");
 
 /**
  * Leitura curta para o trilho: `7/51 quadros`, ou travessão sem medição.
@@ -91,7 +91,7 @@ const nf = (n: number) => n.toLocaleString("pt-BR");
  */
 export function frameCountLabel(a: FrameAvailability): string {
   if (!a.known) return "—";
-  return `${nf(a.availableFrames)}/${nf(a.expectedFrames)} quadros`;
+  return `${nf(a.availableFrames)}/${nf(a.expectedFrames)} frames`;
 }
 
 /**
@@ -108,34 +108,34 @@ export function describeFrameGap(
   if (!a.known) {
     if (a.requestedSteps === 0) return null;
     return (
-      `Quadros de animação: — de ${nf(a.expectedFrames)} ` +
-      `(${nf(a.requestedSteps)} passos pedidos). A malha desta execução não chegou.`
+      `Animation frames: — of ${nf(a.expectedFrames)} ` +
+      `(${nf(a.requestedSteps)} requested steps). This run's mesh was unavailable.`
     );
   }
   if (a.complete) return null;
 
   const cabeca =
-    `Animação amostrada: ${nf(a.availableFrames)} de ${nf(a.expectedFrames)} quadros ` +
-    `(${nf(a.requestedSteps)} passos pedidos).`;
+    `Sampled animation: ${nf(a.availableFrames)} of ${nf(a.expectedFrames)} frames ` +
+    `(${nf(a.requestedSteps)} requested steps).`;
 
   switch (opts.reason) {
     case "densidade-da-malha": {
       const nodes = asCount(opts.nodeCount);
-      const densidade = nodes > 0 ? `A malha tem ${nf(nodes)} nós e o` : "O";
+      const density = nodes > 0 ? `The mesh has ${nf(nodes)} nodes, and the` : "The";
       return (
-        `${cabeca} ${densidade} orçamento de amostras por execução não comporta ` +
-        `um quadro por passo. A geometria, os campos e o instante final estão completos.`
+        `${cabeca} ${density} per-run sample budget cannot retain ` +
+        `one frame per step. Geometry, fields, and the final instant are complete.`
       );
     }
     case "execucao-interrompida":
       return (
-        `${cabeca} A execução foi interrompida antes do fim — os quadros que ` +
-        `faltam não chegaram a ser calculados.`
+        `${cabeca} The run stopped before completion — the missing frames ` +
+        `were not calculated.`
       );
     case "execucao-em-andamento":
-      return `${cabeca} A execução ainda não terminou; os quadros que faltam virão.`;
+      return `${cabeca} The run has not finished; the missing frames will arrive.`;
     case "desconhecida":
-      return `${cabeca} O motivo não foi registrado.`;
+      return `${cabeca} The reason was not recorded.`;
   }
 }
 

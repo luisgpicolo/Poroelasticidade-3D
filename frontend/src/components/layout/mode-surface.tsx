@@ -172,8 +172,8 @@ function ModeDock({
           // existe no DOM, e apontar para um id ausente é referência quebrada
           // (`aria-valid-attr-value`). O `aria-expanded={false}` já diz que há
           // conteúdo escondido atrás deste botão.
-          aria-label="Mostrar o painel desta bancada"
-          title="Mostrar o painel desta bancada"
+          aria-label="Show this workspace panel"
+          title="Show this workspace panel"
           className={cn(
             "glass pointer-events-auto flex h-9 cursor-pointer items-center gap-2 rounded-full px-4",
             "text-secondary transition-colors duration-150 hover:text-primary",
@@ -184,7 +184,7 @@ function ModeDock({
         >
           <ChevronUp size={14} aria-hidden="true" />
           <span className="font-mono text-[length:var(--text-2xs)] tracking-[0.08em] uppercase">
-            Mostrar painel
+            Show panel
           </span>
         </button>
       </div>
@@ -201,14 +201,14 @@ function ModeDock({
       )}
     >
       <div className={cn("flex w-full flex-col items-end gap-1.5", expanded ? "min-h-0" : "max-w-5xl")}>
-        <div role="group" aria-label="Controles do painel" className="flex items-center gap-1.5">
+        <div role="group" aria-label="Panel controls" className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onChange(expanded ? "normal" : "expanded")}
             aria-pressed={expanded}
             aria-controls={DOCK_PANEL_ID}
-            aria-label={expanded ? "Restaurar o painel ao tamanho normal" : "Expandir o painel para a área inteira"}
-            title={expanded ? "Restaurar o painel ao tamanho normal" : "Expandir o painel para a área inteira"}
+            aria-label={expanded ? "Restore panel to normal size" : "Expand panel to full area"}
+            title={expanded ? "Restore panel to normal size" : "Expand panel to full area"}
             className={CONTROL_CLASS}
           >
             {expanded ? (
@@ -222,8 +222,8 @@ function ModeDock({
             onClick={() => onChange("collapsed")}
             aria-expanded
             aria-controls={DOCK_PANEL_ID}
-            aria-label="Fechar o painel e liberar o campo 3D"
-            title="Fechar o painel e liberar o campo 3D"
+            aria-label="Close panel and reveal the 3D field"
+            title="Close panel and reveal the 3D field"
             className={CONTROL_CLASS}
           >
             <X size={15} aria-hidden="true" />

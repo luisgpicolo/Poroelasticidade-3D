@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     {
       status: "requires_backend",
       run_id: runId,
-      message: "A otimização bayesiana (BoTorch) requer o backend Python.",
+      message: "Bayesian optimization (BoTorch) requires the Python backend.",
     },
     { status: 503 },
   );

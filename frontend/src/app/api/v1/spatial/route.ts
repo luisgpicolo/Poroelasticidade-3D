@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
         n_pairs: binCounts.filter((c) => c > 0),
       },
       message:
-        "Variograma empírico determinístico, calculado a partir das coordenadas e do campo fornecidos.",
+        "Deterministic empirical variogram calculated from the supplied coordinates and field.",
     };
 
     getStore().set(runId, result);

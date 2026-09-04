@@ -47,15 +47,15 @@ function generateLogEntries(simulation: Simulation): LogEntry[] {
   const elems = typeof s.mesh_elements === 'number' ? s.mesh_elements.toLocaleString() : '—';
   const solverType =
     s.solver_type === 'analytical_terzaghi'
-      ? 'analítico de Terzaghi (consolidação confinada 1-D)'
-      : `${s.solver_type ?? 'direto'}`;
+      ? 'Terzaghi analytical (1-D confined consolidation)'
+      : `${s.solver_type ?? 'direct'}`;
 
   return [
-    { timestamp: fmt(0), message: `Iniciando simulação: ${simulation.name}`, level: 'info' },
-    { timestamp: fmt(1), message: 'Geometria e propriedades de material carregadas.', level: 'info' },
-    { timestamp: fmt(2), message: `Malha-alvo: ${elems} elementos; ${steps} passos de tempo.`, level: 'info' },
+    { timestamp: fmt(0), message: `Starting simulation: ${simulation.name}`, level: 'info' },
+    { timestamp: fmt(1), message: 'Geometry and material properties loaded.', level: 'info' },
+    { timestamp: fmt(2), message: `Target mesh: ${elems} elements; ${steps} time steps.`, level: 'info' },
     { timestamp: fmt(3), message: `Solver: ${solverType}.`, level: 'info' },
-    { timestamp: fmt(4), message: 'Equações de Biot acopladas resolvidas (deslocamento + pressão).', level: 'info' },
+    { timestamp: fmt(4), message: 'Coupled Biot equations solved (displacement + pressure).', level: 'info' },
     {
       timestamp: fmt(5),
       message: `Status: ${simulation.status}.`,
@@ -112,7 +112,7 @@ function generateConvergenceData(simulation: Simulation) {
 
 const tabs: { id: TabId; label: string }[] = [
   { id: 'log', label: 'Solver Log' },
-  { id: 'convergence', label: 'Consolidação' },
+  { id: 'convergence', label: 'Consolidation' },
   { id: 'console', label: 'Console' },
 ];
 
@@ -382,7 +382,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
                     tickLine={{ stroke: 'var(--border-subtle)' }}
                     tickFormatter={(v: number) => v.toExponential(0)}
                     label={{
-                      value: 'Decaimento (norm.)',
+                      value: 'Decay (norm.)',
                       angle: -90,
                       position: 'insideLeft',
                       offset: 10,
@@ -402,9 +402,9 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
                     }}
                     formatter={(value: string | number | (string | number)[], name: string) => [
                       typeof value === 'number' ? value.toExponential(2) : String(value),
-                      name === 'displacement' ? 'Desl. restante' : 'Pressão (norm.)',
+                      name === 'displacement' ? 'Remaining disp.' : 'Pressure (norm.)',
                     ]}
-                    labelFormatter={(label: string | number) => `Passo ${label}`}
+                    labelFormatter={(label: string | number) => `Step ${label}`}
                   />
                   <Line
                     type="monotone"
@@ -440,7 +440,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
                 color: 'var(--accent-primary)',
               }}
             >
-              <div>Poroelasticidade 3D Console v0.1.0</div>
+              <div>Poroelasticity 3D Console v0.1.0</div>
               <div>Type &apos;help&apos; for available commands</div>
               <div style={{ marginTop: 8, display: 'flex', alignItems: 'center' }}>
                 <span>&gt;&nbsp;</span>

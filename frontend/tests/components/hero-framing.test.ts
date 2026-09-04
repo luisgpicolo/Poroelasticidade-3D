@@ -1,13 +1,21 @@
 import { describe, it, expect } from "vitest";
 
 import volve from "@/lib/reservoir-grids/volve.json";
-import { buildVolveMesh } from "@/components/hero/volve-geometry";
+import { HERO_FIELDS } from "@/components/hero/fields";
+import {
+  HERO_VOLVE_MESH_OPTIONS,
+  buildVolveMesh,
+} from "@/components/hero/volve-geometry";
 import {
   HERO_CAMERA_DIRECTION,
   HERO_CAMERA_DISTANCE,
   HERO_CAMERA_FOV,
   HERO_CAMERA_POSITION,
+  HERO_DESKTOP_ASPECT,
   LEGACY_CAMERA_DISTANCE,
+  heroCameraDistanceForAspect,
+  heroTargetForAspect,
+  projectedBoundsRaw,
   projectedWidthFractionRaw,
   widthFractionOverSpin,
   type FramingCamera,
@@ -36,14 +44,19 @@ const ASPECT = UTIL_WIDTH / UTIL_HEIGHT;
 
 const MESH = buildVolveMesh(volve, { zExaggeration: 1 });
 
-const cameraAt = (distance: number): FramingCamera => ({
+const cameraAt = (
+  distance: number,
+  aspect = ASPECT,
+  target: readonly [number, number, number] = [0, 0, 0],
+): FramingCamera => ({
   position: [
-    HERO_CAMERA_DIRECTION[0] * distance,
-    HERO_CAMERA_DIRECTION[1] * distance,
-    HERO_CAMERA_DIRECTION[2] * distance,
+    HERO_CAMERA_DIRECTION[0] * distance + target[0],
+    HERO_CAMERA_DIRECTION[1] * distance + target[1],
+    HERO_CAMERA_DIRECTION[2] * distance + target[2],
   ],
   fov: HERO_CAMERA_FOV,
-  aspect: ASPECT,
+  aspect,
+  target,
 });
 
 describe("enquadramento do herói", () => {
@@ -77,19 +90,19 @@ describe("enquadramento do herói", () => {
     expect(giro.mean).toBeLessThan(0.42);
   });
 
-  it("a distância nova põe o campo na faixa pedida (55-65 %)", () => {
+  it("a distância nova mantém o campo dominante sem cortar campos mais largos", () => {
     const depois = projectedWidthFractionRaw(
       MESH.positions,
       cameraAt(HERO_CAMERA_DISTANCE),
     );
-    expect(depois).toBeGreaterThanOrEqual(0.55);
-    expect(depois).toBeLessThanOrEqual(0.65);
+    expect(depois).toBeGreaterThanOrEqual(0.52);
+    expect(depois).toBeLessThanOrEqual(0.62);
 
     // E a média ao longo do giro também — não adianta acertar só o quadro
     // inicial de um objeto que gira sozinho.
     const giro = widthFractionOverSpin(MESH.positions, cameraAt(HERO_CAMERA_DISTANCE));
-    expect(giro.mean).toBeGreaterThanOrEqual(0.55);
-    expect(giro.mean).toBeLessThanOrEqual(0.65);
+    expect(giro.mean).toBeGreaterThanOrEqual(0.52);
+    expect(giro.mean).toBeLessThanOrEqual(0.62);
   });
 
   it("o campo continua dentro da tela ao longo de um giro inteiro", () => {
@@ -97,7 +110,7 @@ describe("enquadramento do herói", () => {
     // ângulo. Nenhum ângulo pode transbordar (fração ≥ 1 seria campo cortado).
     const spin = widthFractionOverSpin(MESH.positions, cameraAt(HERO_CAMERA_DISTANCE));
     expect(spin.max).toBeLessThan(0.95);
-    expect(spin.min).toBeGreaterThan(0.4);
+    expect(spin.min).toBeGreaterThan(0.39);
   });
 
   it("a posição exportada é a direção antiga na distância nova", () => {
@@ -113,7 +126,7 @@ describe("enquadramento do herói", () => {
   it("nenhum vértice fica mais longe do centro que a própria câmera", () => {
     // A câmera não tem mais dolly (a roda é da página), então o único jeito de
     // ela entrar no sólido seria alguém mexer na distância. Este caso mantém a
-    // margem explícita: 2,62 contra o raio máximo da malha.
+    // margem explícita: 2,75 contra o raio máximo da malha.
     let maxRaio = 0;
     for (let v = 0; v < MESH.positions.length; v += 3) {
       const r = Math.hypot(
@@ -126,4 +139,92 @@ describe("enquadramento do herói", () => {
     expect(maxRaio).toBeLessThan(1.3);
     expect(HERO_CAMERA_DISTANCE).toBeGreaterThan(maxRaio * 1.5);
   });
+
+  it("backs the camera away on a portrait viewport without scaling the mesh", () => {
+    const portraitAspect = 504 / 842;
+    const distance = heroCameraDistanceForAspect(portraitAspect);
+    expect(distance).toBeGreaterThan(HERO_CAMERA_DISTANCE * 1.7);
+    expect(heroTargetForAspect(portraitAspect)).toEqual([0, 0.48, 0]);
+    const portrait = cameraAt(distance, portraitAspect, heroTargetForAspect(portraitAspect));
+    const spin = widthFractionOverSpin(MESH.positions, portrait);
+    expect(spin.max).toBeLessThan(0.95);
+  });
+
+  it("makes every portrait field about 20-30% larger than the previous clearance", () => {
+    const aspect = 504 / 842;
+    const target = heroTargetForAspect(aspect);
+    const narrowFactor = HERO_DESKTOP_ASPECT / aspect;
+    const previousDistance = 2.62 * narrowFactor * 1.35;
+    const currentDistance = heroCameraDistanceForAspect(aspect);
+
+    for (const field of HERO_FIELDS) {
+      // Tessellation does not change bounds; keep this projection test focused
+      // on the visual vertical scale and avoid testing four duplicate samples.
+      const mesh = buildVolveMesh(field.grid, {
+        zExaggeration: HERO_VOLVE_MESH_OPTIONS.zExaggeration,
+      });
+      const previous = widthFractionOverSpin(
+        mesh.positions,
+        cameraAt(previousDistance, aspect, target),
+      );
+      const current = widthFractionOverSpin(
+        mesh.positions,
+        cameraAt(currentDistance, aspect, target),
+      );
+      const apparentIncrease = current.mean / previous.mean;
+      expect(apparentIncrease, field.id).toBeGreaterThanOrEqual(1.2);
+      expect(apparentIncrease, field.id).toBeLessThanOrEqual(1.3);
+    }
+  });
+
+  it("keeps every exaggerated field inside desktop and portrait viewports throughout a spin", () => {
+    const viewports = [
+      { aspect: ASPECT, target: heroTargetForAspect(ASPECT) },
+      { aspect: 504 / 842, target: heroTargetForAspect(504 / 842) },
+    ];
+
+    const worst = {
+      minX: { value: Infinity, context: "" },
+      maxX: { value: -Infinity, context: "" },
+      minY: { value: Infinity, context: "" },
+      maxY: { value: -Infinity, context: "" },
+    };
+    for (const field of HERO_FIELDS) {
+      const mesh = buildVolveMesh(field.grid, {
+        zExaggeration: HERO_VOLVE_MESH_OPTIONS.zExaggeration,
+      });
+      for (const viewport of viewports) {
+        const camera = cameraAt(
+          heroCameraDistanceForAspect(viewport.aspect),
+          viewport.aspect,
+          viewport.target,
+        );
+        for (let sample = 0; sample < 144; sample += 1) {
+          const bounds = projectedBoundsRaw(
+            mesh.positions,
+            camera,
+            (sample / 144) * Math.PI * 2,
+          );
+          expect(bounds, field.id).not.toBeNull();
+          const context = `${field.id} @ aspect ${viewport.aspect.toFixed(3)}, sample ${sample}`;
+          if (bounds!.minX < worst.minX.value) worst.minX = { value: bounds!.minX, context };
+          if (bounds!.maxX > worst.maxX.value) worst.maxX = { value: bounds!.maxX, context };
+          if (bounds!.minY < worst.minY.value) worst.minY = { value: bounds!.minY, context };
+          if (bounds!.maxY > worst.maxY.value) worst.maxY = { value: bounds!.maxY, context };
+        }
+      }
+    }
+    expect(worst.minY.value, worst.minY.context).toBeGreaterThan(-0.98);
+    expect(worst.maxY.value, worst.maxY.context).toBeLessThan(0.98);
+    expect(worst.minX.value, worst.minX.context).toBeGreaterThan(-0.98);
+    expect(worst.maxX.value, worst.maxX.context).toBeLessThan(0.98);
+  });
+
+  it("keeps distance and target continuous through a square viewport", () => {
+    const below = heroCameraDistanceForAspect(0.999);
+    const above = heroCameraDistanceForAspect(1.001);
+    expect(Math.abs(below - above)).toBeLessThan(0.02);
+    expect(Math.abs(heroTargetForAspect(0.999)[1] - heroTargetForAspect(1.001)[1])).toBeLessThan(0.01);
+  });
+
 });

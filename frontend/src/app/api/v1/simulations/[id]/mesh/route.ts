@@ -82,7 +82,7 @@ export async function GET(_request: Request, context: RouteContext) {
       {
         error: "Simulacao nao encontrada nesta instancia",
         reason: "not_found_on_this_instance",
-        hint: "Regenere a malha no cliente a partir da configuracao da execucao (receita).",
+      hint: "Regenerate the mesh in the browser from the saved run configuration (recipe).",
       },
       { status: 404 },
     );

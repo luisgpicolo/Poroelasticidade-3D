@@ -60,8 +60,8 @@ function lsSaveSimulation(sim: Simulation): boolean {
     return true;
   } catch (err) {
     console.warn(
-      `[api-client] Não foi possível guardar a simulação ${sim.id} no navegador ` +
-        `(provável cota esgotada): ${err instanceof Error ? err.message : String(err)}`,
+      `[api-client] Could not save simulation ${sim.id} no navegador ` +
+        `(storage quota may be exhausted): ${err instanceof Error ? err.message : String(err)}`,
     );
     return false;
   }

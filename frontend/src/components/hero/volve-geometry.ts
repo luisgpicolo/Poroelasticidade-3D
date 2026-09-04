@@ -55,10 +55,105 @@ export interface VolveMeshData {
 export interface BuildVolveMeshOptions {
   /** Exagero vertical aplicado depois da normalização. Padrão `1`. */
   zExaggeration?: number;
+  /**
+   * Divisões lineares de cada aresta de triângulo. `2` preserva a superfície
+   * interpolada e troca cada triângulo por quatro; o padrão `1` mantém a API e
+   * a contagem histórica da malha científica.
+   */
+  edgeSubdivisions?: number;
 }
 
 /** Maior dimensão horizontal do modelo depois de normalizado. */
 export const NORMALIZED_SPAN = 2;
+
+/**
+ * Tratamento estritamente visual da abertura. A máscara, a pegada horizontal,
+ * os valores de profundidade e as leituras científicas continuam intactos.
+ */
+export const HERO_VOLVE_MESH_OPTIONS = {
+  zExaggeration: 1.8,
+  edgeSubdivisions: 2,
+} as const satisfies BuildVolveMeshOptions;
+
+interface TessellatedAttributes {
+  positions: Float32Array;
+  depth: Float32Array;
+  barycentric: Float32Array;
+}
+
+/**
+ * Refina triângulos no próprio plano por interpolação baricêntrica. Como só
+ * cria pontos sobre a superfície existente, não altera contorno, componentes
+ * desconectados, volume aparente nem a escala de cores.
+ */
+function tessellateTriangles(
+  positions: Float32Array,
+  depth: Float32Array,
+  edgeSubdivisions: number,
+): TessellatedAttributes {
+  if (edgeSubdivisions === 1 || positions.length === 0) {
+    const barycentric = new Float32Array(positions.length);
+    for (let vertex = 0; vertex < positions.length / 3; vertex += 1) {
+      barycentric[vertex * 3 + (vertex % 3)] = 1;
+    }
+    return { positions, depth, barycentric };
+  }
+
+  const inputTriangles = positions.length / 9;
+  const outputTriangles = inputTriangles * edgeSubdivisions * edgeSubdivisions;
+  const refinedPositions = new Float32Array(outputTriangles * 9);
+  const refinedDepth = new Float32Array(outputTriangles * 3);
+  const barycentric = new Float32Array(outputTriangles * 9);
+  let outputVertex = 0;
+
+  for (let triangle = 0; triangle < inputTriangles; triangle += 1) {
+    const positionBase = triangle * 9;
+    const depthBase = triangle * 3;
+
+    const sample = (i: number, j: number): [number, number, number, number] => {
+      const wb = i / edgeSubdivisions;
+      const wc = j / edgeSubdivisions;
+      const wa = 1 - wb - wc;
+      return [
+        positions[positionBase] * wa + positions[positionBase + 3] * wb + positions[positionBase + 6] * wc,
+        positions[positionBase + 1] * wa + positions[positionBase + 4] * wb + positions[positionBase + 7] * wc,
+        positions[positionBase + 2] * wa + positions[positionBase + 5] * wb + positions[positionBase + 8] * wc,
+        depth[depthBase] * wa + depth[depthBase + 1] * wb + depth[depthBase + 2] * wc,
+      ];
+    };
+
+    const emit = (
+      a: [number, number, number, number],
+      b: [number, number, number, number],
+      c: [number, number, number, number],
+    ): void => {
+      for (const point of [a, b, c]) {
+        const positionOffset = outputVertex * 3;
+        refinedPositions[positionOffset] = point[0];
+        refinedPositions[positionOffset + 1] = point[1];
+        refinedPositions[positionOffset + 2] = point[2];
+        refinedDepth[outputVertex] = point[3];
+        barycentric[positionOffset + (outputVertex % 3)] = 1;
+        outputVertex += 1;
+      }
+    };
+
+    for (let j = 0; j < edgeSubdivisions; j += 1) {
+      for (let i = 0; i < edgeSubdivisions - j; i += 1) {
+        const a = sample(i, j);
+        const b = sample(i + 1, j);
+        const c = sample(i, j + 1);
+        emit(a, b, c);
+
+        if (i + j < edgeSubdivisions - 1) {
+          emit(b, sample(i + 1, j + 1), c);
+        }
+      }
+    }
+  }
+
+  return { positions: refinedPositions, depth: refinedDepth, barycentric };
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Construção
@@ -113,6 +208,10 @@ export function buildVolveMesh(
   opts: BuildVolveMeshOptions = {},
 ): VolveMeshData {
   const zExaggeration = opts.zExaggeration ?? 1;
+  const edgeSubdivisions = opts.edgeSubdivisions ?? 1;
+  if (!Number.isInteger(edgeSubdivisions) || edgeSubdivisions < 1) {
+    throw new Error("volve-geometry: 'edgeSubdivisions' must be a positive integer.");
+  }
 
   const cellRows = grid.active.length;
   const cellCols = cellRows > 0 ? (grid.active[0]?.length ?? 0) : 0;
@@ -249,7 +348,6 @@ export function buildVolveMesh(
 
   const out = new Float32Array(vertexCount * 3);
   const depth = new Float32Array(vertexCount);
-  const barycentric = new Float32Array(vertexCount * 3);
 
   for (let v = 0; v < vertexCount; v += 1) {
     out[v * 3] = (positions[v * 3] - cx) * scale;
@@ -258,17 +356,15 @@ export function buildVolveMesh(
 
     depth[v] = (depthMeters[v] - minDepth) * invDepthRange;
 
-    // Base canônica por triângulo: (1,0,0) · (0,1,0) · (0,0,1). É o que permite
-    // desenhar as arestas no fragment shader, sem segunda passada de desenho.
-    barycentric[v * 3 + (v % 3)] = 1;
   }
 
-  const triangleCount = vertexCount / 3;
+  const tessellated = tessellateTriangles(out, depth, edgeSubdivisions);
+  const triangleCount = tessellated.positions.length / 9;
 
   return {
-    positions: out,
-    barycentric,
-    depth,
+    positions: tessellated.positions,
+    barycentric: tessellated.barycentric,
+    depth: tessellated.depth,
     triangleCount,
     activeCells,
     totalCells,
@@ -289,11 +385,45 @@ export function buildVolveMesh(
  * vertex shader em `ripple-material.ts` — divergência não quebra a compilação,
  * o atributo simplesmente chega zerado.
  */
+/**
+ * Semente determinística por triângulo, derivada do centroide quantizado. Os
+ * três vértices recebem o mesmo valor para que o fragment shader possa variar
+ * facetas sem introduzir gradiente dentro delas.
+ */
+export function createFacetSeeds(positions: Float32Array): Float32Array {
+  if (positions.length % 9 !== 0) {
+    throw new Error("volve-geometry: facet seeds require non-indexed triangles.");
+  }
+
+  const seeds = new Float32Array(positions.length / 3);
+  const quantize = (value: number): number => Math.round(value * 1_000_000);
+
+  for (let triangle = 0; triangle < positions.length / 9; triangle += 1) {
+    const base = triangle * 9;
+    const cx = quantize((positions[base] + positions[base + 3] + positions[base + 6]) / 3);
+    const cy = quantize((positions[base + 1] + positions[base + 4] + positions[base + 7]) / 3);
+    const cz = quantize((positions[base + 2] + positions[base + 5] + positions[base + 8]) / 3);
+    let hash = 0x811c9dc5;
+    hash = Math.imul(hash ^ cx, 0x01000193);
+    hash = Math.imul(hash ^ cy, 0x01000193);
+    hash = Math.imul(hash ^ cz, 0x01000193);
+    hash ^= hash >>> 16;
+    const seed = (hash >>> 0) / 0xffffffff;
+    const vertex = triangle * 3;
+    seeds[vertex] = seed;
+    seeds[vertex + 1] = seed;
+    seeds[vertex + 2] = seed;
+  }
+
+  return seeds;
+}
+
 export function createVolveGeometry(data: VolveMeshData): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setAttribute("aBarycentric", new BufferAttribute(data.barycentric, 3));
   geometry.setAttribute("aDepth", new BufferAttribute(data.depth, 1));
+  geometry.setAttribute("aFacetSeed", new BufferAttribute(createFacetSeeds(data.positions), 1));
   // Não indexada: cada triângulo tem os três vértices só dele, então as normais
   // saem planas por face — o visual discretizado depende disso.
   geometry.computeVertexNormals();

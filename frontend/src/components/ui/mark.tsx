@@ -1,130 +1,76 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { interpolateTurbo } from "d3-scale-chromatic";
-import {
-  MARK_DEPTH,
-  MARK_GRADIENT_STOPS,
-  MARK_PATH,
-  MARK_SHADOW_OPACITY,
-  MARK_TURBO_RANGE,
-  MARK_VIEW,
-} from "@/lib/mark-silhouette";
+import { getDefaultMarkSolid, type MarkSolidData } from "@/components/hero/mark-solid";
+import { MARK_DEPTH, MARK_GRADIENT_STOPS, MARK_PATH, MARK_SHADOW_OPACITY, MARK_TURBO_RANGE, MARK_VIEW } from "@/lib/mark-silhouette";
 import { cn } from "@/lib/utils";
 
-/**
- * A marca do Poro3D — a silhueta REAL do campo de Volve, extrudada.
- *
- * ## Por que ela é isto
- *
- * O contorno vem de `src/lib/mark-silhouette.ts`, que é **gerado** por
- * `scripts/gerar-marca.mjs` a partir da máscara de células ativas de
- * `src/lib/reservoir-grids/volve.json` — o mesmo arquivo que o herói coloca em
- * cena, as mesmas 931 células (40,5%) que ele anuncia em tela. A marca é
- * portanto dado, não ilustração, que é a única forma coerente com a §5 do
- * DESIGN.md: num produto onde nenhum número é inventado, o logo também não
- * pode ser. Regerar: `node scripts/gerar-marca.mjs`.
- *
- * ## "3D" aqui é leitura de volume, não WebGL
- *
- * O pedido era um ícone que lesse como um mini reservatório sólido. A resposta
- * fácil seria um terceiro `<canvas>` — e seria a errada: `canvasMounts` é uma
- * métrica rastreada do projeto (hoje 2), o palco permanente da §7 existe
- * justamente para que só haja UM contexto WebGL, e nada disso se paga por um
- * ícone de 18 px. Três camadas de SVG dão a mesma leitura de sólido por três
- * ordens de grandeza menos de custo:
- *
- * | Camada    | Deslocamento     | Tinta                       |
- * |-----------|------------------|-----------------------------|
- * | sombra    | `2 × MARK_DEPTH` | teal escuro a 45%           |
- * | lateral   | `MARK_DEPTH`     | teal escuro opaco           |
- * | topo      | 0                | degradê Turbo (profundidade)|
- *
- * As três são o **mesmo** `d` transladado: é uma extrusão vista de frente, não
- * três desenhos que por acaso se parecem. Se a silhueta mudar, mudam juntas.
- *
- * ## Cor
- *
- * A face de topo é pintada por `interpolateTurbo` — o único colormap do
- * sistema (DESIGN.md §4), gerado aqui pelo mesmo interpolador que pinta a
- * malha e a chapa, nunca por um gradiente CSS escrito à mão. A faixa
- * (`MARK_TURBO_RANGE`) vai do raso ao profundo, a mesma direção que
- * `hero/volve-geometry.ts` dá à profundidade. As laterais são token
- * (`--accent-pressed`), via utilitário Tailwind — nenhum literal aqui.
- *
- * ## Tamanhos
- *
- * `size` é o lado do quadrado em px. A silhueta é normalizada num viewBox
- * quadrado, então o componente nunca distorce. Pontos de uso conhecidos:
- * 18 px na espinha, 24 px na barra de telemetria, 120–200 px na abertura do
- * herói. A 18 px cada camada da extrusão vale 1,8 px — o mínimo que ainda lê
- * como degrau e não como borrão; é o que fixa `MARK_DEPTH` em 2,4 unidades.
- *
- * ## Acessibilidade
- *
- * Sempre `aria-hidden`. A marca é decoração ao lado de um rótulo que já existe
- * (o `aria-label` da espinha, o texto "Poro3D" da telemetria). Quem usar a
- * marca sozinha, sem texto ao lado, precisa dar o nome no elemento que a
- * envolve — não dentro dela.
- */
 export interface MarkProps {
-  /** Lado do quadrado, em px. Padrão 18 (o tamanho da espinha). */
   size?: number;
-  /** Classes extras no `<svg>`. Para posicionamento, nunca para cor de dado. */
   className?: string;
+  /** Uses the same extruded Volve solid as the opening, projected in SVG. */
+  rotating?: boolean;
 }
 
-export function Mark({ size = 18, className }: MarkProps) {
-  /* `useId` traz delimitadores (`«r0»` no React 19) que não sobrevivem a um
-     `url(#...)`; a mesma limpeza que `space-time-plate.tsx` já faz. */
-  const gradiente = `marca-topo-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+interface ProjectedFace { points: string; color: string; depth: number; }
 
-  return (
-    <svg
-      data-testid="mark"
-      width={size}
-      height={size}
-      viewBox={`0 0 ${MARK_VIEW} ${MARK_VIEW}`}
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-      className={cn("shrink-0", className)}
-    >
-      <defs>
-        {/* Degradê gerado do MESMO interpolador que pinta o campo — a regra da
-            legenda (DESIGN.md §4) vale para a marca pelo mesmo motivo: um
-            gradiente escrito à mão mentiria sobre o mapeamento. */}
-        <linearGradient id={gradiente} x1="0" y1="0" x2="0" y2="1">
-          {Array.from({ length: MARK_GRADIENT_STOPS }, (_, i) => {
-            const u = i / (MARK_GRADIENT_STOPS - 1);
-            const t =
-              MARK_TURBO_RANGE.from + u * (MARK_TURBO_RANGE.to - MARK_TURBO_RANGE.from);
-            return (
-              <stop
-                key={i}
-                data-testid={`mark-stop-${i}`}
-                offset={u}
-                stopColor={interpolateTurbo(t)}
-              />
-            );
-          })}
-        </linearGradient>
-      </defs>
+/**
+ * Orthographically projects the exact non-indexed triangles used by the hero's
+ * MarkSolidMesh. This keeps the header's rotation volumetric without another
+ * WebGL context. The result is intentionally exported so the geometric claim
+ * is testable outside a browser.
+ */
+export function projectMarkSolid(data: MarkSolidData, yaw: number, pitch: number): ProjectedFace[] {
+  const vertices: Array<{ x: number; y: number; z: number; depth: number }> = [];
+  const cosY = Math.cos(yaw); const sinY = Math.sin(yaw);
+  const cosX = Math.cos(pitch); const sinX = Math.sin(pitch);
+  for (let i = 0; i < data.positions.length; i += 3) {
+    const x0 = data.positions[i]; const y0 = data.positions[i + 1]; const z0 = data.positions[i + 2];
+    const x1 = x0 * cosY + z0 * sinY;
+    const z1 = -x0 * sinY + z0 * cosY;
+    vertices.push({ x: x1, y: y0 * cosX - z1 * sinX, z: y0 * sinX + z1 * cosX, depth: data.depth[i / 3] });
+  }
+  const minX = Math.min(...vertices.map((v) => v.x)); const maxX = Math.max(...vertices.map((v) => v.x));
+  const minY = Math.min(...vertices.map((v) => v.y)); const maxY = Math.max(...vertices.map((v) => v.y));
+  const span = Math.max(maxX - minX, maxY - minY, 1e-6);
+  const scale = (MARK_VIEW * 0.76) / span;
+  const offsetX = (MARK_VIEW - (maxX - minX) * scale) / 2 - minX * scale;
+  const offsetY = (MARK_VIEW - (maxY - minY) * scale) / 2 + maxY * scale;
+  const faces: ProjectedFace[] = [];
+  for (let i = 0; i < vertices.length; i += 3) {
+    const tri = vertices.slice(i, i + 3);
+    faces.push({
+      points: tri.map((v) => `${(v.x * scale + offsetX).toFixed(3)},${(-v.y * scale + offsetY).toFixed(3)}`).join(" "),
+      color: interpolateTurbo((tri[0].depth + tri[1].depth + tri[2].depth) / 3),
+      depth: (tri[0].z + tri[1].z + tri[2].z) / 3,
+    });
+  }
+  return faces.sort((a, b) => a.depth - b.depth);
+}
 
-      <path
-        data-testid="mark-sombra"
-        d={MARK_PATH}
-        transform={`translate(0 ${MARK_DEPTH * 2})`}
-        opacity={MARK_SHADOW_OPACITY}
-        className="fill-accent-pressed"
-      />
-      <path
-        data-testid="mark-lateral"
-        d={MARK_PATH}
-        transform={`translate(0 ${MARK_DEPTH})`}
-        className="fill-accent-pressed"
-      />
-      <path data-testid="mark-topo" d={MARK_PATH} fill={`url(#${gradiente})`} />
-    </svg>
-  );
+function SolidMark({ size, className }: Required<Pick<MarkProps, "size">> & Pick<MarkProps, "className">) {
+  const [reduced, setReduced] = useState(false);
+  const [phase, setPhase] = useState(0);
+  const solid = useMemo(getDefaultMarkSolid, []);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReduced(query.matches);
+    apply(); query.addEventListener("change", apply); return () => query.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    if (reduced || typeof requestAnimationFrame !== "function") return;
+    let frame = 0; let last = 0;
+    const animate = (time: number) => { if (time - last >= 66) { last = time; setPhase((time / 6000) % 1); } frame = requestAnimationFrame(animate); };
+    frame = requestAnimationFrame(animate); return () => cancelAnimationFrame(frame);
+  }, [reduced]);
+  const faces = useMemo(() => projectMarkSolid(solid, -0.7 + phase * Math.PI * 2, 0.46), [solid, phase]);
+  return <svg data-testid="mark-solid" width={size} height={size} viewBox={`0 0 ${MARK_VIEW} ${MARK_VIEW}`} fill="none" aria-hidden="true" focusable="false" className={cn("shrink-0", className)}>{faces.map((face, i) => <polygon key={i} points={face.points} fill={face.color} stroke="var(--border-default)" strokeWidth="0.08" />)}</svg>;
+}
+
+export function Mark({ size = 18, className, rotating = false }: MarkProps) {
+  const gradient = `marca-topo-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  if (rotating) return <SolidMark size={size} className={className} />;
+  return <svg data-testid="mark" width={size} height={size} viewBox={`0 0 ${MARK_VIEW} ${MARK_VIEW}`} fill="none" aria-hidden="true" focusable="false" className={cn("shrink-0", className)}><defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">{Array.from({ length: MARK_GRADIENT_STOPS }, (_, i) => { const u = i / (MARK_GRADIENT_STOPS - 1); const t = MARK_TURBO_RANGE.from + u * (MARK_TURBO_RANGE.to - MARK_TURBO_RANGE.from); return <stop key={i} data-testid={`mark-stop-${i}`} offset={u} stopColor={interpolateTurbo(t)} />; })}</linearGradient></defs><path data-testid="mark-sombra" d={MARK_PATH} transform={`translate(0 ${MARK_DEPTH * 2})`} opacity={MARK_SHADOW_OPACITY} className="fill-accent-pressed" /><path data-testid="mark-lateral" d={MARK_PATH} transform={`translate(0 ${MARK_DEPTH})`} className="fill-accent-pressed" /><path data-testid="mark-topo" d={MARK_PATH} fill={`url(#${gradient})`} /></svg>;
 }

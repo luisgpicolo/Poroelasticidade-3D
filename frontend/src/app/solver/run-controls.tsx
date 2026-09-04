@@ -209,9 +209,9 @@ export interface PersistOutcome {
  */
 export function persistenceHeadline(outcome: PersistOutcome): string {
   if (outcome.recipeStored && outcome.mesh.kind === "stored") {
-    return "Animação reduzida para caber no navegador.";
+    return "Animation reduced to fit in browser storage.";
   }
-  return "Resultado não guardado no navegador.";
+  return "Result was not saved in browser storage.";
 }
 
 /**
@@ -381,7 +381,7 @@ export function persistResultsToLocalStorage(
     );
     if (!recipeStored) {
       console.error(
-        `[Solver] localStorage cheio — a configuração de ${simId} não foi guardada`,
+        `[Solver] localStorage is full — configuration for ${simId} was not saved`,
       );
     }
 
@@ -394,7 +394,7 @@ export function persistResultsToLocalStorage(
     );
     if (meshOutcome.kind !== "stored") {
       console.warn(
-        `[Solver] Malha de ${simId} não foi guardada: ${describeMeshCacheOutcome(meshOutcome)}`,
+        `[Solver] Mesh for ${simId} was not saved: ${describeMeshCacheOutcome(meshOutcome)}`,
       );
     }
 
@@ -442,19 +442,19 @@ export function persistResultsToLocalStorage(
     // efeito colateral.
     const prunedWarning =
       meshOutcome.kind === "stored" && frames.stored < frames.fromSolver
-        ? `A animação foi reduzida de ${frames.fromSolver} para ${frames.stored} quadros ` +
-          `para caber no armazenamento do navegador. Este resultado não é refeito no ` +
-          `navegador, então o cache é a única cópia — a geometria e o instante final ` +
-          `estão completos.`
+        ? `Animation was reduced from ${frames.fromSolver} to ${frames.stored} frames ` +
+          `to fit browser storage. This result cannot be regenerated in the ` +
+          `browser, so the cache is the only copy—the geometry and final instant ` +
+          `are complete.`
         : null;
 
     const warning = !recipeStored
-      ? "A configuração desta execução não coube no armazenamento do navegador — " +
-        "ela não poderá ser reaberta depois de recarregar a página."
+      ? "This run's configuration did not fit browser storage—it cannot be " +
+        "reopened after reloading the page."
       : meshWarning
         ? replayable
-          ? `${meshWarning} A geometria real é refeita a partir da configuração ao abrir o painel.`
-          : `${meshWarning} Sem cache e sem regeneração, o painel dependerá da rota de API.`
+          ? `${meshWarning} The real geometry is regenerated from configuration when opening the panel.`
+          : `${meshWarning} Without cache or regeneration, the panel will rely on the API route.`
         : prunedWarning;
 
     console.log(`[Solver] Persisted results to localStorage for ${simId}`);
@@ -467,7 +467,7 @@ export function persistResultsToLocalStorage(
       replayable: false,
       frames: noFrames,
       warning:
-        "Falha ao guardar o resultado no navegador: " +
+        "Failed to save the result in browser storage: " +
         (err instanceof Error ? err.message : String(err)),
     };
   }
@@ -646,7 +646,7 @@ export function RunControls({
     }
 
     setIsBatchRunning(false);
-    onLog((prev) => [...prev, "", "[INFO] Batch completo — todos os 4 elementos processados."]);
+    onLog((prev) => [...prev, "", "[INFO] Batch complete — all 4 elements processed."]);
   }, [config, onLog, onAnalyticalFallback]);
 
   return (
@@ -655,10 +655,10 @@ export function RunControls({
         <div className="flex gap-2.5 rounded-lg border border-warning bg-accent-warm-subtle p-3.5 text-[length:var(--text-sm)] leading-normal text-secondary">
           <AlertTriangle size={18} aria-hidden="true" className="mt-px shrink-0 text-warning" />
           <p>
-            <strong className="text-warning">API offline — serviços Docker desligados.</strong>{" "}
-            As simulações serão resolvidas <strong>analiticamente</strong> (solução de Terzaghi
-            1D) direto no seu navegador. Os resultados são uma aproximação 1D — para o solver FEM
-            3D completo (FEniCSx), inicie os serviços Docker.
+            <strong className="text-warning">API offline—Docker services are stopped.</strong>{" "}
+            Simulations will be solved <strong>analytically</strong> (Terzaghi 1D solution)
+            directly in your browser. Results are a 1D approximation; start Docker services for the
+            complete 3D FEM solver (FEniCSx).
           </p>
         </div>
       )}
@@ -676,7 +676,7 @@ export function RunControls({
         )}
       >
         {running ? <Loader2 size={18} aria-hidden="true" className="animate-spin" /> : <Play size={18} aria-hidden="true" />}
-        {running ? "Simulação em andamento..." : "Executar Simulação"}
+        {running ? "Simulation running..." : "Run Simulation"}
       </button>
 
       {running && simId && (
@@ -686,7 +686,7 @@ export function RunControls({
           className={cn(BUTTON_BASE, "bg-error px-4 py-2.5 text-[length:var(--text-md)] text-[color:var(--bg-base)] hover:opacity-90")}
         >
           <Square size={16} aria-hidden="true" fill="currentColor" />
-          Parar Simulação
+          Stop Simulation
         </button>
       )}
 
@@ -704,12 +704,12 @@ export function RunControls({
         )}
       >
         <Layers size={16} aria-hidden="true" />
-        {isBatchRunning ? "Executando batch..." : "Executar Todos os 4 Elementos"}
+        {isBatchRunning ? "Running batch..." : "Run All 4 Elements"}
       </button>
 
       {batchRuns.length > 0 && (
         <div className="rounded-lg border border-subtle p-3.5">
-          <MicroLabel className="mb-2.5 block text-secondary">Batch — 4 elementos</MicroLabel>
+          <MicroLabel className="mb-2.5 block text-secondary">Batch — 4 elements</MicroLabel>
           {batchRuns.map((run) => (
             <div key={run.elementType} className="flex items-center gap-2.5 py-1.5">
               <span className="w-[60px] font-mono text-[length:var(--text-sm)] font-semibold text-primary">

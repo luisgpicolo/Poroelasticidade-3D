@@ -160,6 +160,6 @@ export async function POST(_request: NextRequest) {
   if (data) return NextResponse.json(data);
   return NextResponse.json({
     status: "completed",
-    message: "Otimização determinística (busca quasi-aleatória sobre o solver analítico) concluída.",
+    message: "Deterministic optimization (quasi-random search using the analytical solver) completed.",
   });
 }

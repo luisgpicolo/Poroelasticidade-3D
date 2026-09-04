@@ -35,10 +35,10 @@ function relativeTime(dateStr: string): string {
   const diffHr = Math.floor(diffMin / 60);
   const diffDay = Math.floor(diffHr / 24);
 
-  if (diffSec < 60) return "agora mesmo";
-  if (diffMin < 60) return `há ${diffMin}min`;
-  if (diffHr < 24) return `há ${diffHr}h`;
-  if (diffDay < 30) return `há ${diffDay}d`;
+  if (diffSec < 60) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffDay < 30) return `${diffDay}d ago`;
   const then2 = new Date(dateStr);
   const yyyy = then2.getFullYear();
   const mm = String(then2.getMonth() + 1).padStart(2, "0");
@@ -66,13 +66,13 @@ export function RecentSimulations() {
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-5 pb-3 pt-4">
         <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
-          Simulações Recentes
+          Recent Simulations
         </h2>
         <Link
           href="/simulations"
           className="focus-ring rounded-sm text-[length:var(--text-sm)] text-link no-underline hover:underline"
         >
-          Ver todas &rarr;
+          View all &rarr;
         </Link>
       </div>
 
@@ -81,7 +81,7 @@ export function RecentSimulations() {
         <div
           className="px-5 pb-4"
           role="status"
-          aria-label="Carregando simulações recentes"
+          aria-label="Loading recent simulations"
         >
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -96,13 +96,13 @@ export function RecentSimulations() {
       {error && (
         <div className="px-5 pb-4">
           <OfflineInstrument
-            resource="Simulações Recentes"
+            resource="Recent Simulations"
             message={
               error instanceof Error
                 ? error.message
-                : "Falha ao carregar as simulações. O backend está em execução?"
+                : "Could not load simulations. Is the backend running?"
             }
-            alternative="dados salvos localmente, quando houver"
+            alternative="locally saved data, when available"
           />
         </div>
       )}
@@ -111,12 +111,12 @@ export function RecentSimulations() {
       {recent && recent.length === 0 && (
         <div className="px-5 py-10 text-center">
           <p className="text-[length:var(--text-base)] text-tertiary">
-            Nenhuma simulação ainda.{" "}
+            No simulations yet.{" "}
             <Link
               href="/simulations/new"
               className="focus-ring rounded-sm text-link no-underline hover:underline"
             >
-              Crie a primeira
+              Create the first one
             </Link>
           </p>
         </div>

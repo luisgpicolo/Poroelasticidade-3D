@@ -227,7 +227,7 @@ function SimulationSelector({
     <div className="flex items-center gap-2.5">
       <Search size={14} className="shrink-0 text-tertiary" />
       <select
-        aria-label="Selecionar simulação"
+        aria-label="Select simulation"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
@@ -237,7 +237,7 @@ function SimulationSelector({
           "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
         )}
       >
-        <option value="">-- Selecione uma simulação --</option>
+        <option value="">-- Select a simulation --</option>
         {simulations.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name ?? s.id}
@@ -286,7 +286,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Activity}>
-        Pressão no Ponto Médio &mdash; Previsão ARIMA
+        Pressure at Midpoint &mdash; ARIMA Forecast
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <LineChart data={chartData}>
@@ -295,7 +295,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             {...axisProps}
             label={{
-              value: "Tempo (s)",
+              value: "Time (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -323,7 +323,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.primary}
             strokeWidth={2}
             dot={false}
-            name="p(t) real"
+            name="measured p(t)"
           />
           <Line
             type="monotone"
@@ -332,7 +332,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             strokeWidth={1.5}
             strokeDasharray="4 3"
             dot={false}
-            name="Ajuste ARIMA"
+            name="ARIMA fit"
           />
           {forecast.length > 0 && (
             <Line
@@ -342,7 +342,7 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
               strokeWidth={2}
               strokeDasharray="6 3"
               dot={{ r: 3, fill: COLORS.forecast }}
-              name="Previsão"
+              name="Forecast"
             />
           )}
         </LineChart>
@@ -364,7 +364,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={TrendingDown}>
-        Deslocamento u_z(t) na Base &mdash; Pontos de Mudança
+        Base Displacement u_z(t) &mdash; Change Points
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <LineChart data={chartData}>
@@ -373,7 +373,7 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             {...axisProps}
             label={{
-              value: "Tempo (s)",
+              value: "Time (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -446,7 +446,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Gauge}>
-        Ajuste de Decaimento Exponencial &mdash; Pressão
+        Exponential Decay Fit &mdash; Pressure
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <LineChart data={chartData}>
@@ -455,7 +455,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             {...axisProps}
             label={{
-              value: "Tempo (s)",
+              value: "Time (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -483,7 +483,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.primary}
             strokeWidth={2}
             dot={false}
-            name="p(t) real"
+            name="measured p(t)"
           />
           <Line
             type="monotone"
@@ -492,7 +492,7 @@ function ExponentialDecayChart({ data }: { data: TimeSeriesResult }) {
             strokeWidth={2}
             strokeDasharray="5 3"
             dot={false}
-            name={`Ajuste: p0*exp(-t/${tau?.toFixed(2) ?? "?"})`}
+            name={`Fit: p0*exp(-t/${tau?.toFixed(2) ?? "?"})`}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -524,7 +524,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Sigma}>
-        Regressão Log-Linear &mdash; ln(p) vs t
+        Log-Linear Regression &mdash; ln(p) vs t
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <ComposedChart data={chartData}>
@@ -533,7 +533,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
             dataKey="time"
             {...axisProps}
             label={{
-              value: "Tempo (s)",
+              value: "Time (s)",
               position: "insideBottomRight",
               offset: -4,
               fontSize: 10,
@@ -557,7 +557,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
           <Scatter
             dataKey="logP"
             fill={COLORS.scatter}
-            name="dados ln(p)"
+            name="ln(p) data"
             r={3}
           />
           <Line
@@ -566,7 +566,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
             stroke={COLORS.fit}
             strokeWidth={2}
             dot={false}
-            name={`Ajuste: inclinação=${slope?.toFixed(3) ?? "?"}`}
+            name={`Fit: slope=${slope?.toFixed(3) ?? "?"}`}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -643,12 +643,11 @@ export default function TimeSeriesPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="hud m-0 text-[15px] font-semibold text-primary">
-              Análise de Séries Temporais
+              Time Series Analysis
             </h1>
             <p className="mt-1 text-[12px] leading-[var(--leading-normal)] text-secondary">
-              Previsão ARIMA, detecção de pontos de mudança, ajuste de decaimento
-              exponencial e regressão log-linear sobre dados de sonda das simulações
-              poroelásticas.
+              ARIMA forecasting, change-point detection, exponential-decay fitting,
+              and log-linear regression on probe data from poroelastic simulations.
             </p>
           </div>
           <div className="sm:w-72">
@@ -667,40 +666,40 @@ export default function TimeSeriesPage() {
           accentColor="var(--accent-primary)"
           detail={
             <>
-              <DrilldownSection title="O Conceito">
+              <DrilldownSection title="The Concept">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  Durante uma simulação poroelástica, campos como pressão e deslocamento evoluem ao longo do tempo. Series temporais capturam essa evolução num ponto especifico da malha. Com dados historicos suficientes, podemos treinar modelos de previsão para antecipar o comportamento futuro — útil para planejar intervencoes no reservatório.
+                  During a poroelastic simulation, fields such as pressure and displacement evolve over time. Time series capture this evolution at a specific mesh point. With sufficient historical data, forecasting models can anticipate future behavior and help plan reservoir interventions.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Modelos Usados">
+              <DrilldownSection title="Models Used">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  Esta implantação executa ARIMA (previsão estatística), detecção de pontos de mudança, ajuste de decaimento exponencial e regressão log-linear sobre os dados de sonda. Modelos neurais como LSTM e SARIMAX requerem o backend Python e aparecem abaixo como canais indisponíveis.
+                  This deployment runs ARIMA (statistical forecasting), change-point detection, exponential-decay fitting, and log-linear regression on probe data. Neural models such as LSTM and SARIMAX require the Python backend and appear below as unavailable channels.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Como Interpretar">
+              <DrilldownSection title="How to Interpret It">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  A linha sólida é o dado real (ou histórico). A linha tracejada é a previsão. A área sombreada é o intervalo de confiança — quanto mais estreita, mais confiante o modelo está. Se a previsão sai do intervalo frequentemente, o modelo precisa ser retreinado.
+                  The solid line is the observed or historical data. The dashed line is the forecast. The shaded area is the confidence interval: a narrower interval indicates greater model confidence. If forecasts frequently fall outside the interval, the model should be retrained.
                 </p>
               </DrilldownSection>
             </>
           }
         >
           <p className="m-0 text-[13px] text-secondary">
-            Como funcionam as previsões de séries temporais
+            How time-series forecasts work
           </p>
         </Drilldown>
 
         {/* Canais neurais que requerem backend Python */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <OfflineInstrument
-            resource="Previsão por LSTM (PyTorch)"
-            message="A previsão por LSTM requer o backend Python (PyTorch); indisponível nesta implantação."
-            alternative="previsão ARIMA (nesta página)"
+            resource="LSTM Forecasting (PyTorch)"
+            message="LSTM forecasting requires the Python backend (PyTorch) and is unavailable in this deployment."
+            alternative="ARIMA forecasting (on this page)"
           />
           <OfflineInstrument
-            resource="Análise SARIMAX (statsmodels)"
-            message="A análise SARIMAX requer o backend Python (statsmodels); indisponível nesta implantação."
-            alternative="previsão ARIMA (nesta página)"
+            resource="SARIMAX Analysis (statsmodels)"
+            message="SARIMAX analysis requires the Python backend (statsmodels) and is unavailable in this deployment."
+            alternative="ARIMA forecasting (on this page)"
           />
         </div>
 
@@ -708,7 +707,7 @@ export default function TimeSeriesPage() {
         {loading && (
           <Card>
             <div className="py-10 text-center text-[14px] text-secondary">
-              Executando análise...
+              Running analysis...
             </div>
           </Card>
         )}
@@ -725,7 +724,7 @@ export default function TimeSeriesPage() {
           <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-subtle py-10 text-center">
             <Search size={18} className="text-tertiary" />
             <p className="m-0 text-[13px] text-secondary">
-              Selecione uma simulação concluída para rodar a análise.
+              Select a completed simulation to run the analysis.
             </p>
           </div>
         )}
@@ -736,7 +735,7 @@ export default function TimeSeriesPage() {
             {/* Metric tiles row */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               <ScoreTile
-                label={"R² (ajuste exp)"}
+                label={"R² (exponential fit)"}
                 value={
                   result?.exponential_fit?.r_squared != null
                     ? result.exponential_fit.r_squared.toFixed(4)
@@ -765,7 +764,7 @@ export default function TimeSeriesPage() {
                 icon={BarChart3}
               />
               <ScoreTile
-                label={"R² (regressão)"}
+                label={"R² (regression)"}
                 value={
                   result?.regression?.r_squared != null
                     ? result.regression.r_squared.toFixed(4)
@@ -784,7 +783,7 @@ export default function TimeSeriesPage() {
                 icon={Gauge}
               />
               <MetricTile
-                label="Ordem ARIMA"
+                label="ARIMA order"
                 value={
                   result?.arima?.order
                     ? `(${result.arima.order.join(",")})`
@@ -801,11 +800,11 @@ export default function TimeSeriesPage() {
                 onToggle={() => setExpandedChart(expandedChart === "pressure-arima" ? null : "pressure-arima")}
                 accentColor="var(--accent-primary)"
                 detail={
-                  <DrilldownSection title="Detalhes da Previsão">
+                  <DrilldownSection title="Forecast Details">
                     <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Modelo" value="ARIMA" />
+                      <DetailKV label="Model" value="ARIMA" />
                       <DetailKV
-                        label="Ordem"
+                        label="Order"
                         value={result?.arima?.order ? `(${result.arima.order.join(",")})` : "—"}
                       />
                       <DetailKV
@@ -817,14 +816,14 @@ export default function TimeSeriesPage() {
                         value={result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "—"}
                       />
                       <DetailKV
-                        label="Pontos de previsão"
+                        label="Forecast points"
                         value={result?.arima?.forecast?.length ?? 0}
                       />
-                      <DetailKV label="Confiança" value="IC 95% (padrão)" />
+                      <DetailKV label="Confidence" value="95% CI (standard)" />
                     </div>
                     {result?.arima?.error && (
                       <p className="mt-2 text-[12px] text-[color:var(--status-error)]">
-                        Erro: {result.arima.error}
+                        Error: {result.arima.error}
                       </p>
                     )}
                   </DrilldownSection>
@@ -838,19 +837,19 @@ export default function TimeSeriesPage() {
                 onToggle={() => setExpandedChart(expandedChart === "displacement-cp" ? null : "displacement-cp")}
                 accentColor="var(--accent-primary)"
                 detail={
-                  <DrilldownSection title="Análise de Pontos de Mudança">
+                  <DrilldownSection title="Change-Point Analysis">
                     <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Modelo" value="PELT / Ruptures" />
+                      <DetailKV label="Model" value="PELT / Ruptures" />
                       <DetailKV
-                        label="CPs de pressão"
+                        label="Pressure CPs"
                         value={result?.change_points?.pressure?.length ?? 0}
                       />
                       <DetailKV
-                        label="CPs de deslocamento"
+                        label="Displacement CPs"
                         value={result?.change_points?.displacement?.length ?? 0}
                       />
                       <DetailKV
-                        label="Passos de tempo"
+                        label="Time steps"
                         value={result?.time_series_data?.times?.length ?? 0}
                       />
                     </div>
@@ -865,9 +864,9 @@ export default function TimeSeriesPage() {
                 onToggle={() => setExpandedChart(expandedChart === "exp-decay" ? null : "exp-decay")}
                 accentColor="var(--accent-primary)"
                 detail={
-                  <DrilldownSection title="Ajuste de Decaimento Exponencial">
+                  <DrilldownSection title="Exponential Decay Fit">
                     <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Modelo" value="p(t) = p0 * exp(-t/tau)" />
+                      <DetailKV label="Model" value="p(t) = p0 * exp(-t/tau)" />
                       <DetailKV
                         label="R²"
                         value={result?.exponential_fit?.r_squared != null ? result.exponential_fit.r_squared.toFixed(6) : "—"}
@@ -882,17 +881,17 @@ export default function TimeSeriesPage() {
                         value={result?.exponential_fit?.tau != null ? `${result.exponential_fit.tau.toFixed(4)}s` : "—"}
                       />
                       <DetailKV
-                        label="cv analítico"
+                        label="analytical cv"
                         value={result?.exponential_fit?.cv_analytical != null ? result.exponential_fit.cv_analytical.toExponential(2) : "—"}
                       />
                       <DetailKV
-                        label="cv ajustado"
+                        label="fitted cv"
                         value={result?.exponential_fit?.cv_fitted != null ? result.exponential_fit.cv_fitted.toExponential(2) : "—"}
                       />
                     </div>
                     {result?.exponential_fit?.error && (
                       <p className="mt-2 text-[12px] text-[color:var(--status-error)]">
-                        Erro: {result.exponential_fit.error}
+                        Error: {result.exponential_fit.error}
                       </p>
                     )}
                   </DrilldownSection>
@@ -906,16 +905,16 @@ export default function TimeSeriesPage() {
                 onToggle={() => setExpandedChart(expandedChart === "log-regression" ? null : "log-regression")}
                 accentColor="var(--accent-primary)"
                 detail={
-                  <DrilldownSection title="Regressão Log-Linear">
+                  <DrilldownSection title="Log-Linear Regression">
                     <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Modelo" value="ln(p) = slope * t + intercept" />
+                      <DetailKV label="Model" value="ln(p) = slope * t + intercept" />
                       <DetailKV
                         label="R²"
                         value={result?.regression?.r_squared != null ? result.regression.r_squared.toFixed(6) : "—"}
                         toneClass={r2ToneClass(result?.regression?.r_squared)}
                       />
                       <DetailKV
-                        label="Inclinação"
+                        label="Slope"
                         value={result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "—"}
                       />
                       <DetailKV
@@ -925,7 +924,7 @@ export default function TimeSeriesPage() {
                     </div>
                     {result?.regression?.error && (
                       <p className="mt-2 text-[12px] text-[color:var(--status-error)]">
-                        Erro: {result.regression.error}
+                        Error: {result.regression.error}
                       </p>
                     )}
                   </DrilldownSection>

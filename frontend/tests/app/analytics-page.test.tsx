@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import { render, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
@@ -143,11 +143,10 @@ describe("AnalyticsPage — Desempenho bar chart", () => {
   it("renders one visible bar per model with a known R² (not zero bars)", async () => {
     const { container } = renderWithClient(<AnalyticsPage />);
 
-    // Wait for the "no data" placeholder to be gone, i.e. perfData resolved.
+    // Wait for the actual chart: an absent placeholder can also mean that the
+    // initial request has not resolved, so it is not a readiness signal.
     await waitFor(() => {
-      expect(
-        screen.queryByText("Nenhum dado de desempenho disponível ainda.")
-      ).not.toBeInTheDocument();
+      expect(container.querySelector("svg.recharts-surface")).toBeTruthy();
     });
 
     const chartSvg = container.querySelector("svg.recharts-surface");

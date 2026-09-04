@@ -89,7 +89,7 @@ export function useStageMesh(simulationId: string | null): StageMesh {
         setState({
           meshData: null,
           isLoading: false,
-          error: err instanceof Error ? err.message : "Falha ao carregar a malha",
+          error: err instanceof Error ? err.message : "Failed to load mesh",
         });
       });
 

@@ -60,17 +60,17 @@ interface StatusResponse {
 /* ------------------------------------------------------------------ */
 
 const PARAM_LABELS: Record<string, string> = {
-  permeability: "Permeabilidade",
-  young_modulus: "M. Young",
-  biot_coefficient: "Coef. Biot",
-  porosity: "Porosidade",
-  poisson_ratio: "Coef. Poisson",
+  permeability: "Permeability",
+  young_modulus: "E (Young)",
+  biot_coefficient: "Biot coef.",
+  porosity: "Porosity",
+  poisson_ratio: "Poisson ratio",
 };
 
 const OUTPUT_LABELS: Record<string, string> = {
-  max_displacement: "Desl. Max.",
-  max_pressure: "Pressão Max.",
-  consolidation_time: "T. Consolidação",
+  max_displacement: "Max. displacement",
+  max_pressure: "Max. Pressure",
+  consolidation_time: "Consolidation Time",
 };
 
 /** Cor por parâmetro — sempre da paleta de série canônica (nunca hex ad hoc). */
@@ -80,11 +80,11 @@ const PARAM_COLOR_BY_KEY: Record<string, string> = Object.fromEntries(
 );
 
 const PARAM_DESCRIPTIONS: Record<string, string> = {
-  permeability: "Permeabilidade (k) -- controla a taxa de fluxo do fluido através do meio poroso. Valores maiores permitem drenagem mais rápida.",
-  young_modulus: "Módulo de Young (E) -- rigidez do material sólido. Valores maiores resultam em menor deformação sob carga.",
-  biot_coefficient: "Coeficiente de Biot (alpha) -- acoplamento entre pressão de poro e tensão efetiva. Controla quanto a pressão do fluido afeta a deformação.",
-  porosity: "Porosidade (phi) -- fração de volume de vazios no meio. Afeta armazenamento de fluido e compressibilidade do meio.",
-  poisson_ratio: "Coeficiente de Poisson (nu) -- razão entre deformação lateral e axial. Controla a expansao transversal sob carga.",
+  permeability: "Permeability (k) -- controls fluid flow rate through the porous medium. Higher values allow faster drainage.",
+  young_modulus: "Young's modulus (E) -- stiffness of the solid material. Higher values result in less deformation under load.",
+  biot_coefficient: "Biot coefficient (alpha) -- coupling between pore pressure and effective stress. Controls how fluid pressure affects deformation.",
+  porosity: "Porosity (phi) -- void-volume fraction of the medium. It affects fluid storage and compressibility.",
+  poisson_ratio: "Poisson's ratio (nu) -- ratio of lateral to axial strain. Controls transverse expansion under load.",
 };
 
 /* ------------------------------------------------------------------ */
@@ -344,7 +344,7 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
             {[
               { k: "S1", v: p.S1, c: "text-accent" },
               { k: "ST", v: p.ST, c: "text-secondary" },
-              { k: "IC", v: p.S1_conf, c: "text-tertiary", prefix: "±" },
+              { k: "CI", v: p.S1_conf, c: "text-tertiary", prefix: "±" },
             ].map((row) => (
               <div key={row.k} className="flex justify-between gap-4">
                 <span className="text-secondary">{row.k}</span>
@@ -462,7 +462,7 @@ export default function SensitivityPage() {
     setStatus("running");
     setProgress(0);
     setError(null);
-    setStatusMsg("Iniciando análise...");
+    setStatusMsg("Starting analysis...");
 
     try {
       await fetchJson("/api/v1/sensitivity", { method: "POST" });
@@ -504,13 +504,13 @@ export default function SensitivityPage() {
           <div className="flex items-center gap-2.5">
             <BarChart3 size={16} className="text-accent" />
             <h1 className="text-[14px] font-semibold text-primary">
-              Análise de Sensibilidade (SALib)
+              Sensitivity Analysis (SALib)
             </h1>
           </div>
           <p className="mt-1.5 max-w-[640px] text-[12px] text-tertiary">
-            Índices de Sobol quantificam a contribuicao de cada parâmetro de
-            entrada na variancia das saidas do modelo. S1 mede o efeito direto e
-            ST inclui interacoes com outros parâmetros.
+            Sobol indices quantify each parameter&apos;s contribution to variation in
+            the model outputs. S1 measures the direct effect, while ST includes
+            interactions with other parameters.
           </p>
         </div>
 
@@ -521,19 +521,19 @@ export default function SensitivityPage() {
           accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div className="flex flex-col gap-3">
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="The Concept" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Imagine que você tem 5 botoes que controlam o resultado da simulação (permeabilidade, rigidez, etc). A análise de sensibilidade responde: &ldquo;qual botao tem mais efeito?&rdquo; Se mexer na permeabilidade muda muito o resultado mas mexer no Poisson quase não muda, então a permeabilidade e o parâmetro mais &ldquo;sensivel&rdquo;.
+                  Imagine five controls that affect a simulation result, such as permeability and stiffness. Sensitivity analysis answers: which control has the greatest effect? If changing permeability strongly changes the result while changing Poisson&apos;s ratio barely does, permeability is the more sensitive parameter.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Índices Sobol" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="Sobol Indices" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  S1 (first-order) mede o efeito direto de cada parâmetro isoladamente. ST (total-order) inclui também as interacoes com outros parâmetros. Se ST &gt;&gt; S1, significa que este parâmetro interage fortemente com outros — seus efeitos dependem do contexto.
+                  S1 (first order) measures each parameter&apos;s direct effect in isolation. ST (total order) also includes interactions with other parameters. When ST is much greater than S1, the parameter strongly interacts with others and its effect depends on context.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Como Interpretar" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="How to Interpret It" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Barras maiores = parâmetro mais importante. Se S1(k) = 0.45 para pressão, significa que 45% da variação na pressão e explicada pela permeabilidade sozinha. Parâmetros com ST &lt; 0.05 podem ser considerados não-influentes — você pode fixa-los sem perder precisão.
+                  Larger bars indicate a more important parameter. If S1(k) = 0.45 for pressure, permeability alone explains 45% of pressure variation. A low ST suggests a small contribution within the sampled ranges. Check uncertainty and interactions before fixing a parameter.
                 </p>
               </DrilldownSection>
             </div>
@@ -546,7 +546,7 @@ export default function SensitivityPage() {
             )}
           >
             <span className="text-[13px] text-secondary">
-              O que é análise de sensibilidade e como interpretar os gráficos
+              How sensitivity analysis works and how to read the charts
             </span>
             <span
               className={cn(
@@ -564,16 +564,16 @@ export default function SensitivityPage() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="mb-1 text-[14px] font-semibold text-primary">
-                Executar Análise
+                Run Analysis
               </div>
               <div className="text-[12px] text-tertiary">
                 {status === "running"
-                  ? statusMsg || `Progresso: ${progress.toFixed(0)}%`
+                  ? statusMsg || `Progress: ${progress.toFixed(0)}%`
                   : status === "completed"
-                    ? "Análise concluida. Clique para re-executar."
+                    ? "Analysis completed. Click to run again."
                     : status === "error"
-                      ? error ?? "Erro na análise."
-                      : "Clique para iniciar a análise de sensibilidade via SALib Sobol."}
+                      ? error ?? "Analysis error."
+                      : "Click to start SALib Sobol sensitivity analysis."}
               </div>
             </div>
 
@@ -587,7 +587,7 @@ export default function SensitivityPage() {
               ) : (
                 <Play size={14} />
               )}
-              {status === "running" ? "Executando..." : "Executar Análise"}
+              {status === "running" ? "Running..." : "Run Analysis"}
             </Button>
           </div>
 
@@ -608,8 +608,8 @@ export default function SensitivityPage() {
         {/* Loading state */}
         {status === "idle" && !results && (
           <div className="py-16 text-center text-[14px] text-tertiary">
-            Nenhum resultado disponível. Execute a análise para visualizar os
-            índices de Sobol.
+            No results available. Run the analysis to view
+            Sobol indices.
           </div>
         )}
 
@@ -623,11 +623,11 @@ export default function SensitivityPage() {
                 {/* Sobol S1 + ST chart */}
                 <Card>
                   <CardTitle icon={BarChart3}>
-                    Índices de Sobol (S1 e ST)
+                    Sobol Indices (S1 and ST)
                   </CardTitle>
                   <CardHint>
-                    Barra teal solida: S1 (primeira ordem). Trilha translucida: ST
-                    (ordem total). Whiskers indicam intervalo de confiança.
+                    Solid teal bars: S1 (first order). Translucent tracks: ST
+                    (total order). Whiskers show confidence intervals.
                   </CardHint>
                   <div className="chart-reveal">
                     <SobolTornado data={s1Data} />
@@ -636,9 +636,9 @@ export default function SensitivityPage() {
 
                 {/* Parameter Drilldown List */}
                 <Card>
-                  <CardTitle icon={BarChart3}>Detalhes por Parâmetro</CardTitle>
+                  <CardTitle icon={BarChart3}>Details by Parameter</CardTitle>
                   <CardHint>
-                    Clique em um parâmetro para ver índices, descrição e influência por saída.
+                    Select a parameter to view indices, description, and influence by output.
                   </CardHint>
                   <div className="flex flex-col gap-0.5">
                     {s1Data.map((param) => {
@@ -652,19 +652,19 @@ export default function SensitivityPage() {
                           }
                           accentColor="var(--accent-warm)"
                           detail={
-                            <DrilldownSection title="Índices e Influência" accentColor="var(--accent-warm)">
+                            <DrilldownSection title="Indices and Influence" accentColor="var(--accent-warm)">
                               {/* S1/ST table */}
                               <table className="mb-3 w-full border-collapse font-mono text-[11px]">
                                 <thead>
                                   <tr className="border-b border-subtle">
-                                    <th className="p-1.5 text-left text-[10px] font-semibold text-tertiary uppercase">Índice</th>
-                                    <th className="p-1.5 text-right text-[10px] font-semibold text-tertiary uppercase">Valor</th>
-                                    <th className="p-1.5 text-right text-[10px] font-semibold text-tertiary uppercase">IC (95%)</th>
+                                    <th className="p-1.5 text-left text-[10px] font-semibold text-tertiary uppercase">Index</th>
+                                    <th className="p-1.5 text-right text-[10px] font-semibold text-tertiary uppercase">Value</th>
+                                    <th className="p-1.5 text-right text-[10px] font-semibold text-tertiary uppercase">CI (95%)</th>
                                   </tr>
                                 </thead>
                                 <tbody>
                                   <tr className="border-b border-subtle">
-                                    <td className="p-1.5 text-secondary">S1 (1a Ordem)</td>
+                                    <td className="p-1.5 text-secondary">S1 (first order)</td>
                                     <td className="p-1.5 text-right font-semibold text-primary tabular-nums">{param.S1?.toFixed(4) ?? "—"}</td>
                                     <td className="p-1.5 text-right text-tertiary tabular-nums">{param.S1_conf ? `+/- ${param.S1_conf.toFixed(4)}` : "—"}</td>
                                   </tr>
@@ -678,12 +678,12 @@ export default function SensitivityPage() {
 
                               {/* Description */}
                               <p className="mb-3 text-[11px] leading-[1.5] text-secondary">
-                                {PARAM_DESCRIPTIONS[paramKey] ?? "Sem descrição disponível."}
+                                {PARAM_DESCRIPTIONS[paramKey] ?? "No description available."}
                               </p>
 
                               {/* Influence per output */}
                               <div className="mb-2">
-                                <MicroLabel>Influência por Saída</MicroLabel>
+                                <MicroLabel>Influence by Output</MicroLabel>
                               </div>
                               <div className="flex flex-col gap-1.5">
                                 {(results?.output_influence ?? []).map((oi) => {
@@ -755,10 +755,10 @@ export default function SensitivityPage() {
                 {/* Output influence grouped bar chart */}
                 <Card>
                   <CardTitle icon={BarChart3}>
-                    Influência por Saída
+                    Influence by Output
                   </CardTitle>
                   <CardHint>
-                    Contribuicao de cada parâmetro para cada metrica de saída.
+                    Contribution of each parameter to each output metric.
                   </CardHint>
                   {outputInfluenceData.length > 0 ? (
                     <div className="chart-reveal h-[280px]">
@@ -788,18 +788,18 @@ export default function SensitivityPage() {
                     </div>
                   ) : (
                     <p className="py-8 text-center text-[13px] text-tertiary">
-                      Dados de influência por saída não disponiveis.
+                      Output-influence data unavailable.
                     </p>
                   )}
                 </Card>
 
                 {/* Metric cards */}
                 <Card>
-                  <CardTitle icon={Zap}>Resumo</CardTitle>
+                  <CardTitle icon={Zap}>Summary</CardTitle>
                   <div className="flex flex-col gap-2.5">
                     <MetricCard
                       icon={Zap}
-                      label="Parâmetro mais influente"
+                      label="Most influential parameter"
                       value={
                         results.most_influential
                           ? `${PARAM_LABELS[results.most_influential?.name] ?? results.most_influential?.name ?? "—"} (S1=${results.most_influential?.S1?.toFixed(2) ?? "—"})`
@@ -808,12 +808,12 @@ export default function SensitivityPage() {
                     />
                     <MetricCard
                       icon={Hash}
-                      label="Número de simulações"
+                      label="Number of simulations"
                       value={String(results.num_simulations ?? "—")}
                     />
                     <MetricCard
                       icon={FlaskConical}
-                      label="Método de amostragem"
+                      label="Sampling method"
                       value={results.sampling_method ?? "Saltelli (Sobol)"}
                     />
                   </div>
@@ -825,11 +825,10 @@ export default function SensitivityPage() {
             {scatterParams.length > 0 && scatterOutputs.length > 0 && (
               <Card>
                 <CardTitle icon={BarChart3}>
-                  Correlacoes Parâmetro vs. Saida
+                  Parameter vs. Output Correlations
                 </CardTitle>
                 <CardHint>
-                  Dispersao dos valores de cada parâmetro contra cada metrica de
-                  saída.
+                  Scatter of each parameter&apos;s values against each output metric.
                 </CardHint>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {scatterParams.map((param) =>

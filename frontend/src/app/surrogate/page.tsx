@@ -102,16 +102,16 @@ const MODEL_COLORS: Record<string, string> = {
 };
 
 const TARGET_LABELS: Record<string, string> = {
-  max_displacement: "Desl. Maximo (m)",
-  max_pressure: "Pressão Max. (Pa)",
-  consolidation_time: "T. Consolidação (s)",
+  max_displacement: "Max. Displacement (m)",
+  max_pressure: "Max. Pressure (Pa)",
+  consolidation_time: "Consolidation Time (s)",
 };
 
 const PARAM_CONFIG = [
-  { key: "k", label: "Permeabilidade (k)", min: 1e-16, max: 1e-12, default: 1e-14, log: true, unit: "m2" },
+  { key: "k", label: "Permeability (k)", min: 1e-16, max: 1e-12, default: 1e-14, log: true, unit: "m2" },
   { key: "E", label: "Mod. Young (E)", min: 1e8, max: 50e9, default: 14.4e9, log: true, unit: "Pa" },
   { key: "alpha", label: "Coef. Biot (alpha)", min: 0.3, max: 1.0, default: 0.79, log: false, unit: "" },
-  { key: "phi", label: "Porosidade (phi)", min: 0.05, max: 0.45, default: 0.21, log: false, unit: "" },
+  { key: "phi", label: "Porosity (phi)", min: 0.05, max: 0.45, default: 0.21, log: false, unit: "" },
   { key: "nu", label: "Coef. Poisson (nu)", min: 0.1, max: 0.35, default: 0.25, log: false, unit: "" },
 ];
 
@@ -127,7 +127,7 @@ function fmt(v: number | undefined | null, digits = 4): string {
 
 function fmtSpeedup(v: number | undefined | null): string {
   if (v == null || isNaN(v)) return "—";
-  return v.toLocaleString("pt-BR");
+  return v.toLocaleString("en-US");
 }
 
 /** fmtSpeedup com o sufixo "x" — omite o sufixo quando não há dado, para
@@ -313,10 +313,10 @@ export default function SurrogatePage() {
       } else if (res.status >= 500) {
         // Canal honestamente indisponível — nunca mostrar "sem resultados"
         // quando na verdade o backend não respondeu.
-        setLoadError(`Canal indisponível (${res.status}).`);
+        setLoadError(`Channel unavailable (${res.status}).`);
       }
     } catch {
-      setLoadError("Não foi possível contatar o serviço de modelos surrogate.");
+      setLoadError("Could not contact the surrogate-model service.");
     } finally {
       setLoading(false);
     }
@@ -331,7 +331,7 @@ export default function SurrogatePage() {
   const startTraining = async () => {
     setTraining(true);
     setProgress(0);
-    setProgressMsg("Iniciando treinamento...");
+    setProgressMsg("Starting training...");
     setError(null);
 
     try {
@@ -460,10 +460,10 @@ export default function SurrogatePage() {
           <BrainCircuit size={28} className="text-accent" />
           <div>
             <h1 className="text-[22px] font-bold leading-tight tracking-[-0.02em]">
-              Modelo Surrogate (Machine Learning)
+              Surrogate Model (Machine Learning)
             </h1>
             <p className="mt-1 text-[13px] text-tertiary">
-              Treinamento e comparação de modelos surrogate para substituir simulações FEM
+              Training and comparison of surrogate models to replace FEM simulations
             </p>
           </div>
         </div>
@@ -475,19 +475,19 @@ export default function SurrogatePage() {
           accentColor="var(--accent-primary, #2dd4bf)"
           detail={
             <div className="flex flex-col gap-3">
-              <DrilldownSection title="O Conceito" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="The Concept" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Uma simulação FEM completa pode levar de minutos a horas. Modelos surrogate são &ldquo;cópias rápidas&rdquo; treinadas nos resultados do FEM. Imagine ensinar um aluno a reconhecer padrões: apos ver 100 exemplos de entrada&rarr;saída, ele consegue prever o resultado de casos novos quase instantaneamente. O &ldquo;speedup&rdquo; pode passar de 10.000x.
+                  A complete FEM simulation can take minutes to hours. Surrogate models are fast approximations trained on FEM results. After seeing 100 input-to-output examples, a model can predict new cases almost instantly. Speedup can exceed 10,000×.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Os 5 Modelos" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="The Five Models" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  GP (Gaussian Process): modelo probabilistico que fornece incerteza junto com a previsão — ideal para poucos dados. MLP (Multi-Layer Perceptron): rede neural clássica, mais rápida para previsão. RF (Random Forest): ensemble de arvores de decisao, robusto a outliers. FNO (Fourier Neural Operator): rede neural que opera no espaço de Fourier — aprende operadores entre funções. PINN (Physics-Informed Neural Network): rede neural que respeita as equações da física durante o treinamento.
+                  GP (Gaussian Process): a probabilistic model that provides uncertainty with predictions, ideal for small datasets. MLP (Multi-Layer Perceptron): a classic neural network for fast prediction. RF (Random Forest): a decision-tree ensemble robust to outliers. FNO (Fourier Neural Operator): a neural network that learns operators between functions in Fourier space. PINN (Physics-Informed Neural Network): a neural network constrained by physical equations during training.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Como Avaliar" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="How to Evaluate" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  R2 (coeficiente de determinação): quanto mais próximo de 1.0, melhor. Acima de 0.95 é excelente, acima de 0.90 é bom. MAE (erro absoluto médio): quanto menor, melhor. Speedup: quantas vezes mais rápido que o FEM original — valores acima de 1000x já são muito úteis.
+                  R² (coefficient of determination): closer to 1.0 is better. Above 0.95 is excellent and above 0.90 is good. MAE (mean absolute error): lower is better. Speedup measures how much faster the model is than original FEM; values above 1,000× are highly useful.
                 </p>
               </DrilldownSection>
             </div>
@@ -500,7 +500,7 @@ export default function SurrogatePage() {
             )}
           >
             <span className="text-[13px] text-secondary">
-              O que são modelos surrogate e por que são úteis
+              What surrogate models are and why they are useful
             </span>
             <span
               className={cn(
@@ -518,7 +518,7 @@ export default function SurrogatePage() {
           <div className="flex flex-wrap items-center gap-4">
             <Button variant="primary" size="lg" onClick={startTraining} disabled={training}>
               {training ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-              {training ? "Treinando..." : "Treinar Modelos"}
+              {training ? "Training..." : "Train Models"}
             </Button>
 
             {training && (
@@ -539,7 +539,7 @@ export default function SurrogatePage() {
             {results && !training && (
               <Badge color="var(--status-success, #34d399)">
                 <Trophy size={12} />
-                Treinamento concluído
+                Training completed
               </Badge>
             )}
           </div>
@@ -552,22 +552,21 @@ export default function SurrogatePage() {
         {loading && !results && (
           <div className="py-10 text-center text-tertiary">
             <Loader2 size={24} className="mx-auto animate-spin" />
-            <p className="mt-2">Carregando resultados...</p>
+            <p className="mt-2">Loading results...</p>
           </div>
         )}
 
         {!loading && !results && loadError && (
           <OfflineInstrument
-            resource="Modelos Surrogate"
+            resource="Surrogate Models"
             message={loadError}
-            alternative="treine um novo lote com “Treinar Modelos” acima"
+            alternative="train a new batch with “Train Models” above"
           />
         )}
 
         {!loading && !results && !loadError && (
           <div className="py-10 text-center text-[14px] text-tertiary">
-            Nenhum resultado disponível. Treine os modelos para visualizar a
-            comparação.
+            No results available. Train the models to view the comparison.
           </div>
         )}
 
@@ -578,14 +577,14 @@ export default function SurrogatePage() {
               {/* ── LEFT: Model Comparison Table ── */}
               <div className="flex flex-col gap-5">
                 <Card>
-                  <CardTitle icon={Activity}>Comparação de Modelos</CardTitle>
+                  <CardTitle icon={Activity}>Model Comparison</CardTitle>
                   <div className="overflow-x-auto rounded-md border border-subtle">
                     <table className="w-full min-w-[420px] border-collapse font-mono">
                       <thead>
                         <tr className="border-b border-subtle">
-                          <th className={thLeftClass}>Modelo</th>
-                          <th className={thClass}>R² (médio)</th>
-                          <th className={thClass}>MAE (médio)</th>
+                          <th className={thLeftClass}>Model</th>
+                          <th className={thClass}>R² (mean)</th>
+                          <th className={thClass}>MAE (mean)</th>
                           <th className={thClass}>Speedup</th>
                         </tr>
                       </thead>
@@ -610,7 +609,7 @@ export default function SurrogatePage() {
                                 role="button"
                                 tabIndex={0}
                                 aria-expanded={isExpanded}
-                                aria-label={`${MODEL_LABELS[name] || name} — expandir métricas detalhadas`}
+                                aria-label={`${MODEL_LABELS[name] || name} — expand detailed metrics`}
                                 onClick={() => setExpandedModel(isExpanded ? null : name)}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter" || e.key === " ") {
@@ -662,7 +661,7 @@ export default function SurrogatePage() {
                                       className="animate-[drilldown-in_200ms_ease_both] border-l pl-4 pb-3 pt-2"
                                       style={{ borderColor: `${accent}33` }}
                                     >
-                                      <DrilldownSection title="Métricas Detalhadas" accentColor={accent}>
+                                      <DrilldownSection title="Detailed metrics" accentColor={accent}>
                                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                                           {Object.entries(m.r2 ?? {}).map(([target, val]) => (
                                             <MetricBox
@@ -672,14 +671,14 @@ export default function SurrogatePage() {
                                               valueClassName="!text-[16px]"
                                             />
                                           ))}
-                                          <MetricBox label="MAE (médio)" value={fmt(avgMAE)} />
-                                          <MetricBox label="RMSE (médio)" value={fmt(avgRMSE)} />
+                                          <MetricBox label="MAE (mean)" value={fmt(avgMAE)} />
+                                          <MetricBox label="RMSE (mean)" value={fmt(avgRMSE)} />
                                           <MetricBox
-                                            label="Tempo Treinamento"
+                                            label="Training time"
                                             value={`${(m.training_time_seconds ?? 0).toFixed(2)}s`}
                                           />
                                           <MetricBox
-                                            label="Tempo Inferencia"
+                                            label="Inference time"
                                             value={`${(m.inference_time_ms ?? 0).toFixed(2)}ms`}
                                           />
                                           <MetricBox
@@ -714,17 +713,17 @@ export default function SurrogatePage() {
                     <div className="font-mono text-[40px] font-extrabold tracking-[-0.03em] text-accent">
                       {fmtSpeedupX(results.models?.[results.best_model]?.speedup_vs_fem)}
                     </div>
-                    <div className="mt-1 text-[14px] text-secondary">mais rápido que FEM</div>
+                    <div className="mt-1 text-[14px] text-secondary">faster than FEM</div>
                     <div className="mt-2 text-[12px] text-tertiary">
-                      Melhor modelo: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
-                      Inferencia: {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(2)} ms/amostra
+                      Best model: {MODEL_LABELS[results.best_model] ?? results.best_model} |{" "}
+                      Inference: {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(2)} ms/sample
                     </div>
                   </Card>
                 )}
 
                 {/* ── Per-target R2 breakdown ── */}
                 <Card>
-                  <CardTitle icon={Gauge}>R2 por Variável de Saida</CardTitle>
+                  <CardTitle icon={Gauge}>R² by Output Variable</CardTitle>
                   <div className="flex flex-col gap-2">
                     {(results.target_names ?? []).map((t) => (
                       <div key={t}>
@@ -799,17 +798,17 @@ export default function SurrogatePage() {
                         <XAxis
                           dataKey="actual"
                           type="number"
-                          name="Real"
+                          name="Actual"
                           {...axisProps}
-                          label={{ value: "Real", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          label={{ value: "Actual", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
                           tickFormatter={(v: number) => v.toExponential(1)}
                         />
                         <YAxis
                           dataKey="predicted"
                           type="number"
-                          name="Previsto"
+                          name="Predicted"
                           {...axisProps}
-                          label={{ value: "Previsto", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          label={{ value: "Predicted", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
                           tickFormatter={(v: number) => v.toExponential(1)}
                         />
                         <Tooltip
@@ -852,7 +851,7 @@ export default function SurrogatePage() {
                 {/* Residual distribution */}
                 <Card>
                   <h3 className="mb-3.5 text-[14px] font-semibold text-primary">
-                    Distribuição de Residuos ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
+                    Residual Distribution ({MODEL_LABELS[results.best_model] ?? results.best_model ?? "N/A"})
                   </h3>
                   <div className="chart-reveal h-[200px]">
                     <ResponsiveContainer width="100%" height="100%">
@@ -894,7 +893,7 @@ export default function SurrogatePage() {
 
             {/* ── Interactive Predictor ── */}
             <Card>
-              <CardTitle icon={Sliders} size={16}>Preditor Interativo</CardTitle>
+              <CardTitle icon={Sliders} size={16}>Interactive Predictor</CardTitle>
 
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
                 {/* Sliders */}
@@ -947,7 +946,7 @@ export default function SurrogatePage() {
                     ) : (
                       <Zap size={14} />
                     )}
-                    Prever
+                    Predict
                   </Button>
                 </div>
 
@@ -992,7 +991,7 @@ export default function SurrogatePage() {
                             {/* Uncertainty for GP */}
                             {pred.uncertainty && (
                               <div className="mt-2 border-t border-subtle pt-2">
-                                <span className="text-[11px] text-tertiary">Incerteza (1 sigma):</span>
+                                <span className="text-[11px] text-tertiary">Uncertainty (1 sigma):</span>
                                 <div className="mt-1 flex flex-col gap-0.5">
                                   {Object.entries(pred.uncertainty ?? {}).map(([k, v]) => (
                                     <div key={k} className="flex justify-between text-[11px]">
@@ -1011,7 +1010,7 @@ export default function SurrogatePage() {
 
                       {/* Speedup comparison */}
                       <div className="rounded-lg border border-subtle bg-elevated p-3.5 text-center">
-                        <div className="mb-1.5 text-[12px] text-tertiary">Comparação de Tempo</div>
+                        <div className="mb-1.5 text-[12px] text-tertiary">Time Comparison</div>
                         <div className="flex items-baseline justify-center gap-6">
                           <div>
                             <div className="text-[11px] text-tertiary">Surrogate</div>
@@ -1036,8 +1035,8 @@ export default function SurrogatePage() {
                     </div>
                   ) : (
                     <div className="flex h-full min-h-[160px] items-center justify-center px-8 text-center text-[13px] text-tertiary">
-                      Ajuste os parâmetros e clique em &ldquo;Prever&rdquo; ou mova os sliders
-                      para obter predicoes em tempo real.
+                      Adjust the parameters and click &ldquo;Predict&rdquo; or move the sliders
+                      to obtain real-time predictions.
                     </div>
                   )}
                 </div>

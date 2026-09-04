@@ -22,10 +22,10 @@ import type { Simulation, SimulationStatus } from '@/types/simulation';
 /* ------------------------------------------------------------------ */
 
 const ELEMENT_SUFFIXES = [
-  { suffix: 'tet4',  label: 'Tet4',   fullName: 'Tetraedro Linear (4 nós)',        nodes: 4,  order: 'Linear' },
-  { suffix: 'tet10', label: 'Tet10',  fullName: 'Tetraedro Quadrático (10 nós)',   nodes: 10, order: 'Quadrático' },
-  { suffix: 'hex8',  label: 'Hex8',   fullName: 'Hexaedro Trilinear (8 nós)',      nodes: 8,  order: 'Linear' },
-  { suffix: 'hex27', label: 'Hex27',  fullName: 'Hexaedro Lagrangiano (27 nós)',   nodes: 27, order: 'Quadrático' },
+  { suffix: 'tet4',  label: 'Tet4',   fullName: 'Linear Tetrahedron (4 nodes)',        nodes: 4,  order: 'Linear' },
+  { suffix: 'tet10', label: 'Tet10',  fullName: 'Quadratic Tetrahedron (10 nodes)',   nodes: 10, order: 'Quadratic' },
+  { suffix: 'hex8',  label: 'Hex8',   fullName: 'Trilinear Hexahedron (8 nodes)',      nodes: 8,  order: 'Linear' },
+  { suffix: 'hex27', label: 'Hex27',  fullName: 'Lagrangian Hexahedron (27 nodes)',   nodes: 27, order: 'Quadratic' },
 ];
 
 /** Derive element variant IDs from the current simulation ID */
@@ -57,10 +57,10 @@ const STAGE_FIELD_MAP: Record<string, StageField> = {
 };
 
 const STATUS_LABELS: Record<SimulationStatus, string> = {
-  completed: 'Concluída',
-  running: 'Executando',
-  pending: 'Pendente',
-  failed: 'Falhou',
+  completed: 'Completed',
+  running: 'Running',
+  pending: 'Pending',
+  failed: 'Failed',
 };
 
 const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
@@ -139,7 +139,7 @@ class SafeBoundary extends Component<{ name: string; children: ReactNode }, { ha
       return (
         <div className="flex h-full items-center justify-center p-4">
           <div className="text-center">
-            <p className="text-[length:var(--text-sm)] font-medium text-warning">{this.props.name} indisponível</p>
+            <p className="text-[length:var(--text-sm)] font-medium text-warning">{this.props.name} unavailable</p>
             <p className="mt-1 text-[length:var(--text-xs)] text-tertiary">{this.state.msg}</p>
           </div>
         </div>
@@ -374,7 +374,7 @@ export default function SimulationViewerPage() {
         if (cancelled) return;
         console.error('[ProbeData] API failed, checking localStorage:', err);
         if (!loadProbesFromLocalStorage()) {
-          setProbeError(err instanceof Error ? err.message : 'Falha ao carregar dados da sonda');
+          setProbeError(err instanceof Error ? err.message : 'Failed to load probe data');
           setProbeData(null);
         }
       }
@@ -390,9 +390,9 @@ export default function SimulationViewerPage() {
   const currentStepIndex = Math.min(timestep, maxStepIndex);
 
   /**
-   * A lacuna entre os passos PEDIDOS e os quadros que existem.
+   * A lacuna entre os steps PEDIDOS e os quadros que existem.
    *
-   * Rodar Volve com 50 passos abre com 7 quadros: o solver calcula os campos
+   * Rodar Volve com 50 steps abre com 7 quadros: o solver calcula os campos
    * por nó só num orçamento de amostras, e uma malha de 46.965 nós o esgota em
    * 7 instantes. A regeneração não desfaz isso (mesma função, mesma entrada),
    * então a única saída honesta é DIZER — aqui e no trilho de tempo.
@@ -502,7 +502,7 @@ export default function SimulationViewerPage() {
         <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
           <GlassPanel className="flex flex-col items-center gap-3 px-6 py-5">
             <Spinner size={40} />
-            <span className="text-[length:var(--text-base)] text-tertiary">Carregando simulação…</span>
+            <span className="text-[length:var(--text-base)] text-tertiary">Loading simulation…</span>
           </GlassPanel>
         </div>
       </div>
@@ -530,12 +530,12 @@ export default function SimulationViewerPage() {
         <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
           <GlassPanel className="max-w-[560px] p-5">
             <OfflineInstrument
-              resource="Simulação"
-              message={error?.message ?? 'Simulação não encontrada ou falha ao carregar.'}
+              resource="Simulation"
+              message={error?.message ?? 'Simulation not found or failed to load.'}
             />
             <details className="group mt-3">
               <summary className="cursor-pointer text-[length:var(--text-xs)] text-tertiary select-none">
-                Informações de depuração (copie e cole)
+                Debug information (copy and paste)
               </summary>
               <pre
                 onClick={(e) => {
@@ -548,7 +548,7 @@ export default function SimulationViewerPage() {
                   }
                 }}
                 className="mt-2 max-h-[200px] cursor-pointer overflow-auto rounded-md border border-subtle bg-base/40 p-3 font-mono text-[length:var(--text-2xs)] break-all whitespace-pre-wrap text-secondary transition-colors"
-                title="Clique para copiar"
+                title="Click to copy"
               >
                 {debugText}
               </pre>
@@ -562,7 +562,7 @@ export default function SimulationViewerPage() {
   const statusDetail = simulation.status === 'running' && simulation.progress != null
     ? `${simulation.progress}%`
     : simulation.status === 'completed' && simulation.completed_at
-      ? `Concluída em ${new Date(simulation.completed_at).toLocaleDateString('pt-BR')}`
+      ? `Completed on ${new Date(simulation.completed_at).toLocaleDateString('en-US')}`
       : undefined;
 
   const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? probeData?.[0] ?? null;
@@ -581,8 +581,8 @@ export default function SimulationViewerPage() {
           {leftPanelOpen ? (
             <GlassPanel className="flex min-h-0 w-[168px] flex-1 flex-col overflow-hidden xl:w-[220px]">
               <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
-                <MicroLabel>Árvore</MicroLabel>
-                <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Recolher árvore da simulação" className="h-6 w-6">
+                <MicroLabel>Tree</MicroLabel>
+                <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Collapse simulation tree" className="h-6 w-6">
                   <PanelLeft size={13} />
                 </PanelToggle>
               </div>
@@ -593,7 +593,7 @@ export default function SimulationViewerPage() {
               </div>
             </GlassPanel>
           ) : (
-            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expandir árvore da simulação">
+            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expand simulation tree">
               <PanelLeft size={14} />
             </PanelToggle>
           )}
@@ -604,8 +604,8 @@ export default function SimulationViewerPage() {
           {rightPanelOpen ? (
             <GlassPanel className="flex min-h-0 w-[200px] flex-1 flex-col overflow-hidden xl:w-[260px]">
               <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
-                <MicroLabel>Propriedades</MicroLabel>
-                <PanelToggle onClick={() => setRightPanelOpen(false)} title="Recolher propriedades" className="h-6 w-6">
+                <MicroLabel>Properties</MicroLabel>
+                <PanelToggle onClick={() => setRightPanelOpen(false)} title="Collapse properties" className="h-6 w-6">
                   <PanelRight size={13} />
                 </PanelToggle>
               </div>
@@ -624,7 +624,7 @@ export default function SimulationViewerPage() {
               </div>
             </GlassPanel>
           ) : (
-            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expandir propriedades">
+            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expand properties">
               <PanelRight size={14} />
             </PanelToggle>
           )}
@@ -632,12 +632,12 @@ export default function SimulationViewerPage() {
           {probesPanelOpen && (
             <GlassPanel className="flex min-h-0 w-[240px] flex-1 flex-col overflow-hidden xl:w-[360px]">
               <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-subtle px-2">
-                <MicroLabel className="shrink-0">Sondas</MicroLabel>
+                <MicroLabel className="shrink-0">Probes</MicroLabel>
                 {probeData && probeData.length > 0 && (
                   <select
                     value={activeProbeId ?? ''}
                     onChange={(e) => setActiveProbeId(e.target.value)}
-                    aria-label="Sonda ativa"
+                    aria-label="Active probe"
                     className="min-w-0 flex-1 rounded-sm border border-subtle bg-elevated px-1.5 py-1 text-[length:var(--text-xs)] text-secondary"
                   >
                     {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
@@ -648,12 +648,12 @@ export default function SimulationViewerPage() {
                 {probeError ? (
                   <div className="flex h-full items-center justify-center p-4 text-center font-mono text-[length:var(--text-xs)] text-error">
                     <div>
-                      <div className="font-semibold">Erro ao carregar dados da sonda</div>
+                      <div className="font-semibold">Failed to load probe data</div>
                       <div className="mt-1 text-tertiary">{probeError}</div>
                     </div>
                   </div>
                 ) : (
-                  <SafeBoundary name="Chapa espaço-tempo">
+                  <SafeBoundary name="Space-time plate">
                     <SpaceTimePlate
                       probe={activeProbe ?? { positions: [], timesteps: [] }}
                     />
@@ -696,18 +696,18 @@ export default function SimulationViewerPage() {
 
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[length:var(--text-2xs)] text-primary">
                 <span className="inline-flex items-center gap-1"><Timer size={11} /> {simulation.solver_settings?.total_time}s</span>
-                <span className="inline-flex items-center gap-1"><Ruler size={11} /> {simulation.solver_settings?.time_steps} passos</span>
+                <span className="inline-flex items-center gap-1"><Ruler size={11} /> {simulation.solver_settings?.time_steps} steps</span>
                 <span
                   className="inline-flex items-center gap-1"
-                  title="Malha-alvo do solver de elementos finitos (FEniCSx), derivada do tamanho de elemento configurado. É o total que o FEM resolveria — não o que é renderizado no palco."
+                  title="Target finite element mesh (FEniCSx), derived from the configured element size. This is the mesh the FEM solver would solve, which differs from the displayed mesh."
                 >
-                  <Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '—'} elem. (alvo FEM)
+                  <Hash size={11} /> {simulation.solver_settings?.mesh_elements?.toLocaleString() ?? '—'} elements (FEM target)
                 </span>
                 <span
                   className="inline-flex items-center gap-1"
-                  title="Malha de visualização do palco (solver analítico). É uma representação da geometria, não os elementos-alvo do FEM."
+                  title="Display mesh for the analytical solver. It represents the geometry and differs from the target FEM mesh."
                 >
-                  <Eye size={11} /> {meshShownStats(meshData)?.nodes.toLocaleString() ?? '—'} nós · {meshShownStats(meshData)?.faces.toLocaleString() ?? '—'} faces (exibidos)
+                  <Eye size={11} /> {meshShownStats(meshData)?.nodes.toLocaleString('en-US') ?? '—'} nodes · {meshShownStats(meshData)?.faces.toLocaleString('en-US') ?? '—'} faces (shown)
                 </span>
                 <span className="inline-flex items-center gap-1"><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
@@ -757,14 +757,14 @@ export default function SimulationViewerPage() {
           <div className="flex items-center gap-2">
             <PanelToggle
               onClick={() => setProbesPanelOpen((v) => !v)}
-              title={probesPanelOpen ? 'Ocultar gráfico de sondas' : 'Mostrar gráfico de sondas'}
+              title={probesPanelOpen ? 'Hide probe chart' : 'Show probe chart'}
               active={probesPanelOpen}
             >
               <BarChart3 size={15} />
             </PanelToggle>
             <PanelToggle
               onClick={() => setLogOpen((v) => !v)}
-              title={logOpen ? 'Ocultar log de saída' : 'Mostrar log de saída'}
+              title={logOpen ? 'Hide output log' : 'Show output log'}
               active={logOpen}
             >
               {logOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
@@ -825,14 +825,14 @@ function ElementBarDock({
     // no fix round 1.
     <GlassPanel className="pointer-events-auto flex max-w-[380px] flex-wrap items-center gap-2 px-3 py-2 xl:max-w-none">
       <Grid3X3 size={14} className="shrink-0 text-tertiary" />
-      <MicroLabel className="shrink-0">Elemento FEM</MicroLabel>
+      <MicroLabel className="shrink-0">FEM element</MicroLabel>
       <div className="flex flex-wrap gap-1">
         {variantsForBar.variants.map((v) => (
           <button
             key={v.id}
             type="button"
             onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
-            title={`${v.fullName} — ${v.order}, ${v.nodes} nós/elemento`}
+            title={`${v.fullName} — ${v.order}, ${v.nodes} nodes/element`}
             className={cn(
               'rounded-sm border px-2.5 py-1 font-mono text-[length:var(--text-xs)] whitespace-nowrap transition-colors',
               v.isActive
@@ -846,7 +846,7 @@ function ElementBarDock({
       </div>
       {activeElem && (
         <span className="hidden font-mono text-[length:var(--text-2xs)] whitespace-nowrap text-tertiary xl:inline">
-          {activeElem.fullName} · {activeElem.nodes} nós/elem · {activeElem.order}
+          {activeElem.fullName} · {activeElem.nodes} nodes/element · {activeElem.order}
         </span>
       )}
     </GlassPanel>
@@ -902,14 +902,14 @@ function BoundaryConditionsSummary({ simulation }: { simulation: Simulation }) {
     <>
       {tractionBcs.length > 0 && (
         <>
-          <MicroLabel className="mt-2 block">Carregamento</MicroLabel>
+          <MicroLabel className="mt-2 block">Loading</MicroLabel>
           <div className="mt-0.5 flex flex-wrap gap-1">
             {tractionBcs.map((bc, i) => {
               const val = typeof bc.value === 'number' ? bc.value : 0;
-              const label = val < 0 ? 'compressão' : 'tração';
+              const label = val < 0 ? 'compression' : 'traction';
               return (
                 <span key={`t${i}`} className={COMPRESSION}>
-                  {`σ_zz = ${val.toExponential(2)} Pa (${label} em ${bc.face})`}
+                  {`σ_zz = ${val.toExponential(2)} Pa (${label} on ${bc.face})`}
                 </span>
               );
             })}
@@ -919,21 +919,21 @@ function BoundaryConditionsSummary({ simulation }: { simulation: Simulation }) {
 
       {dispBcs.length > 0 && (
         <>
-          <MicroLabel className="mt-2 block">BCs de Deslocamento</MicroLabel>
+          <MicroLabel className="mt-2 block">Displacement BCs</MicroLabel>
           <div className="mt-0.5 flex flex-wrap gap-1">
             {fixedFaces.length > 0 && collapseLaterals(fixedFaces.map(b => b.face)).map((face, i) => (
               <span key={`fix${i}`} className={FIXED}>
-                <Lock size={10} /> {face}: fixa (engastada)
+                <Lock size={10} /> {face}: fixed (clamped)
               </span>
             ))}
             {rollerFaces.length > 0 && collapseLaterals(rollerFaces.map(b => b.face)).map((face, i) => (
               <span key={`rol${i}`} className={ROLLER}>
-                <MoveHorizontal size={10} /> {face}: roller (confinamento)
+                <MoveHorizontal size={10} /> {face}: roller (confinement)
               </span>
             ))}
             {freeFaces.length > 0 && collapseLaterals(freeFaces).map((face, i) => (
               <span key={`free${i}`} className={COMPRESSION}>
-                <MoveVertical size={10} /> {face}: livre (recalque)
+                <MoveVertical size={10} /> {face}: free (settlement)
               </span>
             ))}
           </div>
@@ -942,16 +942,16 @@ function BoundaryConditionsSummary({ simulation }: { simulation: Simulation }) {
 
       {(drainedFaces.length > 0 || sealedFaces.length > 0) && (
         <>
-          <MicroLabel className="mt-2 block">BCs de Fluido</MicroLabel>
+          <MicroLabel className="mt-2 block">Fluid boundary conditions</MicroLabel>
           <div className="mt-0.5 flex flex-wrap gap-1">
             {drainedFaces.length > 0 && collapseLaterals(drainedFaces.map(b => b.face)).map((face, i) => (
               <span key={`dr${i}`} className={DRAINED}>
-                <Droplets size={10} /> {face}: drenada (p = 0)
+                <Droplets size={10} /> {face}: drained (p = 0)
               </span>
             ))}
             {sealedFaces.length > 0 && collapseLaterals(sealedFaces.map(b => b.face)).map((face, i) => (
               <span key={`sl${i}`} className={FIXED}>
-                <Ban size={10} /> {face}: selada
+                <Ban size={10} /> {face}: sealed
               </span>
             ))}
           </div>

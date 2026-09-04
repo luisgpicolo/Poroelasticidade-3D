@@ -349,7 +349,7 @@ export const FLUID_TYPES: FluidType[] = [
     description:
       'Highly concentrated brine with 200,000 ppm TDS. Found in deep evaporite-associated formations and salt dome environments.',
     reservoir_context:
-      'Encountered in pré-salt reservoirs (e.g., Santos Basin, Brazil), salt-flanking formations, and deep sedimentary basins. High salinity significantly increases density and bulk modulus, altering poroelastic response and Skempton coefficient.',
+      'Encountered in pre-salt reservoirs (e.g., Santos Basin, Brazil), salt-flanking formations, and deep sedimentary basins. High salinity significantly increases density and bulk modulus, altering poroelastic response and Skempton coefficient.',
     color_hex: '#5C6BC0',
     icon: 'flask-conical',
     properties: {

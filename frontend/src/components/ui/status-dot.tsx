@@ -10,10 +10,10 @@ type StatusKind =
   | "created";
 
 const STATUS_META: Record<StatusKind, { color: string; label: string }> = {
-  completed: { color: "var(--status-success)", label: "Concluída" },
-  running: { color: "var(--status-running)", label: "Executando" },
-  pending: { color: "var(--status-pending)", label: "Pendente" },
-  failed: { color: "var(--status-error)", label: "Falhou" },
+  completed: { color: "var(--status-success)", label: "Completed" },
+  running: { color: "var(--status-running)", label: "Running" },
+  pending: { color: "var(--status-pending)", label: "Pending" },
+  failed: { color: "var(--status-error)", label: "Failed" },
   queued: { color: "var(--status-queued)", label: "Na fila" },
   created: { color: "var(--text-tertiary)", label: "Criada" },
 };

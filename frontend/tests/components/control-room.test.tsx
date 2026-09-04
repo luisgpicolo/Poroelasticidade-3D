@@ -52,13 +52,13 @@ describe("ControlRoom", () => {
   it("monta o palco, a espinha e a barra de comando", () => {
     render(<ControlRoom><div>modo</div></ControlRoom>);
     expect(screen.getByTestId("field-stage")).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /modes/i })).toBeInTheDocument();
     expect(screen.getByRole("search")).toBeInTheDocument();
   });
 
   it("a espinha tem a largura do token", () => {
     render(<ControlRoom><div>modo</div></ControlRoom>);
-    const nav = screen.getByRole("navigation", { name: /modos/i });
+    const nav = screen.getByRole("navigation", { name: /modes/i });
     expect(nav.style.width).toBe("var(--spine-width)");
   });
 
@@ -66,7 +66,7 @@ describe("ControlRoom", () => {
     useStageStore.getState().setTotalSteps(100);
     useStageStore.getState().setTimestep(50);
     render(<ControlRoom><div>modo</div></ControlRoom>);
-    const slider = screen.getByRole("slider", { name: /quadro/i });
+    const slider = screen.getByRole("slider", { name: /simulation frame/i });
     expect(slider).toHaveAttribute("aria-valuenow", "50");
     expect(slider).toHaveAttribute("aria-valuemax", "100");
     expect(slider).toHaveAttribute("aria-valuetext");
@@ -98,9 +98,9 @@ describe("ControlRoom", () => {
     expect(chrome).not.toBeNull();
     expect(chrome).toHaveClass("pointer-events-none");
 
-    const nav = screen.getByRole("navigation", { name: /modos/i });
+    const nav = screen.getByRole("navigation", { name: /modes/i });
     const search = screen.getByRole("search");
-    const slider = screen.getByRole("slider", { name: /quadro/i });
+    const slider = screen.getByRole("slider", { name: /simulation frame/i });
 
     expect(nav.closest(".pointer-events-auto")).not.toBeNull();
     expect(search.closest(".pointer-events-auto")).not.toBeNull();
@@ -197,15 +197,15 @@ describe("ControlRoom", () => {
     // e slider deixam de ser encontráveis pelo mesmo caminho que um leitor de
     // tela percorre. Antes desta mudança as três estavam lá.
     expect(screen.queryByRole("search")).toBeNull();
-    expect(screen.queryByRole("navigation", { name: /modos/i })).toBeNull();
-    expect(screen.queryByRole("slider", { name: /quadro/i })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: /modes/i })).toBeNull();
+    expect(screen.queryByRole("slider", { name: /simulation frame/i })).toBeNull();
 
     // E continuam no DOM, dentro de um invólucro `inert` — não foram
     // desmontadas (o que remontaria a espinha a cada entrada na plataforma).
     for (const [papel, nome] of [
       ["search", undefined],
-      ["navigation", /modos/i],
-      ["slider", /quadro/i],
+      ["navigation", /modes/i],
+      ["slider", /simulation frame/i],
     ] as const) {
       const alvo = screen.getByRole(papel, { hidden: true, name: nome });
       expect(alvo.closest("[inert]")).not.toBeNull();
@@ -228,7 +228,7 @@ describe("ControlRoom", () => {
     }
     expect(screen.getByRole("search").closest("[inert]")).toBeNull();
     expect(
-      screen.getByRole("navigation", { name: /modos/i }).closest("[inert]"),
+      screen.getByRole("navigation", { name: /modes/i }).closest("[inert]"),
     ).toBeNull();
   });
 
@@ -346,7 +346,7 @@ describe("ControlRoom", () => {
     });
     render(<ControlRoom><div>plataforma</div></ControlRoom>);
     expect(screen.getByTestId("chrome-veil-left")).not.toHaveAttribute("inert");
-    expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /modes/i })).toBeInTheDocument();
   });
 
   /* ── Fronteira de erro do palco (Task 8c) ───────────────────────────
@@ -361,13 +361,13 @@ describe("ControlRoom", () => {
     expect(screen.queryByTestId("field-stage")).not.toBeInTheDocument();
     expect(screen.getByTestId("stage-fallback")).toBeInTheDocument();
     // Fallback honesto: diz que a malha falhou, não finge palco vazio.
-    expect(screen.getByText(/não pôde ser desenhada/i)).toBeInTheDocument();
+    expect(screen.getByText(/could not be rendered/i)).toBeInTheDocument();
     expect(screen.getByText(/malha malformada/i)).toBeInTheDocument();
 
     // O cromo inteiro sobrevive — inclusive a saída para outra rota.
-    expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /modes/i })).toBeInTheDocument();
     expect(screen.getByRole("search")).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: /quadro/i })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /simulation frame/i })).toBeInTheDocument();
     expect(screen.getByText("modo")).toBeInTheDocument();
 
     erroSilenciado.mockRestore();

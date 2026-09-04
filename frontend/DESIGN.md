@@ -1,5 +1,22 @@
 # DESIGN.md — Identidade visual do Poroelasticidade-3D
 
+## Current local frontend direction — 2026-09-04
+
+The user's current instructions supersede the historical language and opening
+rules below: all product copy and number/date formatting are English. This
+revision is developed and checked locally. The user subsequently authorized
+commit and push to main after preserving the final cloud version in a verified
+backup; see `../LOCAL-CHANGES.md` for the integration record.
+
+Keep the AMOLED/teal/amber visual system and Space Grotesk/JetBrains Mono. The
+header's rotating mark projects the exact opening solid into SVG without adding
+a WebGL context. The reservoir interaction reveals triangular edges with a
+movement-driven frost trail and waves following mesh connectivity. Stationary
+raycasts during orbit do not emit. Reduced motion retains the static material.
+The next-field control is circular, visible, and separated from the right edge.
+The introduction credits Luís Gustavo Picolo and his ongoing USP/ESALQ MBA
+studies; first-use guidance is three clear actions before advanced workbenches.
+
 > **Leia este arquivo antes de criar ou alterar QUALQUER interface.**
 > Ele existe para impedir a regressão ao "look default de IA" (indigo + Inter +
 > cards cinza), e para que a arquitetura da Sala de Controle não seja desfeita

@@ -50,7 +50,7 @@ describe("frameAvailability", () => {
 
 describe("frameCountLabel — ausência é travessão", () => {
   it("mostra a razão quando há medição", () => {
-    expect(frameCountLabel(frameAvailability(50, 7))).toBe("7/51 quadros");
+    expect(frameCountLabel(frameAvailability(50, 7))).toBe("7/51 frames");
   });
 
   it("sem quadros, travessão — nunca 0/51", () => {
@@ -81,45 +81,45 @@ describe("describeFrameGap — quantos foram pedidos, quantos existem, e por qu�
     expect(frase).not.toBeNull();
     expect(frase).toContain("7");
     expect(frase).toContain("51");
-    expect(frase).toContain("50 passos");
-    expect(frase).toContain("46.965"); // separador de milhar pt-BR
-    expect(frase).toMatch(/orçamento de amostras/i);
+    expect(frase).toContain("50 requested steps");
+    expect(frase).toContain("46,965"); // English thousands separator
+    expect(frase).toMatch(/sample budget/i);
   });
 
   it("sem a contagem de nós, a frase não inventa a densidade", () => {
     const frase = describeFrameGap(frameAvailability(50, 7), {
       reason: "densidade-da-malha",
     });
-    expect(frase).toMatch(/orçamento de amostras/i);
-    expect(frase).not.toMatch(/nós/);
+    expect(frase).toMatch(/sample budget/i);
+    expect(frase).not.toMatch(/nodes/);
   });
 
   it("execução interrompida tem causa própria — não é amostragem", () => {
     const frase = describeFrameGap(frameAvailability(50, 7), {
       reason: "execucao-interrompida",
     });
-    expect(frase).toMatch(/interrompida/i);
-    expect(frase).not.toMatch(/orçamento de amostras/i);
+    expect(frase).toMatch(/stopped before completion/i);
+    expect(frase).not.toMatch(/sample budget/i);
   });
 
   it("execução em andamento diz que os quadros ainda virão", () => {
     const frase = describeFrameGap(frameAvailability(50, 7), {
       reason: "execucao-em-andamento",
     });
-    expect(frase).toMatch(/ainda não terminou/i);
-    expect(frase).not.toMatch(/orçamento de amostras/i);
+    expect(frase).toMatch(/has not finished/i);
+    expect(frase).not.toMatch(/sample budget/i);
   });
 
   it("causa desconhecida é dita como desconhecida, não maquiada", () => {
     const frase = describeFrameGap(frameAvailability(50, 7), { reason: "desconhecida" });
-    expect(frase).toMatch(/não foi registrad/i);
+    expect(frase).toMatch(/was not recorded/i);
   });
 
   it("sem medição, a frase diz que a malha não chegou — e não alega lacuna", () => {
     const frase = describeFrameGap(frameAvailability(50, 0), {
       reason: "densidade-da-malha",
     });
-    expect(frase).toMatch(/não chegou|indisponível/i);
+    expect(frase).toMatch(/was unavailable/i);
     expect(frase).toContain("—");
   });
 });
@@ -138,7 +138,7 @@ describe("frameGapNotice — carregando não é ausente", () => {
 
   it("terminado o carregamento sem malha, o aviso diz que ela não chegou", () => {
     const frase = frameGapNotice({ ...densa, meshLoading: false });
-    expect(frase).toMatch(/não chegou/i);
+    expect(frase).toMatch(/was unavailable/i);
     expect(frase).toContain("—");
   });
 
@@ -156,6 +156,6 @@ describe("frameGapNotice — carregando não é ausente", () => {
       nodeCount: 46965,
       meshLoading: false,
     });
-    expect(frase).toContain("7 de 51 quadros");
+    expect(frase).toContain("7 of 51 frames");
   });
 });

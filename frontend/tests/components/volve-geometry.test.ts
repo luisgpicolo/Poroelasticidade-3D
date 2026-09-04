@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  HERO_VOLVE_MESH_OPTIONS,
   NORMALIZED_SPAN,
   buildVolveMesh,
   countActiveCells,
+  createFacetSeeds,
+  createVolveGeometry,
   type VolveGrid,
 } from "@/components/hero/volve-geometry";
+import { HERO_FIELDS } from "@/components/hero/fields";
 import volve from "@/lib/reservoir-grids/volve.json";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -135,6 +139,18 @@ describe("buildVolveMesh — contagem exata", () => {
     expect(mesh.depth.length).toBe(12 * 3);
   });
 
+  it("subdivide cada aresta em duas e cada triângulo em quatro sem mudar o sólido", () => {
+    const base = buildVolveMesh(tinyGrid(1));
+    const dense = buildVolveMesh(tinyGrid(1), { edgeSubdivisions: 2 });
+
+    expect(dense.triangleCount).toBe(base.triangleCount * 4);
+    expect(dense.activeCells).toBe(base.activeCells);
+    expect(dense.totalCells).toBe(base.totalCells);
+    expect(dense.bounds).toEqual(base.bounds);
+    expect(Math.min(...dense.depth)).toBeCloseTo(Math.min(...base.depth), 6);
+    expect(Math.max(...dense.depth)).toBeCloseTo(Math.max(...base.depth), 6);
+  });
+
   it("vizinha ativa suprime a parede compartilhada", () => {
     // 1×2 células, ambas ativas: 8 triângulos de topo/base e 6 paredes
     // (a fronteira interna some) → 8 + 12 = 20.
@@ -221,5 +237,62 @@ describe("buildVolveMesh — contagem de Volve", () => {
     const mesh = buildVolveMesh(volve);
     expect(mesh.triangleCount).toBe(4416);
     expect(mesh.positions.length / 3).toBe(13248);
+  });
+
+  it("configura a malha do herói com quatro vezes mais facetas e relevo visual", () => {
+    const base = buildVolveMesh(volve);
+    const hero = buildVolveMesh(volve, HERO_VOLVE_MESH_OPTIONS);
+
+    expect(hero.triangleCount).toBe(base.triangleCount * 4);
+    expect(hero.activeCells).toBe(931);
+    expect(hero.totalCells).toBe(2300);
+    expect(hero.bounds.max[0] - hero.bounds.min[0]).toBeCloseTo(
+      base.bounds.max[0] - base.bounds.min[0],
+      6,
+    );
+    expect(hero.bounds.max[2] - hero.bounds.min[2]).toBeCloseTo(
+      base.bounds.max[2] - base.bounds.min[2],
+      6,
+    );
+    expect(hero.bounds.max[1] - hero.bounds.min[1]).toBeCloseTo(
+      (base.bounds.max[1] - base.bounds.min[1]) * HERO_VOLVE_MESH_OPTIONS.zExaggeration,
+      5,
+    );
+  });
+
+  it("mantém a tesselação visual de todos os campos dentro do orçamento", () => {
+    const counts = HERO_FIELDS.map((field) => {
+      const base = buildVolveMesh(field.grid);
+      const hero = buildVolveMesh(field.grid, HERO_VOLVE_MESH_OPTIONS);
+      expect(hero.triangleCount, field.id).toBe(base.triangleCount * 4);
+      return [field.id, hero.triangleCount] as const;
+    });
+    expect(Math.max(...counts.map(([, count]) => count))).toBeLessThan(50_000);
+  });
+});
+
+describe("createFacetSeeds — facetas estáveis", () => {
+  it("repete a mesma semente nos três vértices de cada triângulo", () => {
+    const mesh = buildVolveMesh(tinyGrid(1), { edgeSubdivisions: 2 });
+    const seeds = createFacetSeeds(mesh.positions);
+
+    expect(seeds.length).toBe(mesh.positions.length / 3);
+    for (let vertex = 0; vertex < seeds.length; vertex += 3) {
+      expect(seeds[vertex + 1]).toBe(seeds[vertex]);
+      expect(seeds[vertex + 2]).toBe(seeds[vertex]);
+      expect(seeds[vertex]).toBeGreaterThanOrEqual(0);
+      expect(seeds[vertex]).toBeLessThanOrEqual(1);
+    }
+    expect(new Set(seeds).size).toBeGreaterThan(4);
+  });
+
+  it("instala aFacetSeed com um valor por vértice na BufferGeometry", () => {
+    const mesh = buildVolveMesh(tinyGrid(1), { edgeSubdivisions: 2 });
+    const geometry = createVolveGeometry(mesh);
+    const attribute = geometry.getAttribute("aFacetSeed");
+
+    expect(attribute.itemSize).toBe(1);
+    expect(attribute.count).toBe(mesh.positions.length / 3);
+    geometry.dispose();
   });
 });

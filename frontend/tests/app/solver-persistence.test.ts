@@ -120,9 +120,9 @@ describe("persistResultsToLocalStorage — reservatório real (o defeito)", () =
       // A malha não coube — e isso é DITO.
       expect(outcome.mesh.kind).toBe("too-large");
       expect(outcome.warning).toBeTruthy();
-      expect(outcome.warning).toMatch(/não foi guardada/);
+      expect(outcome.warning).toMatch(/was not saved/);
       // ...junto com o que acontece a seguir: a geometria real é refeita.
-      expect(outcome.warning).toMatch(/refeita a partir da configuração/);
+      expect(outcome.warning).toMatch(/regenerated from configuration/);
       expect(readMeshFromCache("fem-volve")).toBeNull();
 
       // A receita, essa sim, coube — é o que refaz a malha.

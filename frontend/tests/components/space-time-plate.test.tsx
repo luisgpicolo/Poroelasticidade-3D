@@ -131,7 +131,7 @@ describe("SpaceTimePlate", () => {
 
   it("mostra estado honesto de vazio sem simulação", () => {
     render(<SpaceTimePlate probe={empty} />);
-    expect(screen.getByText(/execute uma simulação/i)).toBeInTheDocument();
+    expect(screen.getByText(/run a simulation/i)).toBeInTheDocument();
     expect(screen.queryByTestId("plate-cell")).not.toBeInTheDocument();
     expect(screen.queryByTestId("plate-cell-0-0")).not.toBeInTheDocument();
   });
@@ -272,7 +272,7 @@ describe("SpaceTimePlate", () => {
 
     // Controle: os rótulos existem mesmo — só que em HTML, fora de viewBox.
     expect(screen.getByText("z · m").closest("svg")).toBeNull();
-    expect(screen.getByText("tempo · s").closest("svg")).toBeNull();
+    expect(screen.getByText("time · s").closest("svg")).toBeNull();
     expect(screen.getByText(/Displacement · m/).closest("svg")).toBeNull();
   });
 

@@ -85,6 +85,10 @@ export function LiquidPointer(): null {
       typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-reduced-motion: reduce)")
         : null;
+    const hoverCapable =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(hover: hover) and (pointer: fine)")
+        : null;
 
     let chain: HTMLElement[] = [];
     let pointerX = 0;
@@ -145,7 +149,9 @@ export function LiquidPointer(): null {
 
     function onPointerMove(event: PointerEvent) {
       const next =
-        reduced?.matches === true ? [] : chainFor(event.target);
+        reduced?.matches === true || hoverCapable?.matches === false
+          ? []
+          : chainFor(event.target);
 
       if (next.length === 0) {
         if (chain.length > 0) release();

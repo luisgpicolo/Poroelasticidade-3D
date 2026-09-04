@@ -310,7 +310,7 @@ export default function ExperimentsPage() {
     return (
       <div className="flex h-[50vh] flex-col items-center justify-center gap-3 p-4">
         <Loader2 size={28} className="animate-spin text-accent" />
-        <p className="text-secondary">Carregando experimentos...</p>
+        <p className="text-secondary">Loading experiments...</p>
       </div>
     );
   }
@@ -323,15 +323,15 @@ export default function ExperimentsPage() {
           <div className="flex items-center gap-3">
             <Database size={22} className="shrink-0 text-accent" />
             <div>
-              <h1 className="hud m-0 text-[15px] font-semibold text-primary">Rastreamento de Experimentos</h1>
+              <h1 className="hud m-0 text-[15px] font-semibold text-primary">Experiment Tracking</h1>
               <p className="m-0 mt-0.5 text-[12px] text-tertiary">
-                MLOps — registro de simulações, treinamento e otimização
+                MLOps — simulation, training, and optimization tracking
               </p>
             </div>
           </div>
           <Button variant="outline" onClick={handleSync} disabled={syncing}>
             {syncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-            {syncing ? "Sincronizando..." : "Sincronizar Resultados"}
+            {syncing ? "Syncing..." : "Sync Results"}
           </Button>
         </div>
 
@@ -342,26 +342,26 @@ export default function ExperimentsPage() {
           accentColor="var(--accent-primary)"
           detail={
             <>
-              <DrilldownSection title="O Conceito">
+              <DrilldownSection title="The concept">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  Cada experimento registra uma &apos;tentativa&apos; de treinar um modelo de ML. O MLflow rastreia automaticamente quais hiperparâmetros foram usados, quais métricas foram alcançadas, e quais artefatos (modelos treinados, scalers) foram gerados. Isso permite reproduzir qualquer resultado e comparar diferentes abordagens.
+                  Each experiment records an attempt to train an ML model. MLflow automatically tracks the hyperparameters used, metrics achieved, and generated artifacts (trained models and scalers). This allows any result to be reproduced and approaches to be compared.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Hiperparâmetros vs Métricas">
+              <DrilldownSection title="Hyperparameters vs Metrics">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  Hiperparâmetros são as &apos;configurações&apos; do modelo (ex: número de camadas, taxa de aprendizado). Você os define ANTES do treinamento. Métricas são os &apos;resultados&apos; (ex: R², MAE). Você os mede DEPOIS. O objetivo é encontrar os hiperparâmetros que maximizam as métricas.
+                  Hyperparameters are model settings (for example, number of layers and learning rate). You set them before training. Metrics are results (for example, R² and MAE) measured afterward. The goal is to find hyperparameters that maximize the metrics.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Comparação">
+              <DrilldownSection title="Comparison">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  Ao selecionar dois ou mais experimentos, você pode compara-los lado a lado. Procure por: qual teve melhor R²? Qual treinou mais rápido? Qual usa menos parâmetros (mais simples)? Um modelo mais simples com métricas parecidas e geralmente preferivel.
+                  Select two or more experiments to compare them side by side. Check which achieved the best R², trained faster, or uses fewer parameters. A simpler model with comparable metrics is generally preferable.
                 </p>
               </DrilldownSection>
             </>
           }
         >
           <p className="m-0 text-[13px] text-secondary">
-            O que são experimentos e como comparar modelos
+              What experiments are and how to compare models
           </p>
         </Drilldown>
 
@@ -377,25 +377,25 @@ export default function ExperimentsPage() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <SummaryTile
               icon={<FlaskConical size={18} />}
-              label="Total Experimentos"
+              label="Total Experiments"
               value={summary.total_experiments.toString()}
               toneClass="text-accent"
             />
             <SummaryTile
               icon={<Clock size={18} />}
-              label="Tempo Total de Cálculo"
+              label="Total Computation Time"
               value={formatDuration(summary.total_compute_time_s)}
               toneClass="text-[color:var(--status-running)]"
             />
             <SummaryTile
               icon={<Award size={18} />}
-              label="Melhor R²"
+              label="Best R²"
               value={summary.best_r2 != null ? summary.best_r2.toFixed(4) : "—"}
               toneClass="text-[color:var(--accent-warm)]"
             />
             <SummaryTile
               icon={<Target size={18} />}
-              label="Melhor Otimização"
+              label="Best Optimization"
               value={summary.best_optimization != null ? summary.best_optimization.toFixed(4) : "—"}
               toneClass="text-success"
             />
@@ -406,11 +406,11 @@ export default function ExperimentsPage() {
         {selectedIds.size >= 2 && (
           <div className="flex items-center gap-3 rounded-lg border border-accent-glow bg-accent-subtle px-4 py-2.5">
             <span className="text-[13px] text-secondary">
-              {selectedIds.size} experimentos selecionados
+              {selectedIds.size} selected experiments
             </span>
             <Button variant="outline" size="sm" onClick={handleCompare} disabled={comparing}>
               {comparing ? <Loader2 size={14} className="animate-spin" /> : <BarChart3 size={14} />}
-              Comparar
+              Compare
             </Button>
             <Button
               variant="ghost"
@@ -420,7 +420,7 @@ export default function ExperimentsPage() {
                 setComparisonData(null);
               }}
             >
-              Limpar
+              Clear
             </Button>
           </div>
         )}
@@ -434,24 +434,24 @@ export default function ExperimentsPage() {
             <thead>
               <tr>
                 <th className={cn(thClass, "px-3.5 py-2.5")}>
-                  <span className="sr-only">Seleção</span>
+                  <span className="sr-only">Selection</span>
                 </th>
                 {(
                   [
                     ["id", "ID"],
-                    ["name", "Nome"],
-                    ["tags", "Tipo"],
-                    ["created_at", "Data"],
-                    ["duration_s", "Duração"],
+                    ["name", "Name"],
+                    ["tags", "Type"],
+                    ["created_at", "Date"],
+                    ["duration_s", "Duration"],
                     ["status", "Status"],
-                    ["key_metric", "Métrica"],
+                    ["key_metric", "Metric"],
                   ] as [SortKey, string][]
                 ).map(([key, label]) => (
                   <th key={key} className={cn(thClass, "p-0")}>
                     <button
                       type="button"
                       onClick={() => handleSort(key)}
-                      aria-label={`Ordenar por ${label}`}
+                      aria-label={`Sort by ${label}`}
                       data-liquid=""
                       className="flex h-9 w-full items-center gap-1 whitespace-nowrap px-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary outline-none hover:text-primary focus-visible:text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
                     >
@@ -465,7 +465,7 @@ export default function ExperimentsPage() {
                   </th>
                 ))}
                 <th className={cn(thClass, "px-3.5 py-2.5")}>
-                  <span className="sr-only">Expandir</span>
+                  <span className="sr-only">Expand</span>
                 </th>
               </tr>
             </thead>
@@ -474,9 +474,9 @@ export default function ExperimentsPage() {
                 <tr>
                   <td colSpan={9} className="border-none p-5">
                     <OfflineInstrument
-                      resource="Rastreamento de Experimentos (MLflow)"
-                      message="Nenhum experimento no índice. O rastreamento de experimentos (MLflow) requer o backend Python; os resultados locais aparecem aqui quando indexados."
-                      alternative="sincronizar resultados locais pelo botão acima"
+                      resource="Experiment Tracking (MLflow)"
+                      message="No experiments in the index. Experiment tracking (MLflow) requires the Python backend; local results appear here once indexed."
+                      alternative="sync local results with the button above"
                     />
                   </td>
                 </tr>
@@ -503,7 +503,7 @@ export default function ExperimentsPage() {
                             toggleSelect(exp.id);
                           }}
                           aria-pressed={isSelected}
-                          aria-label={isSelected ? `Remover ${exp.name} da seleção` : `Adicionar ${exp.name} à seleção`}
+                          aria-label={isSelected ? `Remove ${exp.name} from selection` : `Add ${exp.name} to selection`}
                           data-liquid=""
                           className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none hover:bg-hover focus-visible:bg-hover"
                         >
@@ -534,9 +534,9 @@ export default function ExperimentsPage() {
                       </td>
                       {/* Date */}
                       <td className={cn(tdClass, "text-[12px]")}>
-                        {new Date(exp.created_at).toLocaleDateString("pt-BR")}{" "}
+                        {new Date(exp.created_at).toLocaleDateString("en-US")}{" "}
                         <span className="text-tertiary">
-                          {new Date(exp.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                          {new Date(exp.created_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </td>
                       {/* Duration */}
@@ -565,7 +565,7 @@ export default function ExperimentsPage() {
                             handleExpand(exp.id);
                           }}
                           aria-expanded={isExpanded}
-                          aria-label={isExpanded ? `Recolher detalhes de ${exp.name}` : `Expandir detalhes de ${exp.name}`}
+                          aria-label={isExpanded ? `Collapse details for ${exp.name}` : `Expand details for ${exp.name}`}
                           data-liquid=""
                           className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none hover:bg-hover focus-visible:bg-hover"
                         >
@@ -577,7 +577,7 @@ export default function ExperimentsPage() {
                       <tr>
                         <td colSpan={9} className="border-b border-subtle p-0">
                           <div className="animate-[drilldown-in_200ms_ease_both] border-l border-accent-glow py-2 pb-3 pl-4 pr-4">
-                            <DrilldownSection title="Hiperparâmetros">
+                            <DrilldownSection title="Hyperparameters">
                               {expandedDetail ? (
                                 Object.keys(expandedDetail.params || {}).length > 0 ? (
                                   <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
@@ -589,17 +589,17 @@ export default function ExperimentsPage() {
                                     ))}
                                   </div>
                                 ) : (
-                                  <span className="text-[12px] text-tertiary">Nenhum parâmetro registrado</span>
+                                  <span className="text-[12px] text-tertiary">No parameters recorded</span>
                                 )
                               ) : (
                                 <div className="flex items-center text-[13px] text-tertiary">
                                   <Loader2 size={14} className="mr-2 animate-spin" />
-                                  Carregando...
+                                  Loading...
                                 </div>
                               )}
                             </DrilldownSection>
 
-                            <DrilldownSection title="Métricas (R², MAE, RMSE, training_time)">
+                            <DrilldownSection title="Metrics (R², MAE, RMSE, training_time)">
                               {expandedDetail ? (
                                 Object.keys(expandedDetail.metrics || {}).length > 0 ? (
                                   <div className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
@@ -613,18 +613,18 @@ export default function ExperimentsPage() {
                                     ))}
                                   </div>
                                 ) : (
-                                  <span className="text-[12px] text-tertiary">Nenhuma métrica registrada</span>
+                                  <span className="text-[12px] text-tertiary">No metrics recorded</span>
                                 )
                               ) : (
                                 <div className="flex items-center text-[13px] text-tertiary">
                                   <Loader2 size={14} className="mr-2 animate-spin" />
-                                  Carregando...
+                                  Loading...
                                 </div>
                               )}
                             </DrilldownSection>
 
                             {expandedDetail && (expandedDetail.artifacts ?? []).length > 0 && (
-                              <DrilldownSection title="Artefatos">
+                              <DrilldownSection title="Artifacts">
                                 {(expandedDetail.artifacts ?? []).map((a, i) => (
                                   <div key={i} className="py-0.5 font-mono text-[11px] text-secondary">
                                     {a}
@@ -660,19 +660,19 @@ function ComparisonView({ data }: { data: ComparisonData }) {
   return (
     <GlassPanel className="overflow-auto p-0">
       <h3 className="m-0 border-b border-subtle px-4 py-3 text-[14px] font-semibold text-primary">
-        Comparação de Experimentos
+        Experiment Comparison
       </h3>
 
       {/* Parameter diff */}
       {paramKeys.length > 0 && (
         <>
           <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
-            Parâmetros
+            Parameters
           </div>
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
-                <th className={thClass}>Parâmetro</th>
+                <th className={thClass}>Parameter</th>
                 {experiments.map((e) => (
                   <th key={e.id} className={thClass}>
                     {e.name.slice(0, 30)}
@@ -711,12 +711,12 @@ function ComparisonView({ data }: { data: ComparisonData }) {
       {metricKeys.length > 0 && (
         <>
           <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
-            Métricas
+            Metrics
           </div>
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
-                <th className={thClass}>Métrica</th>
+                <th className={thClass}>Metric</th>
                 {experiments.map((e) => (
                   <th key={e.id} className={thClass}>
                     {e.name.slice(0, 30)}

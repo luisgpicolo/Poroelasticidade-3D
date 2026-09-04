@@ -83,7 +83,7 @@ describe("Spine — indicador do modo ativo", () => {
 
   it("os modos inativos não desenham barra nem acendem o slot", () => {
     render(<Spine />);
-    const inativo = screen.getByRole("link", { name: "Sensibilidade" });
+    const inativo = screen.getByRole("link", { name: "Sensitivity" });
     expect(inativo).not.toHaveAttribute("aria-current");
     expect(inativo.querySelector("span[aria-hidden='true']")).toBeNull();
     expect(inativo.className).not.toMatch(/bg-accent-subtle/);
@@ -91,7 +91,7 @@ describe("Spine — indicador do modo ativo", () => {
 
   it("o foco de teclado continua visível — inclusive no item já ativo", () => {
     render(<Spine />);
-    for (const nome of ["Dashboard", "Sensibilidade"]) {
+    for (const nome of ["Dashboard", "Sensitivity"]) {
       const link = screen.getByRole("link", { name: nome });
       // O ativo já é `text-primary`: um foco que só mudasse cor de texto seria
       // invisível nele. O anel de `outline` vale para os dois casos.

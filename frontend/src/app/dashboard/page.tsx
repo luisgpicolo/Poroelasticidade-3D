@@ -15,7 +15,7 @@ function formatDate(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, "0");
   const dd = String(date.getDate()).padStart(2, "0");
-  const weekday = date.toLocaleDateString("pt-BR", { weekday: "long" });
+  const weekday = date.toLocaleDateString("en-US", { weekday: "long" });
   return `${yyyy}-${mm}-${dd} · ${weekday}`;
 }
 
@@ -55,7 +55,7 @@ export default function DashboardPage() {
           className="focus-ring inline-flex h-11 items-center gap-2 rounded-md bg-accent px-4 text-[length:var(--text-base)] font-medium text-base hover:bg-accent-hover"
         >
           <Plus size={15} strokeWidth={2} />
-          Nova Simulação
+          New Simulation
           <kbd className="ml-1 rounded-sm bg-black/20 px-1.5 py-px font-mono text-[length:var(--text-xs)] text-base opacity-70">
             N
           </kbd>
@@ -75,13 +75,12 @@ export default function DashboardPage() {
           detail={
             <DrilldownSection>
               <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
-                O Dashboard mostra o panorama das suas simulações
-                poroelásticas. Os cards acima contam quantas simulações você
-                rodou, quantas completaram com sucesso, e o tempo médio de
-                execução. Abaixo, a lista de simulações recentes permite
-                acesso rápido aos resultados — clique em qualquer uma para
-                ver detalhes. O status do sistema mostra se o backend (API +
-                Redis + MinIO) está online.
+                The dashboard gives an overview of your poroelastic
+                simulations. The cards above show how many simulations you
+                ran, how many completed successfully, and the average run
+                time. Below, the recent simulations list provides quick access
+                to results—select any simulation to view its details. System
+                status indicates whether the backend (API + Redis + MinIO) is online.
               </p>
             </DrilldownSection>
           }
@@ -89,7 +88,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2">
             <Info size={14} className="text-accent" />
             <span className="text-[length:var(--text-base)] text-secondary">
-              Como interpretar este painel
+              How to read this dashboard
             </span>
             <ChevronDown size={14} className="text-tertiary" />
           </div>

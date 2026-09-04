@@ -34,7 +34,7 @@ const STATE_CONFIG: Record<
   },
   error: {
     color: "var(--status-error)",
-    label: "Erro de conexão",
+    label: "Connection error",
     pulse: false,
   },
 };

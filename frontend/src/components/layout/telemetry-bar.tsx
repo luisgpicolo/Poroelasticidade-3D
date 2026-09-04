@@ -17,38 +17,41 @@ import { cn } from "@/lib/utils";
  */
 
 const WORKBENCH_LABELS: Record<string, string> = {
-  "/": "Guia da plataforma",
+  "/": "Platform guide",
   "/dashboard": "Dashboard",
-  "/simulations": "Simulações",
-  "/solver": "Nova simulação",
+  "/simulations": "Simulations",
+  "/solver": "New simulation",
   "/analytics": "Analytics",
-  "/timeseries": "Séries temporais",
-  "/sensitivity": "Sensibilidade",
-  "/experiments": "Experimentos",
-  "/optimization": "Otimização",
+  "/timeseries": "Time series",
+  "/sensitivity": "Sensitivity",
+  "/experiments": "Experiments",
+  "/optimization": "Optimization",
   "/surrogate": "Surrogate ML",
-  "/settings": "Configurações",
+  "/settings": "Settings",
 };
 
 const FIELD_LABELS: Record<StageField, string> = {
-  displacement: "Deslocamento",
-  pressure: "Pressão",
+  displacement: "Displacement",
+  pressure: "Pressure",
   vonMises: "von Mises",
 };
 
 function workbenchLabelFor(pathname: string): string {
   if (WORKBENCH_LABELS[pathname]) return WORKBENCH_LABELS[pathname];
   const root = `/${pathname.split("/").filter(Boolean)[0] ?? ""}`;
-  return WORKBENCH_LABELS[root] ?? "Bancada";
+  return WORKBENCH_LABELS[root] ?? "Workbench";
 }
 
 export function TelemetryBar() {
+  const overture = useStageStore((s) => s.overture);
+  const [wordmarkReady, setWordmarkReady] = useState(false);
+  useEffect(() => setWordmarkReady(true), []);
   return (
     <header
       className="flex shrink-0 items-center gap-4 bg-transparent px-4"
       style={{ height: "var(--telemetry-height)" }}
     >
-      <Wordmark />
+      <Wordmark rotating={wordmarkReady && overture !== "opening"} />
       <CommandTrail />
       <div className="flex shrink-0 items-center">
         <SolverSegment />
@@ -67,7 +70,7 @@ function TelemetryDivider() {
 
 /* ── Wordmark ── */
 
-function Wordmark() {
+function Wordmark({ rotating }: { rotating: boolean }) {
   return (
     <span className="hud flex shrink-0 items-center gap-2 font-mono text-[12px] font-semibold tracking-[0.08em] text-secondary uppercase select-none">
       {/* A mesma marca da espinha, aqui em 24px: a barra tem 42px de altura, o
@@ -76,7 +79,7 @@ function Wordmark() {
           — 1,8px cada a 24px — deixam de ler como degrau; mais que isso e a
           marca passa a competir com a trilha de navegação, que é o elemento
           operante deste cabeçalho. */}
-      <Mark size={24} />
+      <Mark size={24} rotating={rotating} />
       Poro3D
     </span>
   );
@@ -94,7 +97,7 @@ function CommandTrail() {
   const fieldLabel = FIELD_LABELS[field] ?? field;
 
   return (
-    <div role="search" aria-label="Buscar e navegar" className="flex min-w-0 flex-1 justify-center">
+  <div role="search" aria-label="Search and navigate" className="flex min-w-0 flex-1 justify-center">
       <button
         type="button"
         onClick={open}
@@ -125,13 +128,13 @@ function CommandTrail() {
 const MODE_OPTIONS: { value: DeploymentMode; label: string }[] = [
   { value: "local", label: "FEniCSx · Docker local" },
   { value: "tunnel", label: "FEniCSx · Docker via tunnel" },
-  { value: "cloud", label: "Analítico · Vercel" },
+  { value: "cloud", label: "Analytical · Vercel" },
 ];
 
 const BAR_LABELS: Record<DeploymentMode, string> = {
   local: "FENICSX · DOCKER",
   tunnel: "FENICSX · TUNNEL",
-  cloud: "ANALÍTICO · VERCEL",
+  cloud: "ANALYTICAL · VERCEL",
 };
 
 function SolverSegment() {
@@ -162,7 +165,7 @@ function SolverSegment() {
 
   // Enquanto a detecção corre, a barra não sabe qual é o solver — e não pode
   // afirmar um (DESIGN.md §5).
-  const barLabel = detecting ? "SONDANDO AMBIENTE" : BAR_LABELS[mode];
+  const barLabel = detecting ? "CHECKING ENVIRONMENT" : BAR_LABELS[mode];
 
   return (
     <div
@@ -179,7 +182,7 @@ function SolverSegment() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={detecting ? "Sondando o ambiente de execução" : `Solver ativo: ${solverLabel}`}
+        aria-label={detecting ? "Checking the runtime environment" : `Active solver: ${solverLabel}`}
         className="flex h-full cursor-pointer items-center gap-2 bg-transparent text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors hover:opacity-80 focus-visible:opacity-80"
         style={{ color: ledColor }}
       >
@@ -193,11 +196,11 @@ function SolverSegment() {
       {open && (
         <div
           role="dialog"
-          aria-label="Modo de execução"
+          aria-label="Runtime mode"
           className="absolute top-[calc(100%+8px)] right-0 z-50 w-[320px] rounded-md border border-default bg-elevated p-3 shadow-lg"
         >
           <div className="mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
-            Rota do solver
+            Solver route
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {routeLabel.split(" -> ").map((hop, i, arr) => (
@@ -215,14 +218,14 @@ function SolverSegment() {
           </div>
 
           <div className="mt-3 mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
-            Trocar modo
+            Change mode
           </div>
           {/* A escolha é um pedido, não uma ordem: o rádio segue amarrado ao
               `mode` real, então um modo recusado nunca aparece marcado. */}
           <div
             className="flex flex-col gap-0.5"
             role="radiogroup"
-            aria-label="Modo de execução"
+            aria-label="Runtime mode"
             aria-busy={probingMode !== null}
           >
             {MODE_OPTIONS.map((opt) => (
@@ -243,7 +246,7 @@ function SolverSegment() {
                     role="status"
                     className="ml-auto font-mono text-[length:var(--text-2xs)] text-tertiary"
                   >
-                    verificando…
+                    checking…
                   </span>
                 )}
               </label>
@@ -256,20 +259,20 @@ function SolverSegment() {
               className="mt-2 flex flex-col gap-1.5 rounded-sm border border-default bg-base px-2 py-1.5"
             >
               <span className="font-mono text-[length:var(--text-2xs)] font-semibold tracking-[0.08em] text-[color:var(--status-warning)] uppercase">
-                {MODE_OPTIONS.find((o) => o.value === refusal.mode)?.label ?? refusal.mode} · indisponível
+                {MODE_OPTIONS.find((o) => o.value === refusal.mode)?.label ?? refusal.mode} · unavailable
               </span>
               <span className="text-[length:var(--text-xs)] leading-normal text-secondary">
                 {refusal.reason}
               </span>
               <span className="text-[length:var(--text-2xs)] text-tertiary">
-                Nada mudou: segue em {BAR_LABELS[mode]}.
+                No changes made: still in {BAR_LABELS[mode]}.
               </span>
               <button
                 type="button"
                 onClick={dismissRefusal}
                 className="min-h-9 cursor-pointer self-start rounded-sm px-1.5 text-[length:var(--text-2xs)] font-semibold tracking-[0.08em] text-tertiary uppercase transition-colors hover:text-primary focus-visible:text-primary"
               >
-                Entendi
+                Got it
               </button>
             </div>
           )}
@@ -279,14 +282,14 @@ function SolverSegment() {
   );
 }
 
-/* ── Latência do último health check ── */
+/* ── Latency do último health check ── */
 
 function LatencySegment() {
   const { healthLatencyMs } = useDeploymentMode();
 
   return (
     <span className="flex items-center gap-1.5 font-mono text-[11px] text-secondary tabular-nums">
-      <span className="text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">Latência</span>
+      <span className="text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">Latency</span>
       <span className="hud">{healthLatencyMs !== null ? `${healthLatencyMs} ms` : "—"}</span>
     </span>
   );

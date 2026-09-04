@@ -142,9 +142,9 @@ const DIMENSIONS: ReadonlyArray<{
   read: (c: SimConfig) => number;
   patch: (v: number) => Partial<SimConfig>;
 }> = [
-  { label: "Comprimento (m)", read: (c) => c.length, patch: (v) => ({ length: v }) },
-  { label: "Largura (m)", read: (c) => c.width, patch: (v) => ({ width: v }) },
-  { label: "Altura (m)", read: (c) => c.height, patch: (v) => ({ height: v }) },
+  { label: "Length (m)", read: (c) => c.length, patch: (v) => ({ length: v }) },
+  { label: "Width (m)", read: (c) => c.width, patch: (v) => ({ width: v }) },
+  { label: "Height (m)", read: (c) => c.height, patch: (v) => ({ height: v }) },
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -184,8 +184,8 @@ export function ConfigPanel({
   };
 
   return (
-    <Panel title="Configuração da Simulação" icon={<Box size={16} className="text-tertiary" />}>
-      <SectionLabel>Reservatório (exemplo real)</SectionLabel>
+    <Panel title="Simulation Configuration" icon={<Box size={16} className="text-tertiary" />}>
+      <SectionLabel>Reservoir (real example)</SectionLabel>
       <ReservoirGallery
         selectedId={config.reservoirId}
         onSelect={(r) => selectReservoir(r?.id ?? "")}
@@ -195,7 +195,7 @@ export function ConfigPanel({
           <p>{selectedReservoir.description}</p>
           <p className="mt-1.5 text-tertiary">
             {selectedReservoir.reservoirType} ·{" "}
-            {selectedReservoir.depth_m.toLocaleString("pt-BR")} m ·{" "}
+            {selectedReservoir.depth_m.toLocaleString("en-US")} m ·{" "}
             {selectedReservoir.fluidType}
           </p>
           {selectedReservoir.sources[0] && (
@@ -205,7 +205,7 @@ export function ConfigPanel({
               rel="noopener noreferrer"
               className="mt-1.5 inline-block text-accent underline-offset-2 hover:underline focus-visible:underline"
             >
-              Fonte: {selectedReservoir.sources[0].title}
+              Source: {selectedReservoir.sources[0].title}
             </a>
           )}
         </div>
@@ -213,7 +213,7 @@ export function ConfigPanel({
 
       <hr className="my-5 border-t border-subtle" />
 
-      <SectionLabel>Geometria</SectionLabel>
+      <SectionLabel>Geometry</SectionLabel>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {DIMENSIONS.map((dim) => (
           <NumberField
@@ -229,9 +229,9 @@ export function ConfigPanel({
 
       <hr className="my-5 border-t border-subtle" />
 
-      <SectionLabel>Material (Rocha)</SectionLabel>
+      <SectionLabel>Material (rock)</SectionLabel>
       <SelectField
-        label="Material (rocha)"
+        label="Rock material"
         value={config.rockId}
         disabled={!!selectedReservoir}
         onChange={(v) => onChange({ rockId: v })}
@@ -244,7 +244,7 @@ export function ConfigPanel({
       </SelectField>
       {selectedReservoir ? (
         <Hint>
-          Definido pelo reservatório: E ={" "}
+          Defined by the reservoir: E ={" "}
           {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | ν ={" "}
           {selectedReservoir.material.poisson_ratio} | k ={" "}
           {selectedReservoir.material.permeability.toExponential(1)} m² | α ={" "}
@@ -262,9 +262,9 @@ export function ConfigPanel({
 
       <div className="h-4" />
 
-      <SectionLabel>Fluido</SectionLabel>
+      <SectionLabel>Fluid</SectionLabel>
       <SelectField
-        label="Fluido"
+        label="Fluid"
         value={config.fluidId}
         disabled={!!selectedReservoir}
         onChange={(v) => onChange({ fluidId: v })}
@@ -277,7 +277,7 @@ export function ConfigPanel({
       </SelectField>
       {selectedReservoir ? (
         <Hint>
-          Fluido: {selectedReservoir.fluidType} | μ ={" "}
+          Fluid: {selectedReservoir.fluidType} | μ ={" "}
           {selectedReservoir.material.fluid_viscosity.toExponential(1)} Pa·s
         </Hint>
       ) : selectedFluid ? (
@@ -290,7 +290,7 @@ export function ConfigPanel({
 
       <hr className="my-5 border-t border-subtle" />
 
-      <SectionLabel>Tipo de Elemento</SectionLabel>
+      <SectionLabel>Element type</SectionLabel>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {ELEMENT_TYPES.map((el) => {
           const active = config.elementType === el.id;
@@ -328,7 +328,7 @@ export function ConfigPanel({
 
       <hr className="my-5 border-t border-subtle" />
 
-      <SectionLabel>Parâmetros do Solver</SectionLabel>
+      <SectionLabel>Solver Parameters</SectionLabel>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <NumberField
           label="Time steps"
@@ -337,14 +337,14 @@ export function ConfigPanel({
           onChange={(v) => onChange({ timeSteps: Math.trunc(v) || 1 })}
         />
         <NumberField
-          label="Tempo total (s)"
+          label="Total time (s)"
           value={config.totalTime}
           step="1"
           min="0.1"
           onChange={(v) => onChange({ totalTime: v || 1 })}
         />
         <NumberField
-          label="Tolerância"
+          label="Tolerance"
           value={config.tolerance}
           step="1e-9"
           onChange={(v) => onChange({ tolerance: v || 1e-8 })}
@@ -353,7 +353,7 @@ export function ConfigPanel({
 
       <div className="mt-3 max-w-[220px]">
         <NumberField
-          label="Tamanho do elemento (m)"
+          label="Element size (m)"
           value={config.elementSize}
           step="0.05"
           min="0.01"
@@ -361,14 +361,14 @@ export function ConfigPanel({
         />
       </div>
       <Hint>
-        Valores menores geram malhas mais finas e tempos de cálculo maiores.
-        Recomendado: 0,25 – 1,0 m para geometrias de 1–10 m.
+        Smaller values generate finer meshes and longer computation times.
+        Suggested starting range: 0.25–1.0 m for geometries of 1–10 m.
       </Hint>
 
       <div className="mt-5 flex items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_22%,transparent)] bg-accent-warm-subtle px-3.5 py-2.5">
         <Info size={14} aria-hidden="true" className="shrink-0 text-warning" />
         <span className="text-[length:var(--text-sm)] leading-normal text-warning">
-          Usa FEniCSx (se disponível) ou fallback analítico Terzaghi. Tempo estimado:{" "}
+          Uses FEniCSx (when available) or the Terzaghi analytical fallback. Estimated time:{" "}
           {estimateTime(config)}
         </span>
       </div>
@@ -384,7 +384,7 @@ export function estimateTime(cfg: SimConfig): string {
     (cfg.height / cfg.elementSize);
   const factor = cfg.elementType.includes("10") || cfg.elementType.includes("27") ? 4 : 1;
   const minutes = Math.max(1, Math.round((nodes * cfg.timeSteps * factor) / 50000));
-  if (minutes < 60) return `${minutes} minuto${minutes > 1 ? "s" : ""}`;
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
   const hours = Math.round(minutes / 60);
   return `${hours} hora${hours > 1 ? "s" : ""}`;
 }

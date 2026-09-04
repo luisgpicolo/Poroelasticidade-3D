@@ -80,8 +80,14 @@ export function OvertureCurtain({ phase }: { phase: OverturePhase }) {
           Poro3D
         </HudText>
         <MicroLabel className="block">
-          Poroelasticidade 3D · equações de Biot acopladas em elementos finitos
+          3D poroelasticity · coupled Biot equations
         </MicroLabel>
+        <p className="mt-3 text-[length:var(--text-sm)] text-secondary">
+          By Luís Gustavo Picolo
+        </p>
+        <p className="max-w-[46ch] px-5 font-mono text-[length:var(--text-xs)] leading-relaxed text-tertiary">
+          MBA project · Software Engineering and Data Science &amp; Analytics · USP/ESALQ
+        </p>
       </div>
     </div>
   );

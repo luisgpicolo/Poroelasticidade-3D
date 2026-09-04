@@ -16,9 +16,9 @@ import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
  */
 
 const FIELD_LABELS: Record<StageField, string> = {
-  displacement: "Deslocamento",
-  pressure: "Pressão de poros",
-  vonMises: "Tensão de von Mises",
+  displacement: "Displacement",
+  pressure: "Pore pressure",
+  vonMises: "Von Mises stress",
 };
 
 const FIELD_UNITS: Record<StageField, string> = {
@@ -52,8 +52,8 @@ export function HudLayer({ level }: { level: StageHud }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
       <div data-testid="hud-channels" className="absolute top-4 right-4 flex flex-col items-end gap-3">
-        <ChannelReadout label="Campo" value={fieldLabel} align="right" tone="accent" />
-        <ChannelReadout label="Passo" value={stepReadout} align="right" />
+        <ChannelReadout label="Field" value={fieldLabel} align="right" tone="accent" />
+        <ChannelReadout label="Step" value={stepReadout} align="right" />
         {level === "full" ? (
           <ChannelReadout
             label={fieldLabel}
@@ -66,9 +66,9 @@ export function HudLayer({ level }: { level: StageHud }) {
 
       {level === "full" ? (
         <div className="absolute top-1/2 left-4 flex -translate-y-1/2 flex-col items-center gap-1.5">
-          <MicroLabel>Máx</MicroLabel>
+          <MicroLabel>Max</MicroLabel>
           <div aria-hidden="true" className="h-40 w-2 rounded-full" style={{ background: TURBO_LEGEND_GRADIENT }} />
-          <MicroLabel>Mín</MicroLabel>
+          <MicroLabel>Min</MicroLabel>
         </div>
       ) : null}
 

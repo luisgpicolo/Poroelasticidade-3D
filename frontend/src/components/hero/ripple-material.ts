@@ -155,6 +155,18 @@ export const EDGE_WIDTH = 1.5;
  */
 export const FACET_MIN = 0.8;
 
+/** View-space upward key light for stable, achromatic diamond facets. */
+export const SPEC_LIGHT: readonly [number, number, number] = [0.119976, 0.879824, -0.459908];
+
+/** A second fixed key breaks sparse facets apart as the solid turns. */
+export const SPEC_SECONDARY_LIGHT: readonly [number, number, number] = [-0.38, 0.8, -0.46];
+
+/** Visible resting brilliance; Reinhard compression keeps it below white. */
+export const DIAMOND_GAIN = 0.7;
+
+/** Extra brilliance arrives only with a live topology front from pointer motion. */
+export const DIAMOND_MOTION_GAIN = 0.65;
+
 /** Quantas frentes do plexus vivem ao mesmo tempo. Ver o cabeçalho. */
 export const PLEXUS_SLOTS = 2;
 
@@ -777,6 +789,7 @@ export interface HighlightUniforms {
 const VERTEX_PARS = /* glsl */ `
 attribute vec3 aBarycentric;
 attribute float aDepth;
+attribute float aFacetSeed;
 attribute vec2 aPlexusHop;
 
 uniform vec3 uBoundsMin;
@@ -820,7 +833,8 @@ vBary = aBarycentric;
 vDepth = aDepth;
 vFacetNormal = normalize(normalMatrix * normal);
 vViewRay = -(modelViewMatrix * vec4(position, 1.0)).xyz;
-vFacet = fract(sin(dot(normal, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+// Stable, geometry-authored per-triangle seed. No time oscillator means no shimmer.
+vFacet = aFacetSeed;
 
 // UV planar XZ, normalizada pelos limites da malha. uBoundsSize nunca chega
 // zerado: quem escreve o uniform substitui zero por um.
@@ -968,7 +982,32 @@ float front = max(vPlexus.x, vPlexus.y);
 
 float rawTrace = edge * (${EDGE_BASE.toFixed(2)} + ${EDGE_GAIN.toFixed(2)} * front * uPresence);
 rawTrace = max(rawTrace, 0.0);
-float lift = rawTrace / (1.0 + rawTrace);
+
+// Diamond facets follow only the view and the physical normal. They add one
+// achromatic scalar to hScreen, so the data colormap's hue remains intact.
+vec3 N = normalize(normal);
+vec3 V = normalize(vViewRay);
+vec3 H = normalize(V + vec3(
+  ${SPEC_LIGHT[0].toFixed(6)},
+  ${SPEC_LIGHT[1].toFixed(6)},
+  ${SPEC_LIGHT[2].toFixed(6)}
+));
+float facetAngle = vFacet * 6.2831853;
+vec3 crystalTilt = mat3(viewMatrix) * vec3(cos(facetAngle), 0.0, sin(facetAngle));
+vec3 crystalN = normalize(N + crystalTilt * 0.16);
+float diamond = pow(max(dot(crystalN, H), 0.0), 100.0);
+vec3 crystalH = normalize(V + vec3(
+  ${SPEC_SECONDARY_LIGHT[0].toFixed(6)},
+  ${SPEC_SECONDARY_LIGHT[1].toFixed(6)},
+  ${SPEC_SECONDARY_LIGHT[2].toFixed(6)}
+));
+diamond += 0.75 * pow(max(dot(crystalN, crystalH), 0.0), 130.0);
+diamond *= mix(0.15, 1.0, smoothstep(0.45, 0.92, vFacet));
+
+float diamondGain = ${DIAMOND_GAIN.toFixed(2)} +
+  ${DIAMOND_MOTION_GAIN.toFixed(2)} * front * uPresence;
+float rawLift = rawTrace + diamondGain * diamond;
+float lift = rawLift / (1.0 + rawLift);
 
 gl_FragColor.rgb = hScreen(gl_FragColor.rgb, lift);
 }
@@ -998,8 +1037,9 @@ export function createHighlightMaterial(): {
   material: MeshPhysicalMaterial;
   uniforms: HighlightUniforms;
 } {
+  const fallbackFrost = createEmptyFrost();
   const uniforms: HighlightUniforms = {
-    uFrost: { value: createEmptyFrost() },
+    uFrost: { value: fallbackFrost },
     uFrostTexel: { value: new Vector2(1 / FROST_SIZE, 1 / FROST_SIZE) },
     uBoundsMin: { value: new Vector3(-1, -1, -1) },
     uBoundsSize: { value: new Vector3(2, 2, 2) },
@@ -1013,14 +1053,22 @@ export function createHighlightMaterial(): {
     color: 0x0a0a0c,
     transmission: 0.72,
     thickness: 0.9,
-    roughness: 0.18,
+    roughness: 0.12,
     metalness: 0,
-    ior: 1.34,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.3,
+    ior: 1.46,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
     transparent: true,
     side: DoubleSide,
   });
+
+  // The live uniform may become a render-target texture owned by FrostBuffer.
+  // Release only this factory's fallback, including the opening mark's copy.
+  const releaseFallback = () => {
+    fallbackFrost.dispose();
+    material.removeEventListener("dispose", releaseFallback);
+  };
+  material.addEventListener("dispose", releaseFallback);
 
   // A marca sólida da abertura usa este mesmo material e NÃO tem o atributo do
   // plexus (é outra geometria, de outro arquivo, que este agente não pode
@@ -1033,7 +1081,10 @@ export function createHighlightMaterial(): {
     material as unknown as {
       defaultAttributeValues?: Record<string, readonly number[]>;
     }
-  ).defaultAttributeValues = { [PLEXUS_ATTRIBUTE]: [PLEXUS_FAR, PLEXUS_FAR] };
+  ).defaultAttributeValues = {
+    [PLEXUS_ATTRIBUTE]: [PLEXUS_FAR, PLEXUS_FAR],
+    aFacetSeed: [0.5],
+  };
 
   material.onBeforeCompile = (shader) => {
     // Enxertar (não substituir): o material clona `shader.uniforms`, mas as

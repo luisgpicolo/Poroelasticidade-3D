@@ -118,8 +118,8 @@ export async function POST() {
       status: "ok",
       message:
         experiments.length > 0
-          ? `${experiments.length} experimento(s) no índice.`
-          : "Nenhum experimento para sincronizar — o rastreamento de experimentos (MLflow) requer o backend Python.",
+          ? `${experiments.length} experiment(s) in the index.`
+          : "No experiments to sync — experiment tracking (MLflow) requires the Python backend.",
       output: "",
     });
   } catch {

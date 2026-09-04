@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     {
       status: "requires_backend",
       run_id: runId,
-      message: "A otimização evolutiva (NSGA-II) requer o backend Python.",
+      message: "Evolutionary optimization (NSGA-II) requires the Python backend.",
     },
     { status: 503 },
   );

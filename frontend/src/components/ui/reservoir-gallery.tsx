@@ -116,7 +116,7 @@ function minimapCells(r: ReservoirExample): Cell[] {
 }
 
 function formatDepth(m: number): string {
-  return `${m.toLocaleString("pt-BR")} m`;
+  return `${m.toLocaleString("en-US")} m`;
 }
 
 interface MinimapProps {
@@ -204,7 +204,7 @@ function ReservoirGallery({
     <div
       ref={trackRef}
       role="radiogroup"
-      aria-label="Reservatório de exemplo"
+      aria-label="Example reservoir"
       className={cn(
         "flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2",
         "[scrollbar-width:thin]",
@@ -255,10 +255,10 @@ function ReservoirGallery({
               : "text-[color:var(--text-secondary)]"
           )}
         >
-          Personalizado
+          Custom
         </span>
         <span className="font-mono text-[10px] text-[color:var(--text-tertiary)]">
-          geometria livre
+          free geometry
         </span>
       </button>
 

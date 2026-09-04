@@ -23,10 +23,14 @@ import { describe, expect, it } from "vitest";
 import {
   EDGE_BASE,
   EDGE_GAIN,
+  DIAMOND_GAIN,
+  DIAMOND_MOTION_GAIN,
   FACET_MIN,
   FRAGMENT_SOURCE,
   FROST_REFRACT_TILT,
   FROST_RIM_TILT,
+  SPEC_LIGHT,
+  SPEC_SECONDARY_LIGHT,
   VERTEX_SOURCE,
   applyHighlight,
   approachFactor,
@@ -306,7 +310,7 @@ describe("o GLSL carrega as constantes deste módulo", () => {
   });
 
   it("aplica a compressão de Reinhard, não um corte", () => {
-    expect(FRAGMENT_SOURCE).toContain("rawTrace / (1.0 + rawTrace)");
+    expect(FRAGMENT_SOURCE).toContain("rawLift / (1.0 + rawLift)");
   });
 
   it("é ASCII puro, comentários inclusive", () => {
@@ -335,10 +339,22 @@ describe("o GLSL carrega as constantes deste módulo", () => {
     }
   });
 
-  it("o hash de faceta é calculado no vertex, onde é constante por triângulo", () => {
-    // No fragment o ruído de interpolação seria amplificado por 43758.
-    expect(VERTEX_SOURCE).toContain("43758.5453");
-    expect(FRAGMENT_SOURCE).not.toContain("43758.5453");
+  it("a semente de faceta vem da geometria e o brilho não depende de tempo", () => {
+    // `aFacetSeed` é construído por triângulo nas geometrias Volve/mark. O
+    // fragmento usa apenas normal/vista/luz fixa: o diamante segue a órbita,
+    // sem um oscilador temporal que cintile os dados.
+    expect(VERTEX_SOURCE).toContain("attribute float aFacetSeed;");
+    expect(VERTEX_SOURCE).toContain("vFacet = aFacetSeed;");
+    expect(FRAGMENT_SOURCE).toContain("float diamond");
+    expect(FRAGMENT_SOURCE).toContain(DIAMOND_GAIN.toFixed(2));
+    expect(FRAGMENT_SOURCE).toContain(DIAMOND_MOTION_GAIN.toFixed(2));
+    for (const component of SPEC_LIGHT) {
+      expect(FRAGMENT_SOURCE).toContain(component.toFixed(6));
+    }
+    for (const component of SPEC_SECONDARY_LIGHT) {
+      expect(FRAGMENT_SOURCE).toContain(component.toFixed(6));
+    }
+    expect(FRAGMENT_SOURCE).not.toContain("uTime");
   });
 
   it("a UV do rastro é derivada dos limites, sem atributo `uv` na geometria", () => {

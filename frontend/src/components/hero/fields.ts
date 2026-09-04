@@ -50,10 +50,10 @@ export interface HeroField {
  * estável evita que a página inicial abra num campo diferente a cada refactor.
  */
 export const HERO_FIELDS: readonly HeroField[] = [
-  { id: "volve", name: volve.name, grid: volve },
+  { id: "volve", name: volve.name, grid: { ...volve, license: "Equinor Open Data Licence (attribution required; no resale)" } },
   { id: "norne", name: norne.name, grid: norne },
   { id: "groningen", name: groningen.name, grid: groningen },
-  { id: "namorado-unisim", name: namorado.name, grid: namorado },
+  { id: "namorado-unisim", name: namorado.name, grid: { ...namorado, credit: "UNISIM-I-H (Namorado, Campos Basin) — UNICAMP/CEPETRO, ODbL 1.0" } },
   { id: "johansen", name: johansen.name, grid: johansen },
 ] as const;
 

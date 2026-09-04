@@ -106,7 +106,7 @@ export function FieldStage() {
   const failure = wantsMesh
     ? (error ??
       (meshData && !hasMesh
-        ? "Malha incompleta: faltam células ou campos por passo de tempo."
+        ? "Incomplete mesh: cells or time-step fields are missing."
         : null))
     : null;
 
@@ -204,9 +204,9 @@ export function FieldStage() {
           className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
         >
           <div className="glass flex max-w-[380px] flex-col items-start gap-2 rounded-lg p-4">
-            <MicroLabel>Malha · indisponível</MicroLabel>
+            <MicroLabel>Mesh · unavailable</MicroLabel>
             <p className="text-[length:var(--text-base)] text-primary">
-              Não foi possível carregar a malha desta simulação.
+              Unable to load this simulation&apos;s mesh.
             </p>
             <p className="font-mono text-[length:var(--text-xs)] break-words text-tertiary">
               {failure}
@@ -220,7 +220,7 @@ export function FieldStage() {
           role="status"
           className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
         >
-          <MicroLabel>Carregando malha…</MicroLabel>
+          <MicroLabel>Loading mesh…</MicroLabel>
         </div>
       ) : null}
       <Atmosphere intensity={intensity} />

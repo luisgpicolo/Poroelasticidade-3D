@@ -146,7 +146,7 @@ function ToastItem({ notification, onDismiss }: ToastItemProps) {
           display: "flex",
           alignItems: "center",
         }}
-        aria-label="Dispensar notificação"
+        aria-label="Dismiss notification"
       >
         <X size={14} />
       </button>

@@ -120,7 +120,7 @@ export default function TimelineScrubber({
       className={styles.container}
       tabIndex={0}
       role="group"
-      aria-label="Controle de reprodução da linha do tempo"
+      aria-label="Timeline playback controls"
       onKeyDown={handleKeyDown}
     >
       {/* Controles de transporte */}
@@ -128,7 +128,7 @@ export default function TimelineScrubber({
         <TransportButton
           onClick={() => onStepChange(0)}
           disabled={isAtStart || noSteps}
-          aria-label="Ir para o primeiro quadro"
+          aria-label="Go to first frame"
         >
           <SkipBack size={16} />
         </TransportButton>
@@ -136,7 +136,7 @@ export default function TimelineScrubber({
         <TransportButton
           onClick={onStepBackward}
           disabled={isAtStart || noSteps}
-          aria-label="Quadro anterior"
+          aria-label="Previous frame"
         >
           <ChevronLeft size={16} />
         </TransportButton>
@@ -144,7 +144,7 @@ export default function TimelineScrubber({
         <TransportButton
           onClick={onPlayPause}
           disabled={noSteps}
-          aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+          aria-label={isPlaying ? 'Pause' : 'Play'}
         >
           {isPlaying ? <Pause size={16} /> : <Play size={16} />}
         </TransportButton>
@@ -152,7 +152,7 @@ export default function TimelineScrubber({
         <TransportButton
           onClick={onStepForward}
           disabled={isAtEnd || noSteps}
-          aria-label="Próximo quadro"
+          aria-label="Next frame"
         >
           <ChevronRight size={16} />
         </TransportButton>
@@ -160,7 +160,7 @@ export default function TimelineScrubber({
         <TransportButton
           onClick={() => onStepChange(lastIndex)}
           disabled={isAtEnd || noSteps}
-          aria-label="Ir para o último quadro"
+          aria-label="Go to last frame"
         >
           <SkipForward size={16} />
         </TransportButton>
@@ -193,7 +193,7 @@ export default function TimelineScrubber({
           max={lastIndex}
           value={currentStepIndex}
           onChange={(e) => onStepChange(Number(e.target.value))}
-          aria-label="Posição na linha do tempo"
+          aria-label="Timeline position"
           aria-valuetext={`${frameLabel}, ${timeLabel}`}
           style={
             {
@@ -217,7 +217,7 @@ export default function TimelineScrubber({
       )}
 
       {/* Velocidade segmentada */}
-      <div className={styles.speedGroup} role="group" aria-label="Velocidade de reprodução">
+      <div className={styles.speedGroup} role="group" aria-label="Playback speed">
         {SPEED_OPTIONS.map((s) => {
           const active = playbackSpeed === s;
           return (
@@ -226,7 +226,7 @@ export default function TimelineScrubber({
               type="button"
               onClick={() => onSpeedChange(s)}
               className={`${styles.speedButton}${active ? ` ${styles.speedButtonActive}` : ''}`}
-              aria-label={`Velocidade ${s} vezes`}
+              aria-label={`Speed ${s} times`}
               aria-pressed={active}
             >
               ×{s}

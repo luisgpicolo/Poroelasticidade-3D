@@ -52,21 +52,21 @@ export function DashboardCards() {
 
   const cards: MetricCard[] = [
     {
-      label: "Total de Simulações",
+      label: "Total Simulations",
       value: total,
       format: (v) => String(Math.round(v)),
       icon: BarChart3,
       accentClass: "bg-accent",
     },
     {
-      label: "Concluídas",
+      label: "Completed",
       value: completed,
       format: (v) => String(Math.round(v)),
       icon: CheckCircle2,
       accentClass: "bg-success",
     },
     {
-      label: "Tempo Médio",
+      label: "Average Time",
       value: avgMin,
       format: (v) => (v < 1 ? "<1 min" : `${Math.round(v)} min`),
       icon: Clock,
@@ -79,7 +79,7 @@ export function DashboardCards() {
       <div
         className="grid grid-cols-1 gap-4 sm:grid-cols-3"
         role="status"
-        aria-label="Carregando métricas do dashboard"
+        aria-label="Loading dashboard metrics"
       >
         {Array.from({ length: 3 }).map((_, i) => (
           <div

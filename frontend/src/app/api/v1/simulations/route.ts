@@ -5,10 +5,10 @@ import type { Simulation } from "@/types/simulation";
 /* ─── Element type definitions ──────────────────────────────────────────── */
 
 const ELEMENT_TYPES = [
-  { suffix: "tet4",  label: "Tet4",  fullName: "Tetraedro Linear (4 nós)",        nodes: 4,  order: "Linear (P1)",     elements: 1536 },
-  { suffix: "tet10", label: "Tet10", fullName: "Tetraedro Quadrático (10 nós)",   nodes: 10, order: "Quadrático (P2)", elements: 500 },
-  { suffix: "hex8",  label: "Hex8",  fullName: "Hexaedro Trilinear (8 nós)",      nodes: 8,  order: "Linear (Q1)",     elements: 1000 },
-  { suffix: "hex27", label: "Hex27", fullName: "Hexaedro Lagrangiano (27 nós)",   nodes: 27, order: "Quadrático (Q2)", elements: 343 },
+  { suffix: "tet4",  label: "Tet4",  fullName: "Linear tetrahedron (4 nodes)",        nodes: 4,  order: "Linear (P1)",     elements: 1536 },
+  { suffix: "tet10", label: "Tet10", fullName: "Quadratic tetrahedron (10 nodes)",   nodes: 10, order: "Quadratic (P2)", elements: 500 },
+  { suffix: "hex8",  label: "Hex8",  fullName: "Trilinear hexahedron (8 nodes)",      nodes: 8,  order: "Linear (Q1)",     elements: 1000 },
+  { suffix: "hex27", label: "Hex27", fullName: "Lagrange hexahedron (27 nodes)",   nodes: 27, order: "Quadratic (Q2)", elements: 343 },
 ];
 
 export const dynamic = "force-dynamic";
@@ -145,11 +145,11 @@ export async function POST(request: NextRequest) {
 
     const description =
       (baseDescription ? baseDescription + "\n\n" : "") +
-      `ELEMENTO: ${elemType.fullName} — ${elemType.nodes} nós/elemento, ordem ${elemType.order}.\n` +
-      `MALHA: ${elemType.elements.toLocaleString()} elementos.\n` +
-      `Setup físico: compressão σ_zz na face inferior, face superior engastada, ` +
-      `faces laterais com roller (confinamento), face inferior drenada (p=0), ` +
-      `demais faces impermeáveis.`;
+      `ELEMENT: ${elemType.fullName} — ${elemType.nodes} nodes/element, order ${elemType.order}.\n` +
+      `MESH: ${elemType.elements.toLocaleString("en-US")} elements.\n` +
+      `Physical setup: compression σ_zz on the bottom face, fixed top face, ` +
+      `roller side faces (confinement), drained bottom face (p=0), ` +
+      `and impermeable remaining faces.`;
 
     const simulation: Simulation = {
       id: simId,

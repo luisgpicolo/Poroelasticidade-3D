@@ -58,9 +58,9 @@ describe("buildReadouts — a fonte de cada número", () => {
     const linha = readoutValue(buildReadouts(ARMADILHA), ACTIVE_CELLS_LABEL);
 
     // A máscara está 4/4 ativa.
-    expect(linha.value).toBe("100,0");
+    expect(linha.value).toBe("100.0");
     // E explicitamente NÃO os 10 % declarados em `active_fraction`.
-    expect(linha.value).not.toBe("10,0");
+    expect(linha.value).not.toBe("10.0");
   });
 
   it("acompanha a máscara quando ela muda, com o campo do JSON parado", () => {
@@ -71,7 +71,7 @@ describe("buildReadouts — a fonte de cada número", () => {
         [1, 0],
       ],
     });
-    expect(readoutValue(metade, ACTIVE_CELLS_LABEL).value).toBe("50,0");
+    expect(readoutValue(metade, ACTIVE_CELLS_LABEL).value).toBe("50.0");
 
     const nenhuma = buildReadouts({
       ...ARMADILHA,
@@ -80,13 +80,13 @@ describe("buildReadouts — a fonte de cada número", () => {
         [0, 0],
       ],
     });
-    expect(readoutValue(nenhuma, ACTIVE_CELLS_LABEL).value).toBe("0,0");
+    expect(readoutValue(nenhuma, ACTIVE_CELLS_LABEL).value).toBe("0.0");
   });
 
   it("na grade real mostra 40,5 % — a da malha — e não os 36,5 % do JSON", () => {
     const linha = readoutValue(buildReadouts(volve), ACTIVE_CELLS_LABEL);
-    expect(linha.value).toBe("40,5");
-    expect(linha.value).not.toBe("36,5");
+    expect(linha.value).toBe("40.5");
+    expect(linha.value).not.toBe("36.5");
   });
 
   it("bate com o que a própria malha construída declara", () => {
@@ -95,26 +95,25 @@ describe("buildReadouts — a fonte de cada número", () => {
     expect(activeCellPercent(volve)).toBeCloseTo(daMalha, 10);
   });
 
-  it("rotula sem exigir inferência: o '%' está no rótulo, não na unidade", () => {
+  it("labels the active-cell fraction explicitly as a percentage", () => {
     const linha = readoutValue(buildReadouts(volve), ACTIVE_CELLS_LABEL);
-    expect(ACTIVE_CELLS_LABEL).toBe("% de células ativas");
-    // Sem unidade, para a linha não dizer "%" duas vezes.
-    expect(linha.unit).toBeUndefined();
+    expect(ACTIVE_CELLS_LABEL).toBe("Active cells");
+    expect(linha.unit).toBe("%");
   });
 
   it("mantém as outras três leituras vindas do dado, com unidade", () => {
     const linhas = buildReadouts(volve);
     expect(linhas).toHaveLength(4);
-    expect(readoutValue(linhas, "Extensão")).toMatchObject({
-      value: "5.375 × 4.975",
+    expect(readoutValue(linhas, "Footprint")).toMatchObject({
+      value: "5,375 × 4,975",
       unit: "m",
     });
-    expect(readoutValue(linhas, "Relevo do topo")).toMatchObject({
-      value: "631,6",
+    expect(readoutValue(linhas, "Top relief")).toMatchObject({
+      value: "631.6",
       unit: "m",
     });
-    expect(readoutValue(linhas, "Espessura média")).toMatchObject({
-      value: "107,8",
+    expect(readoutValue(linhas, "Mean thickness")).toMatchObject({
+      value: "107.8",
       unit: "m",
     });
   });

@@ -44,7 +44,7 @@ function PersistenceNotice({ outcome }: { outcome: PersistOutcome }) {
 function PlateLoadError() {
   return (
     <div className="flex h-full items-center justify-center p-5 text-center text-[length:var(--text-base)] text-error">
-      Falha ao carregar a chapa espaço-tempo.
+      Failed to load the space-time plate.
     </div>
   );
 }
@@ -54,7 +54,7 @@ async function loadPlate(): Promise<{ default: ComponentType<SpaceTimePlateProps
     const mod = await import("@/components/analysis/space-time-plate");
     return { default: mod.SpaceTimePlate };
   } catch (err) {
-    console.error("[SpaceTimePlate] Falha ao carregar o módulo:", err);
+    console.error("[SpaceTimePlate] Could not load module:", err);
     return { default: PlateLoadError };
   }
 }
@@ -63,7 +63,7 @@ const SpaceTimePlate = dynamic(loadPlate, {
   ssr: false,
   loading: () => (
     <div className="flex h-full items-center justify-center text-tertiary">
-      Carregando chapa...
+      Loading plate...
     </div>
   ),
 });
@@ -110,7 +110,7 @@ function computedChannels(results: SolverResults) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Resultados
+   Results
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export function ResultsSection({
@@ -249,10 +249,10 @@ export function ResultsSection({
   if (!hasField || !results) {
     if (status !== "idle") return null;
     return (
-      <Panel title="Resultado vs Analítico" icon={<BarChart3 size={16} className="text-tertiary" />}>
+      <Panel title="Result vs Analytical" icon={<BarChart3 size={16} className="text-tertiary" />}>
         <div className="flex flex-col items-center justify-center gap-4 py-8">
           <IsoWireframe />
-          <MicroLabel>sem dados · execute uma simulação</MicroLabel>
+          <MicroLabel>no data · run a simulation</MicroLabel>
         </div>
       </Panel>
     );
@@ -265,11 +265,11 @@ export function ResultsSection({
     <>
       {persistence && <PersistenceNotice outcome={persistence} />}
 
-      <Panel title="Campo no palco" icon={<Box size={16} className="text-tertiary" />}>
+      <Panel title="Field on stage" icon={<Box size={16} className="text-tertiary" />}>
         <p className="mb-4 text-[length:var(--text-sm)] leading-normal text-secondary">
-          A malha resolvida está em cena no palco 3D da Sala de Controle —{" "}
-          <span className="font-mono text-accent">{badge.label}</span>. O trilho de tempo
-          do rodapé e o cursor abaixo comandam o mesmo passo.
+          The solved mesh is displayed on the Control Room 3D stage—{" "}
+          <span className="font-mono text-accent">{badge.label}</span>. The footer timeline
+          and the slider below control the same time step.
         </p>
 
         {timeSteps.length > 1 && (
@@ -291,7 +291,7 @@ export function ResultsSection({
 
         {results.parameters && (
           <div className="mt-5">
-            <SectionLabel>Parâmetros computados</SectionLabel>
+            <SectionLabel>Computed parameters</SectionLabel>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
               {computedChannels(results).map((p) => (
                 <div key={p.label} className="rounded-md border border-subtle bg-elevated px-3 py-2">
@@ -310,11 +310,11 @@ export function ResultsSection({
 
       {hasProbes && (
         <Panel
-          title="Chapa espaço-tempo — sonda central"
+          title="Space-time plate — central probe"
           icon={<BarChart3 size={16} className="text-tertiary" />}
         >
           <div className="h-[440px]">
-            <ErrorBoundary name="Chapa espaço-tempo">
+            <ErrorBoundary name="Space-time plate">
               <SpaceTimePlate
                 probe={
                   results.probes.probe_lines[0] ?? { positions: [], timesteps: [] }
@@ -323,10 +323,10 @@ export function ResultsSection({
             </ErrorBoundary>
           </div>
           <Hint>
-            Tempo no eixo horizontal, profundidade no vertical (topo em cima), cor no
-            campo escolhido na barra de telemetria. Arraste o cursor da chapa — ou use
-            as setas com ele em foco — para comandar o passo: o palco 3D e o trilho de
-            tempo seguem o mesmo instante.
+            Time is on the horizontal axis, depth on the vertical axis (top at the top), and color
+            represents the field selected in the telemetry bar. Drag the plate cursor—or use arrow
+            keys while it has focus—to control the step: the 3D stage and time rail follow the same
+            instant.
           </Hint>
         </Panel>
       )}

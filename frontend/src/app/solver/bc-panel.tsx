@@ -17,19 +17,19 @@ const CONDITIONS: ReadonlyArray<{
     icon: <ArrowDown size={16} className="shrink-0 text-accent-warm" />,
     detail: (
       <>
-        <span className="font-mono">σ_zz = -P0</span> (compressão) + drenada (p = 0)
+        <span className="font-mono">σ_zz = -P0</span> (compression) + drained (p = 0)
       </>
     ),
   },
   {
-    face: "Topo (z = H)",
+    face: "Top (z = H)",
     icon: <Lock size={16} className="shrink-0 text-error" />,
-    detail: <>Fixa (engastada) — deslocamento nulo em todas as direções</>,
+    detail: <>Fixed (clamped)—zero displacement in every direction</>,
   },
   {
-    face: "Laterais",
+    face: "Sides",
     icon: <Minus size={16} className="shrink-0 text-accent" />,
-    detail: <>Roller (confinamento lateral) + impermeável (fluxo nulo)</>,
+    detail: <>Roller (lateral confinement) + impermeable (zero flux)</>,
   },
 ];
 
@@ -45,7 +45,7 @@ export function BcPanel({
   onChange: (patch: Partial<SimConfig>) => void;
 }) {
   return (
-    <Panel title="Condições de Contorno" icon={<Lock size={16} className="text-tertiary" />}>
+    <Panel title="Boundary Conditions" icon={<Lock size={16} className="text-tertiary" />}>
       <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 flex-col gap-2.5">
           {CONDITIONS.map((bc) => (
@@ -74,7 +74,7 @@ export function BcPanel({
 
       <div className="max-w-[280px]">
         <NumberField
-          label="P0 — Magnitude do carregamento (Pa)"
+          label="P0 — Load magnitude (Pa)"
           value={loadMagnitude}
           step="1e5"
           min="0"

@@ -15,20 +15,20 @@ export default function NotFound() {
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-      <MicroLabel>Erro 404</MicroLabel>
+      <MicroLabel>Error 404</MicroLabel>
       <p className="font-mono text-[length:var(--text-3xl)] font-semibold tabular-nums text-primary">
         404
       </p>
       <p className="max-w-[42ch] text-[length:var(--text-base)] text-secondary">
-        Esta rota não existe. O endereço pode ter mudado, ou a simulação que
-        você procurava foi removida.
+        This route does not exist. The address may have changed, or the
+        simulation you were looking for was removed.
       </p>
       <Link
         href="/dashboard"
         data-liquid=""
         className="mt-2 inline-flex min-h-[44px] items-center rounded-md bg-accent px-4 text-[length:var(--text-base)] font-semibold text-base hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
-        Voltar ao painel
+        Back to dashboard
       </Link>
     </div>
   );

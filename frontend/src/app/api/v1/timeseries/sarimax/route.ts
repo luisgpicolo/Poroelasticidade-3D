@@ -13,7 +13,7 @@ import { proxyJson } from "../../solver/_backend-proxy";
 const REQUIRES_BACKEND = {
   status: "requires_backend",
   message:
-    "A análise SARIMAX requer o backend Python (statsmodels); indisponível nesta implantação.",
+    "SARIMAX analysis requires the Python backend (statsmodels), which is unavailable in this deployment.",
 };
 
 export async function GET(request: NextRequest) {

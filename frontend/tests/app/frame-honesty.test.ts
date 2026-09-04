@@ -168,7 +168,7 @@ describe("poda de quadros do cache", () => {
       // contrário só porque existe um aviso.
       expect(outcome.mesh.kind).toBe("stored");
       expect(persistenceHeadline(outcome)).toBe(
-        "Animação reduzida para caber no navegador.",
+        "Animation reduced to fit in browser storage.",
       );
     },
     120_000,
@@ -182,7 +182,7 @@ describe("poda de quadros do cache", () => {
       const outcome = persistResultsToLocalStorage("fem-volve-titulo", results, cfg);
 
       expect(outcome.mesh.kind).toBe("too-large");
-      expect(persistenceHeadline(outcome)).toBe("Resultado não guardado no navegador.");
+      expect(persistenceHeadline(outcome)).toBe("Result was not saved in browser storage.");
     },
     120_000,
   );

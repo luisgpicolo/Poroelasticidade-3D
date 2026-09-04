@@ -25,7 +25,7 @@ export default function NewSimulationRedirect() {
 
   return (
     <div className="flex h-full items-center justify-center text-secondary">
-      Redirecionando para o Solver…
+        Redirecting to Solver…
     </div>
   );
 }

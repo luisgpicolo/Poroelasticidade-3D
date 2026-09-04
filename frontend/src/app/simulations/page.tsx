@@ -17,18 +17,18 @@ import type { SimulationStatus } from "@/types/simulation";
 /* ------------------------------------------------------------------ */
 
 const STATUS_FILTERS = [
-  { value: "all", label: "Todas" },
-  { value: "completed", label: "Concluída" },
-  { value: "running", label: "Executando" },
-  { value: "pending", label: "Pendente" },
-  { value: "failed", label: "Falhou" },
+  { value: "all", label: "All" },
+  { value: "completed", label: "Completed" },
+  { value: "running", label: "Running" },
+  { value: "pending", label: "Pending" },
+  { value: "failed", label: "Failed" },
 ] as const;
 
 const STATUS_LABELS: Record<SimulationStatus, string> = {
-  completed: "Concluída",
-  running: "Executando",
-  pending: "Pendente",
-  failed: "Falhou",
+  completed: "Completed",
+  running: "Running",
+  pending: "Pending",
+  failed: "Failed",
 };
 
 /** Classes de cor por status — só tokens (mapeados em globals.css `@theme`). */
@@ -48,10 +48,10 @@ const STATUS_ACCENT_VAR: Record<SimulationStatus, string> = {
 };
 
 const COLUMNS = [
-  { label: "Nome", flexClass: "flex-[2.5]" },
+  { label: "Name", flexClass: "flex-[2.5]" },
   { label: "Status", flexClass: "flex-[0.8]" },
-  { label: "Geometria", flexClass: "flex-[1.5]" },
-  { label: "Criada", flexClass: "flex-[1.2]" },
+  { label: "Geometry", flexClass: "flex-[1.5]" },
+  { label: "Created", flexClass: "flex-[1.2]" },
   { label: "", flexClass: "flex-[0.4]" },
 ] as const;
 
@@ -74,17 +74,17 @@ function formatGeometry(
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return "agora mesmo";
+  if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours} h`;
+  if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `há ${days} d`;
+  if (days < 30) return `${days} d ago`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `há ${months} ${months === 1 ? "mês" : "meses"}`;
+  if (months < 12) return `${months} month${months === 1 ? "" : "s"} ago`;
   const years = Math.floor(months / 12);
-  return `há ${years} ${years === 1 ? "ano" : "anos"}`;
+  return `${years} year${years === 1 ? "" : "s"} ago`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -154,10 +154,10 @@ export default function SimulationsPage() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-[length:var(--text-xl)] leading-[1.3] font-semibold text-primary">
-            Simulações
+            Simulations
           </h1>
           <p className="mt-1 text-[length:var(--text-base)] text-tertiary">
-            Gerencie e monitore suas simulações poroelásticas
+            Manage and monitor your poroelastic simulations
           </p>
         </div>
 
@@ -167,7 +167,7 @@ export default function SimulationsPage() {
           className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] no-underline transition-opacity hover:opacity-85 focus-visible:opacity-85"
         >
           <Plus size={15} strokeWidth={2.2} />
-          Nova Simulação
+          New Simulation
         </Link>
       </div>
 
@@ -180,13 +180,13 @@ export default function SimulationsPage() {
           detail={
             <DrilldownSection>
               <p className="m-0 text-[length:var(--text-base)] leading-relaxed text-secondary">
-                Cada simulação representa uma execução do solver poroelástico com parâmetros específicos. O status indica o progresso: <strong className="text-success">Concluída</strong> significa que o solver terminou com sucesso e os resultados estão disponíveis para visualização 3D. <strong className="text-running">Executando</strong> significa que o solver está processando — você pode acompanhar o progresso em tempo real. <strong className="text-error">Falhou</strong> indica um erro (parâmetros inválidos, timeout, etc). Clique em qualquer simulação para ver detalhes e expandir a configuração.
+                Each simulation is a run of the poroelastic solver with specific parameters. Status shows progress: <strong className="text-success">Completed</strong> means the solver finished successfully and results are available for 3D visualization. <strong className="text-running">Running</strong> means the solver is processing—you can follow progress in real time. <strong className="text-error">Failed</strong> indicates an error (invalid parameters, timeout, and so on). Select any simulation to view details and expand its configuration.
               </p>
             </DrilldownSection>
           }
         >
           <span className="cursor-pointer text-[length:var(--text-sm)] text-tertiary">
-            Clique em uma simulação para explorar seus detalhes
+            Select a simulation to explore its details
           </span>
         </Drilldown>
       </div>
@@ -264,8 +264,8 @@ export default function SimulationsPage() {
       {error && (
         <div className="mt-6">
           <OfflineInstrument
-            resource="Lista de simulações"
-            message="Falha ao carregar as simulações. Verifique se o backend está em execução."
+            resource="Simulation list"
+            message="Could not load simulations. Check whether the backend is running."
           />
         </div>
       )}
@@ -300,15 +300,15 @@ export default function SimulationsPage() {
                 accentColor={statusAccent}
                 detail={
                   <>
-                    <DrilldownSection title="Configuração">
+                    <DrilldownSection title="Configuration">
                       <div className="grid grid-cols-1 gap-3 text-[length:var(--text-base)] sm:grid-cols-2">
                         <div>
-                          <span className="text-tertiary">Geometria: </span>
+                          <span className="text-tertiary">Geometry: </span>
                           <span className="font-mono text-primary">
                             {sim.geometry_type} ({geoDims})
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Dimensões do bloco de rocha simulado (comprimento × largura × altura)
+                            Dimensions of the simulated rock block (length × width × height)
                           </div>
                         </div>
                         <div>
@@ -317,7 +317,7 @@ export default function SimulationsPage() {
                             {sim.material_properties?.young_modulus?.toExponential(2) ?? "—"} Pa
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Rigidez da rocha — quanto maior, mais resistente à deformação
+                            Rock stiffness—higher values resist deformation more strongly
                           </div>
                         </div>
                         <div>
@@ -326,40 +326,40 @@ export default function SimulationsPage() {
                             {sim.material_properties?.poisson_ratio ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Expansão lateral quando comprimida (0 = nenhuma, 0.5 = incompressível)
+                            Lateral expansion under compression (0 = none, 0.5 = incompressible)
                           </div>
                         </div>
                         <div>
-                          <span className="text-tertiary">k (Permeabilidade): </span>
+                          <span className="text-tertiary">k (Permeability): </span>
                           <span className="font-mono text-primary">
                             {sim.material_properties?.permeability?.toExponential(2) ?? "—"} m/s
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Facilidade com que o fluido percola pela rocha
+                            How easily fluid flows through the rock
                           </div>
                         </div>
                         <div>
-                          <span className="text-tertiary">Coef. de Biot: </span>
+                          <span className="text-tertiary">Biot coefficient: </span>
                           <span className="font-mono text-primary">
                             {sim.material_properties?.biot_coefficient ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Acoplamento entre pressão de poro e tensão mecânica (0 a 1)
+                            Coupling between pore pressure and mechanical stress (0 to 1)
                           </div>
                         </div>
                         <div>
-                          <span className="text-tertiary">Porosidade: </span>
+                          <span className="text-tertiary">Porosity: </span>
                           <span className="font-mono text-primary">
                             {sim.material_properties?.porosity ?? "—"}
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
-                            Fração de vazios na rocha (0 = sólido puro, 1 = totalmente poroso)
+                            Void fraction in the rock (0 = solid, 1 = fully porous)
                           </div>
                         </div>
                       </div>
                       <div className="mt-2.5 rounded-md border border-subtle bg-elevated px-2.5 py-2">
                         <span className="text-[length:var(--text-xs)] text-tertiary">
-                          E = rigidez da rocha, ν = expansão lateral, k = permeabilidade
+                          E = rock stiffness, ν = lateral expansion, k = permeability
                         </span>
                       </div>
                     </DrilldownSection>
@@ -388,10 +388,10 @@ export default function SimulationsPage() {
                             />
                           </div>
                           <div className="mt-1 font-mono text-[length:var(--text-xs)] text-tertiary">
-                            {/* Ausencia e travessao, nunca "0 / ? passos (0%)":
+                            {/* Ausencia e travessao, nunca "0 / ? steps (0%)":
                                 isso afirma zero MEDIDO onde a verdade e
                                 "nao sei". Regra do dado honesto. */}
-                            {sim.current_step ?? "—"} / {sim.total_steps ?? "—"} passos ({sim.progress == null ? "—" : `${(sim.progress * 100).toFixed(0)}%`})
+                            {sim.current_step ?? "—"} / {sim.total_steps ?? "—"} steps ({sim.progress == null ? "—" : `${(sim.progress * 100).toFixed(0)}%`})
                           </div>
                         </div>
                       )}
@@ -403,7 +403,7 @@ export default function SimulationsPage() {
                         data-liquid=""
                         className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-subtle bg-elevated px-4 text-[length:var(--text-base)] font-medium text-primary hover:bg-hover"
                       >
-                        Abrir Detalhes Completos &rarr;
+                        Open Full Details &rarr;
                       </button>
                     </div>
                   </>
@@ -439,8 +439,8 @@ export default function SimulationsPage() {
                     <button
                       onClick={(e) => handleDelete(e, sim.id)}
                       data-liquid=""
-                      title="Excluir simulação"
-                      aria-label={`Excluir simulação ${sim.name}`}
+                      title="Delete simulation"
+                      aria-label={`Delete simulation ${sim.name}`}
                       className="flex h-9 w-9 items-center justify-center rounded-sm border-none bg-transparent text-tertiary opacity-0 transition-[opacity,color] duration-150 group-hover:!opacity-100 hover:text-error"
                     >
                       <Trash2 size={14} />
@@ -458,12 +458,12 @@ export default function SimulationsPage() {
         <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-tertiary">
           <FlaskConical size={36} className="opacity-35" />
           <p className="m-0 text-[length:var(--text-md)] font-medium text-secondary">
-            Nenhuma simulação ainda
+            No simulations yet
           </p>
           <p className="m-0 text-[length:var(--text-base)]">
             {activeFilter === "all"
-              ? "Crie sua primeira simulação para começar."
-              : `Nenhuma simulação com status “${STATUS_LABELS[activeFilter]}”.`}
+              ? "Create your first simulation to get started."
+              : `No simulations with status “${STATUS_LABELS[activeFilter]}”.`}
           </p>
         </div>
       )}
@@ -478,14 +478,14 @@ export default function SimulationsPage() {
             className="w-[90%] max-w-[400px] rounded-lg border border-default bg-surface p-6 shadow-lg"
           >
             <h3 className="m-0 mb-2 text-[length:var(--text-lg)] font-semibold text-primary">
-              Excluir Simulação
+              Delete Simulation
             </h3>
             <p className="m-0 mb-5 text-[length:var(--text-base)] leading-normal text-secondary">
-              Tem certeza de que deseja excluir a simulação{" "}
+              Are you sure you want to delete simulation{" "}
               <strong className="text-primary">
                 {simulations?.find((s) => s.id === deleteTarget)?.name ?? deleteTarget}
               </strong>
-              ? Esta ação não pode ser desfeita.
+              ? This action cannot be undone.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -493,14 +493,14 @@ export default function SimulationsPage() {
                 data-liquid=""
                 className="min-h-[36px] rounded-md border border-default bg-transparent px-3.5 text-[length:var(--text-base)] text-secondary hover:bg-hover"
               >
-                Cancelar
+                Cancel
               </button>
               <button
                 onClick={confirmDelete}
                 data-liquid=""
                 className="min-h-[36px] rounded-md border-none bg-error px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] transition-opacity hover:opacity-85"
               >
-                Excluir
+                Delete
               </button>
             </div>
           </div>

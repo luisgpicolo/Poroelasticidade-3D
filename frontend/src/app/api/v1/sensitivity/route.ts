@@ -18,11 +18,11 @@ import {
  */
 
 const PARAM_LABELS: Record<ParamName, string> = {
-  permeability: "Permeabilidade",
-  young_modulus: "Módulo de Young",
-  biot_coefficient: "Coeficiente de Biot",
-  porosity: "Porosidade",
-  poisson_ratio: "Coeficiente de Poisson",
+  permeability: "Permeability",
+  young_modulus: "Young’s modulus",
+  biot_coefficient: "Biot coefficient",
+  porosity: "Porosity",
+  poisson_ratio: "Poisson’s ratio",
 };
 
 /** Build the SobolResults shape the /sensitivity page consumes, from real indices. */
@@ -50,7 +50,7 @@ function realSobolResults() {
     parameters,
     output_influence,
     num_simulations: sob.nEvals,
-    sampling_method: "Saltelli (Sobol) — solver analítico de Terzaghi",
+    sampling_method: "Saltelli (Sobol) — analytical Terzaghi solver",
     most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null,
     scatter_data: sob.scatter,
   };
@@ -131,6 +131,6 @@ export async function POST(_request: NextRequest) {
   if (data) return NextResponse.json(data);
   return NextResponse.json({
     status: "completed",
-    message: "Análise de sensibilidade de Sobol (solver analítico) concluída.",
+    message: "Sobol sensitivity analysis (analytical solver) completed.",
   });
 }

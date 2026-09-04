@@ -109,10 +109,13 @@
   --tracking-hud: 0.16em;
 
   /* ── Materialidade da Sala de Controle (spec §3.3) ── */
-  --glass-bg: rgba(6, 6, 8, 0.62);
-  --glass-border: rgba(45, 212, 191, 0.20);
-  --glass-blur: blur(24px) saturate(1.4);
-  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07),
+  --glass-bg: rgba(5, 8, 10, 0.58);
+  --glass-border: rgba(129, 255, 237, 0.22);
+  --glass-blur: blur(30px) saturate(1.55) contrast(1.04);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 1px 0 0 rgba(193, 255, 247, 0.05),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.58),
+    inset -1px 0 0 rgba(0, 0, 0, 0.24),
                   0 20px 64px rgba(0, 0, 0, 0.9);
   --hud-shadow: 0 2px 16px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.9);
 
@@ -147,9 +150,9 @@
         o que vale para foco de teclado e para movimento reduzido. */
   --liquid-x: 50%;
   --liquid-y: 50%;
-  --liquid-spec: rgba(255, 255, 255, 0.15);
-  --liquid-edge: rgba(255, 255, 255, 0.10);
-  --liquid-tint: rgba(45, 212, 191, 0.055);
+  --liquid-spec: rgba(234, 255, 252, 0.22);
+  --liquid-edge: rgba(236, 255, 252, 0.16);
+  --liquid-tint: rgba(45, 212, 191, 0.075);
   --liquid-halo-target: 64px;
   --liquid-halo-surface: 180px;
 
@@ -512,7 +515,10 @@ body {
    isto vence utilitários `bg-*`/`shadow-*` do Tailwind na cascata. */
 .glass,
 [data-liquid="surface"] {
-  background: var(--glass-bg);
+  background:
+    radial-gradient(120% 90% at var(--liquid-x, 50%) var(--liquid-y, 50%), rgba(45, 212, 191, 0.10), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, transparent 32%, rgba(0, 0, 0, 0.12) 100%),
+    var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
@@ -636,6 +642,13 @@ body {
     --liquid-halo: var(--liquid-halo-surface);
   }
 
+  [data-liquid][data-liquid="surface"]::before {
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.045) 28%, transparent 52%),
+      linear-gradient(315deg, rgba(0, 0, 0, 0.26) 0%, transparent 38%),
+      linear-gradient(180deg, var(--liquid-tint) 0%, rgba(45, 212, 191, 0) 72%);
+  }
+
   /* ── Camada 2: borda com luz ── */
   [data-liquid]::before {
     content: "";
@@ -645,9 +658,10 @@ body {
     pointer-events: none;
     border-radius: inherit;
     background:
-      linear-gradient(180deg, var(--liquid-edge) 0, rgba(255, 255, 255, 0) 42%),
+      linear-gradient(135deg, var(--liquid-edge) 0%, rgba(255, 255, 255, 0.045) 30%, transparent 58%),
+      linear-gradient(315deg, rgba(0, 0, 0, 0.28) 0%, transparent 46%),
       linear-gradient(180deg, var(--liquid-tint) 0, rgba(45, 212, 191, 0) 100%);
-    opacity: 0.45;
+    opacity: 0.62;
     transition: opacity var(--duration-fast) var(--ease-standard);
   }
 
@@ -670,7 +684,7 @@ body {
     background: radial-gradient(
       circle var(--liquid-halo) at 50% 50%,
       var(--liquid-spec) 0%,
-      var(--accent-glow) 38%,
+      rgba(45, 212, 191, 0.15) 34%,
       rgba(45, 212, 191, 0) 72%
     );
     opacity: 0;

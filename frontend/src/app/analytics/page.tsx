@@ -44,7 +44,7 @@ function r2Color(score: number | null | undefined): string {
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("pt-BR", {
+  return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -230,8 +230,8 @@ export default function AnalyticsPage() {
             Analytics
           </h1>
           <p className="mt-1 text-[13px] text-tertiary">
-            Treine modelos surrogate, inspecione o desempenho e execute análises
-            de sensibilidade.
+            Train surrogate models, inspect performance, and run
+            sensitivity analyses.
           </p>
         </div>
 
@@ -242,26 +242,26 @@ export default function AnalyticsPage() {
           accentColor="var(--accent-primary)"
           detail={
             <>
-              <DrilldownSection title="O que é esta página">
+              <DrilldownSection title="About this page">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  O painel Analytics reúne todos os modelos surrogate treinados, seus desempenhos, e resumos das análises de sensibilidade e otimização. É o &apos;centro de comando&apos; do pipeline de Data Science — aqui você ve de uma vez se os modelos estão bons, quais parâmetros importam mais, e se a otimização encontrou soluções viáveis.
+                  Analytics brings together all trained surrogate models, their performance, and summaries of sensitivity and optimization analyses. It is the command center for the data science pipeline: review model quality, identify influential parameters, and see whether optimization found feasible solutions.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="Métricas Principais">
+              <DrilldownSection title="Key Metrics">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  R² (R-quadrado): varia de 0 a 1. Quanto mais próximo de 1, melhor o modelo explica os dados. Verde (&gt;= 0.95) = excelente, amarelo (&gt;= 0.90) = bom, vermelho (&lt; 0.90) = precisa melhorar. MAE (erro absoluto médio) e RMSE (raiz do erro quadratico médio) medem a magnitude do erro em unidades originais.
+                  R² ranges from 0 to 1. The closer it is to 1, the better the model explains the data. Green (&gt;= 0.95) is excellent, yellow (&gt;= 0.90) is good, and red (&lt; 0.90) needs improvement. MAE (mean absolute error) and RMSE (root mean square error) measure error magnitude in the original units.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Speedup">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  O speedup compara o tempo de inferencia do modelo surrogate com o tempo do solver FEM. Um speedup de 10.000x significa que o modelo preve em 0.1ms o que o FEM leva 1 segundo para calcular. Isso viabiliza otimizacoes que requerem milhares de avaliacoes.
+                  Speedup compares surrogate-model inference time with FEM solver time. A 10,000× speedup means the model predicts in 0.1 ms what FEM takes one second to compute. This enables optimizations requiring thousands of evaluations.
                 </p>
               </DrilldownSection>
             </>
           }
         >
           <p className="text-[13px] text-secondary">
-            Visão geral dos modelos de Machine Learning e suas métricas
+            Overview of machine-learning models and their metrics
           </p>
         </Drilldown>
 
@@ -271,7 +271,7 @@ export default function AnalyticsPage() {
           <div className="flex flex-col gap-5">
             {/* Surrogate Models table card */}
             <Card>
-              <CardTitle icon={BrainCircuit}>Modelos Surrogate</CardTitle>
+              <CardTitle icon={BrainCircuit}>Surrogate Models</CardTitle>
 
               {modelsLoading && (
                 <div className="flex flex-col gap-1.5" aria-hidden="true">
@@ -283,17 +283,17 @@ export default function AnalyticsPage() {
 
               {modelsIsError && (
                 <OfflineInstrument
-                  resource="Modelos Surrogate"
+                  resource="Surrogate Models"
                   message={errorMessage(
                     modelsError,
-                    "Não foi possível carregar os modelos surrogate."
+                    "Could not load surrogate models."
                   )}
                 />
               )}
 
               {!modelsIsError && models && models.length === 0 && (
                 <p className="py-8 text-center text-[13px] text-tertiary">
-                  Nenhum modelo surrogate treinado ainda.
+                  No trained surrogate models yet.
                 </p>
               )}
 
@@ -302,11 +302,11 @@ export default function AnalyticsPage() {
                   <table className="w-full min-w-[560px] border-collapse">
                     <thead>
                       <tr className="border-b border-subtle">
-                        <th className={thLeftClass}>Nome</th>
-                        <th className={thLeftClass}>Tipo</th>
+                        <th className={thLeftClass}>Name</th>
+                        <th className={thLeftClass}>Type</th>
                         <th className={thClass}>R&#178;</th>
-                        <th className={thClass}>Amostras</th>
-                        <th className={thClass}>Criado em</th>
+                        <th className={thClass}>Samples</th>
+                        <th className={thClass}>Created</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -319,7 +319,7 @@ export default function AnalyticsPage() {
                               role="button"
                               tabIndex={0}
                               aria-expanded={isExpanded}
-                              aria-label={`${model.name} — expandir métricas detalhadas`}
+                              aria-label={`${model.name} — expand detailed metrics`}
                               onClick={() => {
                                 setExpandedCard(isExpanded ? null : model.id);
                                 setSelectedModel(model.id);
@@ -366,7 +366,7 @@ export default function AnalyticsPage() {
                               <tr>
                                 <td colSpan={5} className="border-b border-subtle p-0">
                                   <div className="animate-[drilldown-in_200ms_ease_both] border-l pl-4 pb-3 pt-2" style={{ borderColor: `${accent}33` }}>
-                                    <DrilldownSection title="Métricas Detalhadas" accentColor={accent}>
+                                    <DrilldownSection title="Detailed Metrics" accentColor={accent}>
                                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                                         <MetricBox
                                           label="R²"
@@ -376,11 +376,11 @@ export default function AnalyticsPage() {
                                         <MetricBox label="MAE" value={model.mae?.toFixed(6) ?? "—"} />
                                         <MetricBox label="RMSE" value={model.rmse?.toFixed(6) ?? "—"} />
                                         <MetricBox
-                                          label="Amostras de Treino"
+                                          label="Training Samples"
                                           value={model.training_samples?.toLocaleString() ?? "—"}
                                         />
                                         <MetricBox
-                                          label="Inferência"
+                                          label="Inference"
                                           value={
                                             model.inference_time_ms !== undefined
                                               ? `${model.inference_time_ms} ms`
@@ -393,19 +393,19 @@ export default function AnalyticsPage() {
                                           valueClassName="text-accent"
                                         />
                                         <MetricBox
-                                          label="Parâmetros de Entrada"
+                                          label="Input Parameters"
                                           value={model.input_parameters?.join(", ") || "—"}
                                           valueClassName="!text-[12px] font-normal text-secondary"
                                         />
                                         <MetricBox
-                                          label="Parâmetros de Saída"
+                                          label="Output Parameters"
                                           value={model.output_parameters?.join(", ") || "—"}
                                           valueClassName="!text-[12px] font-normal text-secondary"
                                         />
                                         {model.r2_per_target && Object.keys(model.r2_per_target).length > 0 && (
                                           <MetricBox
                                             span
-                                            label="R² por alvo"
+                                            label="R² by target"
                                             value={
                                               <span className="flex flex-wrap gap-3">
                                                 {Object.entries(model.r2_per_target).map(([k, v]) => (
@@ -450,11 +450,11 @@ export default function AnalyticsPage() {
                   disabled={trainMutation.isPending}
                 >
                   <Sparkles size={13} />
-                  {trainMutation.isPending ? "Treinando..." : "Treinar Novo Modelo"}
+                  {trainMutation.isPending ? "Training..." : "Train New Model"}
                 </Button>
                 {trainMutation.isError && (
                   <p className="text-[12px] text-error">
-                    {errorMessage(trainMutation.error, "Falha ao treinar o modelo.")}
+                    {errorMessage(trainMutation.error, "Failed to train the model.")}
                   </p>
                 )}
               </div>
@@ -462,7 +462,7 @@ export default function AnalyticsPage() {
 
             {/* Performance bar chart card */}
             <Card>
-              <CardTitle icon={Trophy}>Desempenho</CardTitle>
+              <CardTitle icon={Trophy}>Performance</CardTitle>
               {perfData.length > 0 ? (
                 <ErrorBoundary name="Performance Chart">
                   <div className="chart-reveal h-[240px]">
@@ -505,7 +505,7 @@ export default function AnalyticsPage() {
                 </ErrorBoundary>
               ) : (
                 <p className="py-6 text-center text-[13px] text-tertiary">
-                  Nenhum dado de desempenho disponível ainda.
+                  No performance data available yet.
                 </p>
               )}
             </Card>
@@ -520,16 +520,16 @@ export default function AnalyticsPage() {
                 onToggle={() => setExpandedCard(expandedCard === "sensitivity" ? null : "sensitivity")}
                 accentColor="var(--accent-primary)"
                 detail={
-                  <DrilldownSection title="Detalhes de Sensibilidade" accentColor="var(--accent-primary)">
+                  <DrilldownSection title="Sensitivity Details" accentColor="var(--accent-primary)">
                     {/* Model selector */}
                     <div className="relative mb-4" onClick={(e) => e.stopPropagation()}>
                       <select
                         value={selectedModel ?? ""}
                         onChange={(e) => setSelectedModel(e.target.value || null)}
-                        aria-label="Selecione um modelo para análise de sensibilidade"
+                        aria-label="Select a model for sensitivity analysis"
                         className="w-full cursor-pointer appearance-none rounded-md border border-subtle bg-elevated py-1.5 pl-2.5 pr-8 text-[13px] text-secondary outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
                       >
-                        <option value="">Selecione um modelo...</option>
+                        <option value="">Select a model...</option>
                         {(models ?? []).map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
@@ -544,10 +544,10 @@ export default function AnalyticsPage() {
 
                     {sensitivityIsError && (
                       <OfflineInstrument
-                        resource="Análise de Sensibilidade"
+                        resource="Sensitivity Analysis"
                         message={errorMessage(
                           sensitivityError,
-                          "Não foi possível carregar a análise de sensibilidade."
+                          "Could not load sensitivity analysis."
                         )}
                       />
                     )}
@@ -575,7 +575,7 @@ export default function AnalyticsPage() {
                             />
                             <Bar
                               dataKey="total_effect_index"
-                              name="Efeito Total"
+                              name="Total effect"
                               fill={seriesColor(0)}
                               fillOpacity={0.25}
                               radius={[0, 4, 4, 0]}
@@ -583,7 +583,7 @@ export default function AnalyticsPage() {
                             />
                             <Bar
                               dataKey="sensitivity_index"
-                              name="Índice de Sobol"
+                              name="Sobol Index"
                               fill={seriesColor(0)}
                               radius={[0, 4, 4, 0]}
                               isAnimationActive={false}
@@ -594,8 +594,8 @@ export default function AnalyticsPage() {
                     ) : !sensitivityIsError ? (
                       <p className="py-8 text-center text-[13px] text-tertiary">
                         {selectedModel
-                          ? "Carregando dados de sensibilidade..."
-                          : "Selecione um modelo para ver os índices de sensibilidade."}
+                          ? "Loading sensitivity data..."
+                          : "Select a model to view sensitivity indices."}
                       </p>
                     ) : null}
 
@@ -632,11 +632,11 @@ export default function AnalyticsPage() {
                   </DrilldownSection>
                 }
               >
-                <CardTitle icon={Layers}>Análise de Sensibilidade</CardTitle>
+                <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
                 <p className="text-[12px] text-tertiary">
                   {sensData.length > 0
-                    ? `${sensData.length} parâmetros analisados. Clique para expandir.`
-                    : "Clique para selecionar um modelo e ver os índices de sensibilidade."}
+                    ? `${sensData.length} parameters analyzed. Click to expand.`
+                    : "Select a model to view sensitivity indices."}
                 </p>
               </Drilldown>
             </Card>
@@ -648,29 +648,29 @@ export default function AnalyticsPage() {
                 onToggle={() => setExpandedCard(expandedCard === "quickstats" ? null : "quickstats")}
                 accentColor="var(--status-success, #34d399)"
                 detail={
-                  <DrilldownSection title="Detalhamento" accentColor="var(--status-success, #34d399)">
+                  <DrilldownSection title="Details" accentColor="var(--status-success, #34d399)">
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <MiniStat icon={Layers} label="Total de Modelos" value={String(totalModels)} />
+                      <MiniStat icon={Layers} label="Total Models" value={String(totalModels)} />
                       <MiniStat
                         icon={Trophy}
-                        label={"Melhor R²"}
+                        label={"Best R²"}
                         value={bestR2 !== undefined && bestR2 > 0 ? bestR2.toFixed(4) : "—"}
                       />
-                      <MiniStat icon={Timer} label="Melhor Speedup" value={fmtSpeedup(bestSpeedup)} />
+                      <MiniStat icon={Timer} label="Best speedup" value={fmtSpeedup(bestSpeedup)} />
                       <MiniStat
                         icon={BrainCircuit}
-                        label="Tipos de Modelo"
+                        label="Model Types"
                         value={String(new Set((models ?? []).map((m) => m.model_type)).size)}
                       />
                     </div>
                   </DrilldownSection>
                 }
               >
-                <CardTitle icon={Timer}>{"Estatísticas Rápidas"}</CardTitle>
+                <CardTitle icon={Timer}>{"Quick Statistics"}</CardTitle>
                 <div className="flex flex-wrap gap-4 text-[13px] text-secondary">
-                  <span><strong className="text-primary">{totalModels}</strong> modelos</span>
+                  <span><strong className="text-primary">{totalModels}</strong> models</span>
                   <span>
-                    Melhor R&#178;:{" "}
+                    Best R&#178;:{" "}
                     <strong style={{ color: r2Color(bestR2) }}>
                       {bestR2 > 0 ? bestR2.toFixed(4) : "—"}
                     </strong>

@@ -134,7 +134,7 @@ export const ROCK_TYPES: RockType[] = [
     name: 'Pre-Salt Carbonate',
     category: 'carbonate',
     description:
-      'A lacustrine carbonate (coquina and microbialite) from the Brazilian pré-salt province. These rocks are the reservoir for some of the largest offshore oil discoveries of the 21st century.',
+      'A lacustrine carbonate (coquina and microbialite) from the Brazilian pre-salt province. These rocks are the reservoir for some of the largest offshore oil discoveries of the 21st century.',
     geological_context:
       'Early Cretaceous (Aptian) age, deposited in saline lakes during the rifting phase of the South Atlantic opening. Found in the Santos and Campos Basins, offshore Brazil, beneath a thick evaporite layer.',
     color_hex: '#B8A99A',
@@ -149,9 +149,9 @@ export const ROCK_TYPES: RockType[] = [
       grain_bulk_modulus: { value: 70.0e9, min: 60.0e9, max: 77.0e9, unit: 'Pa' },
     },
     references: [
-      'Freire et al. (2017) - "Geomechanical characterization of pré-salt carbonate rocks from Santos Basin, Brazil"',
-      'Cunha (2017) - "Poroelastic characterization of pré-salt carbonates from the Santos Basin"',
-      'Vasquez et al. (2019) - "Rock physics of the Santos Basin pré-salt carbonate reservoir analogs"',
+      'Freire et al. (2017) - "Geomechanical characterization of pre-salt carbonate rocks from Santos Basin, Brazil"',
+      'Cunha (2017) - "Poroelastic characterization of pre-salt carbonates from the Santos Basin"',
+      'Vasquez et al. (2019) - "Rock physics of the Santos Basin pre-salt carbonate reservoir analogs"',
     ],
   },
   {

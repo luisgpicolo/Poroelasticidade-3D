@@ -14,6 +14,6 @@ export async function GET() {
   return NextResponse.json({
     status: "completed",
     progress: 100,
-    message: "Otimização determinística concluída.",
+    message: "Deterministic optimization completed.",
   });
 }

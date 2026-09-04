@@ -42,11 +42,11 @@ export const LEGACY_CAMERA_DISTANCE = Math.hypot(2.6, 1.8, 2.6);
 /**
  * Distância da câmera na abertura.
  *
- * Escolhida pela medição em `hero-framing.test.ts`: é o valor que põe a
- * silhueta do campo em ~60 % da largura útil a 1440×900 (a faixa pedida é
- * 55-65 %), contra os ~38 % da distância anterior.
+ * Escolhida pela medição em `hero-framing.test.ts`: mantém Volve em cerca de
+ * 52-62% da largura útil e dá margem aos campos mais largos durante o giro.
+ * Em retrato a função responsiva aproxima novamente a câmera.
  */
-export const HERO_CAMERA_DISTANCE = 2.62;
+export const HERO_CAMERA_DISTANCE = 2.75;
 
 /** Abertura vertical da câmera, em graus. Mantida — quem cresceu foi a dolly. */
 export const HERO_CAMERA_FOV = 42;
@@ -57,6 +57,49 @@ export const HERO_CAMERA_POSITION: [number, number, number] = [
   HERO_CAMERA_DIRECTION[1] * HERO_CAMERA_DISTANCE,
   HERO_CAMERA_DIRECTION[2] * HERO_CAMERA_DISTANCE,
 ];
+
+/** The desktop aspect used to calibrate `HERO_CAMERA_DISTANCE`. */
+export const HERO_DESKTOP_ASPECT = 16 / 10;
+
+/** 0 on square/wider viewports, 1 by a 3:2 portrait viewport. */
+function portraitBlend(aspect: number): number {
+  return Math.min(1, Math.max(0, (1 - aspect) / 0.4));
+}
+
+/**
+ * Camera distance that preserves a complete rotating field on narrow screens.
+ *
+ * A fixed perspective camera made the same two-unit field nearly three times
+ * wider on a 504px portrait viewport than on desktop. Dolly the camera back
+ * instead of scaling the mesh: pointer coordinates remain in the mesh's local
+ * space and the cursor effect retains its measured radius.
+ */
+export function heroCameraDistanceForAspect(aspect: number): number {
+  if (!(aspect > 0)) return HERO_CAMERA_DISTANCE;
+  const safeAspect = Math.max(aspect, 0.1);
+  const portrait = portraitBlend(aspect);
+  const narrowFactor = Math.max(1, HERO_DESKTOP_ASPECT / safeAspect);
+  // The irregular mask is widest at some yaw angles. Portrait needs extra
+  // clearance beyond the aspect ratio alone so those rotations never crop.
+  // Blend continuously through aspect=1 so mobile browser chrome or an
+  // orientation resize never causes a visible camera snap.
+  // Desktop needs 2.75 units for tall Johansen at every yaw. Portrait has far
+  // more vertical room, so it can blend back to the former 2.62 base distance.
+  // The previous 1.35 portrait multiplier left a large empty moat; 1.04 keeps
+  // clearance while producing a measured 20-30% apparent size increase.
+  const effectiveBaseDistance = HERO_CAMERA_DISTANCE - (HERO_CAMERA_DISTANCE - 2.62) * portrait;
+  const mobileClearance = 1 + 0.04 * portrait;
+  return effectiveBaseDistance * narrowFactor * mobileClearance;
+}
+
+/**
+ * The desktop target sits slightly below the mesh center, using the otherwise
+ * empty upper half of the viewport to keep tall real fields fully visible.
+ * Portrait progressively moves the field below the introductory copy.
+ */
+export function heroTargetForAspect(aspect: number): readonly [number, number, number] {
+  return [0, -0.28 + 0.76 * portraitBlend(aspect), 0];
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Projeção
@@ -69,6 +112,15 @@ export interface FramingCamera {
   fov: number;
   /** Largura / altura da área de desenho. */
   aspect: number;
+  /** Alvo da câmera. Ausente preserva a API histórica e significa a origem. */
+  target?: readonly [number, number, number];
+}
+
+export interface ProjectedBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
 const sub = (
@@ -120,12 +172,23 @@ export function projectedWidthFractionRaw(
   camera: FramingCamera,
   yaw = 0,
 ): number {
+  const bounds = projectedBoundsRaw(positions, camera, yaw);
+  if (!bounds) return 0;
+  return (bounds.maxX - bounds.minX) / 2;
+}
+
+/** Limites NDC sem recorte; cada eixo da viewport ocupa `[-1, 1]`. */
+export function projectedBoundsRaw(
+  positions: Float32Array | number[],
+  camera: FramingCamera,
+  yaw = 0,
+): ProjectedBounds | null {
   const count = Math.floor(positions.length / 3);
-  if (count === 0) return 0;
+  if (count === 0) return null;
 
   const eye = camera.position;
-  // Alvo do `OrbitControls` é a origem, e é para lá que a câmera olha.
-  const forward = norm(sub([0, 0, 0], eye));
+  const target: readonly [number, number, number] = camera.target ?? [0, 0, 0];
+  const forward = norm(sub(target, eye));
   const right = norm(cross(forward, [0, 1, 0]));
   const up = cross(right, forward);
 
@@ -138,6 +201,8 @@ export function projectedWidthFractionRaw(
 
   let minX = Infinity;
   let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
 
   for (let v = 0; v < count; v += 1) {
     const px = positions[v * 3];
@@ -155,13 +220,20 @@ export function projectedWidthFractionRaw(
     if (depth <= 1e-6) continue;
 
     const ndcX = dot(d, right) / (depth * halfWidth);
+    const ndcY = dot(d, up) / (depth * halfHeight);
     if (ndcX < minX) minX = ndcX;
     if (ndcX > maxX) maxX = ndcX;
+    if (ndcY < minY) minY = ndcY;
+    if (ndcY > maxY) maxY = ndcY;
   }
 
-  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return 0;
-  // NDC vai de -1 a 1: a largura inteira da viewport vale 2.
-  return (maxX - minX) / 2;
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(maxY)
+  ) return null;
+  return { minX, maxX, minY, maxY };
 }
 
 /**

@@ -164,7 +164,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   const sim = store.get(id);
   if (!sim) {
     return NextResponse.json(
-      { detail: `Simulação não encontrada: ${id}. A análise de séries temporais usa os parâmetros físicos da simulação.` },
+      { detail: `Simulation not found: ${id}. Time-series analysis requires the simulation’s physical parameters.` },
       { status: 404 },
     );
   }

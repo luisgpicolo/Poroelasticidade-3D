@@ -22,14 +22,14 @@ const monoFont = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Poroelasticidade 3D",
+  title: "Poro3D — 3D Poroelasticity",
   description:
     "3D poroelastic simulation platform with surrogate modeling and real-time visualization",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="en">
       <body
         className={`${sansFont.variable} ${monoFont.variable} antialiased h-screen overflow-hidden`}
       >

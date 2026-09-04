@@ -32,7 +32,7 @@ function OfflineInstrument({
           className="h-2 w-2 shrink-0 rounded-full bg-[var(--status-queued)]"
         />
         <span className="font-mono text-[10px] uppercase tracking-[var(--tracking-label,0.08em)] text-[color:var(--text-tertiary)]">
-          Canal indisponível — 503
+          Channel unavailable — 503
         </span>
       </span>
       <span className="text-[13px] font-medium text-[color:var(--text-primary)]">
@@ -45,7 +45,7 @@ function OfflineInstrument({
       )}
       {alternative && (
         <span className="font-mono text-[11px] text-[color:var(--text-tertiary)]">
-          → disponível: {alternative}
+          → available: {alternative}
         </span>
       )}
     </div>

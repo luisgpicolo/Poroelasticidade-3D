@@ -11,10 +11,10 @@ interface StatusBadgeProps {
 }
 
 const statusConfig: Record<StatusType, { cssVar: string; label: string }> = {
-  completed:  { cssVar: 'var(--status-success)',  label: 'Concluída' },
-  running:    { cssVar: 'var(--status-running)',  label: 'Executando' },
-  failed:     { cssVar: 'var(--status-error)',    label: 'Falhou' },
-  pending:    { cssVar: 'var(--status-queued)',   label: 'Pendente' },
+  completed:  { cssVar: 'var(--status-success)',  label: 'Completed' },
+  running:    { cssVar: 'var(--status-running)',  label: 'Running' },
+  failed:     { cssVar: 'var(--status-error)',    label: 'Failed' },
+  pending:    { cssVar: 'var(--status-queued)',   label: 'Pending' },
   queued:     { cssVar: 'var(--status-queued)',   label: 'Na fila' },
   cancelled:  { cssVar: 'var(--status-queued)',   label: 'Cancelada' },
   warning:    { cssVar: 'var(--status-warning)',  label: 'Aviso' },

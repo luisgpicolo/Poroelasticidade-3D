@@ -34,6 +34,6 @@ export async function POST(_request: NextRequest) {
   return NextResponse.json({
     status: "completed",
     message:
-      "Modelos substitutos pré-treinados (resultados reais já disponíveis). O treinamento de novos modelos requer o backend Python (scikit-learn).",
+      "Pretrained surrogate models have measured results available. Training new models requires the Python backend (scikit-learn).",
   });
 }

@@ -121,16 +121,16 @@ export function describeMeshCacheOutcome(outcome: MeshCacheOutcome): string | nu
       return null;
     case "too-large":
       return (
-        `A malha ocupa ${mb(outcome.bytes)} e o teto por execução no armazenamento ` +
-        `do navegador é ${mb(outcome.budget)} — ela não foi guardada.`
+        `The mesh occupies ${mb(outcome.bytes)}, while the per-run browser storage limit ` +
+        `is ${mb(outcome.budget)} — it was not saved.`
       );
     case "quota-exceeded":
       return (
-        `O armazenamento do navegador recusou os ${mb(outcome.bytes)} desta malha ` +
-        `(cota do domínio esgotada) — ela não foi guardada.`
+        `Browser storage rejected this ${mb(outcome.bytes)} mesh ` +
+        `(domain quota exhausted) — it was not saved.`
       );
     case "unavailable":
-      return "O armazenamento do navegador não está disponível — a malha não foi guardada.";
+      return "Browser storage is unavailable — the mesh was not saved.";
   }
 }
 
@@ -522,40 +522,40 @@ export async function resolveMesh(
       return { mesh: entry.mesh, source: "cache" };
     }
     tried.push(
-      `cache do navegador (entrada de esquema ${entry.schema}, anterior à remoção da ` +
-        `poda de quadros — pode estar amostrada, e esta execução pode ser refeita inteira)`,
+      `browser cache (schema ${entry.schema} entry, from before frame pruning was removed — ` +
+        `it may be sampled, and this run can be regenerated in full)`,
     );
   } else {
-    tried.push("cache do navegador (vazio ou incompleto)");
+    tried.push("browser cache (empty or incomplete)");
   }
 
   if (recipe && replayable) {
     try {
       const mesh = await replayMesh(recipe);
       if (isUsableMeshPayload(mesh)) return { mesh, source: "replay" };
-      tried.push("regeneração a partir da configuração (resultado incompleto)");
+      tried.push("regeneration from configuration (incomplete result)");
     } catch (err) {
       tried.push(
-        `regeneração a partir da configuração (${
+        `regeneration from configuration (${
           err instanceof Error ? err.message : String(err)
         })`,
       );
     }
   } else if (recipe) {
     tried.push(
-      `regeneração indisponível — o resultado veio do solver "${
-        recipe.solverType || "desconhecido"
-      }", que não é refeito no navegador`,
+      `regeneration unavailable — the result came from the "${
+        recipe.solverType || "unknown"
+      }" solver, which cannot be rerun in the browser`,
     );
   } else {
-    tried.push("regeneração indisponível — a configuração desta execução não foi encontrada");
+    tried.push("regeneration unavailable — this run's configuration was not found");
   }
 
   // A regeneração não veio. Uma malha legada AMOSTRADA desta simulação ainda é
   // geometria de verdade — melhor que o bloco genérico da rota. Ela só foi
   // preterida enquanto havia esperança de refazê-la inteira.
   if (entry) {
-    tried.push("regeneração falhou; voltando à entrada legada do cache");
+    tried.push("regeneration failed; falling back to the legacy cache entry");
     return { mesh: entry.mesh, source: "cache" };
   }
 
@@ -565,19 +565,18 @@ export async function resolveMesh(
       if (recipe && !matchesRecipeFootprint(data, recipe)) {
         const { x, y } = footprint(data);
         tried.push(
-          `rota de API devolveu uma malha de ${x.toFixed(1)} × ${y.toFixed(1)} m, ` +
-            `e esta simulação tem ${recipe.geometry.length} × ${recipe.geometry.width} m ` +
-            `(bloco genérico, não este reservatório)`,
+          `API route returned a ${x.toFixed(1)} × ${y.toFixed(1)} m mesh, while this simulation is ` +
+            `${recipe.geometry.length} × ${recipe.geometry.width} m (generic block, not this reservoir)`,
         );
       } else {
         return { mesh: data, source: "api" };
       }
     } else {
-      tried.push("rota de API devolveu uma malha incompleta");
+      tried.push("API route returned an incomplete mesh");
     }
   } catch (err) {
-    tried.push(`rota de API (${err instanceof Error ? err.message : String(err)})`);
+    tried.push(`API route (${err instanceof Error ? err.message : String(err)})`);
   }
 
-  throw new Error(`Não foi possível obter a malha desta simulação: ${tried.join("; ")}.`);
+  throw new Error(`Unable to obtain this simulation's mesh: ${tried.join("; ")}.`);
 }

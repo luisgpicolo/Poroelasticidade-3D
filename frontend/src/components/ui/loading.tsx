@@ -8,7 +8,7 @@ interface SpinnerProps extends HTMLAttributes<HTMLSpanElement> {
 
 function Spinner({
   size = 24,
-  label = "Carregando…",
+  label = "Loading…",
   className,
   style,
   ...props

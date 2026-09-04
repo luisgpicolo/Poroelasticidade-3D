@@ -36,15 +36,15 @@ function StageFallback({ error, reset }: { error: Error; reset: () => void }) {
       className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
     >
       <div className="glass pointer-events-auto flex max-w-[420px] flex-col items-start gap-3 rounded-lg p-5">
-        <MicroLabel>Palco 3D · falha</MicroLabel>
+        <MicroLabel>3D stage · error</MicroLabel>
         <p className="text-[length:var(--text-base)] text-primary">
-          A malha desta simulação não pôde ser desenhada.
+          This simulation&apos;s mesh could not be rendered.
         </p>
         <p className="font-mono text-[length:var(--text-xs)] break-words text-tertiary">
           {error.message || "—"}
         </p>
         <p className="text-[length:var(--text-xs)] text-secondary">
-          O restante da sala de controle continua utilizável.
+          The rest of the control room remains available.
         </p>
         <button
           type="button"
@@ -52,7 +52,7 @@ function StageFallback({ error, reset }: { error: Error; reset: () => void }) {
           data-liquid=""
           className="min-h-[44px] cursor-pointer rounded-sm bg-accent px-4 font-semibold text-[color:var(--bg-base)]"
         >
-          Tentar desenhar de novo
+          Retry rendering
         </button>
       </div>
     </div>
@@ -185,7 +185,7 @@ export function ControlRoom({ children }: { children: ReactNode }) {
         {/* Fronteira própria do palco (spec §4.1): falha de malha degrada o
          * palco, nunca o app inteiro. */}
         <ErrorBoundary
-          name="Palco"
+          name="Stage"
           fallback={(error, reset) => <StageFallback error={error} reset={reset} />}
         >
           <FieldStage />

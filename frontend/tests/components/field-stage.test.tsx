@@ -248,7 +248,7 @@ describe("FieldStage", () => {
 
     // O estado é legível na tela, não só num atributo de dados invisível.
     const aviso = screen.getByTestId("stage-mesh-failure");
-    expect(aviso).toHaveTextContent(/não foi possível carregar a malha/i);
+    expect(aviso).toHaveTextContent(/unable to load this simulation's mesh/i);
     expect(aviso).toHaveTextContent(/sem malha/i);
     // E o palco não ganha alvo de clique novo: o z0 continua sendo do canvas.
     expect(aviso).toHaveClass("pointer-events-none");
@@ -284,7 +284,7 @@ describe("FieldStage", () => {
     );
     expect(screen.queryByTestId("vtk-scene")).not.toBeInTheDocument();
     expect(screen.getByTestId("stage-mesh-failure")).toHaveTextContent(
-      /malha incompleta/i,
+      /incomplete mesh/i,
     );
   });
 

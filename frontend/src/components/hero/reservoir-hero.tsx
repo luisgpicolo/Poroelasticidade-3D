@@ -2,13 +2,12 @@
 
 /**
  * Abertura da plataforma: o reservatório real de Volve como objeto 3D
- * interativo. Sob o cursor a superfície ONDULA e REFRATA, e a triangulação
- * acende vértice a vértice a partir do toque, apagando atrás; arrastar gira o
- * objeto; soltar devolve a rotação automática depois de dois segundos.
+ * interativo. Sob o cursor acende um realce translúcido que revela a
+ * triangulação da superfície e decai em poucos décimos de unidade; arrastar
+ * gira o objeto; soltar devolve a rotação automática depois de dois segundos.
  *
- * O efeito NÃO PINTA COR (ver `ripple-material.ts`): ele perturba a normal — e
- * com ela a refração — e desenha o traço da malha. O matiz da escala Turbo que
- * pinta a profundidade atravessa o efeito intacto.
+ * O realce é ACROMÁTICO (ver `ripple-material.ts`): ele modula luz, não cor, e
+ * portanto não desloca o matiz da escala Turbo que pinta a profundidade.
  *
  * Todo número em tela vem de `volve.json`. Nenhum valor digitado.
  */
@@ -17,20 +16,22 @@ import Link from "next/link";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
-import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Vector3, type Group, type Mesh } from "three";
 
 import { useStageStore } from "@/lib/stores/stage";
 import { cn } from "@/lib/utils";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
-import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
+import { Mark } from "@/components/ui/mark";
+import { buildVolveMesh, createVolveGeometry, HERO_VOLVE_MESH_OPTIONS } from "./volve-geometry";
 import { buildReadouts } from "./readouts";
 import {
   DEFAULT_HERO_FIELD,
@@ -40,7 +41,8 @@ import {
   type HeroGrid,
 } from "./fields";
 import { NextFieldArrow } from "./field-selector";
-import { buildMarkSolid, createMarkSolidGeometry } from "./mark-solid";
+import { CursorMotionTracker } from "./cursor-motion";
+import { createMarkSolidGeometry, getDefaultMarkSolid } from "./mark-solid";
 import {
   ACCENT_FALLBACK,
   FrostBuffer,
@@ -64,7 +66,7 @@ import {
   cursorVelocity,
   splatRadius,
 } from "@/lib/splat-field";
-import { HERO_CAMERA_FOV, HERO_CAMERA_POSITION } from "./framing";
+import { HERO_CAMERA_DIRECTION, HERO_CAMERA_FOV, HERO_CAMERA_POSITION, heroCameraDistanceForAspect, heroTargetForAspect } from "./framing";
 import {
   FIELD_SCALE_TAU,
   fieldScale,
@@ -76,16 +78,8 @@ import {
 } from "./overture-choreography";
 import { OvertureCurtain } from "./overture-curtain";
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   Constantes de interação
-
-   Não há emissão de eventos e não há centro perseguindo o ponteiro. O rastro
-   vive num buffer que se propaga sozinho (`FrostBuffer`, o mouseFrost do
-   igloo.inc) e a rede de arestas nasce de pulsos do plexus. O que sobra aqui é
-   só a fusão de PRESENÇA — a entrada e a saída do ponteiro.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-/** Constante de tempo da entrada do efeito, ao pousar sobre o objeto. */
+// Pointer position and actual screen movement are tracked separately.
+/** Constante de tempo da entrada do realce, ao pousar sobre o objeto. */
 const PRESENCE_IN_TAU = 0.08;
 /** Constante de tempo da saída — é o que evita corte seco ao deixar a malha. */
 const PRESENCE_OUT_TAU = 0.3;
@@ -97,6 +91,46 @@ const PRESENCE_OUT_TAU = 0.3;
 const MAX_STEP_SECONDS = 0.05;
 /** Abaixo disto o realce é considerado apagado e para de consumir quadros. */
 const PRESENCE_EPSILON = 1e-4;
+/** Idle propagation needed for 0.985^n to become visually negligible. */
+export const FROST_IDLE_STEPS = 640;
+
+export interface FrostActivity {
+  readonly live: boolean;
+  readonly idleSteps: number;
+}
+
+export interface FrostFramePlan {
+  readonly step: boolean;
+  readonly clearAfter: boolean;
+  readonly next: FrostActivity;
+}
+
+/** Plans one buffer frame without coupling the lifecycle rule to WebGL. */
+export function planFrostFrame(
+  state: FrostActivity,
+  emitting: boolean,
+): FrostFramePlan {
+  if (emitting) {
+    return {
+      step: true,
+      clearAfter: false,
+      next: { live: true, idleSteps: 0 },
+    };
+  }
+  if (!state.live) {
+    return { step: false, clearAfter: false, next: state };
+  }
+
+  const idleSteps = state.idleSteps + 1;
+  const clearAfter = idleSteps >= FROST_IDLE_STEPS;
+  return {
+    step: true,
+    clearAfter,
+    next: clearAfter
+      ? { live: false, idleSteps: 0 }
+      : { live: true, idleSteps },
+  };
+}
 /** Tempo até a rotação automática voltar depois de soltar o objeto. */
 const AUTOROTATE_RESUME_MS = 2000;
 
@@ -187,8 +221,8 @@ function useWebGLSupport(): boolean | null {
   useEffect(() => {
     try {
       const probe = document.createElement("canvas");
-      const context =
-        probe.getContext("webgl2") ?? probe.getContext("webgl");
+      // Three r175 requires WebGL2; a WebGL1-only device uses the HTML fallback.
+      const context = probe.getContext("webgl2");
       setSupported(context !== null);
     } catch {
       setSupported(false);
@@ -231,10 +265,13 @@ function ReservoirMesh({
   // então é construída no primeiro contato e guardada em cache por campo.
   const { geometry, material, uniforms, frost, plexus, positions, boundsMin, boundsSize } =
     useMemo(() => {
-      const mesh = buildVolveMesh(grid, { zExaggeration: 1 });
+      const mesh = buildVolveMesh(grid, HERO_VOLVE_MESH_OPTIONS);
       const geo = createVolveGeometry(mesh);
       const attribute = attachPlexusAttribute(geo);
       const { material: mat, uniforms: uni } = createHighlightMaterial();
+      mat.depthWrite = false;
+      mat.opacity = 0;
+      mat.visible = false;
 
       const min = new Vector3(...mesh.bounds.min);
       const size = new Vector3(
@@ -310,8 +347,11 @@ function ReservoirMesh({
     seeded: false,
   });
   const velocityRef = useRef(createCursorVelocity());
+  const pointerMotionRef = useRef(new CursorMotionTracker());
   /** Verdadeiro enquanto o buffer ainda tem mancha para apagar. */
   const frostLiveRef = useRef(false);
+  /** Passadas de decaimento desde a última emissão física. */
+  const frostIdleStepsRef = useRef(0);
 
   /** Adjacência da malha, construída no primeiro contato e guardada em cache. */
   const adjacencyRef = useRef<MeshAdjacency | null>(null);
@@ -335,6 +375,7 @@ function ReservoirMesh({
     hoverRef.current = { u: 0.5, v: 0.5, prevU: 0.5, prevV: 0.5, moved: 0, seeded: false };
     velocityRef.current = createCursorVelocity();
     frostLiveRef.current = false;
+    frostIdleStepsRef.current = 0;
     uniforms.uPlexusAge.value.set(PLEXUS_LIFE_HOPS + 1, PLEXUS_LIFE_HOPS + 1);
     uniforms.uPlexusFade.value.set(0, 0);
   }, [grid, uniforms]);
@@ -365,6 +406,13 @@ function ReservoirMesh({
     // A opacidade é o produto das duas fusões: a da troca de campo e a da
     // emergência. Escrita todo quadro porque `revealRef` é de outro dono.
     material.opacity = swapRef.current * fieldFade(revealRef.current);
+    material.visible = material.opacity > PRESENCE_EPSILON;
+    material.depthWrite = material.opacity > 0.995;
+    // Replayed hits track orbit but cannot create physical pointer movement.
+    if (hoverRef.current.seeded && presenceTargetRef.current > 0) {
+      meshRef.current?.updateMatrixWorld();
+      state.events.update?.();
+    }
 
     const target = presenceTargetRef.current;
     const presence = uniforms.uPresence.value;
@@ -389,15 +437,19 @@ function ReservoirMesh({
      *  no buffer, ela vira exatamente nada — e as frentes do plexus não
      *  avançam. Sobra o traço estático das arestas, que é o que a spec permite. */
     if (reducedMotion) {
+      pointerMotionRef.current.consume();
+      hoverRef.current.moved = 0;
       uniforms.uPlexusFade.value.set(0, 0);
       if (frostLiveRef.current) {
         frost.clear(state.gl);
-        frostLiveRef.current = false;
       }
+      frostLiveRef.current = false;
+      frostIdleStepsRef.current = 0;
       return;
     }
 
     const dtMs = passo * 1000;
+    const physicallyMoved = pointerMotionRef.current.consume();
     const hover = hoverRef.current;
 
     /* ── 1. O buffer do rastro ────────────────────────────────────────
@@ -410,9 +462,13 @@ function ReservoirMesh({
 
     // Fora do objeto o cursor não pinta: o raio vai a zero e a mancha apaga
     // sozinha, pelo decaimento de 0,985 que o próprio shader aplica.
-    const radius = target === 1 && hover.seeded ? splatRadius(velocity.value) : 0;
+    const radius = physicallyMoved && target === 1 && hover.seeded ? splatRadius(velocity.value) : 0;
 
-    if (uniforms.uPresence.value > 0 || frostLiveRef.current) {
+    const frostPlan = planFrostFrame(
+      { live: frostLiveRef.current, idleSteps: frostIdleStepsRef.current },
+      radius > 0,
+    );
+    if (frostPlan.step) {
       const texture = frost.step(state.gl, {
         prev: { u: hover.prevU, v: hover.prevV },
         curr: { u: hover.u, v: hover.v },
@@ -420,15 +476,21 @@ function ReservoirMesh({
       });
       if (texture) {
         uniforms.uFrost.value = texture;
-        frostLiveRef.current = true;
+        if (frostPlan.clearAfter) frost.clear(state.gl);
+        frostLiveRef.current = frostPlan.next.live;
+        frostIdleStepsRef.current = frostPlan.next.idleSteps;
       }
-      hover.prevU = hover.u;
-      hover.prevV = hover.v;
     }
+
+    // Keep the segment anchored while sleeping, so the next emission cannot
+    // bridge from the last point that happened to run a buffer pass.
+    hover.prevU = hover.u;
+    hover.prevV = hover.v;
 
     if (uniforms.uPresence.value === 0 && frostLiveRef.current) {
       frost.clear(state.gl);
       frostLiveRef.current = false;
+      frostIdleStepsRef.current = 0;
     }
 
     /* ── 2. As frentes do plexus ──────────────────────────────────────
@@ -439,7 +501,7 @@ function ReservoirMesh({
     const pulse = pulseRef.current;
     if (target === 1 && hover.seeded) {
       pulse.sinceMs += dtMs;
-      if (pulse.sinceMs >= PLEXUS_PULSE_HOPS * PLEXUS_HOP_MS) {
+      if (physicallyMoved && pulse.sinceMs >= PLEXUS_PULSE_HOPS * PLEXUS_HOP_MS) {
         const adjacency = ensureAdjacency();
         const origin = nearestVertex(
           adjacency.points,
@@ -452,7 +514,10 @@ function ReservoirMesh({
             plexus,
             pulse.slot,
             adjacency.weld,
-            plexusDistances(adjacency.graph, origin),
+            // Keep the same surface reach after visual edge subdivision.
+            plexusDistances(adjacency.graph, origin).map(
+              (hops) => hops / HERO_VOLVE_MESH_OPTIONS.edgeSubdivisions,
+            ),
           );
           if (pulse.slot === 0) uniforms.uPlexusAge.value.x = 0;
           else uniforms.uPlexusAge.value.y = 0;
@@ -483,6 +548,7 @@ function ReservoirMesh({
          ponto que o usuário vê sob o cursor. Sem isto a UV oscilaria entre o
          topo e a base, e o segmento do splat riscaria a malha inteira. */
       const hit = event.intersections.length > 0 ? event.intersections[0] : event;
+      const physicallyMoved = pointerMotionRef.current.sample(event.nativeEvent.clientX, event.nativeEvent.clientY, !reducedMotion);
 
       // `hit.point` chega em espaço de MUNDO; a UV planar é derivada dos
       // limites LOCAIS da malha. Sem esta conversão o rastro nasce fora do lugar.
@@ -507,19 +573,25 @@ function ReservoirMesh({
         hover.prevU = u;
         hover.prevV = v;
         hover.moved = 0;
-      } else {
+      } else if (physicallyMoved && !reducedMotion) {
         hover.moved += Math.hypot(u - hover.u, v - hover.v);
+      } else if (!pointerMotionRef.current.hasPendingMovement()) {
+        // A stationary raycast follows the rotated surface without drawing a stroke.
+        hover.prevU = u;
+        hover.prevV = v;
       }
       hover.u = u;
       hover.v = v;
 
       presenceTargetRef.current = 1;
     },
-    [boundsMin, boundsSize],
+    [boundsMin, boundsSize, reducedMotion],
   );
 
   const handlePointerOut = useCallback(() => {
     presenceTargetRef.current = 0;
+    pointerMotionRef.current.reset();
+    hoverRef.current.seeded = false;
   }, []);
 
   return (
@@ -541,13 +613,13 @@ function ReservoirMesh({
  * amortecimento), então mexer nela por fora vira uma disputa em que os dois
  * lados escrevem o mesmo campo. O grupo é território livre.
  *
- * E por que isso NÃO mexe no efeito de ponteiro: a UV do rastro é derivada de
- * `position` — coordenada **local** do vértice — e dos limites LOCAIS da malha,
- * e o ponto do cursor chega por `mesh.worldToLocal(...)`. Uma escala no pai
- * desfaz-se exatamente nas duas pontas dessa conta, então o rastro tem o mesmo
- * tamanho relativo ao objeto em qualquer tamanho na tela. A escala PROIBIDA
- * pela ruling 3 é a que cresceria a geometria para o campo aparecer maior —
- * essa continua não existindo: quem dá o tamanho é a câmera.
+ * E por que isso NÃO quebra o realce calibrado em 0,50 unidades de malha: o
+ * shader compara `position` — coordenada **local** do vértice — com `uCursor`,
+ * que chega por `mesh.worldToLocal(...)`. Uma escala no pai desfaz-se
+ * exatamente nas duas pontas dessa conta. O alcance continua 0,50 u de malha,
+ * isto é, os mesmos 18 % da diagonal do objeto, em qualquer tamanho na tela.
+ * A escala PROIBIDA pela ruling 3 é a que cresceria a geometria para o campo
+ * aparecer maior — essa continua não existindo: quem dá o tamanho é a câmera.
  */
 /**
  * A marca como sólido em cena — a etapa (a)/(b) da coreografia.
@@ -567,8 +639,11 @@ function MarkSolidMesh({
   const meshRef = useRef<Mesh>(null);
 
   const { geometry, material } = useMemo(() => {
-    const solido = buildMarkSolid();
+    const solido = getDefaultMarkSolid();
     const { material: mat } = createHighlightMaterial();
+    // Both surfaces participate in the crossfade. Neither may claim the depth
+    // buffer while transparent, or the invisible field hides this solid.
+    mat.depthWrite = false;
     return { geometry: createMarkSolidGeometry(solido), material: mat };
   }, []);
 
@@ -595,6 +670,9 @@ function MarkSolidMesh({
       if (entryRef.current > 0.999) entryRef.current = 1;
     }
     material.opacity = entryRef.current * markFade(revealRef.current);
+    // Before emergence the mark is the only solid and needs normal depth
+    // occlusion. Turn writes off as soon as the field begins to crossfade.
+    material.depthWrite = revealRef.current < 0.01 && material.opacity > PRESENCE_EPSILON;
   });
 
   return <mesh ref={meshRef} geometry={geometry} material={material} />;
@@ -696,6 +774,59 @@ function FieldGroup({
   );
 }
 
+/** Keeps the field inside the viewport without changing mesh-local scale. */
+function ResponsiveHeroControls({
+  autoRotate,
+  onDragStart,
+  onDragEnd,
+}: {
+  autoRotate: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}) {
+  const { camera, size } = useThree();
+  const aspect = size?.height > 0 ? size.width / size.height : 1;
+  const target = useMemo(() => heroTargetForAspect(aspect), [aspect]);
+  const initializedRef = useRef(false);
+  const previousTargetRef = useRef<readonly [number, number, number]>(target);
+
+  useLayoutEffect(() => {
+    const distance = heroCameraDistanceForAspect(aspect);
+    const previousTarget = previousTargetRef.current;
+    const fromTarget = initializedRef.current
+      ? [
+          camera.position.x - previousTarget[0],
+          camera.position.y - previousTarget[1],
+          camera.position.z - previousTarget[2],
+        ]
+      : HERO_CAMERA_DIRECTION;
+    const length = Math.hypot(fromTarget[0], fromTarget[1], fromTarget[2]) || 1;
+    camera.position.set(
+      (fromTarget[0] / length) * distance + target[0],
+      (fromTarget[1] / length) * distance + target[1],
+      (fromTarget[2] / length) * distance + target[2],
+    );
+    camera.lookAt(target[0], target[1], target[2]);
+    camera.updateProjectionMatrix?.();
+    initializedRef.current = true;
+    previousTargetRef.current = target;
+  }, [aspect, camera, target]);
+
+  return (
+    <OrbitControls
+      target={target}
+      enableZoom={false}
+      enablePan={false}
+      autoRotate={autoRotate}
+      autoRotateSpeed={0.35}
+      enableDamping
+      dampingFactor={0.08}
+      onStart={onDragStart}
+      onEnd={onDragEnd}
+    />
+  );
+}
+
 function Scene({
   grid,
   autoRotate,
@@ -706,6 +837,7 @@ function Scene({
   showMark,
   onDragStart,
   onDragEnd,
+  onFirstFrame,
 }: {
   grid: HeroGrid;
   autoRotate: boolean;
@@ -717,7 +849,15 @@ function Scene({
   revealRef: RefObject<number>;
   onDragStart: () => void;
   onDragEnd: () => void;
+  onFirstFrame: () => void;
 }) {
+  const firstFrameRef = useRef(false);
+  useFrame(() => {
+    if (!firstFrameRef.current) {
+      firstFrameRef.current = true;
+      onFirstFrame();
+    }
+  }, -2);
   return (
     <>
       {/* Ambiente procedural: `Lightformer` como filhos são gerados na GPU em
@@ -768,22 +908,7 @@ function Scene({
         />
       </FieldGroup>
 
-      <OrbitControls
-        /* Sem zoom, em estado nenhum: a roda é da PÁGINA. O padrão do
-           `OrbitControls` é `enableZoom: true`, e com ele o controle chama
-           `preventDefault` no `wheel` sobre o canvas — que cobre a área
-           inteira do herói. O resultado seria uma rota inicial de onde não se
-           rola para lugar nenhum. Também não há `preventDefault` nosso em
-           lugar algum: a roda nunca é interceptada. */
-        enableZoom={false}
-        enablePan={false}
-        autoRotate={autoRotate}
-        autoRotateSpeed={0.35}
-        enableDamping
-        dampingFactor={0.08}
-        onStart={onDragStart}
-        onEnd={onDragEnd}
-      />
+      <ResponsiveHeroControls autoRotate={autoRotate} onDragStart={onDragStart} onDragEnd={onDragEnd} />
     </>
   );
 }
@@ -814,7 +939,7 @@ function EnterButton() {
         paddingInline: "var(--space-6)",
       }}
     >
-      Entrar na plataforma
+      Enter the platform
     </Link>
   );
 }
@@ -879,7 +1004,7 @@ const TITLE_STYLE = {
  * para todos e é verificável: a malha é real. A procedência específica de cada
  * campo continua na atribuição, que já vem do JSON.
  */
-const EYEBROW = "Reservatório · malha real";
+const EYEBROW = "Reservoir · real grid";
 
 const LEAD_STYLE = {
   fontSize: "var(--text-md)",
@@ -905,9 +1030,9 @@ function NoWebGLFallback({ grid }: { grid: HeroGrid }) {
           className="block max-w-[52ch]"
           style={LEAD_STYLE}
         >
-          Esta máquina não expôs um contexto WebGL, então a cena 3D não pôde ser
-          desenhada. Os números do reservatório continuam aqui, e a plataforma
-          continua acessível.
+          This device did not provide a WebGL context, so the 3D scene cannot be
+          shown. The reservoir readouts remain available and you can still enter
+          the platform.
         </HudText>
       </div>
       <Readouts grid={grid} />
@@ -938,6 +1063,9 @@ export interface ReservoirHeroProps {
 export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   const reducedMotion = usePrefersReducedMotion();
   const webglSupported = useWebGLSupport();
+  const [sceneReady, setSceneReady] = useState(false);
+  const [showColdFallback, setShowColdFallback] = useState(true);
+  const [fadeColdFallback, setFadeColdFallback] = useState(false);
   const [autoRotate, setAutoRotate] = useState(true);
   const resumeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -994,6 +1122,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   const { phase, skipToEnd } = useOvertureChoreography({
     reducedMotion,
     skip: skipOverture,
+    ready: webglSupported === false || sceneReady,
   });
   const campoEmCena = reached(phase, "emerge");
   const finalizado = reached(phase, "done");
@@ -1035,6 +1164,11 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
     }, AUTOROTATE_RESUME_MS);
   }, [clearResume, reducedMotion]);
 
+  const handleFirstSceneFrame = useCallback(() => {
+    setFadeColdFallback(true);
+    window.setTimeout(() => setShowColdFallback(false), 220);
+  }, []);
+
   useEffect(() => clearResume, [clearResume]);
 
   // `prefers-reduced-motion`: malha parada. O realce sob o cursor continua,
@@ -1064,6 +1198,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             camera={{ position: HERO_CAMERA_POSITION, fov: HERO_CAMERA_FOV }}
             dpr={[1, 2]}
             gl={{ antialias: true, alpha: true }}
+            onCreated={() => setSceneReady(true)}
           >
             <Scene
               grid={field.grid}
@@ -1075,8 +1210,17 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
               progressRef={progressRef}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
+              onFirstFrame={handleFirstSceneFrame}
             />
           </Canvas>
+        ) : null}
+        {showColdFallback && webglSupported !== false ? (
+          <div className={cn("pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200", fadeColdFallback ? "opacity-0" : "opacity-100")} aria-hidden="true">
+            {/* This lightweight three-layer SVG paints during the WebGL probe.
+                Do not use the projected rotating solid here: constructing its
+                cap mesh before first paint reintroduced the black cold frame. */}
+            <Mark size={190} />
+          </div>
         ) : null}
       </div>
 
@@ -1098,22 +1242,9 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             // reduzido as sobreposições entram opacas desde o primeiro pixel,
             // e não depois que a hidratação descobre a preferência.
             "motion-reduce:transition-none motion-reduce:opacity-100",
-            /* `visibility` no lugar de `inert` + `aria-hidden` (C4).
-             *
-             * Os dois faziam o serviço certo — tirar o CTA e a seta do tab
-             * order e da árvore de acessibilidade enquanto a coreografia corre
-             * — mas `inert` é atributo, sai do SERVIDOR e vale até hidratar, e
-             * atributo nenhum obedece media query. Com `prefers-reduced-motion`
-             * o CTA entrava OPACO pelo `motion-reduce:opacity-100` e mesmo
-             * assim não recebia clique nem foco até o JavaScript assumir.
-             *
-             * `visibility: hidden` faz as três coisas (tira do tab order, tira
-             * da árvore de acessibilidade, bloqueia o ponteiro) e é a única das
-             * duas ferramentas que uma media query alcança — que é o ponto
-             * todo, porque `matchMedia` não existe no servidor. */
-            finalizado ? "visible" : "invisible motion-reduce:visible",
-            finalizado ? "opacity-100" : "opacity-0",
+            finalizado ? "visible opacity-100" : "invisible opacity-0 motion-reduce:visible",
           )}
+          /* CSS visibility keeps controls accessible in reduced motion before hydration. */
           style={{ padding: "var(--space-8)" }}
         >
           <header className="max-w-[46ch]">
@@ -1122,10 +1253,15 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
               {field.grid.name}
             </HudText>
             <HudText as="p" tone="secondary" className="block" style={LEAD_STYLE}>
-              Malha real do campo, com a silhueta recortada pela própria máscara
-              de células ativas. A cor é a profundidade do topo em Turbo; a luz
-              corre pelas facetas por onde o cursor passa.
+              A real reservoir grid, shaped by its active-cell mask. Color maps
+              top depth with Turbo; the surface facets respond to the cursor.
             </HudText>
+            <p className="mt-4 text-[length:var(--text-sm)] leading-relaxed text-secondary">
+              By Luís Gustavo Picolo
+              <span className="mt-1 block max-w-[42ch] font-mono text-[length:var(--text-xs)] text-tertiary">
+                MBA project · Software Engineering and Data Science &amp; Analytics · USP/ESALQ
+              </span>
+            </p>
 
             <div
               className="flex flex-wrap items-center gap-4"
@@ -1133,7 +1269,10 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             >
               <EnterButton />
               <MicroLabel className="text-disabled">
-                passe o mouse sobre o reservatório · arraste para girar
+                move over the reservoir · drag to rotate
+              </MicroLabel>
+              <MicroLabel className="text-tertiary">
+                vertical scale ×{HERO_VOLVE_MESH_OPTIONS.zExaggeration} · visual only
               </MicroLabel>
             </div>
           </header>

@@ -90,7 +90,7 @@ export function TopBar({ simulationName, status, detail }: TopBarProps) {
             e.currentTarget.style.color = 'var(--text-link)';
           }}
         >
-          Simulações
+          Simulations
         </Link>
 
         <ChevronRight />
