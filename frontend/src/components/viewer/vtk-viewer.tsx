@@ -29,7 +29,7 @@ interface VtkViewerProps {
   onMeshDataLoaded?: (data: MeshData) => void;
 }
 
-interface MeshData {
+export interface MeshData {
   vertices: number[];
   cells: number[];
   /** Flat vertex-index pairs [a0,b0, a1,b1, ...] for the element-edge wireframe. */
@@ -41,7 +41,7 @@ interface MeshData {
 }
 
 /** Axis-aligned bounding box of the mesh (world units). */
-interface Bounds {
+export interface Bounds {
   center: [number, number, number];
   size: [number, number, number];
   min: [number, number, number];
@@ -665,6 +665,86 @@ function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }
   return null;
 }
 
+/** Props de `VtkScene` — exatamente os valores que os filhos do antigo
+ *  `<Canvas>` já consumiam; nenhum tipo novo, nenhuma prop nova. */
+export interface VtkSceneProps {
+  meshData: MeshData;
+  activeField: string;
+  currentStepIndex: number;
+  showWireframe: boolean;
+  showXray: boolean;
+  clippingPlanes: THREE.Plane[] | null;
+  zScale: number;
+  scaledBounds: Bounds | null;
+  fitKey: number;
+}
+
+/**
+ * Conteúdo da cena 3D — luzes, malha, overlay de condições de contorno, rig de
+ * câmera, controles de órbita, grade de referência e gizmo de eixos.
+ *
+ * Extraído do `<Canvas>` de `VtkViewer` (Task 7 da Sala de Controle) para que o
+ * `FieldStage` possa montá-lo dentro do seu próprio `<Canvas>` persistente.
+ * Decomposição pura: cada filho, cada prop e cada efeito permanecem
+ * exatamente como estavam — a LUT Turbo, os planos de corte, o exagero em Z
+ * e o gizmo de eixos não mudam de comportamento.
+ */
+export function VtkScene({
+  meshData,
+  activeField,
+  currentStepIndex,
+  showWireframe,
+  showXray,
+  clippingPlanes,
+  zScale,
+  scaledBounds,
+  fitKey,
+}: VtkSceneProps) {
+  return (
+    <>
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[5, 5, 5]} intensity={1} />
+      <directionalLight position={[-3, -3, 2]} intensity={0.3} />
+      {/* Z exaggeration applies to the whole scene (mesh + BC overlay) —
+          visualization only; field values and physics are untouched. */}
+      <group scale={[1, 1, zScale]}>
+        <SimulationMesh
+          meshData={meshData}
+          activeField={activeField}
+          currentStepIndex={currentStepIndex}
+          showWireframe={showWireframe}
+          showXray={showXray}
+          clippingPlanes={clippingPlanes}
+        />
+        <BoundaryConditionOverlay meshData={meshData} />
+      </group>
+      <CameraRig bounds={scaledBounds} fitKey={fitKey} />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
+      {scaledBounds && (
+        <gridHelper
+          args={[
+            Math.max(scaledBounds.size[0], scaledBounds.size[1], 1e-3) * 2.5,
+            12,
+            "#15151f",
+            "#1a1a28",
+          ]}
+          position={[scaledBounds.center[0], scaledBounds.center[1], scaledBounds.min[2]]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+      )}
+      {/* Orientation triad (replaces the raw axesHelper): clicking a face
+          snaps the camera to that orthographic view. Colours match the
+          HTML AxisLabel triad (X red, Y green, Z blue). */}
+      <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
+        <GizmoViewport
+          axisColors={[AXIS_TRIAD[0], AXIS_TRIAD[1], AXIS_TRIAD[2]]}
+          labelColor={AXIS_LABEL_COLOR}
+        />
+      </GizmoHelper>
+    </>
+  );
+}
+
 export function VtkViewer({
   simulationId,
   activeField: externalField,
@@ -941,45 +1021,17 @@ export function VtkViewer({
             canvasRef.current = gl.domElement;
           }}
         >
-          <ambientLight intensity={0.5} />
-          <directionalLight position={[5, 5, 5]} intensity={1} />
-          <directionalLight position={[-3, -3, 2]} intensity={0.3} />
-          {/* Z exaggeration applies to the whole scene (mesh + BC overlay) —
-              visualization only; field values and physics are untouched. */}
-          <group scale={[1, 1, zScale]}>
-            <SimulationMesh
-              meshData={meshData}
-              activeField={activeField}
-              currentStepIndex={currentStepIndex}
-              showWireframe={showWireframe}
-              showXray={showXray}
-              clippingPlanes={clippingPlanes}
-            />
-            <BoundaryConditionOverlay meshData={meshData} />
-          </group>
-          <CameraRig bounds={scaledBounds} fitKey={fitKey} />
-          <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
-          {scaledBounds && (
-            <gridHelper
-              args={[
-                Math.max(scaledBounds.size[0], scaledBounds.size[1], 1e-3) * 2.5,
-                12,
-                "#15151f",
-                "#1a1a28",
-              ]}
-              position={[scaledBounds.center[0], scaledBounds.center[1], scaledBounds.min[2]]}
-              rotation={[Math.PI / 2, 0, 0]}
-            />
-          )}
-          {/* Orientation triad (replaces the raw axesHelper): clicking a face
-              snaps the camera to that orthographic view. Colours match the
-              HTML AxisLabel triad (X red, Y green, Z blue). */}
-          <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
-            <GizmoViewport
-              axisColors={[AXIS_TRIAD[0], AXIS_TRIAD[1], AXIS_TRIAD[2]]}
-              labelColor={AXIS_LABEL_COLOR}
-            />
-          </GizmoHelper>
+          <VtkScene
+            meshData={meshData}
+            activeField={activeField}
+            currentStepIndex={currentStepIndex}
+            showWireframe={showWireframe}
+            showXray={showXray}
+            clippingPlanes={clippingPlanes}
+            zScale={zScale}
+            scaledBounds={scaledBounds}
+            fitKey={fitKey}
+          />
         </Canvas>
       )}
 
