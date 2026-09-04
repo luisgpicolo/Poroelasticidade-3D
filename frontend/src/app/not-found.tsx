@@ -25,7 +25,8 @@ export default function NotFound() {
       </p>
       <Link
         href="/dashboard"
-        className="mt-2 inline-flex min-h-[44px] items-center rounded-md bg-accent px-4 text-[length:var(--text-base)] font-semibold text-base transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        data-liquid=""
+        className="mt-2 inline-flex min-h-[44px] items-center rounded-md bg-accent px-4 text-[length:var(--text-base)] font-semibold text-base hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         Voltar ao painel
       </Link>

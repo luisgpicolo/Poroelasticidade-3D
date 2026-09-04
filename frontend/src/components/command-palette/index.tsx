@@ -636,6 +636,7 @@ function ResultItem({
   return (
     <button
       data-selected={isSelected}
+      data-liquid=""
       onClick={onSelect}
       onMouseEnter={onHover}
       style={{
@@ -650,7 +651,13 @@ function ResultItem({
         background: isSelected ? 'var(--bg-active)' : 'transparent',
         color: 'var(--text-primary)',
         cursor: 'pointer',
-        transition: 'background 150ms, border-color 150ms',
+        // `translate`, nao `transform`: e a propriedade em que o material
+        // (globals.css §9) escreve a elasticidade. Este estilo inline vence a
+        // assinatura de movimento do material, entao a propriedade tem de ser
+        // reconduzida aqui — unico lugar do app, e a causa e o estilo inline
+        // herdado deste componente.
+        transition:
+          'background 150ms, border-color 150ms, translate var(--duration-fast) var(--ease-out-instrument)',
         fontFamily: 'var(--font-sans)',
         textAlign: 'left',
       }}

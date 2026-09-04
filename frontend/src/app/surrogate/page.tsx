@@ -777,8 +777,9 @@ export default function SurrogatePage() {
                         <button
                           key={t}
                           onClick={() => setActiveTarget(t)}
+                          data-liquid=""
                           className={cn(
-                            "rounded border px-2.5 py-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
+                            "rounded border px-2.5 py-1 text-[11px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
                             activeTarget === t
                               ? "border-accent bg-accent-subtle font-semibold text-accent"
                               : "border-subtle bg-transparent font-normal text-tertiary hover:text-secondary"

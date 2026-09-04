@@ -130,6 +130,7 @@ export function RecentSimulations() {
               key={sim.id}
               href={`/simulations/${sim.id}`}
               role="listitem"
+              data-liquid=""
               aria-label={`${sim.name}, ${capitalize(sim.geometry_type)}, status ${sim.status}, ${relativeTime(sim.created_at)}`}
               className={cn(
                 "focus-ring flex items-center border-t border-subtle px-5 py-2.5 no-underline",

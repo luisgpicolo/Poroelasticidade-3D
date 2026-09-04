@@ -11,6 +11,7 @@ import { TimeRail } from "./time-rail";
 import { ModeSurface } from "./mode-surface";
 import { HudLayer } from "./hud-layer";
 import { MicroLabel } from "@/components/ui/hud";
+import { LiquidPointer } from "@/components/ui/liquid-glass";
 
 /**
  * Fallback do palco: honesto e contido.
@@ -46,6 +47,7 @@ function StageFallback({ error, reset }: { error: Error; reset: () => void }) {
         <button
           type="button"
           onClick={reset}
+          data-liquid=""
           className="min-h-[44px] cursor-pointer rounded-sm bg-accent px-4 font-semibold text-[color:var(--bg-base)]"
         >
           Tentar desenhar de novo
@@ -70,6 +72,12 @@ export function ControlRoom({ children }: { children: ReactNode }) {
 
   return (
     <CommandPalette>
+      {/* Rastreador do material Liquid Glass (globals.css §9): um ouvinte
+       * delegado que alimenta as duas variáveis de posição do realce
+       * especular. Mora aqui porque o `ControlRoom` nunca desmonta — assim a
+       * assinatura é feita uma vez pela vida da aba, e todo alvo `data-liquid`
+       * de qualquer rota já nasce ligado, sem prop nem fio para lembrar. */}
+      <LiquidPointer />
       <div className="relative h-screen w-screen overflow-hidden bg-base">
         {/* Fronteira própria do palco (spec §4.1): falha de malha degrada o
          * palco, nunca o app inteiro. */}

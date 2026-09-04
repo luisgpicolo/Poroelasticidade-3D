@@ -139,6 +139,20 @@
   --duration-entrance: 320ms;
   --stagger-step: 30ms;
 
+  /* ── Liquid Glass — o material único de tudo que é clicável (§9) ──
+        `--liquid-x/--liquid-y` são as DUAS únicas variáveis alimentadas por
+        JS (ver `components/ui/liquid-glass.tsx`): posição do ponteiro dentro
+        do elemento, em porcentagem da própria caixa. O estado (sob o mouse?
+        pressionado? focado?) continua 100% em CSS. Centro é o repouso — e é
+        o que vale para foco de teclado e para movimento reduzido. */
+  --liquid-x: 50%;
+  --liquid-y: 50%;
+  --liquid-spec: rgba(255, 255, 255, 0.15);
+  --liquid-edge: rgba(255, 255, 255, 0.10);
+  --liquid-tint: rgba(45, 212, 191, 0.055);
+  --liquid-halo-target: 64px;
+  --liquid-halo-surface: 180px;
+
   /* ── Materialidade AMOLED (elevação = borda + luz interna, nunca cinza) ── */
   --surface-inset-light: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   --glow-warm: rgba(251, 191, 36, 0.22);
@@ -472,24 +486,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Card interativo — hover: borda strong + luz interna + leve elevação;
-   active retorna ao plano. */
-.card-interactive {
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-
-.card-interactive:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-md), var(--surface-inset-light);
-  transform: translateY(-1px);
-}
-
-.card-interactive:active {
-  transform: translateY(0);
-}
+/* `.card-interactive` foi removida: era um segundo material de hover para
+   cartão (borda + sombra + elevação) convivendo com o vidro, e dois materiais
+   é exatamente o que o Liquid Glass (§9) existe para acabar. Seu único
+   consumidor era `ui/card.tsx`, que hoje declara `data-liquid="surface"`. */
 
 /* Aquisição de sinal — o gráfico "plota" da esquerda para a direita na
    primeira montagem. */
@@ -504,8 +504,14 @@ body {
   }
 }
 
-/* Vidro — tudo que flutua sobre o campo. */
-.glass {
+/* Vidro — tudo que flutua sobre o campo.
+   `[data-liquid="surface"]` é o mesmo chão de vidro, escrito como camada FORTE
+   do material único (§9): quem declara a camada forte não precisa lembrar de
+   também escrever `.glass`. Fora de camada de propósito, exatamente como
+   `.glass` sempre esteve — ver a nota do `CONTROL_CLASS` em `mode-surface.tsx`:
+   isto vence utilitários `bg-*`/`shadow-*` do Tailwind na cascata. */
+.glass,
+[data-liquid="surface"] {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -547,5 +553,238 @@ body {
   ::view-transition-new(stage) {
     animation: none;
     mix-blend-mode: normal;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   9. Liquid Glass — o material único de tudo que é clicável
+   ═══════════════════════════════════════════════════════════════════════════
+
+   UM material, duas camadas. Não são efeitos por componente: qualquer alvo
+   clicável da plataforma ganha a mesma leitura de vidro escrevendo um único
+   atributo, e é isso que faz a interface parecer desenhada de uma vez.
+
+     <button data-liquid>            → camada LEVE  (alvos pequenos)
+     <div    data-liquid="surface">  → camada FORTE (superfícies clicáveis)
+
+   O que compõe o material, nesta ordem de pintura:
+
+   1. Chão de vidro — só na camada forte: fundo translúcido + `backdrop-filter`,
+      que REFRATA o campo 3D permanente por trás (é o mesmo chão de `.glass`,
+      declarado junto com ele acima). A camada leve **não tem `backdrop-filter`
+      próprio** — ver a nota de custo no fim desta seção.
+   2. Borda com luz (`::before`) — linha clara no topo caindo para nada, mais
+      um véu teal: vidro pegando luz. Geometria estática; só a OPACIDADE anima.
+   3. Realce especular (`::after`) — o brilho que segue o ponteiro. Move-se por
+      `transform: translate3d()` e entra/sai por `opacity`. Nunca por
+      `background-position`, `box-shadow`, `filter`, `width` ou `height`.
+   4. Elasticidade — cede ao toque: sobe 1px sob o mouse, afunda ao pressionar.
+
+   ── Por que existe JS aqui, e por que isto NÃO viola o DESIGN.md §6.2 ──
+
+   A regra é "hover/focus em CSS, nunca `onMouseEnter` para estilo". Ela existe
+   para impedir que a ALTERNÂNCIA DE ESTADO viva em JS — e continua valendo
+   inteira: quem decide se há realce, quanto ele acende e se o elemento sobe é
+   `:hover`, `:active` e `:focus-visible`, em CSS puro. O que o CSS não tem é a
+   COORDENADA do ponteiro, e é só isso que o JS entrega: duas variáveis de
+   posição (`--liquid-x`, `--liquid-y`) escritas por um único ouvinte delegado
+   (`components/ui/liquid-glass.tsx`). Sem hover em JS, sem classe alternada,
+   sem `onMouseEnter` — o `onMouseEnter` do `npm run debt` não sobe um único
+   ponto por causa deste material (segue nos 13 herdados).
+
+   Com o ponteiro parado, com foco de teclado ou com movimento reduzido, as
+   variáveis ficam no repouso (50%/50%) e o realce nasce centrado: o material
+   continua existindo — vidro, borda, luz — sem perseguir cursor nenhum.
+
+   ── Duas notas de implementação que já custariam depuração ──
+
+   · `overflow: hidden` é o que mantém o realce dentro da silhueta do alvo.
+     Consequência: quem precisa transbordar (menu, tooltip, popover) tem de
+     ser portalizado — o Radix já é. Anel de foco não é afetado: `outline` e
+     `box-shadow` pintam FORA da caixa e não são recortados pelo próprio
+     `overflow` do elemento.
+   · Os pseudo-elementos ficam em `z-index: -1` com `isolation: isolate` no
+     hospedeiro: assim eles pintam ACIMA do fundo do próprio elemento e ABAIXO
+     do conteúdo — o realce lambe o vidro, nunca o texto nem o ícone.
+
+   ── Onde a linha de aplicação foi traçada, e por quê ──
+
+   `backdrop-filter` é caro e este app tem um `<canvas>` WebGL desenhando atrás
+   de tudo. Por isso a camada leve não abre um desfoque próprio: ela é só
+   borda, véu e realce — geometria estática e duas camadas compostas, sem
+   releitura do que está atrás. Espalhar `backdrop-filter` por cada ícone da
+   espinha e cada botão de barra multiplicaria o número de regiões que o
+   compositor precisa reamostrar a cada quadro, e o campo 3D paga a conta. A
+   camada forte fica reservada a superfícies — poucas, grandes e estáveis. */
+
+@layer components {
+  /* ── Base: vale para as duas camadas ── */
+  [data-liquid] {
+    /* Repouso das coordenadas. Redeclarado aqui (e não só no `:root`) de
+       propósito: sem isto, um alvo aninhado herdaria a posição do ponteiro
+       medida na CAIXA DO PAI — porcentagem certa, caixa errada. */
+    --liquid-x: 50%;
+    --liquid-y: 50%;
+    --liquid-halo: var(--liquid-halo-target);
+
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  [data-liquid="surface"] {
+    --liquid-halo: var(--liquid-halo-surface);
+  }
+
+  /* ── Camada 2: borda com luz ── */
+  [data-liquid]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(180deg, var(--liquid-edge) 0, rgba(255, 255, 255, 0) 42%),
+      linear-gradient(180deg, var(--liquid-tint) 0, rgba(45, 212, 191, 0) 100%);
+    opacity: 0.45;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  /* ── Camada 3: realce especular que segue o ponteiro ──
+     A caixa do pseudo tem exatamente o tamanho do hospedeiro, então a
+     porcentagem de `--liquid-x` (medida na caixa do hospedeiro) e a
+     porcentagem do `translate` (medida na caixa do pseudo) resolvem contra a
+     MESMA largura — é isso que faz o centro do brilho cair sob o cursor sem
+     nenhuma conta em pixels, e sobreviver a redimensionamento sem recalcular
+     nada. */
+  [data-liquid]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      circle var(--liquid-halo) at 50% 50%,
+      var(--liquid-spec) 0%,
+      var(--accent-glow) 38%,
+      rgba(45, 212, 191, 0) 72%
+    );
+    opacity: 0;
+    transform: translate3d(
+      calc(var(--liquid-x) - 50%),
+      calc(var(--liquid-y) - 50%),
+      0
+    );
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  /* ── Estados: CSS puro, sempre ── */
+  [data-liquid]:hover::before,
+  [data-liquid]:focus-visible::before {
+    opacity: 1;
+  }
+
+  [data-liquid]:hover::after {
+    opacity: 1;
+    /* Promove a camada só enquanto ela se move: `will-change` permanente em
+       todo alvo clicável seria uma camada de composição por ícone, com o
+       quadro inteiro pagando por um brilho que quase nunca está aceso. */
+    will-change: transform;
+  }
+
+  [data-liquid]:focus-visible::after {
+    opacity: 0.7;
+  }
+
+  [data-liquid]:active::after {
+    opacity: 0.55;
+  }
+
+  /* ── Elasticidade ──
+     Pela propriedade `translate`, NÃO por `transform` — e isto foi medido, não
+     escolhido por gosto. Meia dúzia de alvos do app entram com
+     `animate-[slide-up_400ms_ease_both]`; com `fill-mode: both` a animação
+     continua aplicando `transform: translateY(0)` para sempre, e declaração de
+     animação vence declaração de autor na cascata. Escrito em `transform`, o
+     ceder ao toque simplesmente não acontecia nesses alvos — em silêncio, com
+     todos os gates verdes (o `hover:-translate-y-px` que havia nos cartões de
+     módulo da rota `/` já estava morto por esta razão). `translate` é
+     propriedade independente: compõe com o `transform` da animação em vez de
+     disputar com ele.
+
+     `@media (hover: hover)` porque em tela de toque o `:hover` gruda depois do
+     tap e o alvo ficaria levantado para sempre. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-liquid]:hover {
+      translate: 0 -1px;
+    }
+  }
+
+  [data-liquid]:active {
+    translate: 0 1px;
+  }
+
+  /* Desabilitado não é clicável: sem realce, sem elasticidade. */
+  [data-liquid]:disabled,
+  [data-liquid][aria-disabled="true"] {
+    translate: none;
+  }
+
+  [data-liquid]:disabled::before,
+  [data-liquid][aria-disabled="true"]::before,
+  [data-liquid]:disabled::after,
+  [data-liquid][aria-disabled="true"]::after {
+    opacity: 0;
+  }
+}
+
+/* Assinatura de movimento do material — FORA de camada de propósito: um
+   utilitário `transition-colors` solto num componente cortaria o `transform`
+   da lista e a elasticidade sumiria justo naquele alvo, que é o oposto de
+   "mesmo padrão em toda a plataforma". Aqui o material dita duração e curva
+   para todos, e nenhum componente diverge por acidente. */
+[data-liquid] {
+  transition-property: translate, transform, opacity, background-color,
+    border-color, box-shadow, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-instrument);
+}
+
+/* Anel de foco de DESCENDENTE nunca pode ser comido pelo recorte do material.
+
+   Medido na rota `/simulations`, nove ocorrências: o botão de excluir tem 36px
+   de altura dentro de uma linha de 44px — 4px de folga contra os exatos 4px
+   que o anel global ocupa para fora (2px de traço + 2px de `outline-offset`).
+   Com o `overflow: hidden` que o §9 impõe, o anel saía cortado em cima e
+   embaixo. É regressão de acessibilidade silenciosa: `tsc`, `eslint` e os
+   testes olham `className`, nenhum deles olha estilo computado.
+
+   Virar o anel para DENTRO resolve a classe inteira do problema, não os nove
+   casos de hoje: dentro da caixa não existe folga para faltar, e a próxima
+   pessoa que marcar `data-liquid` num contêiner não precisa medir nada.
+
+   O anel do PRÓPRIO hospedeiro continua para fora, e de propósito: `outline` e
+   `box-shadow` pintam fora da caixa e não são recortados pelo `overflow` do
+   próprio elemento — só o de descendente é que corre risco. Daí o combinador
+   de descendente, e não `:focus-visible` solto. */
+[data-liquid] :focus-visible {
+  outline-offset: -2px;
+}
+
+/* Movimento reduzido: o material CONTINUA (vidro, borda, véu, realce
+   centrado) — só para de perseguir o cursor e de ceder ao toque. Fora de
+   camada para que nenhum utilitário `hover:` reintroduza deslocamento. */
+@media (prefers-reduced-motion: reduce) {
+  [data-liquid]:hover,
+  [data-liquid]:active {
+    translate: none;
+  }
+
+  [data-liquid]::after {
+    transform: none;
   }
 }

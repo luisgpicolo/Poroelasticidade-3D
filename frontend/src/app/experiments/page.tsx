@@ -452,7 +452,8 @@ export default function ExperimentsPage() {
                       type="button"
                       onClick={() => handleSort(key)}
                       aria-label={`Ordenar por ${label}`}
-                      className="flex h-9 w-full items-center gap-1 whitespace-nowrap px-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary outline-none transition-colors hover:text-primary focus-visible:text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
+                      data-liquid=""
+                      className="flex h-9 w-full items-center gap-1 whitespace-nowrap px-3.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary outline-none hover:text-primary focus-visible:text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--accent-glow)]"
                     >
                       {label}
                       {sortKey === key ? (
@@ -503,7 +504,8 @@ export default function ExperimentsPage() {
                           }}
                           aria-pressed={isSelected}
                           aria-label={isSelected ? `Remover ${exp.name} da seleção` : `Adicionar ${exp.name} à seleção`}
-                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
+                          data-liquid=""
+                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none hover:bg-hover focus-visible:bg-hover"
                         >
                           {isSelected ? (
                             <CheckSquare size={16} className="text-accent" />
@@ -564,7 +566,8 @@ export default function ExperimentsPage() {
                           }}
                           aria-expanded={isExpanded}
                           aria-label={isExpanded ? `Recolher detalhes de ${exp.name}` : `Expandir detalhes de ${exp.name}`}
-                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
+                          data-liquid=""
+                          className="flex h-9 w-9 items-center justify-center rounded-md text-tertiary outline-none hover:bg-hover focus-visible:bg-hover"
                         >
                           {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                         </button>

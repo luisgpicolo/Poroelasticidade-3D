@@ -20,12 +20,14 @@ const ViewerToggle = forwardRef<HTMLButtonElement, ViewerToggleProps>(
       <button
         ref={ref}
         aria-pressed={showLed ? active : undefined}
+        // Camada leve do material único (globals.css §9). Alvo pequeno: sem
+        // desfoque próprio, só borda com luz, véu e realce sob o ponteiro.
+        data-liquid=""
         className={cn(
           "group inline-flex h-[26px] select-none items-center gap-[6px] whitespace-nowrap",
           "px-[10px] font-mono text-[10px] uppercase tracking-[0.06em]",
           "border-0 bg-transparent cursor-pointer",
           "text-[color:var(--text-tertiary,#8a8aa3)]",
-          "transition-[color,background-color] duration-[var(--duration-fast,140ms)] ease-[var(--ease-standard,cubic-bezier(0.4,0,0.2,1))]",
           "hover:text-[color:var(--text-secondary,#b0b0c0)] hover:bg-[var(--bg-hover,#0f0f13)]",
           "focus-visible:outline-none focus-visible:text-[color:var(--text-primary,#f0f0f2)]",
           "focus-visible:shadow-[inset_0_0_0_1px_var(--accent-glow,rgba(45,212,191,0.22))]",

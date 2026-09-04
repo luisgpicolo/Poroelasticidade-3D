@@ -207,8 +207,9 @@ function FlowCard({ step, index, expanded, onToggle }: {
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
+        data-liquid=""
         className={cn(
-          "flex h-[72px] w-[72px] cursor-pointer items-center justify-center rounded-xl bg-surface transition-all",
+          "flex h-[72px] w-[72px] cursor-pointer items-center justify-center rounded-xl bg-surface",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]",
           expanded
             ? "border-2 border-[color:var(--card-accent)] shadow-[var(--shadow-glow)]"
@@ -468,6 +469,7 @@ export default function GuidePage() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/solver"
+                data-liquid=""
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent px-5 text-[length:var(--text-md)] font-medium text-[color:var(--bg-base)] transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
               >
                 <Play size={16} />
@@ -475,6 +477,7 @@ export default function GuidePage() {
               </Link>
               <Link
                 href="/dashboard"
+                data-liquid=""
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-default px-5 text-[length:var(--text-md)] font-medium text-secondary transition-colors hover:border-strong hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
               >
                 <Database size={16} />
@@ -580,8 +583,9 @@ export default function GuidePage() {
             type="button"
             onClick={() => setArchExpanded(!archExpanded)}
             aria-expanded={archExpanded}
+            data-liquid=""
             className={cn(
-              "flex w-full cursor-pointer items-center justify-between border border-subtle bg-surface px-5 py-4 text-primary transition-colors",
+              "flex w-full cursor-pointer items-center justify-between border border-subtle bg-surface px-5 py-4 text-primary",
               "hover:border-default focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]",
               archExpanded ? "rounded-t-lg" : "rounded-lg",
             )}
@@ -707,7 +711,8 @@ export default function GuidePage() {
                 <Link
                   key={mod.title}
                   href={mod.href}
-                  className="block animate-[slide-up_400ms_ease_both] rounded-lg border border-subtle bg-surface p-5 no-underline transition-all hover:-translate-y-px hover:border-default hover:shadow-[var(--shadow-md)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]"
+                  data-liquid=""
+                  className="block animate-[slide-up_400ms_ease_both] rounded-lg border border-subtle bg-surface p-5 no-underline hover:border-default hover:shadow-[var(--shadow-md)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]"
                   style={{
                     ...accentVars(mod.tagColor, 10),
                     animationDelay: `${300 + i * 60}ms`,

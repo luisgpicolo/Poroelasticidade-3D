@@ -59,11 +59,18 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
+        // Material único da plataforma (globals.css §9): vidro, borda com luz,
+        // realce que segue o ponteiro e elasticidade. A camada LEVE — sem
+        // `backdrop-filter` próprio, que é o que permite marcá-la em cada
+        // alvo pequeno sem cobrar o campo 3D por trás.
+        //
+        // O material também é quem dita duração, curva e o afundar do
+        // `:active`: o `active:translate-y-[1px]` e a lista de `transition-*`
+        // que moravam aqui foram embora de propósito — duplicá-los por
+        // componente é exatamente como um "padrão" vira cinco.
+        data-liquid=""
         className={cn(
           "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] font-medium",
-          "transition-[background-color,border-color,color,box-shadow,transform,opacity]",
-          "duration-[var(--duration-fast,140ms)] ease-[var(--ease-standard,cubic-bezier(0.4,0,0.2,1))]",
-          "active:translate-y-[1px]",
           "focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
           "disabled:pointer-events-none disabled:border-[color:var(--border-subtle)] disabled:bg-[var(--bg-elevated)] disabled:text-[color:var(--text-disabled)] disabled:shadow-none",
           sizeClasses[size],

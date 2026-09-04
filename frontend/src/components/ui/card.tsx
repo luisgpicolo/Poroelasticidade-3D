@@ -22,10 +22,16 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
+        // Cartão clicável carrega a camada FORTE do material (globals.css §9):
+        // é superfície, não alvo pequeno — grande o bastante para o realce ter
+        // curso, poucas em tela, e é onde o `backdrop-filter` refratando o
+        // campo 3D compra alguma coisa. Cartão que não é clicável não recebe
+        // material nenhum: o pedido é sobre "lugares onde se pode clicar".
+        data-liquid={interactive ? "surface" : undefined}
         className={cn(
           "rounded-[var(--radius-lg)] border p-4",
           variantClasses[variant],
-          interactive && "card-interactive cursor-pointer",
+          interactive && "cursor-pointer",
           className
         )}
         {...props}

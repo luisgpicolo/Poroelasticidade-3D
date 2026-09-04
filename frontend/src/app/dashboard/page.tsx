@@ -51,6 +51,7 @@ export default function DashboardPage() {
 
         <Link
           href="/solver"
+          data-liquid=""
           className="focus-ring inline-flex h-11 items-center gap-2 rounded-md bg-accent px-4 text-[length:var(--text-base)] font-medium text-base hover:bg-accent-hover"
         >
           <Plus size={15} strokeWidth={2} />

@@ -163,6 +163,7 @@ export default function SimulationsPage() {
 
         <Link
           href="/simulations/new"
+          data-liquid=""
           className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] no-underline transition-opacity hover:opacity-85 focus-visible:opacity-85"
         >
           <Plus size={15} strokeWidth={2.2} />
@@ -212,8 +213,9 @@ export default function SimulationsPage() {
               onClick={() =>
                 setActiveFilter(f.value as SimulationStatus | "all")
               }
+              data-liquid=""
               className={cn(
-                "relative z-[1] min-h-[36px] rounded-md border-none bg-transparent px-3.5 text-[length:var(--text-base)] font-medium transition-colors",
+                "relative z-[1] min-h-[36px] rounded-md border-none bg-transparent px-3.5 text-[length:var(--text-base)] font-medium",
                 isActive
                   ? "cursor-default text-primary"
                   : "cursor-pointer text-secondary hover:bg-hover",
@@ -392,7 +394,8 @@ export default function SimulationsPage() {
                     <div className="mt-3">
                       <button
                         onClick={() => router.push(`/simulations/${sim.id}`)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-subtle bg-elevated px-4 text-[length:var(--text-base)] font-medium text-primary transition-colors hover:bg-hover"
+                        data-liquid=""
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-subtle bg-elevated px-4 text-[length:var(--text-base)] font-medium text-primary hover:bg-hover"
                       >
                         Abrir Detalhes Completos &rarr;
                       </button>
@@ -401,7 +404,8 @@ export default function SimulationsPage() {
                 }
               >
                 <div
-                  className="group flex h-11 cursor-pointer items-center gap-2 border-b border-subtle px-4 transition-colors hover:bg-hover"
+                  data-liquid=""
+                  className="group flex h-11 cursor-pointer items-center gap-2 border-b border-subtle px-4 hover:bg-hover"
                   style={{ animation: `sim-slide-up 300ms ${idx * 40}ms both` }}
                 >
                   {/* Name */}
@@ -428,6 +432,7 @@ export default function SimulationsPage() {
                   <span className="flex flex-[0.4] justify-end">
                     <button
                       onClick={(e) => handleDelete(e, sim.id)}
+                      data-liquid=""
                       title="Excluir simulação"
                       aria-label={`Excluir simulação ${sim.name}`}
                       className="flex h-9 w-9 items-center justify-center rounded-sm border-none bg-transparent text-tertiary opacity-0 transition-[opacity,color] duration-150 group-hover:!opacity-100 hover:text-error"
@@ -479,12 +484,14 @@ export default function SimulationsPage() {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[36px] rounded-md border border-default bg-transparent px-3.5 text-[length:var(--text-base)] text-secondary transition-colors hover:bg-hover"
+                data-liquid=""
+                className="min-h-[36px] rounded-md border border-default bg-transparent px-3.5 text-[length:var(--text-base)] text-secondary hover:bg-hover"
               >
                 Cancelar
               </button>
               <button
                 onClick={confirmDelete}
+                data-liquid=""
                 className="min-h-[36px] rounded-md border-none bg-error px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] transition-opacity hover:opacity-85"
               >
                 Excluir
