@@ -14,6 +14,10 @@ export default [
     rules: {
       "react/no-unknown-property": "off",
       "@typescript-eslint/no-explicit-any": "warn",
+      "react-hooks/exhaustive-deps": [
+        "warn",
+        { additionalHooks: "^useIsomorphicLayoutEffect$" },
+      ],
     },
   },
   { ignores: ["src/modules/**", ".next/**", "node_modules/**"] },

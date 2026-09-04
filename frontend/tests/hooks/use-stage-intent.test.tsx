@@ -38,13 +38,14 @@ describe("useStageIntent", () => {
       return null;
     }
 
-    const { rerender } = render(<Estavel />);
+    const { rerender, unmount } = render(<Estavel />);
     expect(spy).toHaveBeenCalledTimes(1);
     rerender(<Estavel />);
     rerender(<Estavel />);
     expect(spy).toHaveBeenCalledTimes(1);
 
-    // restaurar a função original
+    // desmontar antes de restaurar para evitar re-render fora de act()
+    unmount();
     useStageStore.setState({ applyIntent: original });
   });
 });
