@@ -161,9 +161,11 @@ describe("debt-report", () => {
     }
   });
 
-  it("conta os dois <Canvas> que existem hoje", () => {
+  it("enxerga pelo menos um <Canvas> na arvore", () => {
     const out = execFileSync("node", [script, "--json"], { encoding: "utf8" });
-    expect(JSON.parse(out).canvasMounts).toBe(2);
+    // Nao congelar o numero: hoje sao 2, e a Task 19 leva a 1. O valor exato
+    // de cada momento vive no ledger e no aceite explicito de cada tarefa.
+    expect(JSON.parse(out).canvasMounts).toBeGreaterThanOrEqual(1);
   });
 });
 ```
@@ -1104,7 +1106,7 @@ conjunto de filhos. Recortar **apenas** o envelope `<Canvas ...>…</Canvas>`:
 1. Exportar o conteúdo interno como `export function VtkScene(props: VtkSceneProps)`,
    mantendo cada filho, cada prop e cada `useEffect` exatamente como estão.
 2. Manter `VtkViewer` exportado como um wrapper fino que renderiza `<VtkScene/>`
-   — até a Task 12 (`/simulations/[id]`) parar de usá-lo — para nenhum consumidor
+   — até a **Task 13** (`/simulations/[id]`) parar de usá-lo — para nenhum consumidor
    quebrar no meio da fase 0.
 3. Preservar as props do `<Canvas>` original (`camera`, `gl`, `dpr`, `shadows`…)
    copiando-as para o `FieldStage`, valor por valor. **Não** "melhorar" nenhuma.
@@ -1277,6 +1279,11 @@ Expected: FAIL — módulo não encontrado.
 
 Requisitos verificáveis, todos derivados do spec §4.4:
 
+- **Papéis obrigatórios** (o teste da tarefa depende deles): a espinha é
+  `<nav aria-label="Modos">`; a barra de comando é `role="search"` com
+  `aria-label="Buscar e navegar"`; o trilho de tempo é `role="slider"` com
+  `aria-label="Passo da simulação"`. O `hud-layer.tsx` marca o bloco de canais
+  com `data-testid="hud-channels"`.
 - `spine.tsx` — `<nav aria-label="Modos" style={{ width: "var(--spine-width)" }}>`,
   fundo transparente, filete `1px solid var(--border-default)` à direita; sete
   itens de modo + engrenagem no rodapé; item ativo com barra teal de 2 px e
