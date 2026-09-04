@@ -190,7 +190,19 @@ pintada ou um número em mono tabular **parecem medição**. Por isso:
 4. **PT-BR com acentuação correta** em toda UI e em todo comentário e mensagem
    de commit. Termos consagrados em inglês são aceitos: solver, surrogate,
    speedup, benchmark, e os nomes de campo Displacement / Pressure / Von Mises.
-5. **Movimento: só `opacity` e `transform`.** Não anime `clip-path`, `height`,
+5. **Movimento: só `opacity` e `transform`.** Uma exceção conhecida e
+   deliberada: `.chart-reveal` (10 usos em 4 rotas) anima `clip-path: inset()`
+   por 500 ms na entrada dos gráficos. Ela **não** foi convertida, e o motivo
+   importa: converter exige trocar 10 call-sites e o efeito é identidade do
+   desenho, então a troca só entra depois de medir que ela custa alguma coisa.
+   A medição não foi feita porque exige um navegador **visível** — painel
+   oculto estrangula o `requestAnimationFrame`, e o número que sai mede o
+   estrangulamento, não a animação. Quem for medir: gravar os deltas de quadro
+   durante o reveal em `/analytics` e `/optimization`, com controle sem
+   animação na mesma sessão. Se p95 e pior caso empatarem com o controle,
+   documentar como exceção definitiva; se destoarem, converter para `opacity`.
+   A regra atrás disso é a mesma que já custou uma rodada aqui: **alterar sem
+   medir é o mesmo erro que otimizar sem medir.** Não anime `clip-path`, `height`,
    `width`, nem atributo SVG bruto — inclusive por biblioteca: o Recharts anima
    `height`/`y` em atributo, então `isAnimationActive={false}` é obrigatório.
    Respeitar `prefers-reduced-motion`.

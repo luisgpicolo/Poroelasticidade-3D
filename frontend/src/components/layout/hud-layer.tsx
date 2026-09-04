@@ -72,10 +72,15 @@ export function HudLayer({ level }: { level: StageHud }) {
         </div>
       ) : null}
 
-      <div className="absolute bottom-4 left-4 flex flex-col gap-1">
-        <MicroLabel>Condições de contorno</MicroLabel>
-        <span className="hud font-mono text-[11px] text-tertiary">—</span>
-      </div>
+      {/* Aqui havia um bloco "Condições de contorno" fixo em travessão. Ele saiu
+          por três motivos que se somam: (1) a store do palco NÃO tem campo de
+          condições de contorno, então ele nunca poderia mostrar dado — um
+          mostrador que finge ser instrumento é o oposto da Restrição 2;
+          (2) as BCs reais já aparecem, com dado, na etiqueta de instrumento
+          (`BoundaryConditionsSummary`) e na árvore da simulação; (3) ele vivia
+          em `bottom-4 left-4`, exatamente onde o `glass-dock` encosta — medido
+          a 1024×800, o `<h2>` do dock caía por cima do texto. Se um dia a
+          store carregar BCs, o lugar é ao lado dos canais, não nesta borda. */}
     </div>
   );
 }
