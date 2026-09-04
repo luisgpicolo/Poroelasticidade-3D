@@ -41,6 +41,14 @@ export interface VolveMeshData {
   /** Profundidade normalizada em `[0, 1]` — 1 float por vértice. */
   depth: Float32Array;
   triangleCount: number;
+  /**
+   * Células da máscara `active` efetivamente emitidas como sólido. É a
+   * contagem da malha que vai para a tela — não o campo `active_fraction` do
+   * JSON, que foi calculado sobre a grade 3D original e diverge desta.
+   */
+  activeCells: number;
+  /** Total de células da máscara `active` (linhas × colunas). */
+  totalCells: number;
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
@@ -56,12 +64,35 @@ export const NORMALIZED_SPAN = 2;
    Construção
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function emptyMesh(): VolveMeshData {
+/**
+ * Conta as células da máscara `active`. É a mesma varredura que decide o que
+ * vira geometria, então a fração mostrada na tela e o sólido desenhado não
+ * podem divergir. Barato o bastante (2300 células em Volve) para o HUD chamar
+ * sem construir a malha inteira.
+ */
+export function countActiveCells(grid: Pick<VolveGrid, "active">): {
+  activeCells: number;
+  totalCells: number;
+} {
+  let activeCells = 0;
+  let totalCells = 0;
+  for (const row of grid.active) {
+    for (const cell of row) {
+      totalCells += 1;
+      if (cell !== 0) activeCells += 1;
+    }
+  }
+  return { activeCells, totalCells };
+}
+
+function emptyMesh(activeCells = 0, totalCells = 0): VolveMeshData {
   return {
     positions: new Float32Array(0),
     barycentric: new Float32Array(0),
     depth: new Float32Array(0),
     triangleCount: 0,
+    activeCells,
+    totalCells,
     bounds: { min: [0, 0, 0], max: [0, 0, 0] },
   };
 }
@@ -85,7 +116,8 @@ export function buildVolveMesh(
 
   const cellRows = grid.active.length;
   const cellCols = cellRows > 0 ? (grid.active[0]?.length ?? 0) : 0;
-  if (cellRows === 0 || cellCols === 0) return emptyMesh();
+  const { activeCells, totalCells } = countActiveCells(grid);
+  if (cellRows === 0 || cellCols === 0) return emptyMesh(activeCells, totalCells);
 
   // Um canto a mais que células em cada direção.
   if (grid.top.length < cellRows + 1 || (grid.top[0]?.length ?? 0) < cellCols + 1) {
@@ -170,7 +202,7 @@ export function buildVolveMesh(
   }
 
   const vertexCount = depthMeters.length;
-  if (vertexCount === 0) return emptyMesh();
+  if (vertexCount === 0) return emptyMesh(activeCells, totalCells);
 
   /* ── Centraliza na origem e normaliza a maior dimensão horizontal ── */
 
@@ -238,6 +270,8 @@ export function buildVolveMesh(
     barycentric,
     depth,
     triangleCount,
+    activeCells,
+    totalCells,
     bounds: {
       min: [(minX - cx) * scale, (minY - cy) * yScale, (minZ - cz) * scale],
       max: [(maxX - cx) * scale, (maxY - cy) * yScale, (maxZ - cz) * scale],

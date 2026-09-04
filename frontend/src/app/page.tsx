@@ -23,7 +23,10 @@ import {
 } from "lucide-react";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { useDeploymentMode } from "@/components/deployment-mode";
-import { ReservoirHero } from "@/components/hero/reservoir-hero";
+import {
+  ReservoirHero,
+  usePrefersReducedMotion,
+} from "@/components/hero/reservoir-hero";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import pkg from "../../package.json";
@@ -468,6 +471,12 @@ export default function GuidePage() {
   // global fica ocioso e transparente por baixo.
   useStageIntent({ specimen: "none", hud: "none", surface: "transparent" });
 
+  // O traço do logo se desenha ao carregar — animação que existia antes desta
+  // rota virar herói e que eu tinha perdido ao mover o conteúdo para baixo da
+  // dobra. Restaurada, agora respeitando `prefers-reduced-motion` (Restrição
+  // 10): com movimento reduzido o hexágono já entra desenhado.
+  const reducedMotion = usePrefersReducedMotion();
+
   return (
     <div
       className="h-full overflow-y-auto"
@@ -505,7 +514,20 @@ export default function GuidePage() {
                 stroke="var(--accent-primary)"
                 strokeWidth="1.5"
                 strokeLinejoin="round"
-              />
+                {...(reducedMotion
+                  ? {}
+                  : { pathLength: 100, strokeDasharray: "100" })}
+              >
+                {reducedMotion ? null : (
+                  <animate
+                    attributeName="stroke-dashoffset"
+                    from="100"
+                    to="0"
+                    dur="600ms"
+                    fill="freeze"
+                  />
+                )}
+              </path>
               <path
                 d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
                 stroke="var(--accent-primary)"

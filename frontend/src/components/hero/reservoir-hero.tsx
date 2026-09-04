@@ -17,7 +17,11 @@ import { Vector3, type Mesh } from "three";
 
 import volve from "@/lib/reservoir-grids/volve.json";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
-import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
+import {
+  buildVolveMesh,
+  countActiveCells,
+  createVolveGeometry,
+} from "./volve-geometry";
 import {
   ACCENT_FALLBACK,
   MAX_RIPPLES,
@@ -46,6 +50,19 @@ function ptBR(value: number, digits: number): string {
   });
 }
 
+/**
+ * Contagem da máscara que de fato vira sólido: 931 de 2300 células, 40,5 %.
+ *
+ * O JSON traz `active_fraction: 0.365`, e por um tempo era esse o número em
+ * tela — literal ao dado, mas mentindo sobre o objeto ao lado dele. Aquele
+ * campo foi calculado sobre a grade 3D original (108×100×63); a máscara 2D
+ * reamostrada que virou geometria tem outra proporção. Como a leitura fica
+ * encostada no reservatório que descreve, ela passa a sair da própria máscara,
+ * e o rótulo diz "células ativas" — não "fração ativa" — para não se confundir
+ * com o campo do JSON. Continua sendo dado derivado, nunca digitado.
+ */
+const MASK = countActiveCells(volve);
+
 const READOUTS = [
   {
     label: "Extensão",
@@ -59,8 +76,8 @@ const READOUTS = [
     unit: "m",
   },
   {
-    label: "Fração ativa",
-    value: ptBR(volve.active_fraction * 100, 1),
+    label: "Células ativas",
+    value: ptBR((MASK.activeCells / MASK.totalCells) * 100, 1),
     unit: "%",
   },
 ] as const;
@@ -69,7 +86,7 @@ const READOUTS = [
    Ambiente
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function usePrefersReducedMotion(): boolean {
+export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
@@ -207,6 +224,10 @@ function Scene({
         intensity={1.3}
         color={ACCENT_FALLBACK}
       />
+      {/* Terceira luz: preenchimento por baixo, herdada de quando não havia
+          ambiente. O Lightformer inferior hoje cobre boa parte desse papel,
+          então ela é candidata a sair — mas removê-la é mudança visual, e nesta
+          rodada não havia como subir servidor para conferir. Fica, declarada. */}
       <directionalLight position={[0, -4, 2]} intensity={0.6} />
 
       <ReservoirMesh rippleEnabled={rippleEnabled} />

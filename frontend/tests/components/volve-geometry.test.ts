@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   NORMALIZED_SPAN,
   buildVolveMesh,
+  countActiveCells,
   type VolveGrid,
 } from "@/components/hero/volve-geometry";
 import volve from "@/lib/reservoir-grids/volve.json";
@@ -175,6 +176,43 @@ describe("buildVolveMesh — contagem exata", () => {
 /* ═══════════════════════════════════════════════════════════════════════════
    Regressão da contagem
    ═══════════════════════════════════════════════════════════════════════════ */
+
+describe("countActiveCells — a fração que vai para a tela", () => {
+  it("conta 931 de 2300 células na máscara real", () => {
+    const { activeCells, totalCells } = countActiveCells(volve);
+    expect(activeCells).toBe(931);
+    expect(totalCells).toBe(46 * 50);
+    expect(totalCells).toBe(2300);
+  });
+
+  it("diverge do campo active_fraction do JSON — e é essa a que exibimos", () => {
+    const { activeCells, totalCells } = countActiveCells(volve);
+    const daMascara = (activeCells / totalCells) * 100;
+
+    // 40,5 % — a proporção do sólido que o usuário vê.
+    expect(daMascara).toBeCloseTo(40.5, 1);
+    // 36,5 % — o campo do JSON, calculado sobre a grade 3D original.
+    expect(volve.active_fraction * 100).toBeCloseTo(36.5, 1);
+    // A divergência é real: mostrar o campo do JSON contradiria o objeto.
+    expect(Math.abs(daMascara - volve.active_fraction * 100)).toBeGreaterThan(3);
+  });
+
+  it("a contagem exposta na malha é a mesma da varredura da máscara", () => {
+    const mesh = buildVolveMesh(volve);
+    const { activeCells, totalCells } = countActiveCells(volve);
+    expect(mesh.activeCells).toBe(activeCells);
+    expect(mesh.totalCells).toBe(totalCells);
+    // E ela é coerente com a geometria: 4 triângulos de topo/base por célula.
+    expect(mesh.triangleCount).toBeGreaterThanOrEqual(mesh.activeCells * 4);
+  });
+
+  it("máscara sem célula ativa conta zero mas mantém o total", () => {
+    const mesh = buildVolveMesh(tinyGrid(0));
+    expect(mesh.activeCells).toBe(0);
+    expect(mesh.totalCells).toBe(1);
+    expect(mesh.triangleCount).toBe(0);
+  });
+});
 
 describe("buildVolveMesh — contagem de Volve", () => {
   it("gera 4416 triângulos: 931 células ativas + 346 quads de parede", () => {
