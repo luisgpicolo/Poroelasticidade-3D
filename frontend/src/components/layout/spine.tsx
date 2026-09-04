@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   BookOpen,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { navigateWithTransition } from "@/lib/view-transition";
 
 /**
  * A espinha: coluna de navegação primária da Sala de Controle (spec §4.4).
@@ -82,6 +83,7 @@ export function Spine() {
 
 function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
   const Icon = mode.icon;
+  const router = useRouter();
 
   return (
     <Tooltip.Root>
@@ -90,6 +92,14 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
           href={mode.href}
           aria-current={active ? "page" : undefined}
           aria-label={mode.label}
+          onClick={(e) => {
+            // Deixa o navegador cuidar de nova aba / nova janela / botão do
+            // meio; só intercepta o clique primário de navegação in-page.
+            if (e.defaultPrevented || e.button !== 0) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            navigateWithTransition(() => router.push(mode.href));
+          }}
           className={cn(
             "relative flex h-11 w-full items-center justify-center no-underline transition-colors duration-150",
             mode.accent

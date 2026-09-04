@@ -528,3 +528,24 @@ body {
     transparent 3px
   );
 }
+
+/* Navegação entre modos via View Transitions (spec §3.4). O palco 3D é o
+   elemento compartilhado entre rotas — não pisca ao trocar de modo; só o
+   cromo ao redor participa do crossfade da raiz. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 220ms;
+    animation-timing-function: var(--ease-out-instrument);
+  }
+
+  [data-testid="field-stage"] {
+    view-transition-name: stage;
+  }
+
+  ::view-transition-old(stage),
+  ::view-transition-new(stage) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+}
