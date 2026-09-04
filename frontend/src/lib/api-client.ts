@@ -5,6 +5,7 @@ import type {
   SimulationUpdate,
 } from "@/types/simulation";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
+import { resolveMesh, type MeshPayload } from "@/lib/mesh-store";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
@@ -25,15 +26,6 @@ interface LsEntry<T> {
   ts: number; // Date.now() when saved
 }
 
-/** Mesh payload shape returned by getSimulationMesh / the mesh API route. */
-interface MeshPayload {
-  vertices: number[];
-  cells: number[];
-  edges?: number[];
-  time_steps: number[];
-  fields: Record<string, number[][]>;
-}
-
 function lsAvailable(): boolean {
   try {
     return typeof window !== "undefined" && !!window.localStorage;
@@ -42,9 +34,20 @@ function lsAvailable(): boolean {
   }
 }
 
-/** Save a simulation to localStorage */
-function lsSaveSimulation(sim: Simulation): void {
-  if (!lsAvailable()) return;
+/**
+ * Grava uma simulação no `localStorage` e DIZ se conseguiu.
+ *
+ * Engolir o erro de cota aqui era o defeito mais grave desta camada: a
+ * gravação falhava, a chamada parecia ter dado certo, e só muito depois — na
+ * tela do visualizador — aparecia o sintoma. Uma falha de gravação silenciosa
+ * é indistinguível de sucesso, e é exatamente disso que nasce "rodei a
+ * simulação e apareceu um cubo".
+ *
+ * O veredito volta como retorno (para quem quiser mostrar na interface) e vai
+ * ao console com a razão. Regra do projeto: nunca silêncio com cara de sucesso.
+ */
+function lsSaveSimulation(sim: Simulation): boolean {
+  if (!lsAvailable()) return false;
   try {
     const entry: LsEntry<Simulation> = { data: sim, ts: Date.now() };
     localStorage.setItem(LS_PREFIX + sim.id, JSON.stringify(entry));
@@ -54,8 +57,13 @@ function lsSaveSimulation(sim: Simulation): void {
       ids.push(sim.id);
       localStorage.setItem(LS_LIST_KEY, JSON.stringify(ids));
     }
-  } catch {
-    // quota exceeded or other — silently ignore
+    return true;
+  } catch (err) {
+    console.warn(
+      `[api-client] Não foi possível guardar a simulação ${sim.id} no navegador ` +
+        `(provável cota esgotada): ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
   }
 }
 
@@ -133,60 +141,13 @@ function lsRemoveSimulation(id: string): void {
 }
 
 /**
- * Uma entrada de cache de malha só é aproveitável se trouxer TUDO que o viewer
- * vai indexar — não só `vertices`.
- *
- * O que está no `localStorage` é JSON de origem desconhecida: pode ter sido
- * escrito por uma versão anterior do solver, ou truncado por uma escrita que
- * estourou a cota (as gravações engolem o erro em silêncio). Uma entrada com
- * `vertices` mas sem `fields` passava na validação antiga, chegava até
- * `SimulationMesh` e lançava `TypeError` ao indexar `fields[activeField]`
- * dentro do `<Canvas>` do layout raiz — derrubando o app inteiro.
- *
- * A checagem aqui é estrutural, sobre `unknown`: é a fronteira de
- * desserialização. A checagem equivalente sobre um `MeshData` já tipado vive
- * em `isRenderableMesh` (`@/hooks/use-stage-mesh`), que guarda a fronteira do
- * palco — a malha também chega pela rota de API, que não passa por aqui.
+ * Save multiple simulations at once. Devolve os ids que NÃO couberam — quem
+ * chamar decide se mostra; o que não pode acontecer é a falha desaparecer.
  */
-function isUsableMeshPayload(md: unknown): boolean {
-  if (!md || typeof md !== "object") return false;
-  const m = md as Record<string, unknown>;
-  if (!Array.isArray(m.vertices) || m.vertices.length === 0) return false;
-  if (!Array.isArray(m.cells) || m.cells.length === 0) return false;
-  if (!m.fields || typeof m.fields !== "object" || Array.isArray(m.fields)) return false;
-  // Pelo menos um campo com pelo menos um passo de tempo: é o que o viewer
-  // indexa para colorir a superfície.
-  return Object.values(m.fields as Record<string, unknown>).some(
-    (steps) => Array.isArray(steps) && steps.length > 0 && Array.isArray(steps[0]),
-  );
-}
-
-/** Load the client-computed mesh saved by the solver page (or null). */
-function lsLoadMesh(id: string): MeshPayload | null {
-  if (!lsAvailable()) return null;
-  try {
-    const raw = localStorage.getItem(`poro3d_mesh_${id}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const md = (parsed.data ?? parsed) as MeshPayload & { _savedAt?: number };
-    // Entrada malformada/truncada: cai fora do cache e deixa a rota de API
-    // responder. Não apagamos nada aqui — deletar dado do usuário é outra
-    // tarefa; devolver `null` já impede o app de quebrar.
-    if (!isUsableMeshPayload(md)) return null;
-    const savedAt = (parsed._savedAt ?? md._savedAt ?? 0) as number;
-    if (savedAt && Date.now() - savedAt > LS_TTL_MS) {
-      localStorage.removeItem(`poro3d_mesh_${id}`);
-      return null;
-    }
-    return md;
-  } catch {
-    return null;
-  }
-}
-
-/** Save multiple simulations at once */
-export function lsSaveSimulations(sims: Simulation[]): void {
-  for (const s of sims) lsSaveSimulation(s);
+export function lsSaveSimulations(sims: Simulation[]): string[] {
+  const failed: string[] = [];
+  for (const s of sims) if (!lsSaveSimulation(s)) failed.push(s.id);
+  return failed;
 }
 
 export { lsLoadSimulation, lsLoadAllSimulations, lsRemoveSimulation };
@@ -349,15 +310,21 @@ export const apiClient = {
   },
 
   // ── Mesh / Results ─────────────────────────────────────────────────
+  /**
+   * Malha da simulação, pela ordem que preserva a geometria real:
+   * cache do navegador → regeneração determinística → rota de API.
+   *
+   * A ordem e os critérios vivem em `@/lib/mesh-store` (`resolveMesh`), que
+   * também recusa o bloco 1×1×1 que a rota fabrica quando o store dela está
+   * vazio — o cubo no lugar do reservatório. Sem malha desta simulação, isto
+   * REJEITA com o motivo; o palco já sabe desenhar essa falha (`FieldStage`).
+   */
   getSimulationMesh: async (id: string): Promise<MeshPayload> => {
-    // Prefer the client-computed mesh saved by the solver page: it has the
-    // correct geometry, elements and edges. The Next.js route falls back to a
-    // 1x1x1 cube when its in-memory store is empty (common on Vercel
-    // serverless), so hitting it first would show the wrong geometry.
-    const cached = lsLoadMesh(id);
-    if (cached) return cached;
-    const { data } = await http.get<MeshPayload>(`/simulations/${id}/mesh`);
-    return data;
+    const { mesh } = await resolveMesh(id, async (simId) => {
+      const { data } = await http.get<MeshPayload>(`/simulations/${simId}/mesh`);
+      return data;
+    });
+    return mesh;
   },
 
   getSimulationProbes: async (id: string) => {

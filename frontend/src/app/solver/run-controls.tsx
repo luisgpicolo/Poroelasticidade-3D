@@ -15,7 +15,14 @@ import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { solverClient } from "@/lib/api-client";
-import { computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import {
+  describeMeshCacheOutcome,
+  recipeFromSimulation,
+  rememberRecipe,
+  saveMeshToCache,
+  type MeshCacheOutcome,
+} from "@/lib/mesh-store";
 import {
   ELEMENT_TYPES,
   type BatchRun,
@@ -91,6 +98,11 @@ export function buildApiConfig(cfg: SimConfig) {
  * expired fem-* entries before persisting and, if a write still hits the
  * quota, evict the oldest fem-* entries (LRU) and retry. Demo entries
  * (poro3d_sim_demo-*) are never touched.
+ *
+ * O despejo é para o que ESTÁ perto de caber. Payload que sabidamente não cabe
+ * (a malha de um reservatório real pede 8 a 12 MB numa cota de ~5 MB) nem entra
+ * neste laço: `saveMeshToCache` mede antes, e por isso executar Volve deixou de
+ * apagar até 30 execuções anteriores para, no fim, falhar do mesmo jeito.
  * ────────────────────────────────────────────────────────────────────────── */
 
 const LS_RUN_KEY = /^poro3d_(sim|mesh|probes)_fem-/;
@@ -164,16 +176,41 @@ function lsSetWithEviction(key: string, value: string, exceptId: string): boolea
 }
 
 /**
+ * Veredito da persistência de uma execução — o que foi guardado, o que não foi
+ * e se a malha ainda pode ser refeita. A página usa isto para dizer a verdade
+ * na tela em vez de deixar a falha só no console.
+ */
+export interface PersistOutcome {
+  /** A configuração (receita da malha) foi gravada no navegador. */
+  recipeStored: boolean;
+  /** O que aconteceu com a malha. */
+  mesh: MeshCacheOutcome;
+  /** A malha pode ser refeita a partir da configuração, mesmo sem cache. */
+  replayable: boolean;
+  /** Frase em PT-BR quando algo não foi guardado; `null` quando tudo coube. */
+  warning: string | null;
+}
+
+/**
  * Persist solver results to localStorage so the simulation detail page can
  * read them even when Vercel serves the GET from a different serverless
  * instance (where the in-memory solverStore is empty).
+ *
+ * Devolve um `PersistOutcome`: gravação que falha em silêncio é o defeito, não
+ * o efeito colateral.
  */
 export function persistResultsToLocalStorage(
   simId: string,
   resultsData: SolverResults,
   cfg: SimConfig,
-) {
-  if (typeof window === "undefined") return;
+): PersistOutcome {
+  const unavailable: PersistOutcome = {
+    recipeStored: false,
+    mesh: { kind: "unavailable" },
+    replayable: false,
+    warning: describeMeshCacheOutcome({ kind: "unavailable" }),
+  };
+  if (typeof window === "undefined") return unavailable;
   try {
     // Free quota from expired runs BEFORE writing — accumulated old meshes
     // were exhausting localStorage and silently dropping new runs.
@@ -267,25 +304,36 @@ export function persistResultsToLocalStorage(
       _savedAt: Date.now(),
     };
 
-    // The sim object is small and is what the detail page NEEDS to render
-    // (the mesh can be regenerated server-side from it) — write it first,
-    // evicting old runs if the quota is still tight.
-    const simSaved = lsSetWithEviction(
+    // A RECEITA (o objeto de simulação) é o que realmente importa: 15 a 35 KB
+    // que descrevem a execução inteira e a partir dos quais a malha se refaz,
+    // idêntica, quando for pedida. Guardá-la em memória ANTES de tocar no
+    // `localStorage` garante que, mesmo com a cota esgotada, a geometria real
+    // volta a ser desenhada dentro desta sessão — nunca um cubo.
+    const recipe = recipeFromSimulation(simId, simulation);
+    if (recipe) rememberRecipe(recipe);
+
+    // Escreve a receita primeiro, despejando execuções velhas se a cota apertar.
+    const recipeStored = lsSetWithEviction(
       `poro3d_sim_${simId}`,
       JSON.stringify(simulation),
       simId,
     );
-    if (!simSaved) {
-      console.error(`[Solver] localStorage full — could not persist sim ${simId}`);
+    if (!recipeStored) {
+      console.error(
+        `[Solver] localStorage cheio — a configuração de ${simId} não foi guardada`,
+      );
     }
-    const meshSaved = lsSetWithEviction(
-      `poro3d_mesh_${simId}`,
-      JSON.stringify(mesh),
-      simId,
+
+    // A malha só é gravada se COUBER. Medir antes de escrever é o que impede o
+    // laço de despejo de apagar execuções anteriores tentando enfiar 10 MB num
+    // espaço de 5 MB — destruição que, além de inútil, falhava do mesmo jeito.
+    const serializedMesh = JSON.stringify(mesh);
+    const meshOutcome = saveMeshToCache(simId, serializedMesh, (key, value) =>
+      lsSetWithEviction(key, value, simId),
     );
-    if (!meshSaved) {
+    if (meshOutcome.kind !== "stored") {
       console.warn(
-        `[Solver] localStorage full — mesh for ${simId} not cached (will regenerate from the API route)`,
+        `[Solver] Malha de ${simId} não foi guardada: ${describeMeshCacheOutcome(meshOutcome)}`,
       );
     }
 
@@ -305,20 +353,44 @@ export function persistResultsToLocalStorage(
       );
     }
 
-    // Also try to POST mesh data to the server so the GET endpoint can
-    // serve it even if the original solver serverless instance is gone.
-    // Fire-and-forget — we don't block on this.
-    fetch(`/api/v1/simulations/${simId}/mesh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(mesh),
-    }).catch(() => {
-      // Silently ignore — localStorage is the primary fallback
-    });
+    // Espelha a malha no servidor para que a rota GET consiga servi-la mesmo se
+    // a instância serverless original já tiver morrido. Sujeita ao MESMO teto:
+    // empurrar 10 MB por `fetch` é tráfego que o handler recusa e que não traz
+    // nada — a rota já regenera a mesma geometria a partir da configuração que
+    // a página de detalhe semeia. Fire-and-forget.
+    if (meshOutcome.kind === "stored") {
+      fetch(`/api/v1/simulations/${simId}/mesh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: serializedMesh,
+      }).catch(() => {
+        // Silently ignore — localStorage is the primary fallback
+      });
+    }
+
+    const replayable = !!recipe && recipe.solverType === ANALYTICAL_SOLVER_TYPE;
+    const meshWarning = describeMeshCacheOutcome(meshOutcome);
+    const warning = !recipeStored
+      ? "A configuração desta execução não coube no armazenamento do navegador — " +
+        "ela não poderá ser reaberta depois de recarregar a página."
+      : meshWarning
+        ? replayable
+          ? `${meshWarning} A geometria real é refeita a partir da configuração ao abrir o painel.`
+          : `${meshWarning} Sem cache e sem regeneração, o painel dependerá da rota de API.`
+        : null;
 
     console.log(`[Solver] Persisted results to localStorage for ${simId}`);
+    return { recipeStored, mesh: meshOutcome, replayable, warning };
   } catch (err) {
     console.warn("[Solver] Failed to persist results to localStorage:", err);
+    return {
+      recipeStored: false,
+      mesh: { kind: "unavailable" },
+      replayable: false,
+      warning:
+        "Falha ao guardar o resultado no navegador: " +
+        (err instanceof Error ? err.message : String(err)),
+    };
   }
 }
 

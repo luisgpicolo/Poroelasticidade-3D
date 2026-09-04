@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
+import { readMeshFromCache } from '@/lib/mesh-store';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
 import { useStageIntent } from '@/hooks/use-stage-intent';
@@ -287,15 +288,11 @@ export default function SimulationViewerPage() {
       setTimestepStore(0);
     };
 
+    // Mesma validação estrutural do resolvedor de malha: conferir só
+    // `vertices` deixava passar payload truncado até o `<Canvas>`.
     const loadMeshFromLocalStorage = (): boolean => {
-      try {
-        const raw = localStorage.getItem(`poro3d_mesh_${id}`);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const md = (parsed.data ?? parsed) as MeshData;
-          if (md.vertices?.length > 0) { applyMesh(md); return true; }
-        }
-      } catch { /* ignore */ }
+      const md = readMeshFromCache(id);
+      if (md) { applyMesh(md as MeshData); return true; }
       return false;
     };
 

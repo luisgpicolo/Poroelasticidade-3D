@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
-import { BarChart3, Box } from "lucide-react";
+import { AlertTriangle, BarChart3, Box } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
 import TimelineScrubber from "@/components/timeline-scrubber";
 import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
@@ -11,6 +11,32 @@ import type { SpaceTimePlateProps } from "@/components/analysis/space-time-plate
 import type { SimConfig, SimStatus, SolverResults } from "@/types/solver";
 import { Hint, Panel, SectionLabel } from "./config-panel";
 import { formatSolverType } from "./status-readout";
+import type { PersistOutcome } from "./run-controls";
+
+/**
+ * Aviso honesto sobre o que NÃO foi guardado no navegador.
+ *
+ * O silêncio era o defeito: a malha de um reservatório real pede 8 a 12 MB e a
+ * cota do domínio é ~5 MB, então a gravação falhava — e falhava parecendo
+ * sucesso. Aqui o usuário lê o que não coube, o porquê, e o que acontece com o
+ * painel por causa disso.
+ */
+function PersistenceNotice({ outcome }: { outcome: PersistOutcome }) {
+  if (!outcome.warning) return null;
+  return (
+    <div
+      data-testid="persistence-notice"
+      role="status"
+      className="flex gap-2.5 rounded-lg border border-warning bg-accent-warm-subtle p-3.5 text-[length:var(--text-sm)] leading-normal text-secondary"
+    >
+      <AlertTriangle size={18} aria-hidden="true" className="mt-px shrink-0 text-warning" />
+      <p>
+        <strong className="text-warning">Resultado não guardado no navegador.</strong>{" "}
+        {outcome.warning}
+      </p>
+    </div>
+  );
+}
 
 /** Estado de falha do carregamento assíncrono — não mostra chapa vazia falsa. */
 function PlateLoadError() {
@@ -90,11 +116,14 @@ export function ResultsSection({
   results,
   simId,
   config,
+  persistence = null,
 }: {
   status: SimStatus;
   results: SolverResults | null;
   simId: string | null;
   config: SimConfig;
+  /** Veredito da gravação do resultado. `null` antes de qualquer execução. */
+  persistence?: PersistOutcome | null;
 }) {
   const timeSteps = results?.mesh?.time_steps ?? [];
   const lastStepIndex = Math.max(0, timeSteps.length - 1);
@@ -209,6 +238,8 @@ export function ResultsSection({
 
   return (
     <>
+      {persistence && <PersistenceNotice outcome={persistence} />}
+
       <Panel title="Campo no palco" icon={<Box size={16} className="text-tertiary" />}>
         <p className="mb-4 text-[length:var(--text-sm)] leading-normal text-secondary">
           A malha resolvida está em cena no palco 3D da Sala de Controle —{" "}

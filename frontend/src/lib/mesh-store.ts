@@ -1,0 +1,515 @@
+/**
+ * Fonte de verdade da malha exibida — cache, receita e regeneração.
+ *
+ * ── O defeito que este módulo existe para fechar ────────────────────────────
+ * A malha de um reservatório REAL não cabe no `localStorage`. Medido com o
+ * solver de verdade (`computeTerzaghiAnalytical`, 20 passos, tet10), já DEPOIS
+ * da poda de quadros que `run-controls` aplica:
+ *
+ *   johansen         51.005 vértices → 11,68 MB   (só a geometria: 4,73 MB)
+ *   norne            48.320 vértices → 10,41 MB   (só a geometria: 3,84 MB)
+ *   volve            46.965 vértices →  9,67 MB   (só a geometria: 3,29 MB)
+ *   groningen        38.885 vértices →  8,40 MB   (só a geometria: 3,39 MB)
+ *   namorado-unisim  36.865 vértices →  7,81 MB   (só a geometria: 2,79 MB)
+ *   ekofisk             612 vértices →  0,33 MB
+ *   lula-tupi           748 vértices →  0,41 MB
+ *   ghawar/prudhoe/forties  476 vértices → 0,26 MB
+ *
+ * A cota do `localStorage` é ~5 MB para o domínio INTEIRO. Os cinco presets de
+ * geometria real pedem o dobro disso cada um — e nem guardar só a geometria
+ * resolve (2,79 a 4,73 MB para um único registro). Não é ajuste de poda: é uma
+ * ordem de grandeza.
+ *
+ * A gravação falhava, o cache ficava vazio, e a única outra fonte de malha era
+ * a rota `/api/v1/simulations/[id]/mesh`, que, sem parâmetros no seu store em
+ * memória, devolve um bloco 1×1×1 sintético — o CUBO que o dono do projeto
+ * relatou. Os cinco presets paramétricos, que cabem no cache, nunca chegavam
+ * nessa rota e por isso continuavam certos.
+ *
+ * ── A saída escolhida: regenerar, não guardar ───────────────────────────────
+ * A malha é FUNÇÃO PURA da configuração. A configuração ocupa 15 a 35 KB (o
+ * mapa de elevação do preset incluso) e já é gravada em `poro3d_sim_<id>`.
+ * Guardar 10 MB de dado derivado para não recalcular 1,0 a 2,1 s de uma função
+ * determinística é a troca errada quando esse dado simplesmente não cabe.
+ * Regenerar preserva a geometria EXATA (mesma função, mesma entrada), devolve
+ * os quadros de tempo que a poda descartava (6 de 20, nos presets reais) e
+ * custa zero de cota.
+ *
+ * Ordem de resolução (`resolveMesh`):
+ *   1. cache do `localStorage` — só existe quando a malha coube;
+ *   2. regeneração determinística a partir da receita (execuções analíticas);
+ *   3. rota de API — último recurso (link compartilhado, execução FEM real);
+ *   4. erro honesto. Nunca um cubo genérico no lugar do reservatório.
+ *
+ * Regra do projeto: ausência de dado é travessão, nunca zero, e nunca silêncio
+ * com cara de sucesso. Toda gravação aqui devolve um veredito explícito.
+ */
+
+import type { ReservoirStructure, TerzaghiConfig } from "@/lib/terzaghi-solver";
+
+/** Formato da malha que o visualizador indexa (idêntico ao da rota de API). */
+export interface MeshPayload {
+  vertices: number[];
+  cells: number[];
+  edges?: number[];
+  time_steps: number[];
+  fields: Record<string, number[][]>;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Cache do navegador
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** Chave da malha de uma execução no `localStorage`. */
+export const meshCacheKey = (simId: string) => `poro3d_mesh_${simId}`;
+/** Chave da receita (objeto `Simulation`) de uma execução. */
+export const recipeCacheKey = (simId: string) => `poro3d_sim_${simId}`;
+
+/**
+ * Teto por execução para o cache de malha, em unidades de código UTF-16 do
+ * JSON (todo o payload é numérico/ASCII, então equivale a bytes).
+ *
+ * A cota do domínio é ~5 MB e é COMPARTILHADA: receitas (15–35 KB cada),
+ * blobs de sonda, o índice de ids e as simulações de demonstração vivem no
+ * mesmo orçamento. Uma única execução não pode reclamar mais que ~40% dele.
+ *
+ * Sem esse teto, `lsSetWithEviction` tentava enfiar 10 MB num espaço de 5 MB e,
+ * a cada tentativa frustrada, APAGAVA a execução mais antiga — até 30 vezes.
+ * Ou seja: rodar Volve destruía o histórico do usuário E falhava mesmo assim.
+ * Medir antes de escrever é o que impede essa destruição inútil.
+ */
+export const MESH_CACHE_BUDGET_BYTES = 2 * 1024 * 1024;
+
+/** Veredito de uma tentativa de gravar a malha. Nunca há caso "silêncio". */
+export type MeshCacheOutcome =
+  | { kind: "stored"; bytes: number }
+  | { kind: "too-large"; bytes: number; budget: number }
+  | { kind: "quota-exceeded"; bytes: number }
+  | { kind: "unavailable" };
+
+/**
+ * Frase em PT-BR para a interface. `null` quando a malha foi gravada — só o
+ * que deu errado vira texto na tela.
+ */
+export function describeMeshCacheOutcome(outcome: MeshCacheOutcome): string | null {
+  const mb = (n: number) => `${(n / 1_048_576).toFixed(2)} MB`;
+  switch (outcome.kind) {
+    case "stored":
+      return null;
+    case "too-large":
+      return (
+        `A malha ocupa ${mb(outcome.bytes)} e o teto por execução no armazenamento ` +
+        `do navegador é ${mb(outcome.budget)} — ela não foi guardada.`
+      );
+    case "quota-exceeded":
+      return (
+        `O armazenamento do navegador recusou os ${mb(outcome.bytes)} desta malha ` +
+        `(cota do domínio esgotada) — ela não foi guardada.`
+      );
+    case "unavailable":
+      return "O armazenamento do navegador não está disponível — a malha não foi guardada.";
+  }
+}
+
+function storageAvailable(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.localStorage;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Uma entrada de cache só é aproveitável se trouxer TUDO que o visualizador vai
+ * indexar — não só `vertices`.
+ *
+ * O que está no `localStorage` é JSON de origem desconhecida: pode ter sido
+ * escrito por uma versão anterior do solver, ou truncado. Uma entrada com
+ * `vertices` mas sem `fields` passava na validação antiga, chegava até
+ * `SimulationMesh` e lançava `TypeError` ao indexar `fields[activeField]`
+ * dentro do `<Canvas>` do layout raiz — derrubando o app inteiro.
+ *
+ * A checagem aqui é estrutural, sobre `unknown`: é a fronteira de
+ * desserialização. A checagem equivalente sobre um `MeshData` já tipado vive em
+ * `isRenderableMesh` (`@/hooks/use-stage-mesh`), que guarda a fronteira do
+ * palco — a malha também chega pela rota de API, que não passa por aqui.
+ */
+export function isUsableMeshPayload(md: unknown): md is MeshPayload {
+  if (!md || typeof md !== "object") return false;
+  const m = md as Record<string, unknown>;
+  if (!Array.isArray(m.vertices) || m.vertices.length === 0) return false;
+  if (!Array.isArray(m.cells) || m.cells.length === 0) return false;
+  if (!m.fields || typeof m.fields !== "object" || Array.isArray(m.fields)) return false;
+  // Pelo menos um campo com pelo menos um passo de tempo: é o que o viewer
+  // indexa para colorir a superfície.
+  return Object.values(m.fields as Record<string, unknown>).some(
+    (steps) => Array.isArray(steps) && steps.length > 0 && Array.isArray(steps[0]),
+  );
+}
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Lê a malha guardada pelo solver, ou `null` (ausente, truncada ou vencida). */
+export function readMeshFromCache(simId: string): MeshPayload | null {
+  if (!storageAvailable()) return null;
+  try {
+    const raw = localStorage.getItem(meshCacheKey(simId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const wrapper = parsed as { data?: unknown; _savedAt?: number };
+    const md: unknown = wrapper.data ?? parsed;
+    // Entrada malformada/truncada: cai fora do cache e deixa a regeneração ou a
+    // rota de API responder. Não apagamos nada aqui — deletar dado do usuário é
+    // outra tarefa; devolver `null` já impede o app de quebrar.
+    if (!isUsableMeshPayload(md)) return null;
+    const savedAt =
+      wrapper._savedAt ?? (md as MeshPayload & { _savedAt?: number })._savedAt ?? 0;
+    if (savedAt && Date.now() - savedAt > CACHE_TTL_MS) {
+      localStorage.removeItem(meshCacheKey(simId));
+      return null;
+    }
+    return md;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Escritor injetado por quem tem a máquina de despejo (`run-controls`).
+ * Devolve `false` quando a cota estourou mesmo após despejar execuções velhas.
+ */
+export type MeshCacheWriter = (key: string, value: string) => boolean;
+
+/**
+ * Grava a malha SE ela couber no orçamento — e diz o que aconteceu.
+ *
+ * Medir antes de escrever é o ponto: um payload que sabidamente não cabe nunca
+ * entra no laço de despejo, então executar um reservatório real deixa de
+ * destruir o histórico das execuções anteriores.
+ */
+export function saveMeshToCache(
+  simId: string,
+  serialized: string,
+  write: MeshCacheWriter,
+): MeshCacheOutcome {
+  if (!storageAvailable()) return { kind: "unavailable" };
+  const bytes = serialized.length;
+  if (bytes > MESH_CACHE_BUDGET_BYTES) {
+    return { kind: "too-large", bytes, budget: MESH_CACHE_BUDGET_BYTES };
+  }
+  return write(meshCacheKey(simId), serialized)
+    ? { kind: "stored", bytes }
+    : { kind: "quota-exceeded", bytes };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Receita: a configuração que refaz a malha
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Tipo de solver cuja malha pode ser refeita no cliente.
+ *
+ * Repetido aqui como literal — e não importado de `@/lib/terzaghi-solver` —
+ * para que este módulo, que `api-client` carrega em toda rota, não arraste o
+ * solver inteiro para o pacote compartilhado; o solver entra por `import()`
+ * dinâmico, só quando uma regeneração realmente acontece. A igualdade com
+ * `ANALYTICAL_SOLVER_TYPE` é fixada por teste, então a divergência não passa.
+ */
+export const REPLAYABLE_SOLVER_TYPE = "analytical_terzaghi";
+
+/** Tudo que `computeTerzaghiAnalytical` precisa para refazer a MESMA malha. */
+export interface MeshRecipe {
+  simId: string;
+  /** Solver que produziu o resultado original. Só o analítico é refazível. */
+  solverType: string;
+  geometry: { length: number; width: number; height: number };
+  /** Forma estrutural do preset real (mapa de elevação medido). */
+  structure?: ReservoirStructure;
+  material: {
+    young_modulus?: number;
+    poisson_ratio?: number;
+    permeability?: number;
+    biot_coefficient?: number;
+    porosity?: number;
+    fluid_viscosity?: number;
+  };
+  totalTime: number;
+  timeSteps: number;
+  loadMagnitude: number;
+  elementType: string;
+}
+
+/**
+ * Receitas da sessão corrente, em memória.
+ *
+ * Existe para o caso em que nem a receita coube no `localStorage`: dentro da
+ * mesma aba, a malha ainda é refeita com a geometria real em vez de virar
+ * cubo. É cache de sessão, não persistência — recarregar a página cai para a
+ * cópia do `localStorage`, que é o caminho durável.
+ */
+const sessionRecipes = new Map<string, MeshRecipe>();
+
+/** Guarda a receita da execução recém-terminada para esta sessão. */
+export function rememberRecipe(recipe: MeshRecipe): void {
+  sessionRecipes.set(recipe.simId, recipe);
+}
+
+/** Esquece as receitas de sessão (usado em teste). */
+export function forgetRecipes(): void {
+  sessionRecipes.clear();
+}
+
+function asFiniteNumber(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+function asOptionalNumber(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+/**
+ * Estreita o `structure` cru do JSON para `ReservoirStructure`.
+ *
+ * Só aceita o que o solver realmente consome: ou um mapa de elevação com
+ * `top`/`thickness` em grade, ou os parâmetros procedurais. Objeto de outro
+ * formato vira `undefined` — malha de bloco plano é resposta honesta; malha
+ * com forma inventada não seria.
+ */
+function narrowStructure(v: unknown): ReservoirStructure | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const out: ReservoirStructure = {};
+
+  const hm = s.heightmap;
+  if (hm && typeof hm === "object" && !Array.isArray(hm)) {
+    const h = hm as Record<string, unknown>;
+    const isGrid = (g: unknown): g is number[][] =>
+      Array.isArray(g) && g.length > 0 && Array.isArray(g[0]);
+    if (isGrid(h.top) && isGrid(h.thickness)) {
+      out.heightmap = {
+        top: h.top,
+        thickness: h.thickness,
+        ...(isGrid(h.active) ? { active: h.active } : {}),
+        ...(typeof h.credit === "string" ? { credit: h.credit } : {}),
+      };
+    }
+  }
+
+  const relief = asOptionalNumber(s.relief_m);
+  const undulation = asOptionalNumber(s.undulation_m);
+  const thinning = asOptionalNumber(s.flank_thinning);
+  const seed = asOptionalNumber(s.seed);
+  if (relief !== undefined) out.relief_m = relief;
+  if (undulation !== undefined) out.undulation_m = undulation;
+  if (thinning !== undefined) out.flank_thinning = thinning;
+  if (seed !== undefined) out.seed = seed;
+
+  const hasShape =
+    !!out.heightmap ||
+    (out.relief_m ?? 0) > 0 ||
+    (out.undulation_m ?? 0) > 0 ||
+    (out.flank_thinning ?? 0) > 0;
+  return hasShape ? out : undefined;
+}
+
+/**
+ * Lê a receita de um objeto `Simulation` cru (o que o solver gravou).
+ *
+ * Mesmos campos que a rota `/api/v1/simulations/[id]/mesh` já consome para
+ * regenerar do lado do servidor — a diferença é que aqui isso acontece no
+ * cliente, sem depender de nenhum store em memória sobreviver a um cold start.
+ */
+export function recipeFromSimulation(simId: string, raw: unknown): MeshRecipe | null {
+  if (!raw || typeof raw !== "object") return null;
+  const sim = raw as Record<string, unknown>;
+  const geo = (sim.geometry_parameters ?? {}) as Record<string, unknown>;
+  const mat = (sim.material_properties ?? {}) as Record<string, unknown>;
+  const solver = (sim.solver_settings ?? {}) as Record<string, unknown>;
+
+  const length = asFiniteNumber(geo.length ?? geo.outer_radius, 0);
+  const width = asFiniteNumber(geo.width, 0);
+  const height = asFiniteNumber(geo.height, 0);
+  // Sem as três dimensões não há receita — e receita pela metade produziria
+  // geometria errada com cara de certa, que é exatamente o defeito em conserto.
+  if (length <= 0 || width <= 0 || height <= 0) return null;
+
+  const solverType = typeof solver.solver_type === "string" ? solver.solver_type : "";
+
+  return {
+    simId,
+    solverType,
+    geometry: { length, width, height },
+    structure: narrowStructure(geo.structure),
+    material: {
+      young_modulus: asOptionalNumber(mat.young_modulus),
+      poisson_ratio: asOptionalNumber(mat.poisson_ratio),
+      permeability: asOptionalNumber(mat.permeability),
+      biot_coefficient: asOptionalNumber(mat.biot_coefficient),
+      porosity: asOptionalNumber(mat.porosity),
+      fluid_viscosity: asOptionalNumber(mat.fluid_viscosity),
+    },
+    totalTime: asFiniteNumber(solver.total_time, 10),
+    timeSteps: Math.max(1, Math.round(asFiniteNumber(solver.time_steps, 100))),
+    loadMagnitude: asFiniteNumber(solver.load_magnitude, 1e6),
+    elementType: typeof solver.element_type === "string" ? solver.element_type : "hex8",
+  };
+}
+
+/** Receita da sessão, ou a gravada em `poro3d_sim_<id>`. */
+export function readRecipe(simId: string): MeshRecipe | null {
+  const remembered = sessionRecipes.get(simId);
+  if (remembered) return remembered;
+  if (!storageAvailable()) return null;
+  try {
+    const raw = localStorage.getItem(recipeCacheKey(simId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const wrapper = parsed as { data?: unknown };
+    return recipeFromSimulation(simId, wrapper.data ?? parsed);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A malha desta execução pode ser refeita byte a byte no cliente?
+ *
+ * Não é predicado de tipo de propósito: `false` aqui significa "não é
+ * refazível", nunca "não é uma receita" — e quem chama precisa continuar
+ * enxergando a receita para dizer POR QUE não deu.
+ */
+export function canReplay(recipe: MeshRecipe | null): boolean {
+  return !!recipe && recipe.solverType === REPLAYABLE_SOLVER_TYPE;
+}
+
+/**
+ * Refaz a malha rodando o MESMO solver determinístico com a MESMA entrada.
+ *
+ * O solver entra por `import()` dinâmico: assim ele não pesa no pacote das
+ * rotas que só leem malha do cache.
+ */
+export async function replayMesh(recipe: MeshRecipe): Promise<MeshPayload> {
+  const config: TerzaghiConfig = {
+    geometry: recipe.geometry,
+    ...(recipe.structure ? { structure: recipe.structure } : {}),
+    material: recipe.material,
+    solver: { total_time: recipe.totalTime, time_steps: recipe.timeSteps },
+    load_magnitude: recipe.loadMagnitude,
+    element_type: recipe.elementType,
+  };
+  const { computeTerzaghiAnalytical } = await import("@/lib/terzaghi-solver");
+  const result = await computeTerzaghiAnalytical(config, { simId: recipe.simId });
+  return result.mesh;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Resolução
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+export type MeshSource = "cache" | "replay" | "api";
+
+export interface MeshResolution {
+  mesh: MeshPayload;
+  source: MeshSource;
+}
+
+/** Extensão em X e Y de uma malha (metros). */
+function footprint(mesh: MeshPayload): { x: number; y: number } {
+  let xMin = Infinity,
+    xMax = -Infinity,
+    yMin = Infinity,
+    yMax = -Infinity;
+  for (let i = 0; i + 1 < mesh.vertices.length; i += 3) {
+    const x = mesh.vertices[i];
+    const y = mesh.vertices[i + 1];
+    if (x < xMin) xMin = x;
+    if (x > xMax) xMax = x;
+    if (y < yMin) yMin = y;
+    if (y > yMax) yMax = y;
+  }
+  if (!Number.isFinite(xMin) || !Number.isFinite(yMin)) return { x: 0, y: 0 };
+  return { x: xMax - xMin, y: yMax - yMin };
+}
+
+/**
+ * A malha que a rota devolveu é mesmo desta simulação?
+ *
+ * Sem parâmetros no seu store, a rota `/api/v1/simulations/[id]/mesh` não
+ * responde 404: ela fabrica um bloco de 1×1×1 m com valores-padrão. Para um
+ * campo de 6.000 × 4.000 m isso é o CUBO do defeito relatado — e chega com o
+ * status 200 de um resultado legítimo.
+ *
+ * A comparação é exata, não heurística: a receita diz a planta em metros, e a
+ * malha traz os vértices. Divergência acima de 5% em qualquer eixo lateral
+ * significa que aquilo não é este reservatório.
+ */
+export function matchesRecipeFootprint(mesh: MeshPayload, recipe: MeshRecipe): boolean {
+  const { x, y } = footprint(mesh);
+  const okX = Math.abs(x - recipe.geometry.length) <= 0.05 * recipe.geometry.length;
+  const okY = Math.abs(y - recipe.geometry.width) <= 0.05 * recipe.geometry.width;
+  return okX && okY;
+}
+
+/**
+ * Devolve a malha da simulação e DIZ de onde ela veio.
+ *
+ * Ordem: cache → regeneração → rota de API. Falha honesta quando nenhuma das
+ * três produz geometria desta simulação — nunca um bloco genérico desenhado
+ * como se fosse o reservatório.
+ */
+export async function resolveMesh(
+  simId: string,
+  fetchFromApi: (id: string) => Promise<unknown>,
+): Promise<MeshResolution> {
+  const tried: string[] = [];
+
+  const cached = readMeshFromCache(simId);
+  if (cached) return { mesh: cached, source: "cache" };
+  tried.push("cache do navegador (vazio ou incompleto)");
+
+  const recipe = readRecipe(simId);
+
+  if (recipe && canReplay(recipe)) {
+    try {
+      const mesh = await replayMesh(recipe);
+      if (isUsableMeshPayload(mesh)) return { mesh, source: "replay" };
+      tried.push("regeneração a partir da configuração (resultado incompleto)");
+    } catch (err) {
+      tried.push(
+        `regeneração a partir da configuração (${
+          err instanceof Error ? err.message : String(err)
+        })`,
+      );
+    }
+  } else if (recipe) {
+    tried.push(
+      `regeneração indisponível — o resultado veio do solver "${
+        recipe.solverType || "desconhecido"
+      }", que não é refeito no navegador`,
+    );
+  } else {
+    tried.push("regeneração indisponível — a configuração desta execução não foi encontrada");
+  }
+
+  try {
+    const data = await fetchFromApi(simId);
+    if (isUsableMeshPayload(data)) {
+      if (recipe && !matchesRecipeFootprint(data, recipe)) {
+        const { x, y } = footprint(data);
+        tried.push(
+          `rota de API devolveu uma malha de ${x.toFixed(1)} × ${y.toFixed(1)} m, ` +
+            `e esta simulação tem ${recipe.geometry.length} × ${recipe.geometry.width} m ` +
+            `(bloco genérico, não este reservatório)`,
+        );
+      } else {
+        return { mesh: data, source: "api" };
+      }
+    } else {
+      tried.push("rota de API devolveu uma malha incompleta");
+    }
+  } catch (err) {
+    tried.push(`rota de API (${err instanceof Error ? err.message : String(err)})`);
+  }
+
+  throw new Error(`Não foi possível obter a malha desta simulação: ${tried.join("; ")}.`);
+}

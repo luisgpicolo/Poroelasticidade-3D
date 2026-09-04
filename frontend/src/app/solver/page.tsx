@@ -14,7 +14,12 @@ import { ConfigPanel } from "./config-panel";
 import { BcPanel } from "./bc-panel";
 import { StatusReadout, formatSolverType } from "./status-readout";
 import { ResultsSection } from "./results-section";
-import { RunControls, buildApiConfig, persistResultsToLocalStorage } from "./run-controls";
+import {
+  RunControls,
+  buildApiConfig,
+  persistResultsToLocalStorage,
+  type PersistOutcome,
+} from "./run-controls";
 
 /**
  * Modo "Nova simulação" da Sala de Controle.
@@ -25,6 +30,18 @@ import { RunControls, buildApiConfig, persistResultsToLocalStorage } from "./run
  * componentes irmãos deste diretório desenham configuração, contorno,
  * controles, status e resultados.
  */
+/**
+ * Linhas de log para o veredito da gravação.
+ *
+ * Quando tudo coube, não há nada a dizer. Quando não coube, o log diz o que
+ * não foi guardado E o que isso significa para o painel — nunca um "[INFO]
+ * persistido" genérico por cima de uma gravação que falhou.
+ */
+function persistenceLogLines(outcome: PersistOutcome): string[] {
+  if (!outcome.warning) return [];
+  return [`[AVISO] ${outcome.warning}`];
+}
+
 export default function SolverPage() {
   // `specimen: "none"`: medido a 1440x900, o vidro desta rota cobre 84% da
   // tela em rgba(6,6,8,0.62) com blur(24px), sobrando tiras de 16 a 62px nas
@@ -56,6 +73,10 @@ export default function SolverPage() {
   const [simId, setSimId] = useState<string | null>(null);
   const [results, setResults] = useState<SolverResults | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Veredito da gravação do resultado no navegador. Uma gravação que falha em
+  // silêncio produz exatamente o sintoma "rodei e apareceu um cubo": tudo
+  // parece ter dado certo e o resultado está errado. Aqui a falha vira estado.
+  const [persistence, setPersistence] = useState<PersistOutcome | null>(null);
   const [convergenceHistory, setConvergenceHistory] = useState<
     Array<{ step: number; residual: number }>
   >([]);
@@ -151,10 +172,12 @@ export default function SolverPage() {
         .then((resultsData: SolverResults) => {
           setResults(resultsData);
           setSolverType(resultsData.solver_type ?? "");
-          persistResultsToLocalStorage(simId, resultsData, config);
+          const persisted = persistResultsToLocalStorage(simId, resultsData, config);
+          setPersistence(persisted);
           setLogLines((prev) => [
             ...prev,
             `[INFO] Resultados carregados: ${resultsData.mesh?.time_steps?.length ?? 0} time steps`,
+            ...persistenceLogLines(persisted),
             `[INFO] Redirecionando para o painel de visualização...`,
           ]);
           setTimeout(() => {
@@ -250,12 +273,14 @@ export default function SolverPage() {
           if (resultsData) {
             setResults(resultsData);
             setSolverType(resultsData.solver_type ?? confirmedSolverType);
-            persistResultsToLocalStorage(id, resultsData, configRef.current);
+            const persisted = persistResultsToLocalStorage(id, resultsData, configRef.current);
+            setPersistence(persisted);
             setLogLines((prev) => [
               ...prev,
               `[INFO] Resultados carregados: ${resultsData!.mesh?.time_steps?.length ?? 0} time steps`,
               `[INFO] Solver: ${formatSolverType(resultsData!.solver_type ?? "").label}`,
               `[INFO] Vértices: ${Math.floor((resultsData!.mesh?.vertices?.length ?? 0) / 3)} | Células: ${(resultsData!.mesh?.cells?.length ?? 0) > 0 ? "OK" : "N/A"}`,
+              ...persistenceLogLines(persisted),
               `[INFO] Redirecionando para o painel de visualização...`,
             ]);
             setTimeout(() => {
@@ -343,13 +368,15 @@ export default function SolverPage() {
         setProgress(100);
         setSolverType(resultsData.solver_type);
         setResults(resultsData);
-        persistResultsToLocalStorage(id, resultsData, cfgToUse);
+        const persisted = persistResultsToLocalStorage(id, resultsData, cfgToUse);
+        setPersistence(persisted);
         setLogLines((prev) => [
           ...prev,
           `[INFO] Simulação analítica completa. Tempo: ${resultsData.elapsed_seconds.toFixed(2)}s`,
           `[INFO] Resultados: ${resultsData.mesh.time_steps.length} time steps | ${Math.floor(
             resultsData.mesh.vertices.length / 3,
           )} vertices`,
+          ...persistenceLogLines(persisted),
           "[INFO] Redirecionando para o painel de visualização...",
         ]);
         setTimeout(() => {
@@ -377,6 +404,7 @@ export default function SolverPage() {
     setTotalSteps(cfgToUse.timeSteps);
     setResults(null);
     setErrorMsg(null);
+    setPersistence(null);
     setSolverType("");
     setConvergenceHistory([]);
     startTimeRef.current = Date.now();
@@ -514,7 +542,13 @@ export default function SolverPage() {
             isPolling={wsIsPolling}
             errorMsg={errorMsg}
           />
-          <ResultsSection status={status} results={results} simId={simId} config={config} />
+          <ResultsSection
+            status={status}
+            results={results}
+            simId={simId}
+            config={config}
+            persistence={persistence}
+          />
         </div>
       </div>
     </ErrorBoundary>
