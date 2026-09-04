@@ -3,12 +3,57 @@
 import type { ReactNode } from "react";
 import { FieldStage } from "@/components/stage/field-stage";
 import { CommandPalette } from "@/components/command-palette";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { useStageStore } from "@/lib/stores/stage";
 import { Spine } from "./spine";
 import { TelemetryBar } from "./telemetry-bar";
 import { TimeRail } from "./time-rail";
 import { ModeSurface } from "./mode-surface";
 import { HudLayer } from "./hud-layer";
+import { MicroLabel } from "@/components/ui/hud";
+
+/**
+ * Fallback do palco: honesto e contido.
+ *
+ * Uma malha malformada faz `SimulationMesh` lançar dentro do `<Canvas>`. Sem
+ * uma fronteira própria aqui, o throw sobe até o `ErrorBoundary name="Application"`
+ * do `layout.tsx` e a **tela inteira** vira fallback — espinha e trilho de
+ * tempo somem junto, e o usuário não consegue nem navegar para fora. Com esta
+ * fronteira, uma falha do palco degrada o palco: o cromo continua de pé.
+ *
+ * O texto diz o que de fato aconteceu (a malha falhou), nunca finge palco
+ * vazio; `pointer-events-none` no invólucro mantém o contrato do z0 — só o
+ * botão de recomeçar recaptura o ponteiro.
+ */
+function StageFallback({ error, reset }: { error: Error; reset: () => void }) {
+  return (
+    <div
+      data-testid="stage-fallback"
+      role="status"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+    >
+      <div className="glass pointer-events-auto flex max-w-[420px] flex-col items-start gap-3 rounded-lg p-5">
+        <MicroLabel>Palco 3D · falha</MicroLabel>
+        <p className="text-[length:var(--text-base)] text-primary">
+          A malha desta simulação não pôde ser desenhada.
+        </p>
+        <p className="font-mono text-[length:var(--text-xs)] break-words text-tertiary">
+          {error.message || "—"}
+        </p>
+        <p className="text-[length:var(--text-xs)] text-secondary">
+          O restante da sala de controle continua utilizável.
+        </p>
+        <button
+          type="button"
+          onClick={reset}
+          className="min-h-[44px] cursor-pointer rounded-sm bg-accent px-4 font-semibold text-[color:var(--bg-base)]"
+        >
+          Tentar desenhar de novo
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * A Sala de Controle (spec §4): o novo shell raiz. Substitui `AppShell`.
@@ -21,11 +66,19 @@ import { HudLayer } from "./hud-layer";
 export function ControlRoom({ children }: { children: ReactNode }) {
   const hud = useStageStore((s) => s.hud);
   const surface = useStageStore((s) => s.surface);
+  const specimen = useStageStore((s) => s.specimen);
 
   return (
     <CommandPalette>
       <div className="relative h-screen w-screen overflow-hidden bg-base">
-        <FieldStage />
+        {/* Fronteira própria do palco (spec §4.1): falha de malha degrada o
+         * palco, nunca o app inteiro. */}
+        <ErrorBoundary
+          name="Palco"
+          fallback={(error, reset) => <StageFallback error={error} reset={reset} />}
+        >
+          <FieldStage />
+        </ErrorBoundary>
 
         {/* Ponteiro atravessa o cromo por padrão (spec §4 fix): só as peças
          * de cromo reais — espinha, telemetria, trilho de tempo, e os
@@ -44,7 +97,9 @@ export function ControlRoom({ children }: { children: ReactNode }) {
             </div>
             <div className="relative min-h-0 flex-1">
               {hud !== "none" ? <HudLayer level={hud} /> : null}
-              <ModeSurface surface={surface}>{children}</ModeSurface>
+              <ModeSurface surface={surface} specimen={specimen}>
+                {children}
+              </ModeSurface>
             </div>
             <div className="pointer-events-auto">
               <TimeRail />

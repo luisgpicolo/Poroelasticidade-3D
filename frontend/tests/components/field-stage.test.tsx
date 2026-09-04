@@ -228,7 +228,11 @@ describe("FieldStage", () => {
     expect(scene).toHaveAttribute("data-clip", "none");
   });
 
-  it("falha ao carregar não inventa geometria: volta a ocioso", async () => {
+  /* Restrição 2 — ausência de dado é travessão, nunca silêncio com cara de
+     vazio legítimo. "Não consegui carregar" e "não há nada para mostrar" não
+     podem desenhar a mesma tela: o teste anterior afirmava `"idle"` na falha e
+     cimentava exatamente esse silêncio. */
+  it("falha ao carregar não inventa geometria E não finge ocioso: diz que a malha falhou", async () => {
     getSimulationMesh.mockRejectedValue(new Error("sem malha"));
     comSimulacao();
     render(<FieldStage />);
@@ -236,11 +240,70 @@ describe("FieldStage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("field-stage")).toHaveAttribute(
         "data-stage-mesh",
-        "idle",
+        "error",
       ),
     );
     expect(screen.queryByTestId("vtk-scene")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("three-canvas")).toHaveLength(1);
+
+    // O estado é legível na tela, não só num atributo de dados invisível.
+    const aviso = screen.getByTestId("stage-mesh-failure");
+    expect(aviso).toHaveTextContent(/não foi possível carregar a malha/i);
+    expect(aviso).toHaveTextContent(/sem malha/i);
+    // E o palco não ganha alvo de clique novo: o z0 continua sendo do canvas.
+    expect(aviso).toHaveClass("pointer-events-none");
+  });
+
+  it("malha sem simulação em cena continua ociosa — vazio legítimo não vira erro", () => {
+    render(<FieldStage />);
+    expect(screen.getByTestId("field-stage")).toHaveAttribute(
+      "data-stage-mesh",
+      "idle",
+    );
+    expect(screen.queryByTestId("stage-mesh-failure")).not.toBeInTheDocument();
+  });
+
+  /* Malha truncada (payload velho no localStorage, escrita que estourou a
+     cota): tinha `vertices`, era rotulada "loaded" e ia lançar `TypeError` ao
+     indexar `fields[activeField]` dentro do `<Canvas>` do layout raiz. */
+  it("malha truncada (sem campos) não entra em cena e é reportada como falha", async () => {
+    getSimulationMesh.mockResolvedValue({
+      vertices: [0, 0, 0, 1, 0, 0, 1, 1, 0],
+      cells: [3, 0, 1, 2],
+      time_steps: [0],
+      fields: {},
+    });
+    comSimulacao();
+    render(<FieldStage />);
+    await waitFor(() => expect(getSimulationMesh).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByTestId("field-stage")).toHaveAttribute(
+        "data-stage-mesh",
+        "error",
+      ),
+    );
+    expect(screen.queryByTestId("vtk-scene")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stage-mesh-failure")).toHaveTextContent(
+      /malha incompleta/i,
+    );
+  });
+
+  it("malha sem células também é falha, não palco carregado vazio", async () => {
+    getSimulationMesh.mockResolvedValue({
+      vertices: [0, 0, 0, 1, 0, 0, 1, 1, 0],
+      cells: [],
+      time_steps: [0],
+      fields: { pressure: [[0, 0, 0]] },
+    });
+    comSimulacao();
+    render(<FieldStage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("field-stage")).toHaveAttribute(
+        "data-stage-mesh",
+        "error",
+      ),
+    );
+    expect(screen.queryByTestId("vtk-scene")).not.toBeInTheDocument();
   });
 
   it("limpar a simulação devolve o palco ao estado ocioso, sem remontar o canvas", async () => {

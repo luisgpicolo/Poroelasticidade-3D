@@ -7,8 +7,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
+// O palco é sondado, não montado (three.js de verdade não pertence a um teste
+// de shell). O sinalizador deixa o mesmo mock lançar sob demanda — é assim que
+// se prova a contenção da fronteira de erro do palco.
+const { palcoLanca } = vi.hoisted(() => ({ palcoLanca: { value: false } }));
 vi.mock("@/components/stage/field-stage", () => ({
-  FieldStage: () => <div data-testid="field-stage" />,
+  FieldStage: () => {
+    if (palcoLanca.value) throw new Error("malha malformada");
+    return <div data-testid="field-stage" />;
+  },
 }));
 // `ControlRoom` compõe o `CommandPalette` já existente
 // (`@/components/command-palette`, 724 linhas). Ele chama, incondicionalmente,
@@ -32,7 +39,10 @@ import { ControlRoom } from "@/components/layout/control-room";
 const initial = useStageStore.getState();
 
 describe("ControlRoom", () => {
-  beforeEach(() => useStageStore.setState(initial, true));
+  beforeEach(() => {
+    useStageStore.setState(initial, true);
+    palcoLanca.value = false;
+  });
 
   it("monta o palco, a espinha e a barra de comando", () => {
     render(<ControlRoom><div>modo</div></ControlRoom>);
@@ -96,5 +106,90 @@ describe("ControlRoom", () => {
     expect(chrome).toContainElement(nav);
     expect(chrome).toContainElement(search);
     expect(chrome).toContainElement(slider);
+  });
+
+  /* ── Contrato da superfície `transparent` (Task 8c) ──────────────────
+   * `pointer-events` é herdado, e o invólucro de cromo é `pointer-events-none`
+   * de propósito. Só DUAS rotas declaram `surface: "transparent"` e elas
+   * querem coisas opostas do ponteiro; os dois testes abaixo travam as duas.
+   * Nada fazia cumprir esse contrato — foi assim que a rota inicial regrediu
+   * de funcional para inteiramente morta ao mouse sem o gate piscar. */
+
+  it("transparente sem corpo de prova (a rota inicial `/`): todo o conteúdo da rota recebe o ponteiro", () => {
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent",
+    });
+    render(
+      <ControlRoom>
+        {/* mesma forma da rota `/`: um contêiner de rolagem com o herói 3D
+            dentro e os controles do guia abaixo da dobra */}
+        <div className="h-full overflow-y-auto bg-base">
+          <div data-testid="heroi-canvas" />
+          <a href="/dashboard">Entrar na plataforma</a>
+          <button type="button">Como funciona</button>
+        </div>
+      </ControlRoom>,
+    );
+
+    // O defeito foi provado exatamente assim: `closest(".pointer-events-auto")`
+    // devolvia `null` para todo alvo da rota.
+    expect(screen.getByTestId("heroi-canvas").closest(".pointer-events-auto")).not.toBeNull();
+    expect(
+      screen.getByRole("link", { name: /entrar na plataforma/i }).closest(".pointer-events-auto"),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: /como funciona/i }).closest(".pointer-events-auto"),
+    ).not.toBeNull();
+  });
+
+  it("transparente com corpo de prova (`/simulations/[id]`): áreas vazias continuam entregando o clique ao palco", () => {
+    useStageStore.getState().applyIntent({
+      specimen: "current", hud: "full", surface: "transparent",
+    });
+    render(
+      <ControlRoom>
+        {/* mesma forma da rota do viewer: raiz cheia e transparente, com
+            painéis flutuantes que recapturam o ponteiro um a um */}
+        <div data-testid="raiz-da-rota" className="relative h-full w-full">
+          <div className="pointer-events-auto absolute top-4 left-4">
+            <button type="button">Árvore</button>
+          </div>
+        </div>
+      </ControlRoom>,
+    );
+
+    // A raiz cheia NÃO pode recapturar: é ela que deixa o giro do
+    // `OrbitControls` chegar ao `<canvas>` nos vãos entre os painéis.
+    expect(
+      screen.getByTestId("raiz-da-rota").closest(".pointer-events-auto"),
+    ).toBeNull();
+    // E o painel que a rota desenha continua clicável.
+    expect(
+      screen.getByRole("button", { name: /árvore/i }).closest(".pointer-events-auto"),
+    ).not.toBeNull();
+  });
+
+  /* ── Fronteira de erro do palco (Task 8c) ───────────────────────────
+   * Uma malha malformada lançava dentro do `<Canvas>` do layout raiz; a
+   * fronteira mais próxima era a do app inteiro, então espinha e trilho de
+   * tempo sumiam junto e não havia como navegar para fora. */
+  it("falha do palco degrada o palco, não o app: o cromo continua de pé", () => {
+    const erroSilenciado = vi.spyOn(console, "error").mockImplementation(() => {});
+    palcoLanca.value = true;
+    render(<ControlRoom><div>modo</div></ControlRoom>);
+
+    expect(screen.queryByTestId("field-stage")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stage-fallback")).toBeInTheDocument();
+    // Fallback honesto: diz que a malha falhou, não finge palco vazio.
+    expect(screen.getByText(/não pôde ser desenhada/i)).toBeInTheDocument();
+    expect(screen.getByText(/malha malformada/i)).toBeInTheDocument();
+
+    // O cromo inteiro sobrevive — inclusive a saída para outra rota.
+    expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
+    expect(screen.getByRole("search")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /passo/i })).toBeInTheDocument();
+    expect(screen.getByText("modo")).toBeInTheDocument();
+
+    erroSilenciado.mockRestore();
   });
 });

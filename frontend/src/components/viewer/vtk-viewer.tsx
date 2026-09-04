@@ -130,6 +130,22 @@ function SimulationMesh({
     const positions = new Float32Array(vertices);
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
+    /* Atributo de cor alocado UMA vez, junto da geometria, e depois só mutado
+       no lugar (ver o efeito de cores abaixo).
+       Antes, cada troca de passo e cada troca de campo fazia
+       `setAttribute("color", new BufferAttribute(...))`: o `dispose()` do
+       three r175 só percorre os atributos que estão na geometria no momento
+       do descarte, então todo atributo substituído deixava um buffer de GPU
+       órfão, sem nenhum caminho que o liberasse. Com o `<Canvas>` do palco
+       persistente — que nunca desmonta e portanto nunca chama
+       `forceContextLoss()` — esses buffers passaram a durar a vida da ABA:
+       720 KB por buffer numa malha de 60k nós, ~4,3 MB por passada de play.
+       Nascendo com a geometria, o buffer é único e some com ela. */
+    geo.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(positions.length), 3),
+    );
+
     // Build index from cell data (format: [3, i0, i1, i2, 3, i0, i1, i2, ...])
     const indices: number[] = [];
     let ptr = 0;
@@ -224,7 +240,10 @@ function SimulationMesh({
 
   // Compute GLOBAL min/max across ALL timesteps for the active field (fixed color scale)
   const globalRange = useMemo(() => {
-    const fieldSteps = meshData.fields[activeField];
+    // `fields` pode faltar inteiro numa malha truncada (payload velho no
+    // localStorage, resposta parcial da API). Indexar sem guarda lançava
+    // `TypeError` dentro do `<Canvas>` do layout raiz e derrubava o app todo.
+    const fieldSteps = meshData.fields?.[activeField];
     if (!fieldSteps || fieldSteps.length === 0) return { min: 0, max: 1 };
     let gMin = Infinity;
     let gMax = -Infinity;
@@ -239,17 +258,23 @@ function SimulationMesh({
 
   // Apply scalar field colors using the GLOBAL range (scale stays fixed, colors change)
   useEffect(() => {
-    const fieldSteps = meshData.fields[activeField];
+    const fieldSteps = meshData.fields?.[activeField];
     if (!fieldSteps || !geometry) return;
 
     const stepIdx = Math.min(currentStepIndex, fieldSteps.length - 1);
     const fieldData = fieldSteps[stepIdx];
     if (!fieldData) return;
 
+    // Mutação no lugar do buffer que nasceu com a geometria — nada de
+    // `setAttribute` aqui: ver o comentário do memo de geometria.
+    const colorAttr = geometry.getAttribute("color");
+    if (!(colorAttr instanceof THREE.BufferAttribute)) return;
+    const colors = colorAttr.array as Float32Array;
+
     const range = globalRange.max - globalRange.min || 1;
 
-    const colors = new Float32Array(fieldData.length * 3);
-    for (let i = 0; i < fieldData.length; i++) {
+    const nodes = Math.min(fieldData.length, colors.length / 3);
+    for (let i = 0; i < nodes; i++) {
       const t = (fieldData[i] - globalRange.min) / range;
       const [r, g, b] = scalarToColor(t);
       colors[i * 3] = r;
@@ -257,8 +282,7 @@ function SimulationMesh({
       colors[i * 3 + 2] = b;
     }
 
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.attributes.color.needsUpdate = true;
+    colorAttr.needsUpdate = true;
   }, [geometry, meshData.fields, activeField, currentStepIndex, globalRange]);
 
   return (
@@ -480,6 +504,22 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
     () => new THREE.EdgesGeometry(topPlaneGeo),
     [topPlaneGeo],
   );
+
+  /* Descarte explícito das quatro geometrias do overlay.
+     Elas são montadas com `<primitive object={…} attach="geometry">`, e o
+     React Three Fiber NUNCA descarta primitives ("their state may be kept
+     outside of React"). Enquanto o `<Canvas>` desmontava a cada troca de rota,
+     o `forceContextLoss()` do desmonte limpava tudo; com o palco persistente
+     do `ControlRoom` o canvas nunca desmonta, então cada troca de simulação
+     vazava 4 geometrias (~16 buffers WebGL) pela vida inteira da aba. */
+  useEffect(() => {
+    return () => {
+      bottomPlaneGeo.dispose();
+      topPlaneGeo.dispose();
+      bottomEdgesGeo.dispose();
+      topEdgesGeo.dispose();
+    };
+  }, [bottomPlaneGeo, topPlaneGeo, bottomEdgesGeo, topEdgesGeo]);
 
   const axisLen = Math.max(sizeX, sizeY, zMax - zMin) * 0.6 + 0.3;
 

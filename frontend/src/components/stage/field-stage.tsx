@@ -10,7 +10,12 @@ import {
   AXIS_LABEL_COLOR,
   VtkScene,
 } from "@/components/viewer/vtk-viewer";
-import { MESH_FIELD_KEY, useStageMesh } from "@/hooks/use-stage-mesh";
+import {
+  MESH_FIELD_KEY,
+  isRenderableMesh,
+  useStageMesh,
+} from "@/hooks/use-stage-mesh";
+import { MicroLabel } from "@/components/ui/hud";
 import {
   autoZExaggeration,
   computeMeshBounds,
@@ -82,8 +87,36 @@ export function FieldStage() {
 
   // `specimen: "none"` (ex.: /settings) é palco ocioso por contrato: nem se
   // pede a malha, mesmo que a store ainda guarde a última simulação visitada.
-  const { meshData } = useStageMesh(specimen === "none" ? null : simulationId);
-  const hasMesh = !!meshData && (meshData.vertices?.length ?? 0) > 0;
+  const { meshData, isLoading, error } = useStageMesh(
+    specimen === "none" ? null : simulationId,
+  );
+
+  /* `hasMesh` exige a malha INTEIRA (vértices + células + campos), não só
+     vértices: um payload truncado com `vertices` mas sem `fields` era rotulado
+     "loaded" e ia lançar `TypeError` dentro do `<Canvas>`. */
+  const hasMesh = isRenderableMesh(meshData);
+
+  // A rota pediu uma malha? Só nesse caso "sem malha" é notícia.
+  const wantsMesh = specimen !== "none" && !!simulationId;
+
+  /* Estado honesto (Restrição 2): "não consegui carregar" e "não há nada para
+     mostrar" não podem desenhar a mesma tela. Malha que chegou incompleta é
+     falha, não vazio — dizer "ocioso" nesse caso era o silêncio que fazia a
+     rota parecer "nenhuma simulação selecionada". */
+  const failure = wantsMesh
+    ? (error ??
+      (meshData && !hasMesh
+        ? "Malha incompleta: faltam células ou campos por passo de tempo."
+        : null))
+    : null;
+
+  const meshStatus = hasMesh
+    ? "loaded"
+    : failure
+      ? "error"
+      : wantsMesh && isLoading
+        ? "loading"
+        : "idle";
 
   // Caixa envolvente da malha — enquadra a câmera e dimensiona a grade.
   const bounds = useMemo(
@@ -118,7 +151,7 @@ export function FieldStage() {
     <div
       data-testid="field-stage"
       data-stage-specimen={specimen}
-      data-stage-mesh={hasMesh ? "loaded" : "idle"}
+      data-stage-mesh={meshStatus}
       className="relative h-full w-full"
     >
       <div
@@ -161,6 +194,35 @@ export function FieldStage() {
           )}
         </Canvas>
       </div>
+      {/* Leitura honesta do canal da malha. `pointer-events-none`: o palco não
+          ganha alvo de clique novo — o contrato do z0 continua sendo o do
+          `<canvas>`. */}
+      {meshStatus === "error" ? (
+        <div
+          data-testid="stage-mesh-failure"
+          role="status"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+        >
+          <div className="glass flex max-w-[380px] flex-col items-start gap-2 rounded-lg p-4">
+            <MicroLabel>Malha · indisponível</MicroLabel>
+            <p className="text-[length:var(--text-base)] text-primary">
+              Não foi possível carregar a malha desta simulação.
+            </p>
+            <p className="font-mono text-[length:var(--text-xs)] break-words text-tertiary">
+              {failure}
+            </p>
+          </div>
+        </div>
+      ) : null}
+      {meshStatus === "loading" ? (
+        <div
+          data-testid="stage-mesh-loading"
+          role="status"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+        >
+          <MicroLabel>Carregando malha…</MicroLabel>
+        </div>
+      ) : null}
       <Atmosphere intensity={intensity} />
     </div>
   );

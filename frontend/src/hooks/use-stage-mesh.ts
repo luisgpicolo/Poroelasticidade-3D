@@ -33,6 +33,29 @@ export const MESH_FIELD_KEY: Record<StageField, string> = {
   vonMises: "von_mises",
 };
 
+/**
+ * Uma malha só é desenhável quando traz os três pedaços que a cena indexa:
+ * vértices, células e ao menos um campo com ao menos um passo de tempo.
+ *
+ * Conferir só `vertices` (o que se fazia antes) deixava passar payload
+ * truncado — malha velha no `localStorage`, resposta parcial da rota de API —
+ * até `SimulationMesh`, que lançava `TypeError` ao indexar
+ * `fields[activeField]` dentro do `<Canvas>` do layout raiz.
+ *
+ * Par tipado de `isUsableMeshPayload` (`@/lib/api-client`), que faz a mesma
+ * pergunta sobre JSON cru na fronteira de desserialização; aqui a fronteira é
+ * a do palco, e vale para malha vinda de qualquer origem.
+ */
+export function isRenderableMesh(mesh: MeshData | null): mesh is MeshData {
+  if (!mesh) return false;
+  if (!Array.isArray(mesh.vertices) || mesh.vertices.length === 0) return false;
+  if (!Array.isArray(mesh.cells) || mesh.cells.length === 0) return false;
+  if (!mesh.fields || typeof mesh.fields !== "object") return false;
+  return Object.values(mesh.fields).some(
+    (steps) => Array.isArray(steps) && steps.length > 0 && Array.isArray(steps[0]),
+  );
+}
+
 export interface StageMesh {
   meshData: MeshData | null;
   isLoading: boolean;

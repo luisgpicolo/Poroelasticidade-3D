@@ -132,6 +132,35 @@ function lsRemoveSimulation(id: string): void {
   }
 }
 
+/**
+ * Uma entrada de cache de malha só é aproveitável se trouxer TUDO que o viewer
+ * vai indexar — não só `vertices`.
+ *
+ * O que está no `localStorage` é JSON de origem desconhecida: pode ter sido
+ * escrito por uma versão anterior do solver, ou truncado por uma escrita que
+ * estourou a cota (as gravações engolem o erro em silêncio). Uma entrada com
+ * `vertices` mas sem `fields` passava na validação antiga, chegava até
+ * `SimulationMesh` e lançava `TypeError` ao indexar `fields[activeField]`
+ * dentro do `<Canvas>` do layout raiz — derrubando o app inteiro.
+ *
+ * A checagem aqui é estrutural, sobre `unknown`: é a fronteira de
+ * desserialização. A checagem equivalente sobre um `MeshData` já tipado vive
+ * em `isRenderableMesh` (`@/hooks/use-stage-mesh`), que guarda a fronteira do
+ * palco — a malha também chega pela rota de API, que não passa por aqui.
+ */
+function isUsableMeshPayload(md: unknown): boolean {
+  if (!md || typeof md !== "object") return false;
+  const m = md as Record<string, unknown>;
+  if (!Array.isArray(m.vertices) || m.vertices.length === 0) return false;
+  if (!Array.isArray(m.cells) || m.cells.length === 0) return false;
+  if (!m.fields || typeof m.fields !== "object" || Array.isArray(m.fields)) return false;
+  // Pelo menos um campo com pelo menos um passo de tempo: é o que o viewer
+  // indexa para colorir a superfície.
+  return Object.values(m.fields as Record<string, unknown>).some(
+    (steps) => Array.isArray(steps) && steps.length > 0 && Array.isArray(steps[0]),
+  );
+}
+
 /** Load the client-computed mesh saved by the solver page (or null). */
 function lsLoadMesh(id: string): MeshPayload | null {
   if (!lsAvailable()) return null;
@@ -140,7 +169,10 @@ function lsLoadMesh(id: string): MeshPayload | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const md = (parsed.data ?? parsed) as MeshPayload & { _savedAt?: number };
-    if (!md || !Array.isArray(md.vertices) || md.vertices.length === 0) return null;
+    // Entrada malformada/truncada: cai fora do cache e deixa a rota de API
+    // responder. Não apagamos nada aqui — deletar dado do usuário é outra
+    // tarefa; devolver `null` já impede o app de quebrar.
+    if (!isUsableMeshPayload(md)) return null;
     const savedAt = (parsed._savedAt ?? md._savedAt ?? 0) as number;
     if (savedAt && Date.now() - savedAt > LS_TTL_MS) {
       localStorage.removeItem(`poro3d_mesh_${id}`);
