@@ -76,6 +76,40 @@ campo, ela quer `glass-dock` ou `transparent`, não `glass-full`.
 por um quadro o HUD da rota anterior. Isso é semântica do React, não um acaso de
 temporização: não troque de volta.
 
+### A abertura (`overture`) e o herói
+
+A store do palco tem um terceiro eixo, `overture: "opening" | "platform"`.
+A rota `/` declara `opening`; todas as outras, `platform` (padrão). Em
+`opening` o `ControlRoom` **vela o cromo** — espinha, telemetria e trilho saem
+por `opacity`/`translate` e ficam `inert` + `aria-hidden`, para o teclado não
+cair em botão invisível. Ao rolar além do limiar (com histerese, em
+`hero/overture-scroll.ts`), vira `platform` e o cromo volta.
+
+- **O primeiro HTML já sai velado.** A intenção é decidida no servidor a
+  partir da rota, não só num efeito de layout — senão o cromo piscava entre
+  o SSR e a hidratação. Provado por `curl` do HTML de `/` (com `/dashboard`
+  como controle) e por `renderToStaticMarkup`.
+- **O ícone da abertura é um sólido 3D dentro do canvas do herói**
+  (`hero/mark-solid.ts`): a mesma silhueta de `MARK_POINTS` extrudada por
+  `MARK_DEPTH`, com o **mesmo material e a mesma normalização** do campo. Ele
+  gira, cresce e faz crossfade no campo — um objeto só, sem corte, sem canvas
+  novo (`canvasMounts` continua 2). O `Mark` SVG é só para espinha,
+  telemetria e favicon.
+- **A câmera cresce, a malha não.** O campo passou de 33 % para 56 % da
+  largura útil (medido por pixel e por projeção analítica em `framing.ts`)
+  movendo a câmera de 4,09 para 2,62. Escalar a geometria quebraria o alcance
+  do efeito de mouse, que mede distâncias em unidades de malha.
+- **A roda sempre rola a página.** Não há zoom pela roda nem botões de zoom:
+  zoom e rolagem no mesmo gesto foram rejeitados pelo dono.
+- **Um controle só à direita:** `NextFieldArrow`, 44×44 no centro vertical da
+  borda direita, Liquid Glass leve, `aria-label="Próximo campo"`, ciclo pelos
+  **cinco campos com malha real** (Volve, Norne, Groningen, Namorado,
+  Johansen). Os cinco presets paramétricos **não** entram na abertura: domo
+  procedural com leituras em mono tabular ao lado seria geometria inventada
+  com tipografia de medição.
+- **Leituras, crédito e licença viajam com a grade** (`HeroGrid`): trocar de
+  campo troca os números e a atribuição juntos.
+
 ### Ponteiro: o invólucro do cromo é transparente por padrão
 
 `control-room.tsx` envolve o cromo num `absolute inset-0` com
