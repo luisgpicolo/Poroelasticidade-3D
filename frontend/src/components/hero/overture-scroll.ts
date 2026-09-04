@@ -36,13 +36,18 @@ import type { StageOverture } from "@/lib/stores/stage";
 /**
  * Percurso da transição, em frações da altura da caixa do herói.
  *
- * 0,6 e não 1: a 100 % a transição só terminaria quando o herói já tivesse
- * saído inteiro da tela, e ninguém veria o estado final ("o reservatório ainda
- * no meio, com as barras do lado") — que é justamente o quadro que o dono
- * descreveu como destino. A 60 % a transição fecha com 40 % do herói ainda
- * visível.
+ * O destino que o dono descreveu é um QUADRO, não um fim de rolagem: "desemboca
+ * na página que hoje é o Hero — com as barras do lado, o reservatório ainda no
+ * meio". Esse quadro só existe enquanto o campo ainda está enquadrado, e o
+ * campo sobe junto com a rolagem.
+ *
+ * Medido a 1440×900 (caixa do herói de 832 px, campo entre y=241 e y=783 do
+ * canvas): a 0,60 o percurso terminava em 499 px de rolagem, e nesse ponto o
+ * campo já tinha saído quase inteiro pela borda de cima — o estado final que o
+ * dono pediu não chegava a ser visto. A 0,30 o percurso fecha em 250 px, com o
+ * centro do campo ainda a ~300 px do topo da janela e o cromo inteiro de volta.
  */
-export const OVERTURE_SCROLL_SPAN = 0.6;
+export const OVERTURE_SCROLL_SPAN = 0.3;
 
 /** Progresso que faz o cromo entrar. */
 export const PLATFORM_ENTER = 0.45;
