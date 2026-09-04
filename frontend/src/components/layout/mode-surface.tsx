@@ -27,7 +27,7 @@ import { GlassPanel } from "@/components/ui/hud";
  * - `specimen: "none"` — o palco está ocioso (grade e gizmo, decorativos).
  *   Não há nada por baixo para alcançar, então **a rota recebe o ponteiro
  *   inteiro** e não precisa saber que existe um palco. É o caso de `/`.
- * - `specimen: "current" | "gallery"` — o corpo de prova É o conteúdo
+ * - `specimen: "current"` — o corpo de prova É o conteúdo
  *   principal; o usuário precisa girar, aproximar e deslocar a malha. Então o
  *   ponteiro continua com o palco por padrão, e a rota recaptura **só onde
  *   desenha**, com `pointer-events-auto` nos painéis flutuantes. É o caso de

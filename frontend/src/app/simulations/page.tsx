@@ -92,7 +92,11 @@ function relativeTime(iso: string): string {
 /* ------------------------------------------------------------------ */
 
 export default function SimulationsPage() {
-  useStageIntent({ specimen: "gallery", hud: "minimal", surface: "glass-full" });
+  // Era `specimen: "gallery"`, um modo que nunca foi implementado — o palco
+  // tratava igual a "current" e carregava a malha da simulacao corrente
+  // atras de um vidro que cobre 84% da tela. Esta rota e uma lista; as
+  // miniaturas dela sao proprias.
+  useStageIntent({ specimen: "none", hud: "minimal", surface: "glass-full" });
 
   const router = useRouter();
   const [activeFilter, setActiveFilter] = useState<SimulationStatus | "all">(

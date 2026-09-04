@@ -74,8 +74,11 @@ describe("store do palco", () => {
     // HUD cheio, sem corpo de prova: tem que ficar ocioso
     s.applyIntent({ specimen: "none", hud: "full", surface: "transparent" });
     expect(useStageStore.getState().intensity).toBeCloseTo(0.25);
-    // galeria conta como corpo de prova em cena: intensidade cheia
-    s.applyIntent({ specimen: "gallery", hud: "none", surface: "glass-full" });
+    // Corpo de prova em cena SEM HUD nenhum: intensidade cheia mesmo assim.
+    // Este e o par que da sentido ao caso — o de cima tem HUD e nao tem corpo
+    // de prova, este tem corpo de prova e nao tem HUD. Trocar aqui por "none"
+    // apagaria justamente a variavel sob teste.
+    s.applyIntent({ specimen: "current", hud: "none", surface: "glass-full" });
     expect(useStageStore.getState().intensity).toBe(1);
   });
 });

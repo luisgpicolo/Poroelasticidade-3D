@@ -26,7 +26,12 @@ import { RunControls, buildApiConfig, persistResultsToLocalStorage } from "./run
  * controles, status e resultados.
  */
 export default function SolverPage() {
-  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-full" });
+  // `specimen: "none"`: medido a 1440x900, o vidro desta rota cobre 84% da
+  // tela em rgba(6,6,8,0.62) com blur(24px), sobrando tiras de 16 a 62px nas
+  // bordas. Declarar espectro 3D aqui carregava uma malha inteira e a
+  // renderizava a 60fps para produzir um borrao de borda. Esta rota e um
+  // formulario de configuracao; o resultado 3D vive em /simulations/[id].
+  useStageIntent({ specimen: "none", hud: "minimal", surface: "glass-full" });
 
   const [config, setConfig] = useState<SimConfig>({
     length: 1.0,

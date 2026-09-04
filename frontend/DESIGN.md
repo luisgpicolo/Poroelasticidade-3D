@@ -49,7 +49,7 @@ useStageIntent({ specimen, hud, surface });
 
 | Eixo | Valores | Significado |
 |---|---|---|
-| `specimen` | `none` · `current` · `gallery` | o que o palco mostra |
+| `specimen` | `none` · `current` | o que o palco mostra |
 | `hud` | `none` · `minimal` · `full` | quanta leitura flutua sobre o campo |
 | `surface` | `transparent` · `glass-dock` · `glass-full` | quanto do campo o conteúdo cobre |
 
@@ -60,9 +60,16 @@ Intenções em vigor:
 | `/` | `none` | `none` | `transparent` |
 | `/simulations/[id]` | `current` | `full` | `transparent` |
 | `/dashboard` `/analytics` `/experiments` `/optimization` `/sensitivity` `/surrogate` `/timeseries` | `current` | `minimal` | `glass-dock` |
-| `/simulations` | `gallery` | `minimal` | `glass-full` |
-| `/solver` | `current` | `minimal` | `glass-full` |
+| `/simulations` | `none` | `minimal` | `glass-full` |
+| `/solver` | `none` | `minimal` | `glass-full` |
 | `/settings` | `none` | `none` | `glass-full` |
+
+**`glass-full` e `specimen` não combinam.** Medido a 1440×900: o painel
+`glass-full` cobre **84% da tela** com `rgba(6,6,8,0.62)` e `blur(24px)`.
+Declarar um espécime por baixo carrega a malha inteira e a renderiza a 60 fps
+para produzir um borrão nas tiras de borda. As duas rotas que faziam isso
+(`/solver`, `/simulations`) passaram a `none`. Se uma rota precisa mesmo do
+campo, ela quer `glass-dock` ou `transparent`, não `glass-full`.
 
 `useStageIntent` usa **efeito de layout isomórfico**, não `useEffect`. Com
 `useEffect` a intenção só se aplicaria depois da pintura, e a rota nova exibiria

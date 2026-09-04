@@ -1,7 +1,12 @@
 import { create } from "zustand";
 
 export type StageField = "displacement" | "pressure" | "vonMises";
-export type StageSpecimen = "current" | "none" | "gallery";
+/* Sem "gallery": o valor existia no tipo e NENHUM consumidor o distinguia —
+   `field-stage.tsx` so separa "none" de todo o resto, entao "gallery" se
+   comportava exatamente como "current". Um tipo que promete um modo que
+   ninguem implementa convida a proxima rota a declara-lo e receber outra
+   coisa. Quando houver galeria de verdade, o valor volta junto com ela. */
+export type StageSpecimen = "current" | "none";
 export type StageHud = "full" | "minimal" | "none";
 export type StageSurface = "transparent" | "glass-dock" | "glass-full";
 
