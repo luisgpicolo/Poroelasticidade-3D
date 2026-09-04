@@ -111,7 +111,16 @@ function ChromeVeil({
       inert={hidden}
       aria-hidden={hidden || undefined}
       className={cn(
-        "pointer-events-auto transition-[opacity,transform] duration-[var(--duration-entrance)]",
+        // `translate` E `transform` na lista de propriedades, e a ordem importa
+        // pouco menos que a presença das duas: o Tailwind v4 compila
+        // `-translate-x-full` para a propriedade **`translate`**, não para
+        // `transform`. Medido no navegador — com só `transform` na transição, o
+        // `getComputedStyle` do véu reporta `transform: none` e a peça de cromo
+        // SALTA para fora da tela em vez de deslizar, embora a opacidade
+        // continue esmaecendo. `transform` fica na lista para quem herdar
+        // utilitários antigos.
+        "pointer-events-auto transition-[opacity,translate,transform]",
+        "duration-[var(--duration-entrance)]",
         "ease-[var(--ease-out-instrument)] motion-reduce:transition-none",
         hidden
           ? `opacity-0 ${EXIT_TRANSFORM[exit]}`

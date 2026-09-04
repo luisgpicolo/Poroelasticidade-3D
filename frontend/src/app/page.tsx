@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   FlaskConical,
@@ -393,7 +393,23 @@ export default function GuidePage() {
 
   // Esta rota traz o próprio 3D — o reservatório de Volve —, então o palco
   // global fica ocioso e transparente por baixo.
-  useStageIntent({ specimen: "none", hud: "none", surface: "transparent" });
+  //
+  // `overture: "opening"` é o que esconde espinha, telemetria e trilho de tempo
+  // (ver `ChromeVeil` em `control-room.tsx`). Ele vale ao ENTRAR na rota; a
+  // rolagem do contêiner abaixo troca para `"platform"` ao passar do limiar, e
+  // é assim que "entra de fato na plataforma".
+  useStageIntent({
+    specimen: "none",
+    hud: "none",
+    surface: "transparent",
+    overture: "opening",
+  });
+
+  // O contêiner de rolagem desta rota é quem rola de verdade: a raiz da sala de
+  // controle é `h-screen overflow-hidden`, então a janela não rola e ouvir
+  // `window` não receberia evento nenhum. O herói precisa deste elemento para
+  // medir o progresso da transição.
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   // O traço do logo se desenha ao carregar — animação que existia antes desta
   // rota virar herói e que eu tinha perdido ao mover o conteúdo para baixo da
@@ -402,10 +418,10 @@ export default function GuidePage() {
   const reducedMotion = usePrefersReducedMotion();
 
   return (
-    <div className="h-full overflow-y-auto bg-base">
+    <div ref={scrollRef} className="h-full overflow-y-auto bg-base">
       {/* ═══ ABERTURA — o reservatório de Volve ocupa a tela ═══ */}
       <section className="relative h-full min-h-[560px] w-full">
-        <ReservoirHero />
+        <ReservoirHero scrollRef={scrollRef} />
       </section>
 
       <div className="mx-auto w-full max-w-[1200px] px-10 py-8">

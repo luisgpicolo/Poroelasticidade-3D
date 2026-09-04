@@ -244,6 +244,18 @@ describe("ControlRoom", () => {
     expect(classes).toContain("-translate-x-full");
   });
 
+  it("a transição do véu inclui `translate`, e não só `transform`", () => {
+    // Medido no navegador: o Tailwind v4 compila `-translate-x-full` para a
+    // propriedade CSS **`translate`**. Com `transition-[opacity,transform]`, o
+    // `getComputedStyle` do véu reporta `transform: none` e a peça de cromo
+    // SALTA para fora da tela em vez de deslizar — a opacidade transiciona, a
+    // posição não. O teste é sobre a classe porque o vitest roda com
+    // `css: false` e não há estilo computado para inspecionar.
+    render(<ControlRoom><div>modo</div></ControlRoom>);
+    const veu = screen.getByTestId("chrome-veil-left");
+    expect(veu.className).toContain("transition-[opacity,translate,transform]");
+  });
+
   it("o cromo continua capturando o ponteiro quando visível", () => {
     useStageStore.getState().applyIntent({
       specimen: "none", hud: "none", surface: "transparent",

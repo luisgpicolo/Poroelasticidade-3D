@@ -13,12 +13,21 @@
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
-import { Vector3, type Mesh } from "three";
+import { Vector3, type Group, type Mesh } from "three";
 
 import volve from "@/lib/reservoir-grids/volve.json";
+import { useStageStore } from "@/lib/stores/stage";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
 import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
 import { buildReadouts } from "./readouts";
@@ -27,6 +36,17 @@ import {
   approachFactor,
   createHighlightMaterial,
 } from "./ripple-material";
+import {
+  HERO_CAMERA_FOV,
+  HERO_CAMERA_POSITION,
+  HERO_MAX_DISTANCE,
+  HERO_MIN_DISTANCE,
+} from "./framing";
+import {
+  FIELD_SCALE_TAU,
+  fieldScale,
+  useOvertureScroll,
+} from "./overture-scroll";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Constantes de interação
@@ -199,14 +219,67 @@ function ReservoirMesh({ reducedMotion }: { reducedMotion: boolean }) {
   );
 }
 
+/**
+ * O grupo que a rolagem encolhe.
+ *
+ * Por que o encolhimento é aqui e não na câmera: a câmera pertence ao
+ * `OrbitControls` (é ele quem escreve `camera.position` a cada quadro, com
+ * amortecimento), então mexer nela por fora vira uma disputa em que os dois
+ * lados escrevem o mesmo campo. O grupo é território livre.
+ *
+ * E por que isso NÃO quebra o realce calibrado em 0,50 unidades de malha: o
+ * shader compara `position` — coordenada **local** do vértice — com `uCursor`,
+ * que chega por `mesh.worldToLocal(...)`. Uma escala no pai desfaz-se
+ * exatamente nas duas pontas dessa conta. O alcance continua 0,50 u de malha,
+ * isto é, os mesmos 18 % da diagonal do objeto, em qualquer tamanho na tela.
+ * A escala PROIBIDA pela ruling 3 é a que cresceria a geometria para o campo
+ * aparecer maior — essa continua não existindo: quem dá o tamanho é a câmera.
+ */
+function FieldGroup({
+  progressRef,
+  reducedMotion,
+  children,
+}: {
+  progressRef: RefObject<number>;
+  reducedMotion: boolean;
+  children: ReactNode;
+}) {
+  const groupRef = useRef<Group>(null);
+  /** Escala aplicada, que persegue a escala-alvo da rolagem. */
+  const appliedRef = useRef(1);
+
+  useFrame((_state, delta) => {
+    const group = groupRef.current;
+    if (!group) return;
+
+    const target = fieldScale(progressRef.current);
+    if (reducedMotion) {
+      appliedRef.current = target;
+    } else {
+      // Mesma integração exponencial do realce (independente da taxa de
+      // quadros). Ela existe porque a roda do mouse entrega degraus de dezenas
+      // de pixels: sem suavizar, o campo pula de tamanho a cada clique da roda.
+      appliedRef.current +=
+        (target - appliedRef.current) *
+        approachFactor(Math.min(delta, MAX_STEP_SECONDS), FIELD_SCALE_TAU);
+    }
+
+    group.scale.setScalar(appliedRef.current);
+  });
+
+  return <group ref={groupRef}>{children}</group>;
+}
+
 function Scene({
   autoRotate,
   reducedMotion,
+  progressRef,
   onDragStart,
   onDragEnd,
 }: {
   autoRotate: boolean;
   reducedMotion: boolean;
+  progressRef: RefObject<number>;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -237,10 +310,14 @@ function Scene({
           rodada não havia como subir servidor para conferir. Fica, declarada. */}
       <directionalLight position={[0, -4, 2]} intensity={0.6} />
 
-      <ReservoirMesh reducedMotion={reducedMotion} />
+      <FieldGroup progressRef={progressRef} reducedMotion={reducedMotion}>
+        <ReservoirMesh reducedMotion={reducedMotion} />
+      </FieldGroup>
 
       <OrbitControls
         enableZoom={false}
+        minDistance={HERO_MIN_DISTANCE}
+        maxDistance={HERO_MAX_DISTANCE}
         enablePan={false}
         autoRotate={autoRotate}
         autoRotateSpeed={0.35}
@@ -365,11 +442,40 @@ function NoWebGLFallback() {
    Herói
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export function ReservoirHero() {
+export interface ReservoirHeroProps {
+  /**
+   * O contêiner que rola — o `overflow-y-auto` da rota `/`.
+   *
+   * Vem por prop e não é procurado aqui dentro: o herói não sabe (nem deve
+   * saber) qual ancestral é o que rola, e `document.querySelector` amarraria o
+   * componente à marcação de uma rota específica. Sem ele o herói continua
+   * funcionando — fica só sem a transição de entrada.
+   */
+  scrollRef?: RefObject<HTMLElement | null>;
+}
+
+export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   const reducedMotion = usePrefersReducedMotion();
   const webglSupported = useWebGLSupport();
   const [autoRotate, setAutoRotate] = useState(true);
   const resumeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* ── Transição abertura → plataforma ─────────────────────────────────
+   * O progresso mora numa `ref` porque quem o consome é o `useFrame` da cena,
+   * a 60 Hz. Passá-lo por `useState` reconciliaria a árvore do herói inteira a
+   * cada evento de rolagem — inclusive as leituras, o botão e a atribuição,
+   * que não mudam nunca. */
+  const progressRef = useRef(0);
+  const overture = useStageStore((s) => s.overture);
+  const setOverture = useStageStore((s) => s.setOverture);
+  const fallbackScrollRef = useRef<HTMLElement | null>(null);
+
+  useOvertureScroll({
+    containerRef: scrollRef ?? fallbackScrollRef,
+    progressRef,
+    overture,
+    setOverture,
+  });
 
   const clearResume = useCallback(() => {
     if (resumeRef.current !== null) {
@@ -411,13 +517,14 @@ export function ReservoirHero() {
           <NoWebGLFallback />
         ) : webglSupported === true ? (
           <Canvas
-            camera={{ position: [2.6, 1.8, 2.6], fov: 42 }}
+            camera={{ position: HERO_CAMERA_POSITION, fov: HERO_CAMERA_FOV }}
             dpr={[1, 2]}
             gl={{ antialias: true, alpha: true }}
           >
             <Scene
               autoRotate={autoRotate && !reducedMotion}
               reducedMotion={reducedMotion}
+              progressRef={progressRef}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             />
