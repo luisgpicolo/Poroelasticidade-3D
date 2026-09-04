@@ -8,18 +8,31 @@
  * O cursor vertical marca o passo da store e pode ser arrastado: arrastar
  * escreve o passo, e o palco 3D e o trilho de tempo seguem pela mesma store.
  *
+ * **Nenhum texto vive dentro do SVG.** Os três SVGs guardam só geometria
+ * (células, perfil da fatia, barra de cor); eixos, extremos da escala, nome do
+ * campo e leituras são HTML num grid ao redor. É isso que mantém a tipografia
+ * em 10 px na tela tanto numa caixa de 240 px quanto numa de 1400 px: dentro
+ * de um `viewBox` a fonte encolhe junto com a caixa, e era daí que vinham os
+ * rótulos ilegíveis e o corte do nome do campo.
+ *
  * O dado vem por prop (a rota é quem carrega o resultado). O campo e o passo
  * vêm de `useStageStore` — o seletor de campo é da barra de telemetria.
  *
- * Nada aqui inventa número. Duas ausências, dois tratamentos:
+ * Nada aqui inventa número. Três ausências, três tratamentos:
  *   • série sem dado → `resampleToPlate` devolve `null` → chapa vazia com
  *     travessões, nunca uma grade de zeros;
  *   • célula sem dado → `values[z][t]` vem `NaN` → a célula é desenhada como
- *     ausente (hachura), fora do Turbo, e as leituras do instante viram `—`.
+ *     ausente (hachura), fora do Turbo, e as leituras do instante viram `—`;
+ *   • vão sem dado no perfil → **uma polilinha por corrida contígua** de cotas
+ *     medidas. Nenhum segmento atravessa o vão: uma reta ligando duas medições
+ *     por cima de uma lacuna afirma que os valores intermediários existem e
+ *     são lineares — e a chapa, ao lado, hachura exatamente aquelas cotas.
  */
 
 import {
   useCallback,
+  useEffect,
+  useId,
   useMemo,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -34,25 +47,23 @@ import {
 } from "@/lib/resample";
 import { useStageStore } from "@/lib/stores/stage";
 import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
+import { cn } from "@/lib/utils";
 
-/* ── Geometria da chapa (artboard "3 · Chapa espaço-tempo") ────────────── */
+/* ── Geometria: unidades internas dos SVGs, nunca px de tela ───────────────
+   Cada SVG estica para a caixa que o grid HTML lhe der (`preserveAspectRatio`
+   = `none`), então estas constantes só fixam proporções internas. Não há mais
+   `PAD_*` nem `VIEW_*`: a moldura de texto virou grid HTML.                 */
 
-const W = 610; // largura da chapa
-const H = 356; // altura da chapa
-const SLICE_W = 118; // fatia lateral com o perfil do instante
-const SLICE_X = W + 24;
-const LEGEND_X = W + 160;
-const LEGEND_W = 13;
+const W = 610; // largura interna da chapa
+const H = 356; // altura interna da chapa (e da fatia)
+const SLICE_W = 118; // largura interna da fatia
 const LEGEND_STOPS = 13;
-const PAD_L = 46; // eixo de profundidade
-const PAD_T = 18; // marcador triangular do cursor
-const PAD_B = 26; // eixo de tempo
-const INNER_W = W + 240; // chapa + fatia + barra de cor + rótulos
-const VIEW_W = PAD_L + INNER_W;
-const VIEW_H = PAD_T + H + PAD_B;
 
-/** Preenchimento da célula sem medição — nunca uma cor do colormap. */
-const ABSENT_FILL = "url(#plate-absent)";
+/** Meia-cota de sobreposição: evita costura entre células vizinhas. */
+const CELL_BLEED = 0.5;
+
+/** Meia-largura do traço que marca uma cota medida isolada (unidades da fatia). */
+const TICK = 5;
 
 const FIELD_UNIT: Record<PlateField, string> = {
   displacement: "m",
@@ -66,6 +77,28 @@ const FIELD_LABEL: Record<PlateField, string> = {
   vonMises: "Von Mises",
 };
 
+/**
+ * Só a poropressão dissipa. Chamar de "dissipado" a variação de um campo que
+ * cresce produz leitura negativa para uma grandeza que não admite sinal — o
+ * número era honesto, o rótulo é que mentia. Fora da poropressão a leitura
+ * passa a ser variação relativa (em módulo) contra o instante inicial.
+ */
+const FIELD_DISSIPATES: Record<PlateField, boolean> = {
+  displacement: false,
+  pressure: true,
+  vonMises: false,
+};
+
+/* ── Classes de texto: tamanho por token, sempre em px de tela ─────────────
+   `text-base` e companhia NÃO funcionam aqui: os tokens `--text-*` moram no
+   `:root` e não no `@theme`, então o utilitário curto aplicaria o default do
+   Tailwind (1rem). A forma `text-[length:var(--text-2xs)]` é obrigatória.   */
+
+const AXIS_NUM =
+  "font-mono tabular-nums text-[length:var(--text-2xs)] text-tertiary";
+const AXIS_UNIT =
+  "font-mono uppercase text-[length:var(--text-2xs)] text-disabled";
+
 /* ── Leituras derivadas do dado real (nunca de valor inventado) ────────── */
 
 /** Desfaz a normalização 0..1 da grade, devolvendo a unidade real do campo. */
@@ -74,7 +107,12 @@ function toRaw(norm: number, grid: PlateGrid): number {
 }
 
 /**
- * t₉₀ — primeiro instante em que a média da coluna cai a 10% do valor inicial.
+ * t₉₀ — primeiro instante em que a **magnitude** da média da coluna cai a 10%
+ * da magnitude inicial. A comparação é em módulo de propósito: um campo com
+ * convenção de sinal negativa que cruza o zero produziria razão negativa, e
+ * `−0,2 ≤ 0,1` dispararia o critério sem nada ter dissipado — um t₉₀
+ * fabricado.
+ *
  * Células ausentes (`NaN`) não entram na média. Devolve `null` quando não há
  * coluna inicial mensurável ou quando o critério não é atingido na janela
  * simulada: nesses casos a leitura é travessão, não um número fabricado.
@@ -95,9 +133,10 @@ function t90(grid: PlateGrid): number | null {
   };
   const start = mean(0);
   if (!Number.isFinite(start) || start === 0) return null;
+  const limit = 0.1 * Math.abs(start);
   for (let i = 0; i < grid.times.length; i++) {
     const m = mean(i);
-    if (Number.isFinite(m) && m / start <= 0.1) return grid.times[i];
+    if (Number.isFinite(m) && Math.abs(m) <= limit) return grid.times[i];
   }
   return null;
 }
@@ -109,9 +148,49 @@ const EXP = (v: number) => (Number.isFinite(v) ? v.toExponential(2) : "—");
 const MET = (v: number | undefined) =>
   typeof v === "number" && Number.isFinite(v) ? v.toFixed(2) : "—";
 
+/* ── Perfil da fatia: corridas contíguas, jamais uma ponte sobre o vão ─── */
+
+interface SliceRun {
+  /** Pontos `x,y` da corrida, em unidades internas da fatia. */
+  points: string;
+  /** Quantas cotas medidas a corrida tem. Uma só não desenha segmento. */
+  count: number;
+  /** Primeiro (e, quando `count === 1`, único) ponto da corrida. */
+  x: number;
+  y: number;
+}
+
+/**
+ * Quebra a coluna `col` da grade em corridas contíguas de cotas medidas.
+ * Um vão de `NaN` fecha a corrida corrente: o desenho fica com buraco, que é
+ * o que o dado diz.
+ */
+function toSliceRuns(grid: PlateGrid, col: number, nz: number): SliceRun[] {
+  const denom = nz > 1 ? nz - 1 : 1;
+  const runs: SliceRun[] = [];
+  let current: { x: number; y: number }[] = [];
+  const flush = () => {
+    if (current.length === 0) return;
+    runs.push({
+      points: current.map((p) => `${p.x},${p.y}`).join(" "),
+      count: current.length,
+      x: current[0].x,
+      y: current[0].y,
+    });
+    current = [];
+  };
+  grid.values.forEach((row, j) => {
+    const v = row[col];
+    if (Number.isFinite(v)) current.push({ x: v * SLICE_W, y: (j / denom) * H });
+    else flush();
+  });
+  flush();
+  return runs;
+}
+
 /* ── Estado honesto de vazio ───────────────────────────────────────────── */
 
-function EmptyPlate() {
+function EmptyPlate({ deltaLabel }: { deltaLabel: string }) {
   return (
     <div
       className="flex h-full flex-col items-center justify-center gap-2 p-4"
@@ -122,9 +201,15 @@ function EmptyPlate() {
         Execute uma simulação para ver a chapa
       </span>
       <div className="mt-4 flex flex-wrap items-start justify-center gap-x-8 gap-y-3">
-        <ChannelReadout label="Sonda" value="—" />
-        <ChannelReadout label="Dissipado" value="—" />
-        <ChannelReadout label="t₉₀" value="—" />
+        <div data-testid="plate-readout-probe">
+          <ChannelReadout label="Sonda" value="—" />
+        </div>
+        <div data-testid="plate-readout-delta">
+          <ChannelReadout label={deltaLabel} value="—" />
+        </div>
+        <div data-testid="plate-readout-t90">
+          <ChannelReadout label="t₉₀" value="—" />
+        </div>
       </div>
     </div>
   );
@@ -146,8 +231,15 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
   const totalSteps = useStageStore((s) => s.totalSteps);
   const setTimestep = useStageStore((s) => s.setTimestep);
 
-  const scrubRef = useRef<SVGRectElement | null>(null);
+  const scrubRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+
+  // `useId` traz delimitadores (`«r0»` no React 19) que não sobrevivem a um
+  // `url(#…)`; só o miolo alfanumérico entra no id. Sem isto, duas chapas na
+  // mesma página resolveriam ambas para os `defs` da primeira.
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const legendId = `plate-legend-${uid}`;
+  const absentId = `plate-absent-${uid}`;
 
   const grid = useMemo(
     () => resampleToPlate(probe, field, nt, nz),
@@ -167,8 +259,23 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
     [setTimestep, totalSteps],
   );
 
+  // Ponteiro solto FORA da chapa (sem captura disponível) não pode deixar o
+  // arrasto preso: sem isto, o próximo passar de mouse sobre a chapa comandaria
+  // o passo com botão nenhum apertado, e levaria o palco 3D junto.
+  useEffect(() => {
+    const release = () => {
+      draggingRef.current = false;
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, []);
+
   const handlePointerDown = useCallback(
-    (e: ReactPointerEvent<SVGRectElement>) => {
+    (e: ReactPointerEvent<HTMLDivElement>) => {
       draggingRef.current = true;
       e.currentTarget.setPointerCapture?.(e.pointerId);
       scrubTo(e.clientX);
@@ -177,19 +284,24 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
   );
 
   const handlePointerMove = useCallback(
-    (e: ReactPointerEvent<SVGRectElement>) => {
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      // Segunda guarda: chegou movimento sem botão apertado, o arrasto acabou.
+      if (e.buttons === 0) {
+        draggingRef.current = false;
+        return;
+      }
       if (draggingRef.current) scrubTo(e.clientX);
     },
     [scrubTo],
   );
 
-  const handlePointerUp = useCallback((e: ReactPointerEvent<SVGRectElement>) => {
+  const handlePointerUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     draggingRef.current = false;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
   }, []);
 
   const handleKeyDown = useCallback(
-    (e: ReactKeyboardEvent<SVGRectElement>) => {
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
       if (totalSteps <= 0) return;
       const jump = Math.max(1, Math.round(totalSteps / 10));
       const next: Record<string, number> = {
@@ -210,23 +322,34 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
     [setTimestep, timestep, totalSteps],
   );
 
+  const dissipates = FIELD_DISSIPATES[field];
+  const deltaLabel = dissipates ? "Dissipado" : "Δ relativo";
+
   // Sem dado reamostrável: travessão, nunca grade de zeros.
-  if (!grid) return <EmptyPlate />;
+  if (!grid) return <EmptyPlate deltaLabel={deltaLabel} />;
 
   const cw = W / nt;
   const ch = H / nz;
-  const cursorX = totalSteps > 0 ? (timestep / totalSteps) * W : 0;
-  const sliceCol = Math.min(nt - 1, Math.max(0, Math.round((cursorX / W) * (nt - 1))));
+  const cursorFrac =
+    totalSteps > 0 ? Math.min(1, Math.max(0, timestep / totalSteps)) : 0;
+  const cursorPct = cursorFrac * 100;
+  const sliceCol = Math.min(nt - 1, Math.max(0, Math.round(cursorFrac * (nt - 1))));
   const probeRow = Math.min(grid.values.length - 1, Math.floor(nz / 2));
   const row = grid.values[probeRow];
 
   // `values[z][t]` é 0..1 ou NaN (célula sem medição): tudo abaixo respeita isso.
   const probeValue = Number.isFinite(row[sliceCol]) ? toRaw(row[sliceCol], grid) : NaN;
   const probeStart = Number.isFinite(row[0]) ? toRaw(row[0], grid) : NaN;
-  const dissipated =
+
+  // Razão de MAGNITUDES: com convenção de sinal negativa, `v/v₀` cruzando o
+  // zero devolveria "dissipação" acima de 100%. `|v|/|v₀|` mede o que a
+  // leitura promete — quanto do valor inicial ainda está lá.
+  const magRatio =
     Number.isFinite(probeValue) && Number.isFinite(probeStart) && probeStart !== 0
-      ? (1 - probeValue / probeStart) * 100
+      ? Math.abs(probeValue) / Math.abs(probeStart)
       : null;
+  const delta =
+    magRatio === null ? null : (dissipates ? 1 - magRatio : magRatio - 1) * 100;
   const tNinety = t90(grid);
 
   // `depths` já vem em metros, do topo para a base — não há cota a reconstruir.
@@ -236,171 +359,75 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
 
   const instant = grid.times[sliceCol];
   const unit = FIELD_UNIT[field];
+  const runs = toSliceRuns(grid, sliceCol, nz);
 
-  const sliceDenominator = nz > 1 ? nz - 1 : 1;
-  const slicePoints = grid.values
-    .map((r, j) =>
-      Number.isFinite(r[sliceCol])
-        ? `${r[sliceCol] * SLICE_W},${(j / sliceDenominator) * H}`
-        : null,
-    )
-    .filter((p): p is string => p !== null)
-    .join(" ");
-
-  const cursorAtEnd = cursorX > W - 72;
+  // Perto do fim, o rótulo do instante vira para a esquerda do cursor.
+  const cursorAtEnd = cursorPct > 88;
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-3">
-      <svg
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        preserveAspectRatio="xMidYMid meet"
-        className="min-h-0 w-full flex-1"
-      >
-        <defs>
-          {/* Barra de cor gerada do MESMO interpolador que pinta as células. */}
-          <linearGradient id="plate-legend" x1="0" y1="1" x2="0" y2="0">
-            {Array.from({ length: LEGEND_STOPS }, (_, k) => {
-              const t = k / (LEGEND_STOPS - 1);
-              return (
-                <stop
-                  key={k}
-                  data-testid={`plate-legend-stop-${k}`}
-                  offset={t}
-                  stopColor={interpolateTurbo(t)}
+    <div className="flex h-full min-h-0 w-full flex-col gap-2">
+      {/* Moldura de texto em HTML ao redor da geometria. A linha da chapa tem
+          piso de 2rem para que, na caixa mais apertada em que a chapa é
+          montada (`min-h-[160px]` na rota `[id]`), ela não colapse a zero. */}
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[1rem_minmax(2rem,1fr)_auto_auto] gap-x-2">
+        {/* ── Eixo de profundidade: HTML, 10 px na tela em qualquer caixa ── */}
+        <div className="col-start-1 row-start-2 flex flex-col items-end justify-between text-right">
+          <span className={AXIS_NUM}>{MET(zTop)}</span>
+          <span className={AXIS_UNIT}>z · m</span>
+          <span className={AXIS_NUM}>{MET(zBase)}</span>
+        </div>
+
+        {/* ── Chapa: tempo × profundidade, cor = campo. Só geometria. ── */}
+        <div className="relative col-start-2 row-start-2 min-h-0 border border-strong">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            preserveAspectRatio="none"
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <defs>
+              {/* Célula sem medição: hachura discreta, jamais uma cor do Turbo. */}
+              <pattern
+                id={absentId}
+                width={6}
+                height={6}
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width={6} height={6} fill="var(--bg-surface)" />
+                <line
+                  x1={0}
+                  y1={0}
+                  x2={0}
+                  y2={6}
+                  stroke="var(--border-default)"
+                  strokeWidth={1.5}
                 />
-              );
-            })}
-          </linearGradient>
+              </pattern>
+            </defs>
+            {grid.values.map((r, j) =>
+              r.map((v, i) => {
+                const measured = Number.isFinite(v);
+                return (
+                  <rect
+                    key={`${j}-${i}`}
+                    data-testid={`plate-cell-${j}-${i}`}
+                    data-absent={measured ? undefined : "true"}
+                    x={i * cw}
+                    y={j * ch}
+                    width={cw + CELL_BLEED}
+                    height={ch + CELL_BLEED}
+                    fill={measured ? interpolateTurbo(v) : `url(#${absentId})`}
+                  />
+                );
+              }),
+            )}
+          </svg>
 
-          {/* Célula sem medição: hachura discreta, jamais uma cor do Turbo. */}
-          <pattern
-            id="plate-absent"
-            width={6}
-            height={6}
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width={6} height={6} fill="var(--bg-surface)" />
-            <line
-              x1={0}
-              y1={0}
-              x2={0}
-              y2={6}
-              stroke="var(--border-default)"
-              strokeWidth={1.5}
-            />
-          </pattern>
-        </defs>
-
-        <g transform={`translate(${PAD_L} ${PAD_T})`}>
-          {/* ── Chapa: tempo × profundidade, cor = campo ── */}
-          {grid.values.map((r, j) =>
-            r.map((v, i) => {
-              const measured = Number.isFinite(v);
-              return (
-                <rect
-                  key={`${j}-${i}`}
-                  data-testid={`plate-cell-${j}-${i}`}
-                  data-absent={measured ? undefined : "true"}
-                  x={i * cw}
-                  y={j * ch}
-                  width={cw + 0.5}
-                  height={ch + 0.5}
-                  fill={measured ? interpolateTurbo(v) : ABSENT_FILL}
-                />
-              );
-            }),
-          )}
-          <rect
-            x={0}
-            y={0}
-            width={W}
-            height={H}
-            fill="none"
-            stroke="var(--border-strong)"
-          />
-
-          {/* ── Eixo de profundidade (topo em cima) ── */}
-          <text
-            x={-8}
-            y={10}
-            textAnchor="end"
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {MET(zTop)}
-          </text>
-          <text
-            x={-8}
-            y={H}
-            textAnchor="end"
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {MET(zBase)}
-          </text>
-          <text
-            x={-8}
-            y={H / 2}
-            textAnchor="end"
-            fill="var(--text-disabled)"
-            className="font-mono uppercase text-[length:var(--text-2xs)]"
-          >
-            z · m
-          </text>
-
-          {/* ── Eixo de tempo ── */}
-          <text
-            x={0}
-            y={H + 16}
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {grid.times[0].toFixed(2)}
-          </text>
-          <text
-            x={W}
-            y={H + 16}
-            textAnchor="end"
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {grid.times[grid.times.length - 1].toFixed(2)}
-          </text>
-          <text
-            x={W / 2}
-            y={H + 16}
-            textAnchor="middle"
-            fill="var(--text-disabled)"
-            className="font-mono uppercase text-[length:var(--text-2xs)]"
-          >
-            tempo · s
-          </text>
-
-          {/* ── Cursor do passo corrente ── */}
-          <g data-testid="plate-cursor" data-step={String(timestep)}>
-            <path
-              d={`M${cursorX} 0 L${cursorX} ${H}`}
-              stroke="var(--text-primary)"
-              strokeWidth={1.4}
-            />
-            <polygon
-              points={`${cursorX},-2 ${cursorX - 5},-11 ${cursorX + 5},-11`}
-              fill="var(--text-primary)"
-            />
-            <text
-              x={cursorAtEnd ? cursorX - 9 : cursorX + 9}
-              y={-3}
-              textAnchor={cursorAtEnd ? "end" : "start"}
-              fill="var(--text-secondary)"
-              className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-            >
-              {instant.toFixed(2)} s
-            </text>
-          </g>
-
-          {/* Alvo de arrasto: escreve o passo na store (palco 3D e trilho seguem). */}
-          <rect
+          {/* Alvo de arrasto: escreve o passo na store (palco 3D e trilho
+              seguem). Em HTML, e não num `<rect>`: o anel de `:focus-visible`
+              não pinta sobre forma SVG no Safari. */}
+          <div
             ref={scrubRef}
             data-testid="plate-scrub"
             role="slider"
@@ -411,98 +438,159 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
             aria-valuemax={totalSteps}
             aria-valuenow={timestep}
             aria-valuetext={`passo ${timestep} · ${instant.toFixed(2)} s`}
-            x={0}
-            y={0}
-            width={W}
-            height={H}
-            fill="transparent"
-            className="cursor-ew-resize"
+            className="absolute inset-0 cursor-ew-resize touch-none"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             onKeyDown={handleKeyDown}
           />
+        </div>
 
-          {/* ── Fatia lateral: perfil do instante sob o cursor ── */}
-          <g transform={`translate(${SLICE_X} 0)`}>
-            <rect
-              width={SLICE_W}
-              height={H}
-              fill="var(--bg-surface)"
-              stroke="var(--border-subtle)"
-            />
-            <polyline
-              data-testid="plate-slice"
-              fill="none"
-              stroke="var(--accent-primary)"
-              strokeWidth={2}
-              points={slicePoints}
-            />
-            <text
-              x={0}
-              y={H + 16}
-              fill="var(--text-disabled)"
-              className="font-mono uppercase text-[length:var(--text-2xs)]"
+        {/* ── Fatia lateral: perfil do instante sob o cursor. Só geometria. ── */}
+        <div className="relative col-start-3 row-start-2 min-h-0 w-14 border border-subtle bg-surface">
+          <svg
+            viewBox={`0 0 ${SLICE_W} ${H}`}
+            preserveAspectRatio="none"
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <g data-testid="plate-slice" data-runs={String(runs.length)}>
+              {runs.map((run, k) =>
+                run.count > 1 ? (
+                  <polyline
+                    key={k}
+                    data-testid={`plate-slice-run-${k}`}
+                    data-run-points={run.points}
+                    data-run-count={String(run.count)}
+                    points={run.points}
+                    fill="none"
+                    stroke="var(--accent-primary)"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : (
+                  // Cota medida isolada entre dois vãos: um traço, nunca um
+                  // segmento — não há vizinho a quem ligar.
+                  <line
+                    key={k}
+                    data-testid={`plate-slice-run-${k}`}
+                    data-run-points={run.points}
+                    data-run-count={String(run.count)}
+                    x1={run.x - TICK}
+                    x2={run.x + TICK}
+                    y1={run.y}
+                    y2={run.y}
+                    stroke="var(--accent-primary)"
+                    strokeWidth={2}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ),
+              )}
+            </g>
+          </svg>
+        </div>
+
+        {/* ── Cursor do passo: caret, linha e instante, todos fora do SVG.
+            Move-se por `transform` sobre uma caixa de largura cheia — é como
+            um percentual vira posição sem tocar em atributo de geometria. ── */}
+        <div className="pointer-events-none relative z-10 col-start-2 row-span-2 row-start-1">
+          <div
+            className="absolute inset-0"
+            data-testid="plate-cursor"
+            data-step={String(timestep)}
+            style={{ transform: `translateX(${cursorPct}%)` }}
+          >
+            <div className="absolute left-0 top-[3px] h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[9px] border-x-transparent border-t-primary" />
+            <div className="absolute bottom-0 left-0 top-4 w-px bg-primary" />
+            <span
+              className={cn(
+                "absolute top-0 whitespace-nowrap font-mono tabular-nums text-[length:var(--text-2xs)] text-secondary",
+                cursorAtEnd ? "right-2 text-right" : "left-2",
+              )}
             >
-              perfil
-            </text>
-          </g>
+              {instant.toFixed(2)} s
+            </span>
+          </div>
+        </div>
 
-          {/* ── Barra de cor: mesmo interpolador da chapa ── */}
-          <rect
-            data-testid="plate-legend-bar"
-            x={LEGEND_X}
-            y={0}
-            width={LEGEND_W}
-            height={H}
-            fill="url(#plate-legend)"
-            stroke="var(--border-subtle)"
-          />
-          <text
-            x={LEGEND_X + LEGEND_W + 6}
-            y={10}
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {EXP(grid.max)}
-          </text>
-          <text
-            x={LEGEND_X + LEGEND_W + 6}
-            y={H}
-            fill="var(--text-tertiary)"
-            className="font-mono text-[length:var(--text-2xs)] tabular-nums"
-          >
-            {EXP(grid.min)}
-          </text>
-          <text
-            x={LEGEND_X + LEGEND_W + 6}
-            y={H / 2}
-            fill="var(--text-disabled)"
-            className="font-mono uppercase text-[length:var(--text-2xs)]"
-          >
+        {/* ── Eixo de tempo ── */}
+        <div className="col-start-2 row-start-3 flex items-baseline justify-between gap-1 pt-1">
+          <span className={AXIS_NUM}>{grid.times[0].toFixed(2)}</span>
+          <span className={cn(AXIS_UNIT, "min-w-0 truncate")}>tempo · s</span>
+          <span className={AXIS_NUM}>
+            {grid.times[grid.times.length - 1].toFixed(2)}
+          </span>
+        </div>
+        <div className="col-start-3 row-start-3 pt-1">
+          <span className={cn(AXIS_UNIT, "block truncate")}>perfil</span>
+        </div>
+
+        {/* ── Barra de cor: mesmo interpolador da chapa, extremos em unidade
+            bruta. Horizontal e rente ao rodapé para não roubar largura da
+            chapa: uma coluna de rótulos à direita custaria ~110 px dos 240 px
+            do painel de sondas. ── */}
+        <div className="col-span-3 col-start-1 row-start-4 flex items-center gap-2 pt-2">
+          <span className={cn(AXIS_UNIT, "min-w-0 shrink truncate")}>
             {FIELD_LABEL[field]} · {unit}
-          </text>
-        </g>
-      </svg>
+          </span>
+          <span className={AXIS_NUM}>{EXP(grid.min)}</span>
+          <svg
+            viewBox="0 0 100 6"
+            preserveAspectRatio="none"
+            className="h-1.5 min-w-0 flex-1"
+            aria-hidden="true"
+          >
+            <defs>
+              {/* Barra gerada do MESMO interpolador que pinta as células. */}
+              <linearGradient id={legendId} x1="0" y1="0" x2="1" y2="0">
+                {Array.from({ length: LEGEND_STOPS }, (_, k) => {
+                  const t = k / (LEGEND_STOPS - 1);
+                  return (
+                    <stop
+                      key={k}
+                      data-testid={`plate-legend-stop-${k}`}
+                      offset={t}
+                      stopColor={interpolateTurbo(t)}
+                    />
+                  );
+                })}
+              </linearGradient>
+            </defs>
+            <rect
+              data-testid="plate-legend-bar"
+              width={100}
+              height={6}
+              fill={`url(#${legendId})`}
+            />
+          </svg>
+          <span className={AXIS_NUM}>{EXP(grid.max)}</span>
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-start gap-x-8 gap-y-3 border-t border-subtle pt-3">
-        <ChannelReadout
-          label={`Sonda z ${MET(probeZ)} m`}
-          value={EXP(probeValue)}
-          unit={Number.isFinite(probeValue) ? unit : undefined}
-        />
-        <ChannelReadout
-          label="Dissipado"
-          value={dissipated === null ? "—" : dissipated.toFixed(1)}
-          unit={dissipated === null ? undefined : "%"}
-          tone="accent"
-        />
-        <ChannelReadout
-          label="t₉₀"
-          value={tNinety === null ? "—" : tNinety.toFixed(2)}
-          unit={tNinety === null ? undefined : "s"}
-        />
+        <div data-testid="plate-readout-probe">
+          <ChannelReadout
+            label={`Sonda z ${MET(probeZ)} m`}
+            value={EXP(probeValue)}
+            unit={Number.isFinite(probeValue) ? unit : undefined}
+          />
+        </div>
+        <div data-testid="plate-readout-delta">
+          <ChannelReadout
+            label={deltaLabel}
+            value={delta === null ? "—" : delta.toFixed(1)}
+            unit={delta === null ? undefined : "%"}
+            tone="accent"
+          />
+        </div>
+        <div data-testid="plate-readout-t90">
+          <ChannelReadout
+            label="t₉₀"
+            value={tNinety === null ? "—" : tNinety.toFixed(2)}
+            unit={tNinety === null ? undefined : "s"}
+          />
+        </div>
       </div>
     </div>
   );
