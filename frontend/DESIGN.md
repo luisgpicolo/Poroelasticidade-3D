@@ -117,6 +117,37 @@ token (`--accent-pressed`). O favicon (`app/icon.svg`) sai do mesmo gerador; ali
 as cores são literais **porque o cromo do navegador não resolve `var(--...)`**,
 mas os literais são lidos de `globals.css`, não digitados.
 
+## 1b. A marca é dado, não ilustração
+
+O ícone do projeto é a **silhueta real do campo de Volve** — o mesmo
+reservatório que abre o site — extraída da máscara de células ativas de
+`src/lib/reservoir-grids/volve.json` (46×50, 931 ativas = 40,5 %, os mesmos
+40,5 % que o herói exibe). Nada nele é desenhado à mão: o contorno sai de
+`scripts/gerar-marca.mjs`, é determinístico e tem teste fixando o número de
+vértices (21) e alguns pontos, para que a marca não mude sozinha se alguém
+mexer no gerador.
+
+- **Componente:** `import { Mark } from "@/components/ui/mark"` —
+  `<Mark />` (18 px) ou `<Mark size={200} />`. Quadrado, nunca distorce; o
+  bloco pintado ocupa 87,5 % da largura e 79 % da altura. `aria-hidden` sempre:
+  o nome acessível vem do contêiner. **Sem animação própria** — anime o
+  contêiner por `opacity`/`transform`, nunca os `path`.
+- **Constantes públicas** em `@/lib/mark-silhouette`: `MARK_PATH`,
+  `MARK_POINTS`, `MARK_VIEW` (24), `MARK_DEPTH` (2,4), `MARK_BOUNDS`,
+  `MARK_TURBO_RANGE`, `MARK_GRADIENT_STOPS`, `MARK_SOURCE`.
+- **Leitura de sólido sem WebGL:** três camadas (topo em Turbo, lateral
+  extrudada, sombra). Um `<canvas>` para um ícone de 18 px seria a decisão
+  errada — `canvasMounts` é métrica rastreada e está em 2.
+- **Por que a cauda não aparece:** ela é 4-conexa ao lobo, então "maior
+  componente" não a remove. Uma abertura morfológica r=1 a descarta; mantê-la
+  esticaria a caixa de 26×42 para 38×50 e encolheria o lobo em 32 % a 18 px.
+- **Faixa Turbo 0,32–0,86, deliberada.** 0,30–0,62 vira "borrão verde" — a
+  queixa que derrubou o hexágono. Se a marca grande parecer laranja demais,
+  0,30–0,70 é o meio-termo medido; é uma constante no gerador.
+- **Favicon** `src/app/icon.svg` vem da mesma silhueta e carrega três cores
+  **literais** (o cromo do navegador não resolve `var()`); um teste as compara
+  com `globals.css`, e o medidor de dívida agora varre `.svg`.
+
 ## 2. Paleta (tokens em `src/app/globals.css` — fonte única da verdade)
 
 | Papel | Token | Valor | Uso |
@@ -205,6 +236,16 @@ pintada ou um número em mono tabular **parecem medição**. Por isso:
    com cara de medição é o pior caso desta seção.
 6. Toda tela de dados tem os três estados: carregando, vazio **desenhado**, e
    erro com `OfflineInstrument`.
+7. **Quadro não é passo.** Uma execução de 50 passos costuma ter menos de 51
+   quadros de animação: `terzaghi-solver` calcula os campos por nó só dentro de
+   um orçamento de amostras, e uma malha de 46.965 nós (Volve) o esgota em 7
+   instantes. Isso é legítimo — mentir sobre isso não é. O trilho mostrava
+   `F 0/6 · 50 passos`: o número pedido em mono tabular ao lado da contagem
+   real, sem dizer que eram grandezas diferentes. **Sempre que houver menos
+   quadros que passos, a tela diz quantos foram pedidos, quantos existem e por
+   quê** — `lib/frame-budget.ts` é a fonte única dessa frase, e a regeneração
+   do `mesh-store` NÃO fecha essa lacuna (mesma função, mesma entrada, mesmos
+   quadros).
 
 ## 6. Regras de implementação
 
