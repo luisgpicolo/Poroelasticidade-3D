@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
  */
 export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
-  let simulation = store.get(id);
+  const simulation = store.get(id);
 
   if (!simulation) {
     // Solver-generated results cached in the in-memory store.
@@ -70,36 +70,35 @@ export async function GET(_request: Request, context: RouteContext) {
       });
     }
 
-    // On Vercel serverless the store from POST may live on another instance.
-    // Rather than 404, generate a mesh with sensible defaults.
-    simulation = {
-      id,
-      name: "Simulation",
-      status: "completed",
-      geometry_type: "cube",
-      geometry_parameters: { length: 1, width: 1, height: 1 },
-      material_properties: {
-        young_modulus: 14.4e9,
-        poisson_ratio: 0.2,
-        permeability: 190e-15,
-        biot_coefficient: 0.79,
-        porosity: 0.21,
-        fluid_viscosity: 1e-3,
+    // Sem registro NESTA instancia. Antes, aqui se fabricava uma simulacao
+    // "completed" de 1x1x1 m e devolvia a malha dela com HTTP 200 — um cubo
+    // indistinguivel de resultado real (foi o "cubo" que o dono viu nos
+    // reservatorios reais). A motivacao original era legitima (na Vercel o
+    // POST e o GET podem cair em lambdas diferentes), mas a resposta certa
+    // e dizer a verdade: 404 com o motivo. O cliente (`resolveMesh`) ja
+    // tenta cache e regeneracao pela receita ANTES de chegar aqui, entao
+    // nada que existia deixa de funcionar — so deixa de aparecer dado inventado.
+    return NextResponse.json(
+      {
+        error: "Simulacao nao encontrada nesta instancia",
+        reason: "not_found_on_this_instance",
+        hint: "Regenere a malha no cliente a partir da configuracao da execucao (receita).",
       },
-      solver_settings: {
-        time_steps: 100,
-        total_time: 10,
-        convergence_tolerance: 1e-6,
-        solver_type: "direct",
-        mesh_elements: 1000,
-      },
-      created_at: new Date().toISOString(),
-    };
+      { status: 404 },
+    );
   }
 
   // Generate the mesh + fields with the same analytical solver as the solver
   // page, so the offline fallback is physically faithful to the FEM problem.
-  const geo = simulation.geometry_parameters ?? { length: 1, width: 1, height: 1 };
+  // Simulacao registrada mas SEM geometria nao vira cubo unitario em silencio:
+  // falta de dado de entrada e 422, nao um resultado.
+  if (!simulation.geometry_parameters) {
+    return NextResponse.json(
+      { error: "Simulacao sem geometria registrada", reason: "missing_geometry" },
+      { status: 422 },
+    );
+  }
+  const geo = simulation.geometry_parameters;
   const mat = simulation.material_properties ?? {};
   const solver = simulation.solver_settings ?? {};
   // The element type comes from the user's selection (stored on the
