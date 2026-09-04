@@ -20,5 +20,5 @@ export default [
       ],
     },
   },
-  { ignores: ["src/modules/**", ".next/**", "node_modules/**"] },
+  { ignores: [".next/**", "node_modules/**"] },
 ];

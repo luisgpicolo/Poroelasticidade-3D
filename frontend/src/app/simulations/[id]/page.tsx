@@ -105,8 +105,10 @@ const Fallback = () => (
 /* Dynamic import (ssr: false) da chapa espaço-tempo — desenha com
  * `interpolateTurbo` e lê a store, então não roda no servidor. O viewer 3D
  * (`vtk-viewer.tsx`) NÃO é mais montado por esta rota — o palco persistente
- * (`FieldStage`, camada raiz) desenha o campo a partir da store. O `<Canvas>`
- * de `vtk-viewer.tsx` permanece intocado: `/solver` ainda o consome. */
+ * (`FieldStage`, camada raiz) desenha o campo a partir da store. Nem por esta
+ * nem por nenhuma outra: `/solver` também declara intenção de palco em vez de
+ * montar viewer próprio. O que sobrevive de `vtk-viewer.tsx` é a `VtkScene`,
+ * que o `FieldStage` monta dentro do `<Canvas>` único do layout raiz. */
 const SpaceTimePlate = dynamic(
   () => import('@/components/analysis/space-time-plate').then(m => m.SpaceTimePlate),
   { ssr: false, loading: Fallback },
