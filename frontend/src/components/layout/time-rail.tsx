@@ -18,7 +18,12 @@ export function TimeRail() {
 
   const hasSteps = totalSteps > 0;
   const pct = hasSteps ? (timestep / totalSteps) * 100 : 0;
-  const valueText = hasSteps ? `passo ${timestep} de ${totalSteps}` : "sem simulação carregada";
+  // QUADRO, não passo. `totalSteps` na store é o último índice de quadro da
+  // malha, que numa execução densa é muito menor que o número de passos pedido
+  // (Volve com 50 passos entrega 7 quadros). Chamar isso de "passo" é a mesma
+  // afirmação falsa que o trilho de tempo da rota já corrigiu; a contagem de
+  // passos e a lacuna moram lá, com espaço para explicá-la.
+  const valueText = hasSteps ? `quadro ${timestep} de ${totalSteps}` : "sem simulação carregada";
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
@@ -81,7 +86,7 @@ export function TimeRail() {
         <div
           role="slider"
           tabIndex={0}
-          aria-label="Passo da simulação"
+          aria-label="Quadro da simulação"
           aria-valuemin={0}
           aria-valuemax={totalSteps}
           aria-valuenow={timestep}

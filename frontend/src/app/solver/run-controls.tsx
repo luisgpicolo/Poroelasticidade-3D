@@ -187,8 +187,30 @@ export interface PersistOutcome {
   mesh: MeshCacheOutcome;
   /** A malha pode ser refeita a partir da configuração, mesmo sem cache. */
   replayable: boolean;
+  /** Contagem de quadros de animação — o pedido contra o que existe. */
+  frames: {
+    /** Passos de tempo pedidos na configuração. */
+    requestedSteps: number;
+    /** Quadros que o solver produziu (o instante `t = 0` incluído). */
+    fromSolver: number;
+    /** Quadros que foram para o cache. Menor que `fromSolver` só com poda. */
+    stored: number;
+  };
   /** Frase em PT-BR quando algo não foi guardado; `null` quando tudo coube. */
   warning: string | null;
+}
+
+/**
+ * Título do painel de aviso, escolhido pelo que de fato aconteceu.
+ *
+ * "Resultado não guardado" para uma malha que FOI guardada, só que com menos
+ * quadros, seria a mesma classe de erro que o painel existe para evitar.
+ */
+export function persistenceHeadline(outcome: PersistOutcome): string {
+  if (outcome.recipeStored && outcome.mesh.kind === "stored") {
+    return "Animação reduzida para caber no navegador.";
+  }
+  return "Resultado não guardado no navegador.";
 }
 
 /**
@@ -204,10 +226,16 @@ export function persistResultsToLocalStorage(
   resultsData: SolverResults,
   cfg: SimConfig,
 ): PersistOutcome {
+  const noFrames = {
+    requestedSteps: cfg.timeSteps,
+    fromSolver: resultsData.mesh?.time_steps?.length ?? 0,
+    stored: 0,
+  };
   const unavailable: PersistOutcome = {
     recipeStored: false,
     mesh: { kind: "unavailable" },
     replayable: false,
+    frames: noFrames,
     warning: describeMeshCacheOutcome({ kind: "unavailable" }),
   };
   if (typeof window === "undefined") return unavailable;
@@ -217,16 +245,23 @@ export function persistResultsToLocalStorage(
     pruneExpiredRuns();
 
     const now = new Date().toISOString();
+    const solverType = resultsData.solver_type || "fenicsx_biot";
+    /** A malha desta execução pode ser refeita no navegador? */
+    const replayableSolver = solverType === ANALYTICAL_SOLVER_TYPE;
 
     // Build a Simulation-shaped object so the detail page can render it
     const simulation = {
       id: simId,
       name: `FEM Solver — ${cfg.elementType.toUpperCase()}`,
-      description: `Solver run: ${resultsData.solver_type || "fenicsx_biot"} | ${cfg.elementType}`,
+      description: `Solver run: ${solverType} | ${cfg.elementType}`,
       status: "completed" as const,
       progress: 100,
-      current_step: resultsData.mesh?.time_steps?.length ?? cfg.timeSteps,
-      total_steps: resultsData.mesh?.time_steps?.length ?? cfg.timeSteps,
+      // PASSOS de tempo, não quadros de animação. Antes gravávamos aqui a
+      // contagem de quadros, e `/simulations` — que rotula este par como
+      // "passos" — exibia "7 / 7 passos" para uma execução de 50. Quadro e
+      // passo são grandezas diferentes; o par de quadros vive na malha.
+      current_step: cfg.timeSteps,
+      total_steps: cfg.timeSteps,
       geometry_type: "block",
       geometry_parameters: {
         length: cfg.length,
@@ -247,7 +282,7 @@ export function persistResultsToLocalStorage(
         time_steps: cfg.timeSteps,
         total_time: cfg.totalTime,
         convergence_tolerance: cfg.tolerance,
-        solver_type: resultsData.solver_type || "fenicsx_biot",
+        solver_type: solverType,
         // Persist the element type + load so the mesh API route can regenerate
         // the SAME element type if the localStorage cache is ever missed.
         element_type: cfg.elementType,
@@ -272,23 +307,45 @@ export function persistResultsToLocalStorage(
       _savedAt: Date.now(), // TTL reference
     };
 
-    // Build mesh payload (same shape as GET /simulations/[id]/mesh).
-    // Downsample the per-node time series so the payload stays within the
-    // localStorage quota. A 1000-step run otherwise overflows it, the persist
-    // fails silently, and the viewer falls back to the API route — which is why
-    // the geometry/element type appeared wrong. Geometry + edges are kept full.
+    // Malha a guardar (mesmo formato de GET /simulations/[id]/mesh).
     const allSteps = resultsData.mesh?.time_steps ?? [];
-    // Frame budget adapts to mesh size: ~220k field samples total (×3 fields)
-    // ≈ 2 MB JSON — real-geometry (heightmap) meshes have ~10× more nodes than
-    // flat boxes, so they keep fewer animation frames instead of overflowing
-    // the quota (which would silently drop the persist).
     const nodeCount = Math.max(1, Math.floor((resultsData.mesh?.vertices?.length ?? 0) / 3));
-    const MAX_VIZ_STEPS = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodeCount))));
-    const stride = Math.max(1, Math.ceil(allSteps.length / MAX_VIZ_STEPS));
+
+    /*
+     * PODA DE QUADROS — só onde a malha NÃO pode ser refeita.
+     *
+     * Ela nasceu para o payload caber na cota do `localStorage`. Duas coisas
+     * tiraram essa justificativa do caminho da execução analítica:
+     *
+     *   1. `mesh-store` regenera a malha sob demanda a partir da receita, então
+     *      o cache deixou de ser a única cópia. Como `resolveMesh` prefere o
+     *      cache, um cache podado passava a VENCER a regeneração completa: a
+     *      poda deixou de proteger a cota e passou a rebaixar a tela.
+     *   2. `saveMeshToCache` mede antes de escrever (teto de 2 MiB) e devolve
+     *      veredito. É ele quem defende a cota agora — e em voz alta.
+     *
+     * Medido com o solver de verdade, varrendo todas as contagens de nós
+     * alcançáveis (54 a 51.005) contra 1 a 2.000 passos: nas malhas densas a
+     * poda NUNCA cortava (o orçamento do próprio solver já entrega 7 quadros,
+     * abaixo do piso de 12 daqui). Ela só disparava no regime oposto — malha
+     * minúscula com muitos passos, ~90 KB de payload e zero pressão de cota —
+     * onde derrubava 61 quadros para 31. Cortava exatamente onde não precisava.
+     *
+     * Fica de pé para `fenicsx_biot`: esse resultado não é refeito no
+     * navegador, o cache é a única cópia durável, e meia animação guardada é
+     * melhor que nenhuma. Nesse caminho o usuário é avisado (`PersistOutcome`).
+     */
     const keep: number[] = [];
-    for (let i = 0; i < allSteps.length; i += stride) keep.push(i);
-    if (allSteps.length > 0 && keep[keep.length - 1] !== allSteps.length - 1) {
-      keep.push(allSteps.length - 1);
+    if (replayableSolver) {
+      for (let i = 0; i < allSteps.length; i++) keep.push(i);
+    } else {
+      // Orçamento de ~220k amostras de campo (×3 campos) ≈ 2 MB de JSON.
+      const MAX_VIZ_STEPS = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodeCount))));
+      const stride = Math.max(1, Math.ceil(allSteps.length / MAX_VIZ_STEPS));
+      for (let i = 0; i < allSteps.length; i += stride) keep.push(i);
+      if (allSteps.length > 0 && keep[keep.length - 1] !== allSteps.length - 1) {
+        keep.push(allSteps.length - 1);
+      }
     }
     const srcFields = (resultsData.mesh?.fields ?? {}) as Record<string, number[][]>;
     const dsFields: Record<string, number[][]> = {};
@@ -369,7 +426,24 @@ export function persistResultsToLocalStorage(
     }
 
     const replayable = !!recipe && recipe.solverType === ANALYTICAL_SOLVER_TYPE;
+    const frames = {
+      requestedSteps: cfg.timeSteps,
+      fromSolver: allSteps.length,
+      stored: keep.length,
+    };
     const meshWarning = describeMeshCacheOutcome(meshOutcome);
+
+    // A poda só sobrevive no caminho não regenerável, e quando ela corta o
+    // usuário fica sabendo: cache mutilado em silêncio é o defeito, não o
+    // efeito colateral.
+    const prunedWarning =
+      meshOutcome.kind === "stored" && frames.stored < frames.fromSolver
+        ? `A animação foi reduzida de ${frames.fromSolver} para ${frames.stored} quadros ` +
+          `para caber no armazenamento do navegador. Este resultado não é refeito no ` +
+          `navegador, então o cache é a única cópia — a geometria e o instante final ` +
+          `estão completos.`
+        : null;
+
     const warning = !recipeStored
       ? "A configuração desta execução não coube no armazenamento do navegador — " +
         "ela não poderá ser reaberta depois de recarregar a página."
@@ -377,16 +451,17 @@ export function persistResultsToLocalStorage(
         ? replayable
           ? `${meshWarning} A geometria real é refeita a partir da configuração ao abrir o painel.`
           : `${meshWarning} Sem cache e sem regeneração, o painel dependerá da rota de API.`
-        : null;
+        : prunedWarning;
 
     console.log(`[Solver] Persisted results to localStorage for ${simId}`);
-    return { recipeStored, mesh: meshOutcome, replayable, warning };
+    return { recipeStored, mesh: meshOutcome, replayable, frames, warning };
   } catch (err) {
     console.warn("[Solver] Failed to persist results to localStorage:", err);
     return {
       recipeStored: false,
       mesh: { kind: "unavailable" },
       replayable: false,
+      frames: noFrames,
       warning:
         "Falha ao guardar o resultado no navegador: " +
         (err instanceof Error ? err.message : String(err)),

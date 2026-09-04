@@ -61,7 +61,7 @@ describe("ControlRoom", () => {
     useStageStore.getState().setTotalSteps(100);
     useStageStore.getState().setTimestep(50);
     render(<ControlRoom><div>modo</div></ControlRoom>);
-    const slider = screen.getByRole("slider", { name: /passo/i });
+    const slider = screen.getByRole("slider", { name: /quadro/i });
     expect(slider).toHaveAttribute("aria-valuenow", "50");
     expect(slider).toHaveAttribute("aria-valuemax", "100");
     expect(slider).toHaveAttribute("aria-valuetext");
@@ -95,7 +95,7 @@ describe("ControlRoom", () => {
 
     const nav = screen.getByRole("navigation", { name: /modos/i });
     const search = screen.getByRole("search");
-    const slider = screen.getByRole("slider", { name: /passo/i });
+    const slider = screen.getByRole("slider", { name: /quadro/i });
 
     expect(nav.closest(".pointer-events-auto")).not.toBeNull();
     expect(search.closest(".pointer-events-auto")).not.toBeNull();
@@ -193,14 +193,14 @@ describe("ControlRoom", () => {
     // tela percorre. Antes desta mudança as três estavam lá.
     expect(screen.queryByRole("search")).toBeNull();
     expect(screen.queryByRole("navigation", { name: /modos/i })).toBeNull();
-    expect(screen.queryByRole("slider", { name: /passo/i })).toBeNull();
+    expect(screen.queryByRole("slider", { name: /quadro/i })).toBeNull();
 
     // E continuam no DOM, dentro de um invólucro `inert` — não foram
     // desmontadas (o que remontaria a espinha a cada entrada na plataforma).
     for (const [papel, nome] of [
       ["search", undefined],
       ["navigation", /modos/i],
-      ["slider", /passo/i],
+      ["slider", /quadro/i],
     ] as const) {
       const alvo = screen.getByRole(papel, { hidden: true, name: nome });
       expect(alvo.closest("[inert]")).not.toBeNull();
@@ -276,7 +276,7 @@ describe("ControlRoom", () => {
     // O cromo inteiro sobrevive — inclusive a saída para outra rota.
     expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
     expect(screen.getByRole("search")).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: /passo/i })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /quadro/i })).toBeInTheDocument();
     expect(screen.getByText("modo")).toBeInTheDocument();
 
     erroSilenciado.mockRestore();

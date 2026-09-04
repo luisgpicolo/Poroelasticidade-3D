@@ -11,7 +11,7 @@ import type { SpaceTimePlateProps } from "@/components/analysis/space-time-plate
 import type { SimConfig, SimStatus, SolverResults } from "@/types/solver";
 import { Hint, Panel, SectionLabel } from "./config-panel";
 import { formatSolverType } from "./status-readout";
-import type { PersistOutcome } from "./run-controls";
+import { persistenceHeadline, type PersistOutcome } from "./run-controls";
 
 /**
  * Aviso honesto sobre o que NÃO foi guardado no navegador.
@@ -31,7 +31,7 @@ function PersistenceNotice({ outcome }: { outcome: PersistOutcome }) {
     >
       <AlertTriangle size={18} aria-hidden="true" className="mt-px shrink-0 text-warning" />
       <p>
-        <strong className="text-warning">Resultado não guardado no navegador.</strong>{" "}
+        <strong className="text-warning">{persistenceHeadline(outcome)}</strong>{" "}
         {outcome.warning}
       </p>
     </div>

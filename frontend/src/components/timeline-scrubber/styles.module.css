@@ -64,6 +64,15 @@
   color: var(--text-secondary);
 }
 
+/* Lacuna de quadros: âmbar de aviso, o mesmo papel dos demais destaques
+   físicos do produto. Não é erro — é uma medição incompleta, dita. */
+.lcdSampled {
+  color: var(--accent-warm);
+  border-color: color-mix(in srgb, var(--accent-warm) 45%, transparent);
+  background: var(--accent-warm-subtle);
+  cursor: help;
+}
+
 .lcdTime {
   color: var(--accent-primary);
 }

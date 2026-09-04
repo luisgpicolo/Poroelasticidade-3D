@@ -389,28 +389,6 @@ describe("resolveMesh", () => {
    Regressão medida sobre os 10 presets do banco
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Poda de quadros idêntica à de `run-controls.persistResultsToLocalStorage`. */
-function downsampleLikeSolver(mesh: MeshPayload): MeshPayload {
-  const allSteps = mesh.time_steps ?? [];
-  const nodeCount = Math.max(1, Math.floor(mesh.vertices.length / 3));
-  const maxVizSteps = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodeCount))));
-  const stride = Math.max(1, Math.ceil(allSteps.length / maxVizSteps));
-  const keep: number[] = [];
-  for (let i = 0; i < allSteps.length; i += stride) keep.push(i);
-  if (allSteps.length > 0 && keep[keep.length - 1] !== allSteps.length - 1) {
-    keep.push(allSteps.length - 1);
-  }
-  const fields: Record<string, number[][]> = {};
-  for (const name of Object.keys(mesh.fields)) fields[name] = keep.map((i) => mesh.fields[name][i]);
-  return {
-    vertices: mesh.vertices,
-    cells: mesh.cells,
-    edges: mesh.edges,
-    time_steps: keep.map((i) => allSteps[i]),
-    fields,
-  };
-}
-
 async function runPreset(id: string, timeSteps = 20) {
   const r = RESERVOIR_EXAMPLES.find((x) => x.id === id)!;
   const result = await computeTerzaghiAnalytical(
@@ -438,8 +416,12 @@ const PARAMETRICOS = ["ekofisk", "lula-tupi", "ghawar-arab-d", "prudhoe-bay", "f
 const REAIS = ["groningen", "norne", "volve", "namorado-unisim", "johansen"];
 
 describe("presets paramétricos — continuam cabendo no cache", () => {
+  // A malha vai INTEIRA para o cache: a poda de quadros saiu do caminho
+  // regenerável (ver `run-controls.persistResultsToLocalStorage`). Medido, ela
+  // já era inócua nestes cinco — o orçamento do solver entrega 51 quadros e a
+  // poda tolerava 60 —, então o payload aqui é byte a byte o de antes.
   it.each(PARAMETRICOS)("%s cabe no orçamento e é guardado", async (id) => {
-    const mesh = downsampleLikeSolver(await runPreset(id, 50));
+    const mesh = await runPreset(id, 50);
     const outcome = saveMeshToCache(`fem-${id}`, JSON.stringify(mesh), acceptingWriter);
 
     expect(outcome.kind).toBe("stored");
@@ -468,7 +450,7 @@ describe("presets de geometria real — não cabem, mas a geometria não se perd
     async (id) => {
       saveMeshToCache("fem-vizinha", JSON.stringify(tinyMesh()), acceptingWriter);
 
-      const mesh = downsampleLikeSolver(await runPreset(id, 2));
+      const mesh = await runPreset(id, 2);
 
       // O argumento decisivo contra "guardar a malha reduzida": mesmo jogando
       // fora TODOS os campos por passo de tempo, só vértices + células +

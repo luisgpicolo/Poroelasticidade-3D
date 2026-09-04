@@ -9,6 +9,11 @@ import {
   ChevronRight,
   SkipForward,
 } from 'lucide-react';
+import {
+  describeFrameGap,
+  frameAvailability,
+  frameCountLabel,
+} from '@/lib/frame-budget';
 import styles from './styles.module.css';
 
 interface TimelineScrubberProps {
@@ -16,8 +21,19 @@ interface TimelineScrubberProps {
   currentStepIndex: number;
   isPlaying: boolean;
   playbackSpeed: number;
-  /** Real solver step count (may differ from timeSteps.length which is capped for visualization) */
+  /**
+   * Passos de tempo PEDIDOS na configuração. Uma execução completa produz um
+   * quadro por passo mais o instante `t = 0`, então `solverSteps + 1` é o
+   * tamanho esperado de `timeSteps`. Quando `timeSteps` é menor, o trilho diz
+   * a diferença em vez de exibir o número pedido ao lado da contagem real.
+   */
   solverSteps?: number;
+  /**
+   * Frase em PT-BR explicando a lacuna de quadros, quando a página conhece a
+   * causa. Sem ela o trilho ainda avisa — atribuindo a causa à densidade da
+   * malha, que é a única que ele pode inferir sozinho.
+   */
+  samplingNotice?: string | null;
   /** Real total simulation time */
   totalTime?: number;
   onStepChange: (index: number) => void;
@@ -44,6 +60,7 @@ export default function TimelineScrubber({
   isPlaying,
   playbackSpeed,
   solverSteps,
+  samplingNotice,
   totalTime,
   onStepChange,
   onPlayPause,
@@ -54,13 +71,24 @@ export default function TimelineScrubber({
   const lastIndex = timeSteps.length - 1;
   const realSteps = solverSteps ?? timeSteps.length;
   const realDt = totalTime && realSteps > 0 ? totalTime / realSteps : null;
-  const isSampled = realSteps > timeSteps.length;
   const isAtStart = currentStepIndex <= 0;
   const isAtEnd = currentStepIndex >= lastIndex;
   const noSteps = timeSteps.length === 0;
-  const currentTime = timeSteps[currentStepIndex] ?? 0;
+  const currentTime = timeSteps[currentStepIndex];
   const fillPercent = lastIndex > 0 ? (currentStepIndex / lastIndex) * 100 : 0;
   const tickSpacing = lastIndex > 0 ? 100 / lastIndex : 100;
+
+  /**
+   * O pedido contra o que existe. Antes o trilho colava ` · 50 passos` na
+   * leitura do quadro sempre que os dois divergiam: o número pedido aparecia
+   * com a tipografia de uma medição, ao lado de uma contagem de quadros bem
+   * menor, sem dizer que eram grandezas diferentes.
+   */
+  const availability = frameAvailability(solverSteps, timeSteps.length);
+  const frameGap =
+    samplingNotice !== undefined
+      ? samplingNotice
+      : describeFrameGap(availability, { reason: 'densidade-da-malha' });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (noSteps) return;
@@ -76,11 +104,13 @@ export default function TimelineScrubber({
     }
   };
 
-  const frameLabel = `F ${padFrame(currentStepIndex, lastIndex)}/${padFrame(
-    lastIndex,
-    lastIndex,
-  )}`;
-  const timeLabel = `t = ${formatTime(currentTime)} s`;
+  // Sem quadro nenhum não há posição a exibir: travessão, nunca `F 00/-1` nem
+  // `F 0/0` — zero afirmaria "medi e deu zero".
+  const frameLabel = noSteps
+    ? 'F —/—'
+    : `F ${padFrame(currentStepIndex, lastIndex)}/${padFrame(lastIndex, lastIndex)}`;
+  const timeLabel =
+    currentTime === undefined ? 't = — s' : `t = ${formatTime(currentTime)} s`;
 
   return (
     <div
@@ -134,10 +164,22 @@ export default function TimelineScrubber({
       </div>
 
       {/* Leitura LCD do quadro */}
-      <span className={`${styles.lcd} ${styles.lcdFrame}`}>
+      <span className={`${styles.lcd} ${styles.lcdFrame}`} data-testid="frame-readout">
         {frameLabel}
-        {isSampled ? ` · ${realSteps.toLocaleString('pt-BR')} passos` : ''}
       </span>
+
+      {/* Lacuna de quadros: o pedido contra o que existe, e a causa */}
+      {frameGap !== null && (
+        <span
+          className={`${styles.lcd} ${styles.lcdSampled}`}
+          data-testid="frame-sampling"
+          role="note"
+          aria-label={frameGap}
+          title={frameGap}
+        >
+          {frameCountLabel(availability)}
+        </span>
+      )}
 
       {/* Trilha com marcas por quadro */}
       <div className={styles.trackWrap}>
@@ -160,7 +202,9 @@ export default function TimelineScrubber({
       </div>
 
       {/* Leitura LCD do tempo */}
-      <span className={`${styles.lcd} ${styles.lcdTime}`}>{timeLabel}</span>
+      <span className={`${styles.lcd} ${styles.lcdTime}`} data-testid="time-readout">
+        {timeLabel}
+      </span>
 
       {/* dt real do solver, não o dt do quadro de visualização */}
       {realDt !== null && (

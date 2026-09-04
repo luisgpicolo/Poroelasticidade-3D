@@ -3,10 +3,11 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Component, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
+import { AlertTriangle, PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { readMeshFromCache } from '@/lib/mesh-store';
+import { describeFrameGap, frameAvailability, type FrameGapReason } from '@/lib/frame-budget';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
 import { useStageIntent } from '@/hooks/use-stage-intent';
@@ -379,6 +380,31 @@ export default function SimulationViewerPage() {
   const maxStepIndex = Math.max(0, totalSteps - 1);
   const currentStepIndex = Math.min(timestep, maxStepIndex);
 
+  /**
+   * A lacuna entre os passos PEDIDOS e os quadros que existem.
+   *
+   * Rodar Volve com 50 passos abre com 7 quadros: o solver calcula os campos
+   * por nó só num orçamento de amostras, e uma malha de 46.965 nós o esgota em
+   * 7 instantes. A regeneração não desfaz isso (mesma função, mesma entrada),
+   * então a única saída honesta é DIZER — aqui e no trilho de tempo.
+   *
+   * A causa é atribuída pelo estado da execução, nunca chutada: só uma
+   * execução concluída pode culpar a densidade da malha.
+   */
+  const frameGapNotice = useMemo(() => {
+    if (!simulation) return null;
+    const reason: FrameGapReason =
+      simulation.status === 'completed'
+        ? 'densidade-da-malha'
+        : simulation.status === 'failed'
+          ? 'execucao-interrompida'
+          : 'execucao-em-andamento';
+    return describeFrameGap(
+      frameAvailability(simulation.solver_settings?.time_steps, timeSteps.length),
+      { reason, nodeCount: meshShownStats(meshData).nodes },
+    );
+  }, [simulation, timeSteps.length, meshData]);
+
   useEffect(() => {
     setTotalStepsStore(maxStepIndex);
   }, [maxStepIndex, setTotalStepsStore]);
@@ -673,6 +699,18 @@ export default function SimulationViewerPage() {
                 </span>
                 <span className="inline-flex items-center gap-1"><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
               </div>
+
+              {/* Quadros que faltam, ditos por extenso — o trilho só tem espaço
+                  para a razão, e a razão sozinha não explica nada. */}
+              {frameGapNotice && (
+                <p
+                  data-testid="frame-gap-notice"
+                  className="mt-2 flex items-start gap-1.5 rounded-sm border border-warning bg-accent-warm-subtle px-2 py-1.5 text-[length:var(--text-2xs)] leading-relaxed text-secondary"
+                >
+                  <AlertTriangle size={11} className="mt-0.5 shrink-0 text-warning" />
+                  <span>{frameGapNotice}</span>
+                </p>
+              )}
             </div>
           </details>
         </GlassPanel>
@@ -686,6 +724,7 @@ export default function SimulationViewerPage() {
               isPlaying={isPlaying}
               playbackSpeed={playbackSpeed}
               solverSteps={simulation.solver_settings?.time_steps}
+              samplingNotice={frameGapNotice}
               totalTime={simulation.solver_settings?.total_time}
               onStepChange={handleStepChange}
               onPlayPause={handlePlayPause}
