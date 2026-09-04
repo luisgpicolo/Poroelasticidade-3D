@@ -1,2 +1,6 @@
 .vercel
-frontend/tsconfig.tsbuildinfo
+# Caminho relativo a ESTE arquivo, nao a raiz do repo: como o .gitignore
+# vive em frontend/, o padrao antigo "frontend/tsconfig.tsbuildinfo"
+# resolvia para frontend/frontend/... e nunca casava com nada.
+tsconfig.tsbuildinfo
+*.tsbuildinfo
