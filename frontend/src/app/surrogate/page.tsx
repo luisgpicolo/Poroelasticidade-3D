@@ -126,8 +126,15 @@ function fmt(v: number | undefined | null, digits = 4): string {
 }
 
 function fmtSpeedup(v: number | undefined | null): string {
-  if (v == null || isNaN(v)) return "0";
+  if (v == null || isNaN(v)) return "—";
   return v.toLocaleString("pt-BR");
+}
+
+/** fmtSpeedup com o sufixo "x" — omite o sufixo quando não há dado, para
+ * nunca desenhar "—x" (ausência de dado é travessão puro, regra 2). */
+function fmtSpeedupX(v: number | undefined | null): string {
+  const s = fmtSpeedup(v);
+  return s === "—" ? s : `${s}x`;
 }
 
 function r2Color(score: number): string {
@@ -436,6 +443,10 @@ export default function SurrogatePage() {
   };
 
   const targetIdx = results?.target_names?.indexOf(activeTarget) ?? 0;
+  // Calculado uma vez por render e reusado tanto pelo `data=` do BarChart
+  // quanto pelas <Cell> de cor — antes o histograma inteiro era recalculado
+  // duas vezes no mesmo render.
+  const residualData = buildResidualData(targetIdx);
 
   /* ================================================================ */
   /*  RENDER                                                           */
@@ -443,7 +454,7 @@ export default function SurrogatePage() {
 
   return (
     <ErrorBoundary name="Surrogate Modeling">
-      <div className="mx-auto flex max-w-[1400px] flex-col gap-6 p-6 text-primary">
+      <div className="flex flex-col gap-6 p-6 text-primary">
         {/* ── Header ── */}
         <div className="flex items-center gap-3">
           <BrainCircuit size={28} className="text-accent" />
@@ -641,7 +652,7 @@ export default function SurrogatePage() {
                                 </td>
                                 <td className={cn(tdClass, "text-secondary")}>{avgMAE.toExponential(3)}</td>
                                 <td className={cn(tdClass, "font-semibold text-accent")}>
-                                  {fmtSpeedup(m?.speedup_vs_fem ?? 0)}x
+                                  {fmtSpeedupX(m?.speedup_vs_fem)}
                                 </td>
                               </tr>
                               {isExpanded && (
@@ -673,7 +684,7 @@ export default function SurrogatePage() {
                                           />
                                           <MetricBox
                                             label="Speedup vs FEM"
-                                            value={`${fmtSpeedup(m?.speedup_vs_fem ?? 0)}x`}
+                                            value={fmtSpeedupX(m?.speedup_vs_fem)}
                                             valueClassName="text-accent"
                                           />
                                         </div>
@@ -701,7 +712,7 @@ export default function SurrogatePage() {
                   >
                     <Zap size={28} className="mx-auto mb-2 text-accent" />
                     <div className="font-mono text-[40px] font-extrabold tracking-[-0.03em] text-accent">
-                      {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
+                      {fmtSpeedupX(results.models?.[results.best_model]?.speedup_vs_fem)}
                     </div>
                     <div className="mt-1 text-[14px] text-secondary">mais rápido que FEM</div>
                     <div className="mt-2 text-[12px] text-tertiary">
@@ -845,7 +856,7 @@ export default function SurrogatePage() {
                   <div className="chart-reveal h-[200px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
-                        data={buildResidualData(targetIdx)}
+                        data={residualData}
                         margin={{ top: 5, right: 10, bottom: 20, left: 10 }}
                       >
                         <CartesianGrid {...gridProps} />
@@ -859,14 +870,13 @@ export default function SurrogatePage() {
                         <YAxis {...axisProps} />
                         <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                         {/* isAnimationActive=false: same fix as /analytics'
-                            Desempenho chart — buildResidualData() returns a
-                            fresh array every render, so recharts' default
-                            height/y tween (an SVG-attribute animation, not
+                            Desempenho chart — recharts' default height/y
+                            tween (an SVG-attribute animation, not
                             opacity/transform — already out of bounds for
                             rule 10 on motion) never gets to settle and the
                             bars stay invisible. */}
                         <Bar dataKey="count" radius={[3, 3, 0, 0]} isAnimationActive={false}>
-                          {buildResidualData(targetIdx).map((_, i) => (
+                          {residualData.map((_, i) => (
                             <Cell
                               key={i}
                               fill={MODEL_COLORS[results.best_model] || "var(--accent-primary)"}
@@ -1017,7 +1027,7 @@ export default function SurrogatePage() {
                           <div>
                             <div className="text-[11px] text-tertiary">Speedup</div>
                             <div className="font-mono text-[20px] font-bold text-accent">
-                              {fmtSpeedup(results.models?.[results.best_model]?.speedup_vs_fem ?? 0)}x
+                              {fmtSpeedupX(results.models?.[results.best_model]?.speedup_vs_fem)}
                             </div>
                           </div>
                         </div>
