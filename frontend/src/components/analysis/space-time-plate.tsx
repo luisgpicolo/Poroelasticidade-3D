@@ -362,7 +362,12 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
   const runs = toSliceRuns(grid, sliceCol, nz);
 
   // Perto do fim, o rótulo do instante vira para a esquerda do cursor.
-  const cursorAtEnd = cursorPct > 88;
+  // Vira no MEIO, nao a 88%: o rotulo tem ~50px e o limiar precisa valer em
+  // qualquer largura de caixa. A 88% sobra `0,12·W`, o que da 73px na chapa
+  // larga (cabe) e apenas 17px no painel de 240px, onde a chapa tem 138px —
+  // e o rotulo transbordava. A 50% sobra `W/2`, isto e, 69px na caixa mais
+  // estreita que existe hoje: cabe com folga, sem medir nada.
+  const cursorAtEnd = cursorPct > 50;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
@@ -506,7 +511,18 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
             <span
               className={cn(
                 "absolute top-0 whitespace-nowrap font-mono tabular-nums text-[length:var(--text-2xs)] text-secondary",
-                cursorAtEnd ? "right-2 text-right" : "left-2",
+                // `right-[calc(100%+8px)]`, nao `right-2`: esta caixa e
+                // `absolute inset-0` deslocada por `translateX(cursorPct%)`,
+                // entao a borda DIREITA dela fica a uma largura de chapa
+                // adiante do cursor. Com `right-2` o rotulo pousava ali —
+                // recortado pelo `overflow-hidden` em /simulations/[id] e
+                // escapando do painel em /solver. Com `calc(100%+8px)` a
+                // borda direita do rotulo cai 8px a ESQUERDA do cursor, que
+                // e onde `textAnchor="end"` o punha antes de o texto sair
+                // do SVG.
+                cursorAtEnd
+                  ? "right-[calc(100%+8px)] text-right"
+                  : "left-2",
               )}
             >
               {instant.toFixed(2)} s
