@@ -163,7 +163,11 @@ describe("coreografia da abertura", () => {
       expect(raiz.style.paddingBottom).toBe("12vh");
     });
 
-    it("o nome da abertura é o único `<h1>` da cortina", () => {
+    it("o nome da abertura é o único `<h1>` DA CORTINA (o documento tem dois)", () => {
+      // O escopo do "único" é a cortina, e é literal: enquanto ela está no ar,
+      // o documento tem dois `<h1>` — este e o nome do campo nas
+      // sobreposições do herói. Quem impede o defeito de acessibilidade é o
+      // `aria-hidden` que o herói põe nas sobreposições, não a montagem.
       renderizar("name");
       const titulos = screen.getAllByRole("heading", { level: 1 });
       expect(titulos).toHaveLength(1);

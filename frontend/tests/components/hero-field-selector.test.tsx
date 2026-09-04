@@ -15,8 +15,21 @@ vi.mock("@react-three/fiber", () => ({
   useThree: () => ({ camera: { position: { set: vi.fn() }, lookAt: vi.fn() } }),
   useFrame: vi.fn(),
 }));
+/* O `OrbitControls` REGISTRA as props que recebe, em vez de virar `() => null`.
+ *
+ * A re-revisão provou por que: com o dublê mudo, devolver `enableZoom={true}`
+ * ao herói passava a suíte inteira (43/43 verdes). O teste que existia varria
+ * `__reactProps$` do DOM procurando `onWheel` — mas a prop que de fato
+ * implementa o ruling R2 nunca chega ao DOM: ela é consumida por um componente
+ * mockado. O ruling que o dono mais frisou era o único sem rede. */
+const { propsDoOrbit } = vi.hoisted(() => ({
+  propsDoOrbit: [] as Array<Record<string, unknown>>,
+}));
 vi.mock("@react-three/drei", () => ({
-  OrbitControls: () => null,
+  OrbitControls: (props: Record<string, unknown>) => {
+    propsDoOrbit.push(props);
+    return null;
+  },
   Environment: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   Lightformer: () => null,
 }));
@@ -33,6 +46,52 @@ const estadoInicial = useStageStore.getState();
  * A seta que troca o campo — o único controle do herói depois da rodada de
  * conserto. O seletor de cinco botões e os dois de zoom saíram.
  */
+/**
+ * A régua do ruling R2, escrita uma vez e usada duas: contra o herói de verdade
+ * e contra um caso sintético que a faz cair.
+ *
+ * Sem o segundo uso a régua não vale nada — foi a lição da re-revisão. A
+ * mutação de verdade (trocar `enableZoom={false}` por `{true}` em
+ * `reservoir-hero.tsx`) não pôde ser feita nesta rodada: o arquivo está sob
+ * edição de outro agente e é proibido tocá-lo. O controle abaixo prova que a
+ * asserção morde quando a prop chega errada, que é a metade que este arquivo
+ * consegue provar sozinho.
+ */
+function exigeSemZoom(observadas: ReadonlyArray<Record<string, unknown>>): void {
+  // Varredura vazia é falha, não sucesso: se o dublê deixar de ser montado, o
+  // laço abaixo passaria por vacuidade.
+  expect(observadas.length).toBeGreaterThan(0);
+  for (const props of observadas) {
+    expect(props.enableZoom).toBe(false);
+    expect(props.onWheel).toBeUndefined();
+    expect(props.onWheelCapture).toBeUndefined();
+  }
+}
+
+describe("a régua do R2 morde", () => {
+  it("`enableZoom` verdadeiro derruba a asserção", () => {
+    expect(() => exigeSemZoom([{ enableZoom: true }])).toThrow();
+  });
+
+  it("`enableZoom` ausente derruba a asserção", () => {
+    // O padrão do `OrbitControls` é `true`: omitir a prop é o mesmo que ligar
+    // o zoom, então "ausente" não pode passar.
+    expect(() => exigeSemZoom([{ enablePan: false }])).toThrow();
+  });
+
+  it("um tratador de roda derruba a asserção", () => {
+    expect(() => exigeSemZoom([{ enableZoom: false, onWheel: () => {} }])).toThrow();
+  });
+
+  it("varredura vazia derruba a asserção", () => {
+    expect(() => exigeSemZoom([])).toThrow();
+  });
+
+  it("e o caso correto passa", () => {
+    expect(() => exigeSemZoom([{ enableZoom: false, enablePan: false }])).not.toThrow();
+  });
+});
+
 describe("seta de próximo campo", () => {
   describe("o ciclo, sem tela", () => {
     it("passa pelos cinco campos e volta ao primeiro", () => {
@@ -160,6 +219,13 @@ describe("seta de próximo campo", () => {
       // E o crédito anterior saiu junto — atribuição errada é problema de
       // licença, não texto desatualizado.
       expect(screen.queryAllByText(contem(HERO_FIELDS[0].grid.credit))).toHaveLength(0);
+    });
+
+    it("R2: o controle de órbita recebe `enableZoom` FALSO e nenhum tratador de roda", () => {
+      propsDoOrbit.length = 0;
+      render(<ReservoirHero />);
+      act(() => void vi.advanceTimersByTime(OVERTURE_STEPS.done + 50));
+      exigeSemZoom(propsDoOrbit);
     });
 
     it("o herói não instala manipulador de roda em lugar nenhum", () => {
