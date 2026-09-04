@@ -234,12 +234,19 @@
    2. Reset & Base
    ═══════════════════════════════════════════════════════════════════════════ */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Dentro de `@layer base` de propósito: o `@import "tailwindcss"` põe os
+   utilitários em `@layer utilities`, e na cascata declaração SEM camada vence
+   declaração EM camada. Sem esta camada, `* { padding: 0 }` derrota `.p-4` e
+   todo utilitário de espaçamento do projeto vira inócuo — medido: `p-4` dava
+   `padding: 0px`. */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 }
 
 html,

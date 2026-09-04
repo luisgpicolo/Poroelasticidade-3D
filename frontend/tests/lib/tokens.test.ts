@@ -26,4 +26,11 @@ describe("tokens v2", () => {
   it("mantém o preto AMOLED verdadeiro", () => {
     expect(css).toMatch(/--bg-base:\s*#000000/);
   });
+
+  it("mantém o reset dentro de @layer base, senão os utilitários de espaçamento morrem", () => {
+    // Sem camada, `* { padding: 0 }` vence `.p-4` na cascata e todo utilitário
+    // de espaçamento do Tailwind vira inócuo — falha silenciosa, medida uma vez.
+    const reset = css.match(/@layer base\s*\{[\s\S]*?\*,\s*\n\s*\*::before,\s*\n\s*\*::after/);
+    expect(reset).not.toBeNull();
+  });
 });
