@@ -67,7 +67,15 @@ export function Spine() {
           <SpineMark />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden">
+        {/* `w-full` aqui e o que faz o `w-full` dos links funcionar. Sem ele
+            a cadeia era: <nav> de 46px com `items-center` -> esta coluna NAO
+            estica, encolhe ao conteudo (18px, a largura do icone) -> cada
+            link, mesmo declarando `w-full`, resolvia para 18px. Medido na
+            tela: alvo de clique 18x44 (abaixo do minimo de 36px do projeto) e
+            a barra do item ativo, que e `left-0` DO LINK, nascia em x=13,5 —
+            exatamente onde o icone comeca, sobrepondo-o. Um calculo sobre o
+            layout pretendido nao pega isso; so a medicao no navegador. */}
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden">
           {MODES.map((mode) => (
             <ModeButton key={mode.href} mode={mode} active={isModeActive(pathname, mode.href)} />
           ))}
