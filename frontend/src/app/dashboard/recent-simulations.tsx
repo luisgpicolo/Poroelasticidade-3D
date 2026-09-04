@@ -2,15 +2,29 @@
 
 import Link from "next/link";
 import { useSimulations } from "@/hooks/use-simulation";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { cn } from "@/lib/utils";
 
-const STATUS_COLORS: Record<string, string> = {
-  completed: "var(--status-success)",
-  running: "var(--status-running)",
-  failed: "var(--status-error)",
-  queued: "var(--status-queued)",
-  pending: "var(--status-queued)",
-  created: "var(--text-tertiary)",
+/** Cor do ponto de status — sempre por token, nunca hex cru. Lookup estático
+ *  porque o status vem do dado; Tailwind não resolve chave de objeto em
+ *  runtime, só classes literais. */
+const STATUS_DOT_CLASS: Record<string, string> = {
+  completed: "bg-success",
+  running: "bg-running",
+  failed: "bg-error",
+  queued: "bg-queued",
+  pending: "bg-queued",
+  created: "bg-tertiary",
 };
+
+const ROW_DELAY = [
+  "[animation-delay:0ms]",
+  "[animation-delay:40ms]",
+  "[animation-delay:80ms]",
+  "[animation-delay:120ms]",
+  "[animation-delay:160ms]",
+  "[animation-delay:200ms]",
+] as const;
 
 function relativeTime(dateStr: string): string {
   const now = Date.now();
@@ -48,107 +62,59 @@ export function RecentSimulations() {
     .slice(0, 6);
 
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: "var(--radius-lg)",
-        overflow: "hidden",
-      }}
-    >
+    <div className="overflow-hidden rounded-lg border border-subtle bg-surface">
       {/* Header */}
-      <div
-        className="flex items-center justify-between"
-        style={{
-          padding: "16px 20px 12px",
-        }}
-      >
-        <h2
-          style={{
-            fontSize: "13px",
-            fontWeight: 600,
-            color: "var(--text-primary)",
-          }}
-        >
+      <div className="flex items-center justify-between gap-2 px-5 pb-3 pt-4">
+        <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
           Simulações Recentes
         </h2>
         <Link
           href="/simulations"
-          style={{
-            fontSize: "12px",
-            color: "var(--text-link)",
-            textDecoration: "none",
-            transition: "color var(--transition-base)",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.textDecoration = "underline";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.textDecoration = "none";
-          }}
+          className="focus-ring rounded-sm text-[length:var(--text-sm)] text-link no-underline hover:underline"
         >
           Ver todas &rarr;
         </Link>
       </div>
 
-      {/* Loading */}
+      {/* Carregando */}
       {isLoading && (
-        <div style={{ padding: "0 20px 16px" }}>
+        <div
+          className="px-5 pb-4"
+          role="status"
+          aria-label="Carregando simulações recentes"
+        >
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="animate-pulse"
-              style={{
-                height: "40px",
-                backgroundColor: "var(--bg-hover)",
-                borderRadius: "var(--radius-sm)",
-                marginBottom: "2px",
-              }}
+              className="mb-0.5 h-10 animate-pulse rounded-sm bg-hover"
             />
           ))}
         </div>
       )}
 
-      {/* Error */}
+      {/* Erro / canal indisponível */}
       {error && (
-        <p
-          style={{
-            fontSize: "13px",
-            color: "var(--status-error)",
-            padding: "16px 20px",
-          }}
-        >
-          Falha ao carregar as simulações. O backend está em execução?
-        </p>
+        <div className="px-5 pb-4">
+          <OfflineInstrument
+            resource="Simulações Recentes"
+            message={
+              error instanceof Error
+                ? error.message
+                : "Falha ao carregar as simulações. O backend está em execução?"
+            }
+            alternative="dados salvos localmente, quando houver"
+          />
+        </div>
       )}
 
-      {/* Empty state */}
+      {/* Vazio */}
       {recent && recent.length === 0 && (
-        <div
-          style={{
-            padding: "40px 20px",
-            textAlign: "center",
-          }}
-        >
-          <p
-            style={{
-              fontSize: "13px",
-              color: "var(--text-tertiary)",
-            }}
-          >
+        <div className="px-5 py-10 text-center">
+          <p className="text-[length:var(--text-base)] text-tertiary">
             Nenhuma simulação ainda.{" "}
             <Link
               href="/simulations/new"
-              style={{
-                color: "var(--text-link)",
-                textDecoration: "none",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.textDecoration = "underline";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.textDecoration = "none";
-              }}
+              className="focus-ring rounded-sm text-link no-underline hover:underline"
             >
               Crie a primeira
             </Link>
@@ -156,79 +122,43 @@ export function RecentSimulations() {
         </div>
       )}
 
-      {/* Dense list rows */}
+      {/* Linhas densas */}
       {recent && recent.length > 0 && (
-        <div>
+        <div role="list">
           {recent.map((sim, i) => (
             <Link
               key={sim.id}
               href={`/simulations/${sim.id}`}
-              className="flex items-center"
-              style={{
-                padding: "10px 20px",
-                textDecoration: "none",
-                cursor: "pointer",
-                transition: "background-color 150ms ease",
-                borderTop: "1px solid var(--border-subtle)",
-                animation: `slide-up 350ms ease ${i * 40}ms both`,
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = "var(--bg-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = "transparent";
-              }}
+              role="listitem"
+              aria-label={`${sim.name}, ${capitalize(sim.geometry_type)}, status ${sim.status}, ${relativeTime(sim.created_at)}`}
+              className={cn(
+                "focus-ring flex items-center border-t border-subtle px-5 py-2.5 no-underline",
+                "hover:bg-hover",
+                "animate-[slide-up_350ms_ease_both]",
+                ROW_DELAY[i] ?? ""
+              )}
             >
-              {/* Status dot */}
+              {/* Ponto de status */}
               <span
-                style={{
-                  width: "8px",
-                  height: "8px",
-                  borderRadius: "50%",
-                  backgroundColor:
-                    STATUS_COLORS[sim.status] || "var(--text-tertiary)",
-                  flexShrink: 0,
-                }}
+                aria-hidden="true"
+                className={cn(
+                  "h-2 w-2 shrink-0 rounded-full",
+                  STATUS_DOT_CLASS[sim.status] ?? "bg-tertiary"
+                )}
               />
 
-              {/* Name */}
-              <span
-                className="truncate"
-                style={{
-                  fontSize: "14px",
-                  color: "var(--text-primary)",
-                  marginLeft: "12px",
-                  flex: 1,
-                  minWidth: 0,
-                }}
-              >
+              {/* Nome */}
+              <span className="ml-3 min-w-0 flex-1 truncate text-[length:var(--text-md)] text-primary">
                 {sim.name}
               </span>
 
-              {/* Geometry type */}
-              <span
-                style={{
-                  fontSize: "13px",
-                  color: "var(--text-tertiary)",
-                  marginLeft: "16px",
-                  flexShrink: 0,
-                }}
-              >
+              {/* Tipo de geometria */}
+              <span className="ml-4 shrink-0 text-[length:var(--text-base)] text-tertiary">
                 {capitalize(sim.geometry_type)}
               </span>
 
-              {/* Relative time */}
-              <span
-                style={{
-                  fontSize: "11px",
-                  fontFamily: "var(--font-mono)",
-                  color: "var(--text-tertiary)",
-                  marginLeft: "20px",
-                  flexShrink: 0,
-                  minWidth: "56px",
-                  textAlign: "right",
-                }}
-              >
+              {/* Tempo relativo */}
+              <span className="ml-5 min-w-[56px] shrink-0 text-right font-mono text-[length:var(--text-xs)] tabular-nums text-tertiary">
                 {relativeTime(sim.created_at)}
               </span>
             </Link>

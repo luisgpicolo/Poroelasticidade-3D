@@ -4,14 +4,26 @@ import { useSimulations } from "@/hooks/use-simulation";
 import { BarChart3, CheckCircle2, Clock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AnimatedValue } from "@/components/ui/animated-value";
+import { MicroLabel } from "@/components/ui/hud";
+import { cn } from "@/lib/utils";
 
 interface MetricCard {
   label: string;
   value: number | null;
   format: (value: number) => string;
   icon: LucideIcon;
-  accentColor: string;
+  /** Classe Tailwind do token de cor — nunca hex cru. */
+  accentClass: string;
 }
+
+/** Delay de entrada por índice, como classes literais (Tailwind não resolve
+ *  valores arbitrários calculados em runtime — só o que aparece literal no
+ *  código-fonte). Só até 3 itens: são 3 cards fixos. */
+const ENTRANCE_DELAY = [
+  "[animation-delay:0ms]",
+  "[animation-delay:50ms]",
+  "[animation-delay:100ms]",
+] as const;
 
 export function DashboardCards() {
   const { data: simulations, isLoading } = useSimulations();
@@ -40,58 +52,38 @@ export function DashboardCards() {
       value: total,
       format: (v) => String(Math.round(v)),
       icon: BarChart3,
-      accentColor: "var(--accent-primary)",
+      accentClass: "bg-accent",
     },
     {
       label: "Concluídas",
       value: completed,
       format: (v) => String(Math.round(v)),
       icon: CheckCircle2,
-      accentColor: "var(--status-success)",
+      accentClass: "bg-success",
     },
     {
       label: "Tempo Médio",
       value: avgMin,
       format: (v) => (v < 1 ? "<1 min" : `${Math.round(v)} min`),
       icon: Clock,
-      accentColor: "var(--status-warning)",
+      accentClass: "bg-warning",
     },
   ];
 
   if (isLoading) {
     return (
       <div
-        className="grid gap-4"
-        style={{ gridTemplateColumns: "repeat(3, 1fr)" }}
+        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        role="status"
+        aria-label="Carregando métricas do dashboard"
       >
         {Array.from({ length: 3 }).map((_, i) => (
           <div
             key={i}
-            className="animate-pulse"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-              borderRadius: "var(--radius-lg)",
-              padding: "20px",
-            }}
+            className="animate-pulse rounded-lg border border-subtle bg-surface p-5"
           >
-            <div
-              style={{
-                height: "10px",
-                width: "96px",
-                borderRadius: "var(--radius-sm)",
-                backgroundColor: "var(--bg-hover)",
-              }}
-            />
-            <div
-              style={{
-                height: "28px",
-                width: "64px",
-                borderRadius: "var(--radius-sm)",
-                backgroundColor: "var(--bg-hover)",
-                marginTop: "12px",
-              }}
-            />
+            <div className="h-2.5 w-24 rounded-sm bg-hover" />
+            <div className="mt-3 h-7 w-16 rounded-sm bg-hover" />
           </div>
         ))}
       </div>
@@ -99,91 +91,35 @@ export function DashboardCards() {
   }
 
   return (
-    <div
-      className="grid gap-4"
-      style={{ gridTemplateColumns: "repeat(3, 1fr)" }}
-    >
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       {cards.map((card, i) => {
         const Icon = card.icon;
         return (
           <div
             key={card.label}
-            className="relative overflow-hidden"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-              borderRadius: "var(--radius-lg)",
-              padding: "20px",
-              cursor: "default",
-              transition:
-                "transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base)",
-              animation: `slide-up 400ms ease ${i * 50}ms both`,
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = "translateY(-1px)";
-              e.currentTarget.style.boxShadow = "var(--shadow-md)";
-              e.currentTarget.style.borderColor = "var(--border-default)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = "translateY(0)";
-              e.currentTarget.style.boxShadow = "none";
-              e.currentTarget.style.borderColor = "var(--border-subtle)";
-            }}
+            className={cn(
+              "relative overflow-hidden rounded-lg border border-subtle bg-surface p-5",
+              "animate-[slide-up_400ms_ease_both]",
+              ENTRANCE_DELAY[i]
+            )}
           >
-            {/* Left accent bar */}
+            {/* Barra de acento à esquerda */}
             <div
-              style={{
-                position: "absolute",
-                left: 0,
-                top: "8px",
-                bottom: "8px",
-                width: "3px",
-                borderRadius: "0 2px 2px 0",
-                backgroundColor: card.accentColor,
-              }}
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-y-2 left-0 w-[3px] rounded-r-sm",
+                card.accentClass
+              )}
             />
 
-            {/* Icon top-right */}
-            <div
-              style={{
-                position: "absolute",
-                top: "16px",
-                right: "16px",
-              }}
-            >
-              <Icon
-                size={16}
-                style={{ color: "var(--text-tertiary)" }}
-              />
+            <div className="flex items-start justify-between gap-2">
+              <MicroLabel>{card.label}</MicroLabel>
+              <Icon size={16} className="shrink-0 text-tertiary" />
             </div>
 
-            {/* Label */}
-            <p
-              style={{
-                fontSize: "11px",
-                fontWeight: 500,
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                color: "var(--text-tertiary)",
-              }}
-            >
-              {card.label}
-            </p>
-
-            {/* Value */}
-            <p
-              style={{
-                fontSize: "28px",
-                fontFamily: "var(--font-mono)",
-                fontWeight: 600,
-                color: "var(--text-primary)",
-                fontVariantNumeric: "tabular-nums",
-                marginTop: "8px",
-                lineHeight: 1,
-              }}
-            >
+            <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-primary">
               {card.value === null ? (
-                "--"
+                "—"
               ) : (
                 <AnimatedValue value={card.value} format={card.format} />
               )}

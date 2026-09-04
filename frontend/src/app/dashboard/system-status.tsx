@@ -1,12 +1,34 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { OfflineInstrument } from "@/components/ui/offline-instrument";
+import { cn } from "@/lib/utils";
 
 interface HealthStatus {
   status: string;
   version: string;
   uptime?: number;
+}
+
+type ConnState = "checking" | "online" | "offline";
+
+/** Cor + animação do ponto por estado, sempre por token/keyframe existente
+ *  (breathing-dot / pulse-dot já vêm de globals.css). `text-*` fixa o
+ *  `currentColor` que o keyframe usa no glow. */
+const STATE_DOT_CLASS: Record<ConnState, string> = {
+  checking:
+    "bg-warning text-warning animate-[pulse-dot_1.5s_ease-in-out_infinite]",
+  online:
+    "bg-success text-success animate-[breathing-dot_2s_ease-in-out_infinite]",
+  offline: "bg-error text-error",
+};
+
+function formatUptime(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h}h ${m}m`;
 }
 
 export function SystemStatus() {
@@ -16,55 +38,46 @@ export function SystemStatus() {
     refetchInterval: 30_000,
   });
 
-  const isOnline = !isLoading && !error && data;
-  const isChecking = isLoading;
+  const isOnline = !isLoading && !error && !!data;
+  const state: ConnState = isLoading ? "checking" : isOnline ? "online" : "offline";
+  const statusLabel =
+    state === "checking" ? "Verificando…" : state === "online" ? "Online" : "Offline";
 
-  const dotColor = isChecking
-    ? "var(--status-warning)"
-    : isOnline
-      ? "var(--status-success)"
-      : "var(--status-error)";
+  if (error) {
+    return (
+      <div className="overflow-hidden rounded-lg border border-subtle bg-surface">
+        <div className="px-5 pb-3 pt-4">
+          <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
+            Status do Sistema
+          </h2>
+        </div>
+        <div className="border-t border-subtle px-5 py-4">
+          <OfflineInstrument
+            resource="Status do Sistema (API)"
+            message={
+              error instanceof Error
+                ? error.message
+                : "Não foi possível verificar o status do backend."
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
-  const statusLabel = isChecking
-    ? "Verificando…"
-    : isOnline
-      ? "Online"
-      : "Offline";
-
-  const formatUptime = (seconds: number): string => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    return `${h}h ${m}m`;
-  };
-
-  const rows = [
+  const rows: { label: string; value: ReactNode }[] = [
     {
       label: "Status da API",
       value: (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center justify-end gap-2">
           <span
-            style={{
-              display: "inline-block",
-              width: "8px",
-              height: "8px",
-              borderRadius: "50%",
-              backgroundColor: dotColor,
-              animation: isOnline
-                ? "breathing-dot 2s ease-in-out infinite"
-                : isChecking
-                  ? "pulse-dot 1.5s ease-in-out infinite"
-                  : undefined,
-              boxShadow: isOnline
-                ? `0 0 6px ${dotColor}`
-                : undefined,
-            }}
+            aria-hidden="true"
+            className={cn(
+              "inline-block h-2 w-2 rounded-full",
+              STATE_DOT_CLASS[state]
+            )}
           />
-          <span
-            style={{
-              fontSize: "13px",
-              color: "var(--text-primary)",
-            }}
-          >
+          <span className="text-[length:var(--text-base)] text-primary">
             {statusLabel}
           </span>
         </span>
@@ -73,14 +86,8 @@ export function SystemStatus() {
     {
       label: "Versão",
       value: (
-        <span
-          style={{
-            fontSize: "13px",
-            fontFamily: "var(--font-mono)",
-            color: "var(--text-primary)",
-          }}
-        >
-          {data?.version ?? "--"}
+        <span className="font-mono text-[length:var(--text-base)] tabular-nums text-primary">
+          {data?.version ?? "—"}
         </span>
       ),
     },
@@ -89,13 +96,7 @@ export function SystemStatus() {
           {
             label: "Tempo ativo",
             value: (
-              <span
-                style={{
-                  fontSize: "13px",
-                  fontFamily: "var(--font-mono)",
-                  color: "var(--text-primary)",
-                }}
-              >
+              <span className="font-mono text-[length:var(--text-base)] tabular-nums text-primary">
                 {formatUptime(data.uptime)}
               </span>
             ),
@@ -105,51 +106,25 @@ export function SystemStatus() {
   ];
 
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: "var(--radius-lg)",
-        overflow: "hidden",
-      }}
-    >
+    <div className="overflow-hidden rounded-lg border border-subtle bg-surface">
       {/* Header */}
-      <div
-        style={{
-          padding: "16px 20px 12px",
-        }}
-      >
-        <h2
-          style={{
-            fontSize: "13px",
-            fontWeight: 600,
-            color: "var(--text-primary)",
-          }}
-        >
+      <div className="px-5 pb-3 pt-4">
+        <h2 className="text-[length:var(--text-base)] font-semibold text-primary">
           Status do Sistema
         </h2>
       </div>
 
-      {/* Rows */}
-      <div>
-        {rows.map((row, i) => (
+      {/* Linhas */}
+      <div role="status" aria-label={`Status do sistema: ${statusLabel}`}>
+        {rows.map((row) => (
           <div
             key={row.label}
-            className="flex items-center justify-between"
-            style={{
-              padding: "12px 20px",
-              borderTop: "1px solid var(--border-subtle)",
-            }}
+            className="flex items-center justify-between border-t border-subtle px-5 py-3"
           >
-            <span
-              style={{
-                fontSize: "13px",
-                color: "var(--text-secondary)",
-              }}
-            >
+            <span className="text-[length:var(--text-base)] text-secondary">
               {row.label}
             </span>
-            <span style={{ textAlign: "right" }}>{row.value}</span>
+            <span className="text-right">{row.value}</span>
           </div>
         ))}
       </div>

@@ -5,6 +5,8 @@ import { Plus, Info, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
+import { MicroLabel } from "@/components/ui/hud";
+import { useStageIntent } from "@/hooks/use-stage-intent";
 import { DashboardCards } from "./dashboard-cards";
 import { RecentSimulations } from "./recent-simulations";
 import { SystemStatus } from "./system-status";
@@ -18,6 +20,8 @@ function formatDate(date: Date): string {
 }
 
 export default function DashboardPage() {
+  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
+
   const router = useRouter();
   const [expandedInfo, setExpandedInfo] = useState<string | null>(null);
 
@@ -39,134 +43,70 @@ export default function DashboardPage() {
   }, [router]);
 
   return (
-    <div
-      className="h-full overflow-y-auto"
-      style={{ backgroundColor: "var(--bg-base)" }}
-    >
+    <div className="flex flex-col gap-4 p-4 sm:p-5">
+      {/* Cabeçalho de conteúdo — sem título grande nem fundo de página; o
+          rótulo "Dashboard" já vem da espinha/barra de telemetria. */}
+      <div className="flex items-center justify-between gap-4">
+        <MicroLabel>{formatDate(new Date())}</MicroLabel>
+
+        <Link
+          href="/solver"
+          className="focus-ring inline-flex h-11 items-center gap-2 rounded-md bg-accent px-4 text-[length:var(--text-base)] font-medium text-base hover:bg-accent-hover"
+        >
+          <Plus size={15} strokeWidth={2} />
+          Nova Simulação
+          <kbd className="ml-1 rounded-sm bg-black/20 px-1.5 py-px font-mono text-[length:var(--text-xs)] text-base opacity-70">
+            N
+          </kbd>
+        </Link>
+      </div>
+
+      {/* Boas-vindas / drilldown informativo */}
       <div
-        className="w-full px-10 py-8"
-        style={{ maxWidth: "1400px" }}
+        className="animate-[slide-up_400ms_ease_both] [animation-delay:50ms] rounded-lg border border-subtle bg-surface px-5 py-4"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1
-              className="font-semibold tracking-tight"
-              style={{
-                fontSize: "20px",
-                color: "var(--text-primary)",
-              }}
-            >
-              Dashboard
-            </h1>
-            <p
-              style={{
-                fontSize: "13px",
-                color: "var(--text-tertiary)",
-                fontFamily: "var(--font-mono)",
-                marginTop: "2px",
-              }}
-            >
-              {formatDate(new Date())}
-            </p>
-          </div>
-
-          <Link
-            href="/solver"
-            className="inline-flex items-center gap-2 font-medium"
-            style={{
-              backgroundColor: "var(--accent-primary)",
-              color: "var(--bg-base)",
-              borderRadius: "var(--radius-md)",
-              padding: "8px 16px",
-              fontSize: "13px",
-              transition: "background-color var(--transition-base)",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "var(--accent-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "var(--accent-primary)";
-            }}
-          >
-            <Plus size={15} strokeWidth={2} />
-            Nova Simulação
-            <kbd
-              style={{
-                fontSize: "11px",
-                fontFamily: "var(--font-mono)",
-                backgroundColor: "rgba(0, 0, 0, 0.2)",
-                borderRadius: "var(--radius-sm)",
-                padding: "1px 6px",
-                marginLeft: "4px",
-                opacity: 0.7,
-              }}
-            >
-              N
-            </kbd>
-          </Link>
-        </div>
-
-        {/* Welcome / Info Drilldown */}
-        <div style={{
-          backgroundColor: "var(--bg-surface)",
-          border: "1px solid var(--border-subtle)",
-          borderRadius: "var(--radius-lg)",
-          padding: "16px 20px",
-          marginBottom: 20,
-          animation: "slide-up 400ms ease 50ms both",
-        }}>
-          <Drilldown
-            expanded={expandedInfo === "welcome"}
-            onToggle={() => setExpandedInfo(expandedInfo === "welcome" ? null : "welcome")}
-            accentColor="var(--accent-primary)"
-            detail={
-              <DrilldownSection>
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                  O Dashboard mostra o panorama das suas simulações poroelásticas. Os cards acima contam quantas simulações você rodou, quantas completaram com sucesso, e o tempo médio de execução. Abaixo, a lista de simulações recentes permite acesso rápido aos resultados — clique em qualquer uma para ver detalhes. O status do sistema mostra se o backend (API + Redis + MinIO) está online.
-                </p>
-              </DrilldownSection>
-            }
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Info size={14} style={{ color: "var(--accent-primary)" }} />
-              <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>Como interpretar este painel</span>
-              <ChevronDown size={14} style={{ color: "var(--text-tertiary)" }} />
-            </div>
-          </Drilldown>
-        </div>
-
-        {/* Metric Cards */}
-        <div
-          style={{
-            animation: "slide-up 400ms ease 60ms both",
-          }}
+        <Drilldown
+          expanded={expandedInfo === "welcome"}
+          onToggle={() =>
+            setExpandedInfo(expandedInfo === "welcome" ? null : "welcome")
+          }
+          accentColor="var(--accent-primary)"
+          detail={
+            <DrilldownSection>
+              <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
+                O Dashboard mostra o panorama das suas simulações
+                poroelásticas. Os cards acima contam quantas simulações você
+                rodou, quantas completaram com sucesso, e o tempo médio de
+                execução. Abaixo, a lista de simulações recentes permite
+                acesso rápido aos resultados — clique em qualquer uma para
+                ver detalhes. O status do sistema mostra se o backend (API +
+                Redis + MinIO) está online.
+              </p>
+            </DrilldownSection>
+          }
         >
-          <DashboardCards />
-        </div>
+          <div className="flex items-center gap-2">
+            <Info size={14} className="text-accent" />
+            <span className="text-[length:var(--text-base)] text-secondary">
+              Como interpretar este painel
+            </span>
+            <ChevronDown size={14} className="text-tertiary" />
+          </div>
+        </Drilldown>
+      </div>
 
-        {/* Content Grid */}
-        <div
-          className="grid gap-6"
-          style={{
-            marginTop: "24px",
-            gridTemplateColumns: "2fr 1fr",
-          }}
-        >
-          <div
-            style={{
-              animation: "slide-up 400ms ease 120ms both",
-            }}
-          >
-            <RecentSimulations />
-          </div>
-          <div
-            style={{
-              animation: "slide-up 400ms ease 180ms both",
-            }}
-          >
-            <SystemStatus />
-          </div>
+      {/* Cards de métrica */}
+      <div className="animate-[slide-up_400ms_ease_both] [animation-delay:60ms]">
+        <DashboardCards />
+      </div>
+
+      {/* Grade de conteúdo — responsiva, sem coluna fixa */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="animate-[slide-up_400ms_ease_both] [animation-delay:120ms] xl:col-span-2">
+          <RecentSimulations />
+        </div>
+        <div className="animate-[slide-up_400ms_ease_both] [animation-delay:180ms]">
+          <SystemStatus />
         </div>
       </div>
     </div>
