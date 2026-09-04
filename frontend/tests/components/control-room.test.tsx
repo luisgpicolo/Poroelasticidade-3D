@@ -169,6 +169,95 @@ describe("ControlRoom", () => {
     ).not.toBeNull();
   });
 
+  /* ── Abertura cinematográfica ───────────────────────────────────────
+   * O dono pediu: "nessa abertura NÃO deve aparecer a barra lateral com as
+   * páginas, nem em cima o analítico/latência, nem a busca". `opacity: 0`
+   * sozinho não cumpre isso — esconde do olho e deixa tudo tabulável. */
+
+  it("na abertura, espinha, telemetria e trilho de tempo saem de cena e ficam `inert`", () => {
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent", overture: "opening",
+    });
+    render(<ControlRoom><div>abertura</div></ControlRoom>);
+
+    for (const saida of ["left", "up", "down"]) {
+      const veu = screen.getByTestId(`chrome-veil-${saida}`);
+      expect(veu).toHaveAttribute("inert");
+      expect(veu).toHaveAttribute("aria-hidden", "true");
+      expect(veu).toHaveClass("opacity-0");
+    }
+
+    // A prova mais forte vem de graça: a consulta por papel do
+    // testing-library ignora subárvores `aria-hidden`, então busca, navegação
+    // e slider deixam de ser encontráveis pelo mesmo caminho que um leitor de
+    // tela percorre. Antes desta mudança as três estavam lá.
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: /modos/i })).toBeNull();
+    expect(screen.queryByRole("slider", { name: /passo/i })).toBeNull();
+
+    // E continuam no DOM, dentro de um invólucro `inert` — não foram
+    // desmontadas (o que remontaria a espinha a cada entrada na plataforma).
+    for (const [papel, nome] of [
+      ["search", undefined],
+      ["navigation", /modos/i],
+      ["slider", /passo/i],
+    ] as const) {
+      const alvo = screen.getByRole(papel, { hidden: true, name: nome });
+      expect(alvo.closest("[inert]")).not.toBeNull();
+    }
+  });
+
+  it("controle: na plataforma o mesmo cromo está visível e alcançável", () => {
+    // Sem este caso, um `ChromeVeil` que escondesse SEMPRE passaria no teste
+    // acima e ninguém veria o cromo em rota nenhuma.
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent",
+    });
+    render(<ControlRoom><div>plataforma</div></ControlRoom>);
+
+    for (const saida of ["left", "up", "down"]) {
+      const veu = screen.getByTestId(`chrome-veil-${saida}`);
+      expect(veu).not.toHaveAttribute("inert");
+      expect(veu).not.toHaveAttribute("aria-hidden");
+      expect(veu).toHaveClass("opacity-100");
+    }
+    expect(screen.getByRole("search").closest("[inert]")).toBeNull();
+    expect(
+      screen.getByRole("navigation", { name: /modos/i }).closest("[inert]"),
+    ).toBeNull();
+  });
+
+  it("o cromo escondido continua ocupando o lugar dele (só `opacity`/`transform`)", () => {
+    // Se a abertura colapsasse o cromo, a caixa do herói mudaria de largura na
+    // entrada e o campo 3D saltaria de tamanho no meio da transição. As classes
+    // permitidas são as de movimento; `hidden`, `w-0` e `h-0` não são.
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent", overture: "opening",
+    });
+    render(<ControlRoom><div>abertura</div></ControlRoom>);
+
+    const veu = screen.getByTestId("chrome-veil-left");
+    const classes = veu.className.split(/\s+/);
+    for (const proibida of ["hidden", "w-0", "h-0", "max-h-0", "max-w-0"]) {
+      expect(classes).not.toContain(proibida);
+    }
+    expect(classes).toContain("-translate-x-full");
+  });
+
+  it("o cromo continua capturando o ponteiro quando visível", () => {
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent",
+    });
+    render(<ControlRoom><div>plataforma</div></ControlRoom>);
+    // Regressão possível ao trocar os invólucros por `ChromeVeil`: perder o
+    // `pointer-events-auto` que devolvia o ponteiro a cada peça.
+    for (const saida of ["left", "up", "down"]) {
+      expect(screen.getByTestId(`chrome-veil-${saida}`)).toHaveClass(
+        "pointer-events-auto",
+      );
+    }
+  });
+
   /* ── Fronteira de erro do palco (Task 8c) ───────────────────────────
    * Uma malha malformada lançava dentro do `<Canvas>` do layout raiz; a
    * fronteira mais próxima era a do app inteiro, então espinha e trilho de

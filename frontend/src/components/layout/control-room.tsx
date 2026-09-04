@@ -12,6 +12,7 @@ import { ModeSurface } from "./mode-surface";
 import { HudLayer } from "./hud-layer";
 import { MicroLabel } from "@/components/ui/hud";
 import { LiquidPointer } from "@/components/ui/liquid-glass";
+import { cn } from "@/lib/utils";
 
 /**
  * Fallback do palco: honesto e contido.
@@ -57,6 +58,71 @@ function StageFallback({ error, reset }: { error: Error; reset: () => void }) {
   );
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   Cortina do cromo — o que a abertura cinematográfica esconde
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** Para onde cada peça de cromo sai de cena. */
+type ChromeExit = "left" | "up" | "down";
+
+const EXIT_TRANSFORM: Record<ChromeExit, string> = {
+  left: "-translate-x-full",
+  up: "-translate-y-full",
+  down: "translate-y-full",
+};
+
+/**
+ * Invólucro de uma peça de cromo que a abertura faz sair de cena.
+ *
+ * Três decisões, e o motivo de cada uma:
+ *
+ * 1. **`opacity` + `translate`, nunca `display`/`width`/`height`.** É a regra 5
+ *    do DESIGN.md, e aqui ela também é o que impede um salto de layout: a peça
+ *    continua ocupando o lugar dela, então a caixa onde o herói desenha tem a
+ *    MESMA largura na abertura e na plataforma. Se o cromo colapsasse, o campo
+ *    3D mudaria de tamanho no instante exato da transição de entrada — o
+ *    contrário do que o dono pediu ("o reservatório ainda no meio").
+ *    O espaço reservado é preto sobre preto AMOLED: não se vê que está lá.
+ * 2. **`inert`.** `opacity: 0` esconde do olho e de mais ninguém: os botões da
+ *    espinha continuariam na ordem de tabulação, e o teclado cairia num alvo
+ *    invisível. `inert` tira a subárvore do foco, do ponteiro e da árvore de
+ *    acessibilidade de uma vez — é o único atributo que faz as três coisas.
+ * 3. **`aria-hidden` junto.** Redundante nos navegadores que implementam
+ *    `inert`, e a rede de segurança nos que não implementam (o suporte é
+ *    recente). Redundância barata contra leitor de tela anunciando cromo que
+ *    não está em cena.
+ *
+ * A transição respeita `prefers-reduced-motion` sem código: o bloco global do
+ * `globals.css` zera `transition-duration` para tudo.
+ */
+function ChromeVeil({
+  hidden,
+  exit,
+  children,
+}: {
+  hidden: boolean;
+  exit: ChromeExit;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-testid={`chrome-veil-${exit}`}
+      data-hidden={hidden ? "" : undefined}
+      inert={hidden}
+      aria-hidden={hidden || undefined}
+      className={cn(
+        "pointer-events-auto transition-[opacity,transform] duration-[var(--duration-entrance)]",
+        "ease-[var(--ease-out-instrument)] motion-reduce:transition-none",
+        hidden
+          ? `opacity-0 ${EXIT_TRANSFORM[exit]}`
+          : "translate-x-0 translate-y-0 opacity-100",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * A Sala de Controle (spec §4): o novo shell raiz. Substitui `AppShell`.
  *
@@ -69,6 +135,10 @@ export function ControlRoom({ children }: { children: ReactNode }) {
   const hud = useStageStore((s) => s.hud);
   const surface = useStageStore((s) => s.surface);
   const specimen = useStageStore((s) => s.specimen);
+  // Abertura cinematográfica: a rota `/` declara `opening` e mantém enquanto
+  // estiver acima do limiar de rolagem. Quem esconde o cromo é aqui, porque é
+  // aqui que ele é montado — ver `ChromeVeil`.
+  const opening = useStageStore((s) => s.overture) === "opening";
 
   return (
     <CommandPalette>
@@ -96,22 +166,22 @@ export function ControlRoom({ children }: { children: ReactNode }) {
          * antes que chegue ao `<canvas>` do `FieldStage` (z0), mesmo nas
          * áreas vazias onde nenhum cromo é desenhado. */}
         <div className="pointer-events-none absolute inset-0 flex" style={{ zIndex: 30 }}>
-          <div className="pointer-events-auto">
+          <ChromeVeil hidden={opening} exit="left">
             <Spine />
-          </div>
+          </ChromeVeil>
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="pointer-events-auto">
+            <ChromeVeil hidden={opening} exit="up">
               <TelemetryBar />
-            </div>
+            </ChromeVeil>
             <div className="relative min-h-0 flex-1">
               {hud !== "none" ? <HudLayer level={hud} /> : null}
               <ModeSurface surface={surface} specimen={specimen}>
                 {children}
               </ModeSurface>
             </div>
-            <div className="pointer-events-auto">
+            <ChromeVeil hidden={opening} exit="down">
               <TimeRail />
-            </div>
+            </ChromeVeil>
           </div>
         </div>
       </div>

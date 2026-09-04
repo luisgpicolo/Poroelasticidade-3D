@@ -69,6 +69,56 @@ describe("store do palco", () => {
     expect(useStageStore.getState().timestep).toBe(0);
   });
 
+  /* ── Abertura cinematográfica ───────────────────────────────────────── */
+
+  it("o palco nasce na plataforma, não na abertura", () => {
+    expect(useStageStore.getState().overture).toBe("platform");
+  });
+
+  it("intenção sem `overture` significa plataforma", () => {
+    // É o que mantém as doze rotas existentes válidas sem tocar em nenhuma:
+    // elas declaram três eixos, e o quarto assume o padrão.
+    useStageStore.getState().setOverture("opening");
+    useStageStore.getState().applyIntent({
+      specimen: "current", hud: "minimal", surface: "glass-dock",
+    });
+    expect(useStageStore.getState().overture).toBe("platform");
+  });
+
+  it("intenção com `overture: opening` abre a abertura", () => {
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent", overture: "opening",
+    });
+    expect(useStageStore.getState().overture).toBe("opening");
+  });
+
+  it("`setOverture` troca o estado sem mexer nos outros eixos", () => {
+    const s = useStageStore.getState();
+    s.applyIntent({
+      specimen: "none", hud: "none", surface: "transparent", overture: "opening",
+    });
+    s.setOverture("platform");
+    const depois = useStageStore.getState();
+    expect(depois.overture).toBe("platform");
+    expect(depois.specimen).toBe("none");
+    expect(depois.hud).toBe("none");
+    expect(depois.surface).toBe("transparent");
+  });
+
+  it("`setOverture` com o mesmo valor não produz estado novo", () => {
+    // A rolagem chama isto a cada travessia do limiar; um `set` cego
+    // notificaria todo assinante da store por nada.
+    useStageStore.getState().setOverture("opening");
+    const antes = useStageStore.getState();
+    antes.setOverture("opening");
+    expect(useStageStore.getState()).toBe(antes);
+
+    // Controle: com valor DIFERENTE o objeto tem de mudar, senão o caso acima
+    // passaria mesmo que `setOverture` não fizesse nada.
+    useStageStore.getState().setOverture("platform");
+    expect(useStageStore.getState()).not.toBe(antes);
+  });
+
   it("a intensidade segue o corpo de prova, não o HUD", () => {
     const s = useStageStore.getState();
     // HUD cheio, sem corpo de prova: tem que ficar ocioso

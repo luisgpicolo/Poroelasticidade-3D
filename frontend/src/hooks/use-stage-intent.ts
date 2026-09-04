@@ -23,9 +23,14 @@ const useIsomorphicLayoutEffect =
  */
 export function useStageIntent(intent: StageIntent): void {
   const applyIntent = useStageStore((s) => s.applyIntent);
-  const { specimen, hud, surface } = intent;
+  const { specimen, hud, surface, overture } = intent;
 
+  // As quatro chaves entram na lista de dependências **desestruturadas**, e
+  // não o objeto `intent`: a rota o reconstrói a cada render, então depender do
+  // objeto reaplicaria a intenção a cada quadro. `overture` é opcional; ausente
+  // vira `"platform"` dentro de `applyIntent`, que é o padrão de toda rota que
+  // não é a abertura.
   useIsomorphicLayoutEffect(() => {
-    applyIntent({ specimen, hud, surface });
-  }, [applyIntent, specimen, hud, surface]);
+    applyIntent({ specimen, hud, surface, overture });
+  }, [applyIntent, specimen, hud, surface, overture]);
 }

@@ -9,14 +9,32 @@ export type StageField = "displacement" | "pressure" | "vonMises";
 export type StageSpecimen = "current" | "none";
 export type StageHud = "full" | "minimal" | "none";
 export type StageSurface = "transparent" | "glass-dock" | "glass-full";
+/**
+ * Abertura cinematográfica × plataforma.
+ *
+ * `"opening"` é um estado do PALCO, não um truque de CSS dentro da rota `/`.
+ * A diferença importa: quem esconde espinha, telemetria e trilho de tempo é o
+ * `control-room.tsx`, que é o dono deles — a rota nunca alcança esses
+ * componentes, e uma rota que tentasse escondê-los por cima (um `div` preto,
+ * um `z-index`) deixaria os botões clicáveis e focáveis por baixo.
+ *
+ * `"platform"` é o padrão de todas as rotas, e é o que `applyIntent` assume
+ * quando a intenção não diz nada — foi assim que as doze rotas existentes
+ * continuaram válidas sem uma linha de mudança.
+ */
+export type StageOverture = "opening" | "platform";
 
 export interface StageIntent {
   specimen: StageSpecimen;
   hud: StageHud;
   surface: StageSurface;
+  /** Ausente = `"platform"`. Só a rota `/` declara `"opening"`. */
+  overture?: StageOverture;
 }
 
 export interface StageState extends StageIntent {
+  /** No estado (ao contrário da intenção) o valor é sempre concreto. */
+  overture: StageOverture;
   simulationId: string | null;
   field: StageField;
   timestep: number;
@@ -30,6 +48,16 @@ export interface StageState extends StageIntent {
   setTimestep: (step: number) => void;
   setTotalSteps: (n: number) => void;
   setZExaggeration: (z: number) => void;
+  /**
+   * Troca abertura ↔ plataforma sem redeclarar a intenção inteira.
+   *
+   * A rolagem da rota `/` chama isto dezenas de vezes por sessão; passar por
+   * `applyIntent` reescreveria `specimen`/`hud`/`surface` com os mesmos
+   * valores a cada travessia do limiar e acordaria todo assinante da store.
+   * Aqui o `set` é curto-circuitado quando o valor não mudou — a store não
+   * notifica ninguém à toa.
+   */
+  setOverture: (overture: StageOverture) => void;
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -42,6 +70,7 @@ export const useStageStore = create<StageState>((set) => ({
   specimen: "none",
   hud: "none",
   surface: "transparent",
+  overture: "platform",
   field: "displacement",
   timestep: 0,
   totalSteps: 0,
@@ -53,6 +82,11 @@ export const useStageStore = create<StageState>((set) => ({
   applyIntent: (intent) =>
     set({
       ...intent,
+      // Uma rota que não fala de abertura está pedindo a plataforma. Sem este
+      // `??`, navegar de `/` para qualquer outra rota deixaria o cromo
+      // escondido — a intenção anterior sobreviveria à navegação, porque a
+      // store nunca desmonta.
+      overture: intent.overture ?? "platform",
       intensity: intent.specimen === "none" ? IDLE_INTENSITY : 1,
     }),
 
@@ -68,4 +102,7 @@ export const useStageStore = create<StageState>((set) => ({
     }),
 
   setZExaggeration: (z) => set({ zExaggeration: clamp(z, 1, 50) }),
+
+  setOverture: (overture) =>
+    set((s) => (s.overture === overture ? s : { overture })),
 }));
