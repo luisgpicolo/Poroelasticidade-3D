@@ -23,13 +23,11 @@ import {
   Database,
   Target,
   Settings,
-  PanelLeft,
   RefreshCw,
   Copy,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSimulations } from '@/hooks/use-simulation';
-import { useSidebar } from '@/app/providers';
 import { useDeploymentMode, type DeploymentMode } from '@/components/deployment-mode';
 import type { SimulationStatus } from '@/types/simulation';
 
@@ -164,7 +162,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const isOpenRef = useRef(false);
   const router = useRouter();
   const { data: simulations } = useSimulations();
-  const { toggle: toggleSidebar } = useSidebar();
   const { mode, setMode, routeLabel } = useDeploymentMode();
 
   useEffect(() => {
@@ -280,14 +277,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
     const actions: CommandItem[] = [
       {
-        id: 'action-toggle-sidebar',
-        label: 'Alternar barra lateral',
-        category: 'Ações',
-        icon: PanelLeft,
-        shortcut: '[',
-        onSelect: () => { toggleSidebar(); close(); },
-      },
-      {
         id: 'action-toggle-solver',
         label: 'Alternar solver',
         category: 'Ações',
@@ -307,7 +296,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     ];
 
     return [...nav, ...sims, ...actions];
-  }, [simulations, router, close, toggleSidebar, mode, setMode, routeLabel]);
+  }, [simulations, router, close, mode, setMode, routeLabel]);
 
   /* ── Filter items ── */
 
