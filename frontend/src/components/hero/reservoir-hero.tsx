@@ -26,11 +26,17 @@ import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Vector3, type Group, type Mesh } from "three";
 
-import volve from "@/lib/reservoir-grids/volve.json";
 import { useStageStore } from "@/lib/stores/stage";
 import { ChannelReadout, HudText, MicroLabel } from "@/components/ui/hud";
 import { buildVolveMesh, createVolveGeometry } from "./volve-geometry";
 import { buildReadouts } from "./readouts";
+import {
+  DEFAULT_HERO_FIELD,
+  heroField,
+  type HeroFieldId,
+  type HeroGrid,
+} from "./fields";
+import { FieldSelector } from "./field-selector";
 import {
   ACCENT_FALLBACK,
   approachFactor,
@@ -41,6 +47,7 @@ import {
   HERO_CAMERA_POSITION,
   HERO_MAX_DISTANCE,
   HERO_MIN_DISTANCE,
+  HERO_ZOOM_STEP,
 } from "./framing";
 import {
   FIELD_SCALE_TAU,
@@ -78,14 +85,25 @@ const AUTOROTATE_RESUME_MS = 2000;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dado real — lido do JSON, nunca digitado
+
+   As leituras vivem em `./readouts` para poderem ser testadas sem montar a cena
+   3D — é lá que fica travado que a fração de células ativas sai da máscara
+   renderizada, e não do campo `active_fraction` do JSON. Elas são derivadas do
+   campo SELECIONADO: trocar de campo troca extensão, relevo, espessura e
+   percentual de células ativas. Nenhum número sobrevive à troca.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/** Constante de tempo da fusão que entra o campo novo, em segundos. */
+const FIELD_SWAP_TAU = 0.16;
+/** Escala de onde o campo novo cresce ao entrar. */
+const FIELD_SWAP_FROM = 0.88;
+
 /**
- * As leituras vivem em `./readouts` para poderem ser testadas sem montar a
- * cena 3D — é lá que fica travado que a fração de células ativas sai da máscara
- * renderizada, e não do campo `active_fraction` do JSON.
+ * Manípulo do `OrbitControls` do drei — é a instância do three, com `.object`
+ * (a câmera) e `.target`. É por ele que os botões +/− movem a dolly, já que eles
+ * moram em HTML, fora do `<Canvas>`.
  */
-const READOUTS = buildReadouts(volve);
+type OrbitControlsHandle = React.ComponentRef<typeof OrbitControls>;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Ambiente
@@ -128,14 +146,40 @@ function useWebGLSupport(): boolean | null {
    Malha e ondas
    ═══════════════════════════════════════════════════════════════════════════ */
 
-function ReservoirMesh({ reducedMotion }: { reducedMotion: boolean }) {
+function ReservoirMesh({
+  grid,
+  reducedMotion,
+}: {
+  grid: HeroGrid;
+  reducedMotion: boolean;
+}) {
   const meshRef = useRef<Mesh>(null);
 
+  // Recalculado a cada troca de campo. O gerador já era genérico no dado — a
+  // única coisa que muda é a grade que entra.
   const { geometry, material, uniforms } = useMemo(() => {
-    const mesh = buildVolveMesh(volve, { zExaggeration: 1 });
+    const mesh = buildVolveMesh(grid, { zExaggeration: 1 });
     const { material: mat, uniforms: uni } = createHighlightMaterial();
     return { geometry: createVolveGeometry(mesh), material: mat, uniforms: uni };
-  }, []);
+  }, [grid]);
+
+  /* Fusão de entrada do campo novo.
+   *
+   * `0` a cada troca, sobe até 1. Move `opacity` e `scale` — as duas
+   * propriedades que a regra 5 do DESIGN.md permite, escritas no equivalente
+   * 3D delas. Sem isso a troca é um corte seco: o campo antigo some e o novo
+   * aparece no mesmo quadro, com tamanhos e silhuetas diferentes.
+   *
+   * `useRef` e não `useState`: quem consome é o `useFrame`. E o valor inicial
+   * é escrito aqui, no corpo do render, porque o `useMemo` acima já rodou —
+   * fazê-lo num efeito deixaria um quadro com o campo novo em opacidade cheia,
+   * que é exatamente o corte que se quer evitar. */
+  const swapRef = useRef(0);
+  const swapKeyRef = useRef(geometry);
+  if (swapKeyRef.current !== geometry) {
+    swapKeyRef.current = geometry;
+    swapRef.current = 0;
+  }
 
   useEffect(
     () => () => {
@@ -153,6 +197,29 @@ function ReservoirMesh({ reducedMotion }: { reducedMotion: boolean }) {
   const seededRef = useRef(false);
 
   useFrame((_state, delta) => {
+    /* ── Fusão de entrada, antes de tudo: ela roda mesmo com o realce
+     *    apagado, senão o campo novo ficaria invisível até o ponteiro passar
+     *    por cima dele. */
+    if (swapRef.current < 1) {
+      const passo = Math.min(delta, MAX_STEP_SECONDS);
+      swapRef.current = reducedMotion
+        ? 1
+        : Math.min(
+            1,
+            swapRef.current +
+              (1 - swapRef.current) * approachFactor(passo, FIELD_SWAP_TAU),
+          );
+      // Abaixo deste resto a diferença não é mais visível em 8 bits.
+      if (swapRef.current > 0.999) swapRef.current = 1;
+      material.opacity = swapRef.current;
+      const mesh = meshRef.current;
+      if (mesh) {
+        mesh.scale.setScalar(
+          FIELD_SWAP_FROM + (1 - FIELD_SWAP_FROM) * swapRef.current,
+        );
+      }
+    }
+
     const target = presenceTargetRef.current;
     const presence = uniforms.uPresence.value;
 
@@ -271,15 +338,21 @@ function FieldGroup({
 }
 
 function Scene({
+  grid,
   autoRotate,
   reducedMotion,
   progressRef,
+  controlsRef,
+  onControlsChange,
   onDragStart,
   onDragEnd,
 }: {
+  grid: HeroGrid;
   autoRotate: boolean;
   reducedMotion: boolean;
   progressRef: RefObject<number>;
+  controlsRef: RefObject<OrbitControlsHandle | null>;
+  onControlsChange: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -311,10 +384,19 @@ function Scene({
       <directionalLight position={[0, -4, 2]} intensity={0.6} />
 
       <FieldGroup progressRef={progressRef} reducedMotion={reducedMotion}>
-        <ReservoirMesh reducedMotion={reducedMotion} />
+        {/* `key` no campo: a troca desmonta a malha antiga e monta a nova, o
+            que garante que `useEffect` de descarte rode e que o realce não
+            herde o centro do campo anterior. Sem ele o React reaproveitaria a
+            instância e a geometria velha vazaria — e ela não é coletada pelo
+            GC (regra 7.1 do DESIGN.md). */}
+        <ReservoirMesh key={grid.name} grid={grid} reducedMotion={reducedMotion} />
       </FieldGroup>
 
       <OrbitControls
+        ref={controlsRef}
+        /* Base `false`: na plataforma a roda tem de rolar a página, não
+           aproximar o campo. A abertura reabre o zoom por evento, em fase de
+           captura — ver `handleWheelCapture`. */
         enableZoom={false}
         minDistance={HERO_MIN_DISTANCE}
         maxDistance={HERO_MAX_DISTANCE}
@@ -323,6 +405,7 @@ function Scene({
         autoRotateSpeed={0.35}
         enableDamping
         dampingFactor={0.08}
+        onChange={onControlsChange}
         onStart={onDragStart}
         onEnd={onDragEnd}
       />
@@ -361,26 +444,37 @@ function EnterButton() {
   );
 }
 
-function Attribution() {
+/**
+ * Crédito, licença e fonte do campo EM CENA.
+ *
+ * Trocar de campo troca os três: cada grade tem dono e licença diferentes
+ * (Equinor, NAM/TNO, SINTEF, UNICAMP/CEPETRO), e deixar o crédito de Volve sob
+ * a malha de Groningen seria atribuição errada, não só um texto desatualizado.
+ */
+function Attribution({ grid }: { grid: HeroGrid }) {
   return (
     <MicroLabel className="pointer-events-auto block max-w-[46ch] leading-normal">
-      {volve.credit} · {volve.license} ·{" "}
+      {grid.credit} · {grid.license} ·{" "}
       <a
-        href={volve.source_url}
+        href={grid.source_url}
         target="_blank"
         rel="noreferrer noopener"
         className="underline decoration-dotted underline-offset-2 hover:text-accent focus-visible:text-accent"
       >
-        {volve.source_url}
+        {grid.source_url}
       </a>
     </MicroLabel>
   );
 }
 
-function Readouts() {
+function Readouts({ grid }: { grid: HeroGrid }) {
+  // Derivadas do campo em cena. `useMemo` porque a varredura da máscara ativa
+  // roda sobre milhares de células e o herói re-renderiza a cada troca de
+  // estado (zoom, rotação automática, abertura).
+  const rows = useMemo(() => buildReadouts(grid), [grid]);
   return (
     <div className="grid grid-cols-2 gap-x-8 gap-y-4 sm:flex sm:flex-row sm:items-end sm:gap-8">
-      {READOUTS.map((row) => (
+      {rows.map((row) => (
         <ChannelReadout
           key={row.label}
           label={row.label}
@@ -400,6 +494,18 @@ const TITLE_STYLE = {
   marginTop: "var(--space-3)",
 } as const;
 
+/**
+ * Sobrancelha do título.
+ *
+ * Era "Reservatório · Mar do Norte", digitado. Com cinco campos selecionáveis
+ * isso vira mentira em três deles (Groningen é terra firme nos Países Baixos,
+ * Namorado é a Bacia de Campos, Norne é o Mar da Noruega) — e não há campo de
+ * região nas grades para derivar o certo. O rótulo passa a dizer só o que vale
+ * para todos e é verificável: a malha é real. A procedência específica de cada
+ * campo continua na atribuição, que já vem do JSON.
+ */
+const EYEBROW = "Reservatório · malha real";
+
 const LEAD_STYLE = {
   fontSize: "var(--text-md)",
   lineHeight: "var(--leading-normal)",
@@ -407,16 +513,16 @@ const LEAD_STYLE = {
 } as const;
 
 /** Estado honesto quando não há WebGL: os mesmos números, sem a cena. */
-function NoWebGLFallback() {
+function NoWebGLFallback({ grid }: { grid: HeroGrid }) {
   return (
     <div
       className="flex h-full w-full flex-col justify-center gap-8"
       style={{ padding: "var(--space-8)" }}
     >
       <div>
-        <MicroLabel>Reservatório · Mar do Norte</MicroLabel>
+        <MicroLabel>{EYEBROW}</MicroLabel>
         <HudText as="h1" className="block font-medium" style={TITLE_STYLE}>
-          {volve.name}
+          {grid.name}
         </HudText>
         <HudText
           as="p"
@@ -429,11 +535,11 @@ function NoWebGLFallback() {
           continua acessível.
         </HudText>
       </div>
-      <Readouts />
+      <Readouts grid={grid} />
       <div>
         <EnterButton />
       </div>
-      <Attribution />
+      <Attribution grid={grid} />
     </div>
   );
 }
@@ -477,6 +583,85 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
     setOverture,
   });
 
+  /* -- Campo em cena --------------------------------------------------- */
+  const [fieldId, setFieldId] = useState<HeroFieldId>(DEFAULT_HERO_FIELD);
+  const field = heroField(fieldId);
+
+  /* -- Zoom ------------------------------------------------------------ */
+  const controlsRef = useRef<OrbitControlsHandle | null>(null);
+  const [canZoomIn, setCanZoomIn] = useState(true);
+  const [canZoomOut, setCanZoomOut] = useState(true);
+
+  /**
+   * Sincroniza os dois botoes com a dolly.
+   *
+   * Chamado pelo `onChange` do `OrbitControls`, isto e, uma vez por quadro
+   * enquanto a rotacao automatica roda. Sao dois `useState` de booleano
+   * separados de proposito: escrever o MESMO booleano faz o React abortar sem
+   * re-renderizar, enquanto um objeto `{in, out}` novo a cada quadro
+   * re-renderizaria o heroi inteiro 60 vezes por segundo.
+   */
+  const syncZoomLimits = useCallback(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const distancia = controls.object.position.distanceTo(controls.target);
+    setCanZoomIn(distancia > HERO_MIN_DISTANCE * 1.002);
+    setCanZoomOut(distancia < HERO_MAX_DISTANCE * 0.998);
+  }, []);
+
+  /** Move a dolly por um fator, presa aos limites. Os botoes +/- usam isto. */
+  const zoomBy = useCallback(
+    (fator: number) => {
+      const controls = controlsRef.current;
+      if (!controls) return;
+      const camera = controls.object;
+      const eixo = new Vector3().subVectors(camera.position, controls.target);
+      const distancia = Math.min(
+        HERO_MAX_DISTANCE,
+        Math.max(HERO_MIN_DISTANCE, eixo.length() * fator),
+      );
+      camera.position.copy(controls.target).add(eixo.setLength(distancia));
+      controls.update();
+      syncZoomLimits();
+    },
+    [syncZoomLimits],
+  );
+
+  const zoomIn = useCallback(() => zoomBy(1 / HERO_ZOOM_STEP), [zoomBy]);
+  const zoomOut = useCallback(() => zoomBy(HERO_ZOOM_STEP), [zoomBy]);
+
+  /**
+   * A roda: quem fica com ela, e quando.
+   *
+   * O conflito e real - a mesma roda tem de aproximar o campo E rolar para
+   * dentro da plataforma, e o canvas cobre a area inteira, entao nao ha lugar
+   * "fora do campo" para rolar. A regra que resolve os dois usos sem tirar
+   * nenhum:
+   *
+   * - **para baixo, sempre rola.** Descer e o gesto que entra na plataforma;
+   *   sequestra-lo deixaria a rota inicial sem saida pela roda.
+   * - **para cima, com a abertura ativa e a rolagem no topo, aproxima.** Nesse
+   *   ponto nao ha para onde subir a pagina: a roda estaria sem funcao.
+   * - **na plataforma, nunca aproxima** - e o aceite escrito no brief.
+   *
+   * Fase de CAPTURA: o `OrbitControls` escuta `wheel` no proprio canvas, em
+   * fase de borbulha. O React entrega os manipuladores de captura na raiz,
+   * antes disso, entao `enableZoom` ja esta com o valor certo quando o
+   * controle roda. Nada de `preventDefault` aqui - quem decide isso e o
+   * `OrbitControls`, e so quando o zoom esta ligado.
+   */
+  const handleWheelCapture = useCallback(
+    (event: React.WheelEvent<HTMLDivElement>) => {
+      const controls = controlsRef.current;
+      if (!controls) return;
+      const container = scrollRef?.current ?? null;
+      const noTopo = container ? container.scrollTop <= 0 : true;
+      controls.enableZoom =
+        overture === "opening" && noTopo && event.deltaY < 0;
+    },
+    [overture, scrollRef],
+  );
+
   const clearResume = useCallback(() => {
     if (resumeRef.current !== null) {
       clearTimeout(resumeRef.current);
@@ -512,9 +697,9 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   return (
     <div className="relative h-full w-full overflow-hidden bg-base">
       {/* Cena */}
-      <div className="absolute inset-0">
+      <div className="absolute inset-0" onWheelCapture={handleWheelCapture}>
         {webglSupported === false ? (
-          <NoWebGLFallback />
+          <NoWebGLFallback grid={field.grid} />
         ) : webglSupported === true ? (
           <Canvas
             camera={{ position: HERO_CAMERA_POSITION, fov: HERO_CAMERA_FOV }}
@@ -522,9 +707,12 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             gl={{ antialias: true, alpha: true }}
           >
             <Scene
+              grid={field.grid}
               autoRotate={autoRotate && !reducedMotion}
               reducedMotion={reducedMotion}
               progressRef={progressRef}
+              controlsRef={controlsRef}
+              onControlsChange={syncZoomLimits}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             />
@@ -538,10 +726,11 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
           className="pointer-events-none absolute inset-0 flex flex-col justify-between"
           style={{ padding: "var(--space-8)" }}
         >
+          <div className="flex items-start justify-between gap-8">
           <header className="max-w-[46ch]">
-            <MicroLabel>Reservatório · Mar do Norte</MicroLabel>
+            <MicroLabel>{EYEBROW}</MicroLabel>
             <HudText as="h1" className="block font-medium" style={TITLE_STYLE}>
-              {volve.name}
+              {field.grid.name}
             </HudText>
             <HudText as="p" tone="secondary" className="block" style={LEAD_STYLE}>
               Malha real do campo, com a silhueta recortada pela própria máscara
@@ -560,9 +749,19 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             </div>
           </header>
 
+          <FieldSelector
+            value={fieldId}
+            onChange={setFieldId}
+            onZoomIn={zoomIn}
+            onZoomOut={zoomOut}
+            canZoomIn={canZoomIn}
+            canZoomOut={canZoomOut}
+          />
+          </div>
+
           <div className="flex flex-wrap items-end justify-between gap-8">
-            <Attribution />
-            <Readouts />
+            <Attribution grid={field.grid} />
+            <Readouts grid={field.grid} />
           </div>
         </div>
       ) : null}
