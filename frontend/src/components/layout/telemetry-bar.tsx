@@ -135,10 +135,34 @@ const BAR_LABELS: Record<DeploymentMode, string> = {
 };
 
 function SolverSegment() {
-  const { mode, setMode, solverLabel, routeLabel } = useDeploymentMode();
+  const {
+    mode,
+    setMode,
+    solverLabel,
+    routeLabel,
+    probingMode,
+    refusal,
+    dismissRefusal,
+    detecting,
+  } = useDeploymentMode();
   const [open, setOpen] = useState(false);
 
-  const ledColor = mode === "cloud" ? "var(--status-warning)" : "var(--status-success)";
+  // Uma recusa tem de aparecer mesmo quando a troca foi pedida de fora daqui —
+  // a paleta de comandos também chama `setMode` ("Alternar solver"). Sem isto a
+  // troca seria recusada em silêncio, que é o mesmo defeito de outra forma.
+  useEffect(() => {
+    if (refusal) setOpen(true);
+  }, [refusal]);
+
+  const ledColor = detecting
+    ? "var(--status-queued)"
+    : mode === "cloud"
+      ? "var(--status-warning)"
+      : "var(--status-success)";
+
+  // Enquanto a detecção corre, a barra não sabe qual é o solver — e não pode
+  // afirmar um (DESIGN.md §5).
+  const barLabel = detecting ? "SONDANDO AMBIENTE" : BAR_LABELS[mode];
 
   return (
     <div
@@ -155,7 +179,7 @@ function SolverSegment() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Solver ativo: ${solverLabel}`}
+        aria-label={detecting ? "Sondando o ambiente de execução" : `Solver ativo: ${solverLabel}`}
         className="flex h-full cursor-pointer items-center gap-2 bg-transparent text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors hover:opacity-80 focus-visible:opacity-80"
         style={{ color: ledColor }}
       >
@@ -163,7 +187,7 @@ function SolverSegment() {
           className="h-1.5 w-1.5 shrink-0 rounded-full"
           style={{ background: ledColor, animation: "breathing-dot 2s ease-in-out infinite" }}
         />
-        <span className="hud">{BAR_LABELS[mode]}</span>
+        <span className="hud">{barLabel}</span>
       </button>
 
       {open && (
@@ -191,13 +215,20 @@ function SolverSegment() {
           </div>
 
           <div className="mt-3 mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
-            Forçar modo
+            Trocar modo
           </div>
-          <div className="flex flex-col gap-0.5" role="radiogroup" aria-label="Modo de execução">
+          {/* A escolha é um pedido, não uma ordem: o rádio segue amarrado ao
+              `mode` real, então um modo recusado nunca aparece marcado. */}
+          <div
+            className="flex flex-col gap-0.5"
+            role="radiogroup"
+            aria-label="Modo de execução"
+            aria-busy={probingMode !== null}
+          >
             {MODE_OPTIONS.map((opt) => (
               <label
                 key={opt.value}
-                className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-[11px] text-secondary transition-colors hover:bg-hover hover:text-primary"
+                className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-[length:var(--text-xs)] text-secondary transition-colors hover:bg-hover hover:text-primary"
               >
                 <input
                   type="radio"
@@ -207,9 +238,41 @@ function SolverSegment() {
                   className="accent-[var(--accent-primary)]"
                 />
                 {opt.label}
+                {probingMode === opt.value && (
+                  <span
+                    role="status"
+                    className="ml-auto font-mono text-[length:var(--text-2xs)] text-tertiary"
+                  >
+                    verificando…
+                  </span>
+                )}
               </label>
             ))}
           </div>
+
+          {refusal && (
+            <div
+              role="alert"
+              className="mt-2 flex flex-col gap-1.5 rounded-sm border border-default bg-base px-2 py-1.5"
+            >
+              <span className="font-mono text-[length:var(--text-2xs)] font-semibold tracking-[0.08em] text-[color:var(--status-warning)] uppercase">
+                {MODE_OPTIONS.find((o) => o.value === refusal.mode)?.label ?? refusal.mode} · indisponível
+              </span>
+              <span className="text-[length:var(--text-xs)] leading-normal text-secondary">
+                {refusal.reason}
+              </span>
+              <span className="text-[length:var(--text-2xs)] text-tertiary">
+                Nada mudou: segue em {BAR_LABELS[mode]}.
+              </span>
+              <button
+                type="button"
+                onClick={dismissRefusal}
+                className="min-h-9 cursor-pointer self-start rounded-sm px-1.5 text-[length:var(--text-2xs)] font-semibold tracking-[0.08em] text-tertiary uppercase transition-colors hover:text-primary focus-visible:text-primary"
+              >
+                Entendi
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
