@@ -1,0 +1,390 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Box, ChevronDown, Info } from "lucide-react";
+import { MicroLabel } from "@/components/ui/hud";
+import { ReservoirGallery } from "@/components/ui/reservoir-gallery";
+import { ROCK_TYPES } from "@/lib/rocks-database";
+import { FLUID_TYPES } from "@/lib/fluids-database";
+import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
+import { ELEMENT_TYPES, type SimConfig } from "@/types/solver";
+import { cn } from "@/lib/utils";
+
+/* ── Átomos de formulário do modo solver ───────────────────────────────────
+ * Ficam aqui porque o painel de configuração é quem os usa em quantidade; o
+ * painel de contorno importa os mesmos átomos para não divergir.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** Bloco de painel: hairline sobre o vidro do modo, sem caixa opaca. */
+export function Panel({
+  title,
+  icon,
+  children,
+  className,
+}: {
+  title: string;
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-lg border border-subtle p-5",
+        className,
+      )}
+    >
+      <h2 className="mb-5 flex items-center gap-2 text-[length:var(--text-md)] leading-tight font-semibold text-primary">
+        {icon}
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Rótulo de seção dentro de um painel. */
+export function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <MicroLabel className="mb-3 block text-secondary">{children}</MicroLabel>
+  );
+}
+
+/** Nota auxiliar sob um campo — texto terciário, nunca dado inventado. */
+export function Hint({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-1 text-[length:var(--text-xs)] leading-normal text-tertiary">
+      {children}
+    </p>
+  );
+}
+
+const CONTROL_CLASS =
+  "w-full rounded-md border border-default bg-elevated px-3 py-2 text-[length:var(--text-base)] text-primary outline-none transition-colors focus:border-focus";
+
+/** Campo numérico: mono + tabular, foco em CSS (nunca onFocus de estilo). */
+export function NumberField({
+  label,
+  value,
+  onChange,
+  step,
+  min,
+  className,
+  children,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  step?: string;
+  min?: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <label className="mb-1.5 block text-[length:var(--text-sm)] text-secondary">
+        {label}
+      </label>
+      <input
+        type="number"
+        step={step}
+        min={min}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className={cn(CONTROL_CLASS, "font-mono tabular-nums")}
+      />
+      {children}
+    </div>
+  );
+}
+
+/** Select com chevron desenhado — `appearance-none` + ícone sem eventos. */
+function SelectField({
+  label,
+  value,
+  disabled,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative">
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          CONTROL_CLASS,
+          "min-h-[38px] cursor-pointer appearance-none pr-9 disabled:cursor-not-allowed disabled:opacity-50",
+        )}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        size={14}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-tertiary"
+      />
+    </div>
+  );
+}
+
+/** Chave → rótulo → leitura → patch. Evita chave computada genérica (que o TS
+ *  alargaria para índice de string e deixaria de casar com `Partial<SimConfig>`). */
+const DIMENSIONS: ReadonlyArray<{
+  label: string;
+  read: (c: SimConfig) => number;
+  patch: (v: number) => Partial<SimConfig>;
+}> = [
+  { label: "Comprimento (m)", read: (c) => c.length, patch: (v) => ({ length: v }) },
+  { label: "Largura (m)", read: (c) => c.width, patch: (v) => ({ width: v }) },
+  { label: "Altura (m)", read: (c) => c.height, patch: (v) => ({ height: v }) },
+];
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Painel de configuração
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+export function ConfigPanel({
+  config,
+  onChange,
+}: {
+  config: SimConfig;
+  onChange: (patch: Partial<SimConfig>) => void;
+}) {
+  const selectedRock = ROCK_TYPES.find((r) => r.id === config.rockId);
+  const selectedFluid = FLUID_TYPES.find((f) => f.id === config.fluidId);
+  const selectedReservoir = config.reservoirId
+    ? RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId)
+    : undefined;
+
+  // Selecionar um reservatório real preenche a geometria e troca o material;
+  // "" (Personalizado) volta ao modo manual rocha/fluido.
+  const selectReservoir = (id: string) => {
+    if (!id) {
+      onChange({ reservoirId: undefined });
+      return;
+    }
+    const r = RESERVOIR_EXAMPLES.find((x) => x.id === id);
+    if (!r) return;
+    onChange({
+      reservoirId: id,
+      length: r.geometry.length,
+      width: r.geometry.width,
+      height: r.geometry.height,
+      // tamanho de elemento sensato para campos de escala km (~10 células na espessura)
+      elementSize: Math.max(1, Math.round(r.geometry.height / 10)),
+    });
+  };
+
+  return (
+    <Panel title="Configuração da Simulação" icon={<Box size={16} className="text-tertiary" />}>
+      <SectionLabel>Reservatório (exemplo real)</SectionLabel>
+      <ReservoirGallery
+        selectedId={config.reservoirId}
+        onSelect={(r) => selectReservoir(r?.id ?? "")}
+      />
+      {selectedReservoir && (
+        <div className="mt-2 rounded-lg border border-subtle bg-elevated p-3 text-[length:var(--text-sm)] leading-normal text-secondary">
+          <p>{selectedReservoir.description}</p>
+          <p className="mt-1.5 text-tertiary">
+            {selectedReservoir.reservoirType} ·{" "}
+            {selectedReservoir.depth_m.toLocaleString("pt-BR")} m ·{" "}
+            {selectedReservoir.fluidType}
+          </p>
+          {selectedReservoir.sources[0] && (
+            <a
+              href={selectedReservoir.sources[0].url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-block text-accent underline-offset-2 hover:underline focus-visible:underline"
+            >
+              Fonte: {selectedReservoir.sources[0].title}
+            </a>
+          )}
+        </div>
+      )}
+
+      <hr className="my-5 border-t border-subtle" />
+
+      <SectionLabel>Geometria</SectionLabel>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {DIMENSIONS.map((dim) => (
+          <NumberField
+            key={dim.label}
+            label={dim.label}
+            value={dim.read(config)}
+            step="0.1"
+            min="0.1"
+            onChange={(v) => onChange(dim.patch(v || 0))}
+          />
+        ))}
+      </div>
+
+      <hr className="my-5 border-t border-subtle" />
+
+      <SectionLabel>Material (Rocha)</SectionLabel>
+      <SelectField
+        label="Material (rocha)"
+        value={config.rockId}
+        disabled={!!selectedReservoir}
+        onChange={(v) => onChange({ rockId: v })}
+      >
+        {ROCK_TYPES.map((rock) => (
+          <option key={rock.id} value={rock.id}>
+            {rock.name} — {rock.category}
+          </option>
+        ))}
+      </SelectField>
+      {selectedReservoir ? (
+        <Hint>
+          Definido pelo reservatório: E ={" "}
+          {(selectedReservoir.material.young_modulus / 1e9).toFixed(1)} GPa | ν ={" "}
+          {selectedReservoir.material.poisson_ratio} | k ={" "}
+          {selectedReservoir.material.permeability.toExponential(1)} m² | α ={" "}
+          {selectedReservoir.material.biot_coefficient} | φ ={" "}
+          {selectedReservoir.material.porosity}
+        </Hint>
+      ) : selectedRock ? (
+        <Hint>
+          E = {(selectedRock.properties.youngs_modulus.value / 1e9).toFixed(1)} GPa | ν ={" "}
+          {selectedRock.properties.poissons_ratio.value} | k ={" "}
+          {selectedRock.properties.permeability.value.toExponential(1)} m² | α ={" "}
+          {selectedRock.properties.biot_coefficient.value}
+        </Hint>
+      ) : null}
+
+      <div className="h-4" />
+
+      <SectionLabel>Fluido</SectionLabel>
+      <SelectField
+        label="Fluido"
+        value={config.fluidId}
+        disabled={!!selectedReservoir}
+        onChange={(v) => onChange({ fluidId: v })}
+      >
+        {FLUID_TYPES.map((fluid) => (
+          <option key={fluid.id} value={fluid.id}>
+            {fluid.name} — {fluid.category}
+          </option>
+        ))}
+      </SelectField>
+      {selectedReservoir ? (
+        <Hint>
+          Fluido: {selectedReservoir.fluidType} | μ ={" "}
+          {selectedReservoir.material.fluid_viscosity.toExponential(1)} Pa·s
+        </Hint>
+      ) : selectedFluid ? (
+        <Hint>
+          μ = {selectedFluid.properties.viscosity.value.toExponential(1)} Pa·s | ρ ={" "}
+          {selectedFluid.properties.density.value} kg/m³ | K_f ={" "}
+          {(selectedFluid.properties.bulk_modulus.value / 1e9).toFixed(1)} GPa
+        </Hint>
+      ) : null}
+
+      <hr className="my-5 border-t border-subtle" />
+
+      <SectionLabel>Tipo de Elemento</SectionLabel>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {ELEMENT_TYPES.map((el) => {
+          const active = config.elementType === el.id;
+          return (
+            <label
+              key={el.id}
+              className={cn(
+                "flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors",
+                "hover:border-strong focus-within:border-accent",
+                active
+                  ? "border-accent bg-accent-subtle shadow-glow"
+                  : "border-default bg-elevated",
+              )}
+            >
+              <input
+                type="radio"
+                name="elementType"
+                value={el.id}
+                checked={active}
+                onChange={(e) => onChange({ elementType: e.target.value })}
+                className="mt-0.5 accent-[var(--accent-primary)]"
+              />
+              <span className="block">
+                <span className="block font-mono text-[length:var(--text-base)] font-semibold text-primary">
+                  {el.label}
+                </span>
+                <span className="mt-0.5 block text-[length:var(--text-xs)] text-tertiary">
+                  {el.description}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+
+      <hr className="my-5 border-t border-subtle" />
+
+      <SectionLabel>Parâmetros do Solver</SectionLabel>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <NumberField
+          label="Time steps"
+          value={config.timeSteps}
+          min="1"
+          onChange={(v) => onChange({ timeSteps: Math.trunc(v) || 1 })}
+        />
+        <NumberField
+          label="Tempo total (s)"
+          value={config.totalTime}
+          step="1"
+          min="0.1"
+          onChange={(v) => onChange({ totalTime: v || 1 })}
+        />
+        <NumberField
+          label="Tolerância"
+          value={config.tolerance}
+          step="1e-9"
+          onChange={(v) => onChange({ tolerance: v || 1e-8 })}
+        />
+      </div>
+
+      <div className="mt-3 max-w-[220px]">
+        <NumberField
+          label="Tamanho do elemento (m)"
+          value={config.elementSize}
+          step="0.05"
+          min="0.01"
+          onChange={(v) => onChange({ elementSize: v || 0.1 })}
+        />
+      </div>
+      <Hint>
+        Valores menores geram malhas mais finas e tempos de cálculo maiores.
+        Recomendado: 0,25 – 1,0 m para geometrias de 1–10 m.
+      </Hint>
+
+      <div className="mt-5 flex items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_22%,transparent)] bg-accent-warm-subtle px-3.5 py-2.5">
+        <Info size={14} aria-hidden="true" className="shrink-0 text-warning" />
+        <span className="text-[length:var(--text-sm)] leading-normal text-warning">
+          Usa FEniCSx (se disponível) ou fallback analítico Terzaghi. Tempo estimado:{" "}
+          {estimateTime(config)}
+        </span>
+      </div>
+    </Panel>
+  );
+}
+
+/** Estimativa grosseira de duração a partir da malha e do número de passos. */
+export function estimateTime(cfg: SimConfig): string {
+  const nodes =
+    (cfg.length / cfg.elementSize) *
+    (cfg.width / cfg.elementSize) *
+    (cfg.height / cfg.elementSize);
+  const factor = cfg.elementType.includes("10") || cfg.elementType.includes("27") ? 4 : 1;
+  const minutes = Math.max(1, Math.round((nodes * cfg.timeSteps * factor) / 50000));
+  if (minutes < 60) return `${minutes} minuto${minutes > 1 ? "s" : ""}`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} hora${hours > 1 ? "s" : ""}`;
+}
