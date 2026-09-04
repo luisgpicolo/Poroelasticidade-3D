@@ -102,11 +102,15 @@ const Fallback = () => (
   </div>
 );
 
-/* Dynamic import (ssr: false) for the heavy/canvas probe chart. O viewer 3D
+/* Dynamic import (ssr: false) da chapa espaço-tempo — desenha com
+ * `interpolateTurbo` e lê a store, então não roda no servidor. O viewer 3D
  * (`vtk-viewer.tsx`) NÃO é mais montado por esta rota — o palco persistente
  * (`FieldStage`, camada raiz) desenha o campo a partir da store. O `<Canvas>`
  * de `vtk-viewer.tsx` permanece intocado: `/solver` ainda o consome. */
-const ProbeLineChart = dynamic(() => import('@/components/probe-chart').then(m => m.ProbeLineChart ?? m.default), { ssr: false, loading: Fallback });
+const SpaceTimePlate = dynamic(
+  () => import('@/components/analysis/space-time-plate').then(m => m.SpaceTimePlate),
+  { ssr: false, loading: Fallback },
+);
 
 /* Static imports for lightweight UI panels */
 import SimulationTree from '@/components/simulation-tree';
@@ -227,7 +231,8 @@ export default function SimulationViewerPage() {
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
-  const [probeField, setProbeField] = useState<'displacement_z' | 'pressure' | 'von_mises'>('displacement_z');
+  /* O campo da chapa vem da store (barra de telemetria); esta rota não guarda
+   * mais um campo local só para a sonda. */
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* ---- Painéis: recolhidos por padrão abaixo de 1280px — o campo nunca cede. ---- */
@@ -611,13 +616,9 @@ export default function SimulationViewerPage() {
                     </div>
                   </div>
                 ) : (
-                  <SafeBoundary name="Probe Chart">
-                    <ProbeLineChart
-                      probeData={activeProbe ?? probeData as never}
-                      activeProbeId={activeProbeId}
-                      activeField={probeField}
-                      currentStepIndex={currentStepIndex}
-                      onFieldChange={setProbeField}
+                  <SafeBoundary name="Chapa espaço-tempo">
+                    <SpaceTimePlate
+                      probe={activeProbe ?? { positions: [], timesteps: [] }}
                     />
                   </SafeBoundary>
                 )}

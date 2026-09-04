@@ -1,39 +1,44 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { BarChart3, Box } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
 import TimelineScrubber from "@/components/timeline-scrubber";
 import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
 import { useStageStore } from "@/lib/stores/stage";
+import type { SpaceTimePlateProps } from "@/components/analysis/space-time-plate";
 import type { SimConfig, SimStatus, SolverResults } from "@/types/solver";
 import { Hint, Panel, SectionLabel } from "./config-panel";
 import { formatSolverType } from "./status-readout";
 
-const ProbeLineChart = dynamic(
-  () =>
-    import("@/components/probe-chart")
-      .then((mod) => ({ default: mod.default }))
-      .catch((err) => {
-        console.error("[ProbeLineChart] Failed to load module:", err);
-        return {
-          default: () => (
-            <div className="flex h-[300px] items-center justify-center p-5 text-center text-[length:var(--text-base)] text-error">
-              Falha ao carregar o gráfico de probe.
-            </div>
-          ),
-        };
-      }),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[300px] items-center justify-center text-tertiary">
-        Carregando gráfico...
-      </div>
-    ),
-  },
-);
+/** Estado de falha do carregamento assíncrono — não mostra chapa vazia falsa. */
+function PlateLoadError() {
+  return (
+    <div className="flex h-full items-center justify-center p-5 text-center text-[length:var(--text-base)] text-error">
+      Falha ao carregar a chapa espaço-tempo.
+    </div>
+  );
+}
+
+async function loadPlate(): Promise<{ default: ComponentType<SpaceTimePlateProps> }> {
+  try {
+    const mod = await import("@/components/analysis/space-time-plate");
+    return { default: mod.SpaceTimePlate };
+  } catch (err) {
+    console.error("[SpaceTimePlate] Falha ao carregar o módulo:", err);
+    return { default: PlateLoadError };
+  }
+}
+
+const SpaceTimePlate = dynamic(loadPlate, {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center text-tertiary">
+      Carregando chapa...
+    </div>
+  ),
+});
 
 /** Wireframe isométrico do bloco (12 arestas) para o estado vazio. */
 function IsoWireframe() {
@@ -248,20 +253,23 @@ export function ResultsSection({
 
       {hasProbes && (
         <Panel
-          title="Probe Line — Resultado vs Analítico"
+          title="Chapa espaço-tempo — sonda central"
           icon={<BarChart3 size={16} className="text-tertiary" />}
         >
-          <div className="h-[360px]">
-            <ErrorBoundary name="Probe Chart">
-              <ProbeLineChart
-                probeData={results.probes.probe_lines}
-                currentStepIndex={Math.min(timestep, lastStepIndex)}
-                activeField="displacement_z"
+          <div className="h-[440px]">
+            <ErrorBoundary name="Chapa espaço-tempo">
+              <SpaceTimePlate
+                probe={
+                  results.probes.probe_lines[0] ?? { positions: [], timesteps: [] }
+                }
               />
             </ErrorBoundary>
           </div>
           <Hint>
-            Perfil ao longo da coluna central. Use o cursor de passo acima para navegar no tempo.
+            Tempo no eixo horizontal, profundidade no vertical (topo em cima), cor no
+            campo escolhido na barra de telemetria. Arraste o cursor da chapa — ou use
+            as setas com ele em foco — para comandar o passo: o palco 3D e o trilho de
+            tempo seguem o mesmo instante.
           </Hint>
         </Panel>
       )}
