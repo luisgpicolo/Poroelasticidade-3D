@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { FieldStage } from "@/components/stage/field-stage";
 import { CommandPalette } from "@/components/command-palette";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { useStageStore } from "@/lib/stores/stage";
+import { routeOpensOverture, useStageStore } from "@/lib/stores/stage";
 import { Spine } from "./spine";
 import { TelemetryBar } from "./telemetry-bar";
 import { TimeRail } from "./time-rail";
@@ -144,10 +145,33 @@ export function ControlRoom({ children }: { children: ReactNode }) {
   const hud = useStageStore((s) => s.hud);
   const surface = useStageStore((s) => s.surface);
   const specimen = useStageStore((s) => s.specimen);
-  // Abertura cinematográfica: a rota `/` declara `opening` e mantém enquanto
-  // estiver acima do limiar de rolagem. Quem esconde o cromo é aqui, porque é
-  // aqui que ele é montado — ver `ChromeVeil`.
-  const opening = useStageStore((s) => s.overture) === "opening";
+
+  /* ── Quem decide se o cromo está velado, e quando ─────────────────────
+   *
+   * Depois de hidratar: a store, como sempre — a rota `/` declara `opening` e
+   * o mantém enquanto estiver acima do limiar de rolagem.
+   *
+   * ANTES de hidratar: a rota. A intenção só chega à store num efeito de
+   * layout, que por definição roda depois do HTML do servidor — então o
+   * primeiro HTML de `/` saía com espinha, telemetria e busca **visíveis**, e
+   * elas sumiam quando o JavaScript assumia. Medido em desenvolvimento: o
+   * piscar durava segundos. É o defeito que esta rodada de conserto pediu para
+   * fechar, e é por isso que existe `OVERTURE_ROUTES`.
+   *
+   * `hidratado` começa `false` no servidor E na primeira renderização do
+   * cliente — é isso que faz a marcação bater e não haver aviso de hidratação.
+   * O efeito que o vira para `true` roda DEPOIS do efeito de layout que aplica
+   * a intenção da rota, então não existe um quadro em que os dois discordem.
+   *
+   * Ler a store não custa nada aqui: a store não é tocada, só consultada. */
+  const overture = useStageStore((s) => s.overture);
+  const pathname = usePathname();
+  const [hidratado, setHidratado] = useState(false);
+  useEffect(() => setHidratado(true), []);
+
+  const opening = hidratado
+    ? overture === "opening"
+    : routeOpensOverture(pathname);
 
   return (
     <CommandPalette>

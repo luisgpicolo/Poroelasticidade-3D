@@ -3,8 +3,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import React from "react";
 
+// A rota entra por um sinalizador para que um caso possa trocá-la: o véu do
+// cromo no primeiro HTML depende dela, e sem controle o teste não distingue
+// "velado porque é a abertura" de "velado sempre".
+const { rotaAtual } = vi.hoisted(() => ({ rotaAtual: { value: "/" } }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => rotaAtual.value,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 // O palco é sondado, não montado (three.js de verdade não pertence a um teste
@@ -33,14 +37,15 @@ vi.mock("@/hooks/use-simulation", () => ({
   useSimulations: () => ({ data: [] }),
 }));
 
+import { renderToStaticMarkup } from "react-dom/server";
 import { useStageStore } from "@/lib/stores/stage";
 import { ControlRoom } from "@/components/layout/control-room";
 
-const initial = useStageStore.getState();
+const estadoInicial = useStageStore.getState();
 
 describe("ControlRoom", () => {
   beforeEach(() => {
-    useStageStore.setState(initial, true);
+    useStageStore.setState(estadoInicial, true);
     palcoLanca.value = false;
   });
 
@@ -268,6 +273,80 @@ describe("ControlRoom", () => {
         "pointer-events-auto",
       );
     }
+  });
+
+  /* ── O primeiro HTML, antes de hidratar ──────────────────────────────
+   *
+   * A intenção da rota só chega à store num efeito de LAYOUT, que por
+   * definição roda depois do HTML do servidor. Antes desta rodada o primeiro
+   * HTML de `/` saía com espinha, telemetria e busca visíveis, e elas sumiam
+   * quando o JavaScript assumia — medido em desenvolvimento, o piscar durava
+   * segundos. `renderToStaticMarkup` é exatamente o que o servidor produz,
+   * sem efeito nenhum: é a única forma de afirmar isso por teste. */
+
+  it("o HTML de servidor da rota `/` já sai com o cromo velado", () => {
+    // Store no estado inicial de propósito: `overture` vale `"platform"`, que
+    // é o valor de fábrica dela e NÃO um fato sobre o usuário. Se o véu
+    // dependesse só da store, este caso falharia — e era esse o defeito.
+    useStageStore.setState(estadoInicial, true);
+    expect(useStageStore.getState().overture).toBe("platform");
+
+    const html = renderToStaticMarkup(
+      <ControlRoom>
+        <div>abertura</div>
+      </ControlRoom>,
+    );
+
+    // O véu da espinha está fechado já na marcação: opaco a zero, deslocado
+    // para fora e inerte.
+    const veu = html.match(/<div[^>]*data-testid="chrome-veil-left"[^>]*>/)?.[0];
+    expect(veu).toBeDefined();
+    expect(veu).toContain("opacity-0");
+    expect(veu).toContain("-translate-x-full");
+    expect(veu).toContain("inert");
+    expect(veu).toContain('aria-hidden="true"');
+
+    // E os três, não só a espinha: a busca mora na telemetria e o dono pediu
+    // que ela também não aparecesse.
+    for (const saida of ["up", "down"]) {
+      const outro = html.match(
+        new RegExp(`<div[^>]*data-testid="chrome-veil-${saida}"[^>]*>`),
+      )?.[0];
+      expect(outro, saida).toContain("opacity-0");
+      expect(outro, saida).toContain("inert");
+    }
+  });
+
+  it("controle: numa rota que não é a abertura, o HTML de servidor traz o cromo à vista", () => {
+    // Sem este caso, um véu preso em "fechado" passaria no teste acima e o
+    // cromo sumiria do produto inteiro. O mock de `next/navigation` no topo
+    // deste arquivo devolve `/`; aqui ele é trocado por uma rota comum.
+    useStageStore.setState(estadoInicial, true);
+    rotaAtual.value = "/dashboard";
+    try {
+      const html = renderToStaticMarkup(
+        <ControlRoom>
+          <div>plataforma</div>
+        </ControlRoom>,
+      );
+      const veu = html.match(/<div[^>]*data-testid="chrome-veil-left"[^>]*>/)?.[0];
+      expect(veu).toBeDefined();
+      expect(veu).toContain("opacity-100");
+      expect(veu).not.toContain("inert");
+    } finally {
+      rotaAtual.value = "/";
+    }
+  });
+
+  it("depois de hidratar, quem manda é a store — a rota só decide o primeiro quadro", () => {
+    // A tabela de rotas não pode virar uma segunda fonte de verdade: rolar
+    // para dentro da plataforma continua em `/`, e o cromo TEM de voltar.
+    useStageStore.getState().applyIntent({
+      specimen: "none", hud: "none", surface: "transparent", overture: "platform",
+    });
+    render(<ControlRoom><div>plataforma</div></ControlRoom>);
+    expect(screen.getByTestId("chrome-veil-left")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("navigation", { name: /modos/i })).toBeInTheDocument();
   });
 
   /* ── Fronteira de erro do palco (Task 8c) ───────────────────────────

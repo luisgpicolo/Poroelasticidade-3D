@@ -24,6 +24,32 @@ export type StageSurface = "transparent" | "glass-dock" | "glass-full";
  */
 export type StageOverture = "opening" | "platform";
 
+/**
+ * Rotas que ABREM em modo abertura.
+ *
+ * Existe porque a intenção da rota só chega à store num efeito de layout, isto
+ * é, **depois** do HTML do servidor. Sem esta lista o primeiro HTML de `/` sai
+ * com espinha, telemetria e trilho de tempo visíveis, e eles somem quando o
+ * JavaScript assume — o dono pediu uma abertura sem cromo nenhum, e um piscar
+ * de cromo antes de hidratar é exatamente o que ele não quer ver.
+ *
+ * É uma lista, e não uma regra esperta, porque só existe UMA rota assim. No dia
+ * em que houver duas, o custo de acrescentar é uma linha; o custo de uma
+ * heurística errada é o cromo sumir numa rota onde ele é o produto.
+ *
+ * Ela NÃO substitui a declaração da rota: manda apenas no primeiro quadro,
+ * antes da hidratação. Depois disso quem manda é `overture` na store, como
+ * sempre (ver `ControlRoom`).
+ */
+export const OVERTURE_ROUTES: ReadonlySet<string> = new Set(["/"]);
+
+/** A rota abre em modo abertura? Tolera barra final e `null` do `usePathname`. */
+export function routeOpensOverture(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  const limpo = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return OVERTURE_ROUTES.has(limpo === "" ? "/" : limpo);
+}
+
 export interface StageIntent {
   specimen: StageSpecimen;
   hud: StageHud;
