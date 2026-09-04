@@ -317,6 +317,13 @@ Números medidos por `npm run debt` (o script é a fonte, não esta tabela).
   delas está na lista de proibidas (`forbiddenHex: 0`).
 - `solver/page.tsx` continua grande; a poda de quota do localStorage mudou de
   arquivo mas não de forma.
+- **Cache de malha: o carimbo `_schema` não é forçado por tipo.** O cache do
+  `localStorage` versiona as entradas (`MESH_CACHE_SCHEMA`) e trata entrada
+  sem versão como inválida no caminho regenerável — foi isso que impediu um
+  cache podado pelo código antigo de vencer a regeneração. Mas só quem grava
+  por `persistResultsToLocalStorage` carimba; `MeshPayload` não declara o
+  campo. Um produtor futuro que esqueça o carimbo não exibe dado errado (o
+  pior caso é regenerar de novo), mas paga a regeneração toda visita.
 - **A11y — `role="button"` em `<tr>`** (`analytics`, `surrogate`,
   `optimization`): as linhas expansíveis têm `tabIndex`, `aria-expanded`,
   rótulo descritivo, `onKeyDown` com Enter e Espaço, e foco visível — não há
