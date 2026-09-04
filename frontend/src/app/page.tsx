@@ -23,6 +23,9 @@ import {
 } from "lucide-react";
 import { Drilldown, DrilldownSection } from "@/components/ui/drilldown";
 import { useDeploymentMode } from "@/components/deployment-mode";
+import { ReservoirHero } from "@/components/hero/reservoir-hero";
+import { MicroLabel } from "@/components/ui/hud";
+import { useStageIntent } from "@/hooks/use-stage-intent";
 import pkg from "../../package.json";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -461,146 +464,121 @@ export default function GuidePage() {
   const [poroExpanded, setPoroExpanded] = useState(false);
   const [glossaryTerm, setGlossaryTerm] = useState<string | null>(null);
 
+  // Esta rota traz o próprio 3D — o reservatório de Volve —, então o palco
+  // global fica ocioso e transparente por baixo.
+  useStageIntent({ specimen: "none", hud: "none", surface: "transparent" });
+
   return (
     <div
       className="h-full overflow-y-auto"
       style={{ backgroundColor: "var(--bg-base)" }}
     >
+      {/* ═══ ABERTURA — o reservatório de Volve ocupa a tela ═══ */}
+      <section className="relative h-full min-h-[560px] w-full">
+        <ReservoirHero />
+      </section>
+
       <div
         className="w-full px-10 py-8"
         style={{ maxWidth: "1200px", margin: "0 auto" }}
       >
-        {/* ═══ HERO ═══ */}
+        {/* ═══ GUIA — abaixo da dobra ═══ */}
         <section
+          className="grid grid-cols-1 items-center gap-10 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"
           style={{
-            padding: "40px 0 48px",
+            padding: "48px 0 8px",
             animation: "slide-up 500ms ease both",
           }}
         >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(0, 1.15fr) minmax(280px, 0.85fr)",
-              gap: 40,
-              alignItems: "center",
-            }}
-          >
-            <div>
-              {/* Logo */}
-              <svg
-                width="48"
-                height="48"
-                viewBox="0 0 24 24"
-                fill="none"
-                style={{ display: "block", marginBottom: 20 }}
-              >
-                <path
-                  d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
-                  stroke="var(--accent-primary)"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                  pathLength={100}
-                  strokeDasharray="100"
-                >
-                  <animate
-                    attributeName="stroke-dashoffset"
-                    from="100"
-                    to="0"
-                    dur="600ms"
-                    fill="freeze"
-                  />
-                </path>
-                <path
-                  d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
-                  stroke="var(--accent-primary)"
-                  strokeWidth="1"
-                  strokeLinejoin="round"
-                  opacity="0.4"
-                />
-                <circle cx="12" cy="12" r="2" fill="var(--accent-primary)" />
-              </svg>
+          <div>
+            {/* Logo */}
+            <svg
+              width="40"
+              height="40"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              style={{ display: "block", marginBottom: 16 }}
+            >
+              <path
+                d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
+                stroke="var(--accent-primary)"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M12 2V22M2.5 7.5L21.5 16.5M21.5 7.5L2.5 16.5"
+                stroke="var(--accent-primary)"
+                strokeWidth="1"
+                strokeLinejoin="round"
+                opacity="0.4"
+              />
+              <circle cx="12" cy="12" r="2" fill="var(--accent-primary)" />
+            </svg>
 
-              <h1
+            <MicroLabel>Guia da plataforma</MicroLabel>
+
+            <h2
+              style={{
+                fontSize: 32,
+                fontWeight: 700,
+                color: "var(--text-primary)",
+                letterSpacing: "-0.02em",
+                lineHeight: 1.2,
+                margin: "8px 0 0",
+              }}
+            >
+              Poroelasticidade 3D
+            </h2>
+            <p
+              style={{
+                fontSize: 15,
+                color: "var(--text-secondary)",
+                marginTop: 12,
+                lineHeight: 1.6,
+                maxWidth: 560,
+              }}
+            >
+              Plataforma de simulação poroelástica para reservatórios de petróleo e gás.
+              Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
+              surrogate de ML, análise de sensibilidade e otimização bayesiana.
+            </p>
+
+            {/* Espaçamento em estilo inline: o reset não-camadado de
+                globals.css (`* { margin: 0; padding: 0 }`) vence as utilidades
+                de margin/padding do Tailwind, que ficam em `@layer utilities`. */}
+            <div
+              className="flex flex-wrap gap-3"
+              style={{ marginTop: "var(--space-6)" }}
+            >
+              <Link
+                href="/solver"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent text-[color:var(--bg-base)] transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
                 style={{
-                  fontSize: 32,
-                  fontWeight: 700,
-                  color: "var(--text-primary)",
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.2,
-                  margin: 0,
+                  fontSize: "var(--text-md)",
+                  fontWeight: 500,
+                  paddingInline: "var(--space-5)",
                 }}
               >
-                Poroelasticidade 3D
-              </h1>
-              <p
+                <Play size={16} />
+                Iniciar Simulação
+              </Link>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-default text-secondary transition-colors hover:border-strong hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
                 style={{
-                  fontSize: 15,
-                  color: "var(--text-secondary)",
-                  marginTop: 12,
-                  lineHeight: 1.6,
-                  maxWidth: 560,
+                  fontSize: "var(--text-md)",
+                  fontWeight: 500,
+                  paddingInline: "var(--space-5)",
                 }}
               >
-                Plataforma de simulação poroelástica para reservatórios de petróleo e gás.
-                Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
-                surrogate de ML, análise de sensibilidade e otimização bayesiana.
-              </p>
-
-              <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
-                <Link
-                  href="/solver"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "10px 20px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: "var(--accent-primary)",
-                    color: "#000",
-                    fontSize: 14,
-                    fontWeight: 500,
-                    textDecoration: "none",
-                    transition: "background-color var(--transition-base)",
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-hover)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "var(--accent-primary)"; }}
-                >
-                  <Play size={16} />
-                  Iniciar Simulação
-                </Link>
-                <Link
-                  href="/dashboard"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "10px 20px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: "transparent",
-                    border: "1px solid var(--border-default)",
-                    color: "var(--text-secondary)",
-                    fontSize: 14,
-                    fontWeight: 500,
-                    textDecoration: "none",
-                    transition: "all var(--transition-base)",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-strong)";
-                    e.currentTarget.style.color = "var(--text-primary)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-default)";
-                    e.currentTarget.style.color = "var(--text-secondary)";
-                  }}
-                >
-                  <Database size={16} />
-                  Ver Dashboard
-                </Link>
-              </div>
+                <Database size={16} />
+                Ver Dashboard
+              </Link>
             </div>
-
-            <SpecReadout />
           </div>
+
+          <SpecReadout />
         </section>
 
         {/* ═══ O QUE E POROELASTICIDADE? ═══ */}

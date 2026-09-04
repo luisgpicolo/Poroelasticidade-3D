@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  NORMALIZED_SPAN,
+  buildVolveMesh,
+  type VolveGrid,
+} from "@/components/hero/volve-geometry";
+import volve from "@/lib/reservoir-grids/volve.json";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Grades sintéticas
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 2×2 cantos = 1 célula. `active` decide se ela é emitida. */
+function tinyGrid(active: number): VolveGrid {
+  return {
+    top: [
+      [100, 110],
+      [120, 130],
+    ],
+    thickness: [
+      [10, 12],
+      [14, 16],
+    ],
+    active: [[active]],
+    length_m: 200,
+    width_m: 100,
+    relief_m: 30,
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Dado real
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+describe("buildVolveMesh — grade real de Volve", () => {
+  const mesh = buildVolveMesh(volve);
+
+  it("emite triângulos e um vértice por canto de triângulo", () => {
+    expect(mesh.triangleCount).toBeGreaterThan(0);
+    expect(mesh.positions.length / 3).toBe(mesh.triangleCount * 3);
+  });
+
+  it("dimensiona os três atributos de forma coerente", () => {
+    expect(mesh.positions.length).toBe(mesh.triangleCount * 9);
+    expect(mesh.barycentric.length).toBe(mesh.triangleCount * 9);
+    expect(mesh.depth.length).toBe(mesh.triangleCount * 3);
+  });
+
+  it("mantém toda profundidade normalizada em [0, 1]", () => {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const d of mesh.depth) {
+      expect(Number.isFinite(d)).toBe(true);
+      if (d < min) min = d;
+      if (d > max) max = d;
+    }
+    expect(min).toBeGreaterThanOrEqual(0);
+    expect(max).toBeLessThanOrEqual(1);
+    // A rampa Turbo precisa ir de ponta a ponta, senão a cor mente sobre o dado.
+    expect(min).toBeCloseTo(0, 6);
+    expect(max).toBeCloseTo(1, 6);
+  });
+
+  it("dá a cada triângulo a base canônica de baricêntricos", () => {
+    for (let t = 0; t < mesh.triangleCount; t += 1) {
+      const base = t * 9;
+      for (let component = 0; component < 3; component += 1) {
+        const sum =
+          mesh.barycentric[base + component] +
+          mesh.barycentric[base + 3 + component] +
+          mesh.barycentric[base + 6 + component];
+        expect(sum).toBe(1);
+      }
+    }
+  });
+
+  it("normaliza a maior dimensão horizontal para 2 e centra na origem", () => {
+    const { min, max } = mesh.bounds;
+    for (const v of [...min, ...max]) expect(Number.isFinite(v)).toBe(true);
+
+    const spanX = max[0] - min[0];
+    const spanZ = max[2] - min[2];
+    expect(Math.max(spanX, spanZ)).toBeCloseTo(NORMALIZED_SPAN, 6);
+    expect((min[0] + max[0]) / 2).toBeCloseTo(0, 6);
+    expect((min[1] + max[1]) / 2).toBeCloseTo(0, 6);
+    expect((min[2] + max[2]) / 2).toBeCloseTo(0, 6);
+  });
+
+  it("respeita a máscara: emite menos que a grade cheia", () => {
+    const cellRows = volve.active.length;
+    const cellCols = volve.active[0].length;
+    const activeCells = volve.active
+      .flat()
+      .reduce<number>((n, v) => n + (v !== 0 ? 1 : 0), 0);
+
+    // Se a máscara fosse ignorada, todas as células virariam sólido; a
+    // silhueta lascada depende de emitir só as ativas.
+    expect(activeCells).toBeLessThan(cellRows * cellCols);
+    // 4 triângulos de topo/base por célula ativa, mais as paredes de fronteira.
+    expect(mesh.triangleCount).toBeGreaterThan(activeCells * 4);
+    expect(mesh.triangleCount).toBeLessThan(activeCells * 12);
+  });
+
+  it("aplica o exagero vertical depois de normalizar", () => {
+    const flat = buildVolveMesh(volve, { zExaggeration: 1 });
+    const tall = buildVolveMesh(volve, { zExaggeration: 3 });
+
+    const flatHeight = flat.bounds.max[1] - flat.bounds.min[1];
+    const tallHeight = tall.bounds.max[1] - tall.bounds.min[1];
+    expect(tallHeight).toBeCloseTo(flatHeight * 3, 5);
+
+    // O horizontal não se mexe.
+    expect(tall.bounds.max[0] - tall.bounds.min[0]).toBeCloseTo(
+      flat.bounds.max[0] - flat.bounds.min[0],
+      6,
+    );
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Grades sintéticas
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+describe("buildVolveMesh — contagem exata", () => {
+  it("uma célula ativa isolada fecha o sólido com 12 triângulos", () => {
+    // 2 (topo) + 2 (base) + 4 paredes × 2 = 12.
+    expect(buildVolveMesh(tinyGrid(1)).triangleCount).toBe(12);
+  });
+
+  it("uma célula ativa isolada gera 36 vértices e 36 profundidades", () => {
+    const mesh = buildVolveMesh(tinyGrid(1));
+    expect(mesh.positions.length).toBe(12 * 9);
+    expect(mesh.depth.length).toBe(12 * 3);
+  });
+
+  it("vizinha ativa suprime a parede compartilhada", () => {
+    // 1×2 células, ambas ativas: 8 triângulos de topo/base e 6 paredes
+    // (a fronteira interna some) → 8 + 12 = 20.
+    const grid: VolveGrid = {
+      top: [
+        [100, 110, 120],
+        [130, 140, 150],
+      ],
+      thickness: [
+        [10, 11, 12],
+        [13, 14, 15],
+      ],
+      active: [[1, 1]],
+      length_m: 200,
+      width_m: 100,
+      relief_m: 50,
+    };
+    expect(buildVolveMesh(grid).triangleCount).toBe(20);
+  });
+
+  it("grade sem célula ativa devolve zero, sem lançar", () => {
+    const mesh = buildVolveMesh(tinyGrid(0));
+    expect(mesh.triangleCount).toBe(0);
+    expect(mesh.positions.length).toBe(0);
+    expect(mesh.barycentric.length).toBe(0);
+    expect(mesh.depth.length).toBe(0);
+    for (const v of [...mesh.bounds.min, ...mesh.bounds.max]) {
+      expect(Number.isFinite(v)).toBe(true);
+    }
+  });
+
+  it("máscara vazia também não lança", () => {
+    const grid = tinyGrid(0);
+    expect(() => buildVolveMesh({ ...grid, active: [] })).not.toThrow();
+    expect(buildVolveMesh({ ...grid, active: [] }).triangleCount).toBe(0);
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Regressão da contagem
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+describe("buildVolveMesh — contagem de Volve", () => {
+  it("gera 4416 triângulos: 931 células ativas + 346 quads de parede", () => {
+    // Contagem conferida com uma varredura independente do JSON:
+    // 931 × 4 (topo + base) + 346 × 2 (paredes de fronteira) = 4416.
+    const mesh = buildVolveMesh(volve);
+    expect(mesh.triangleCount).toBe(4416);
+    expect(mesh.positions.length / 3).toBe(13248);
+  });
+});
