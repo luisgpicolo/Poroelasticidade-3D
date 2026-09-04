@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   FlaskConical,
@@ -28,6 +28,7 @@ import {
   usePrefersReducedMotion,
 } from "@/components/hero/reservoir-hero";
 import { MicroLabel } from "@/components/ui/hud";
+import { cn } from "@/lib/utils";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import pkg from "../../package.json";
 
@@ -170,6 +171,25 @@ const PLATFORM_MODULES: PlatformModule[] = [
    Sub-components
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Repassa a cor do item por variável CSS.
+ *
+ * O acento de cada card vem do dado (`step.color`, `item.color`, `mod.tagColor`),
+ * e o Tailwind resolve classe em build — não existe utilitário para um valor que
+ * só aparece em runtime. A cor entra como custom property e as classes a leem por
+ * `[color:var(--card-accent)]`. É o único inline que sobra, e carrega só o que é
+ * de fato dinâmico.
+ *
+ * `soft` é a mesma cor rebaixada por `color-mix`, calculada aqui em vez de dentro
+ * de um valor arbitrário do Tailwind, para não depender do parser de vírgulas.
+ */
+function accentVars(color: string, softPct: number): CSSProperties {
+  return {
+    "--card-accent": color,
+    "--card-accent-soft": `color-mix(in srgb, ${color} ${softPct}%, transparent)`,
+  } as CSSProperties;
+}
+
 function FlowCard({ step, index, expanded, onToggle }: {
   step: FlowStep;
   index: number;
@@ -179,110 +199,45 @@ function FlowCard({ step, index, expanded, onToggle }: {
   const Icon = step.icon;
   return (
     <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 0,
-        animation: `slide-up 400ms ease ${index * 80}ms both`,
-        flex: 1,
-        minWidth: 140,
-      }}
+      className="flex min-w-[140px] flex-1 flex-col items-center animate-[slide-up_400ms_ease_both]"
+      style={{ ...accentVars(step.color, 27), animationDelay: `${index * 80}ms` }}
     >
       {/* Node */}
       <button
+        type="button"
         onClick={onToggle}
-        style={{
-          width: 72,
-          height: 72,
-          borderRadius: "var(--radius-xl)",
-          backgroundColor: "var(--bg-surface)",
-          border: expanded ? `2px solid ${step.color}` : "1px solid var(--border-default)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: "pointer",
-          transition: "all var(--transition-base)",
-          boxShadow: expanded ? "var(--shadow-glow)" : "none",
-        }}
+        aria-expanded={expanded}
+        className={cn(
+          "flex h-[72px] w-[72px] cursor-pointer items-center justify-center rounded-xl bg-surface transition-all",
+          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]",
+          expanded
+            ? "border-2 border-[color:var(--card-accent)] shadow-[var(--shadow-glow)]"
+            : "border border-default hover:border-strong",
+        )}
       >
-        <Icon size={28} style={{ color: step.color }} />
+        <Icon size={28} className="text-[color:var(--card-accent)]" />
       </button>
 
       {/* Step number */}
-      <div
-        style={{
-          marginTop: 10,
-          fontSize: 10,
-          fontFamily: "var(--font-mono)",
-          color: "var(--text-tertiary)",
-          fontWeight: 600,
-          letterSpacing: "0.05em",
-        }}
-      >
-        PASSO {index + 1}
-      </div>
+      <MicroLabel className="mt-3 font-semibold">PASSO {index + 1}</MicroLabel>
 
       {/* Title */}
-      <div
-        style={{
-          fontSize: 14,
-          fontWeight: 600,
-          color: "var(--text-primary)",
-          marginTop: 2,
-          textAlign: "center",
-        }}
-      >
+      <div className="mt-0.5 text-center text-[length:var(--text-md)] font-semibold text-primary">
         {step.title}
       </div>
 
       {/* Subtitle */}
-      <div
-        style={{
-          fontSize: 11,
-          color: step.color,
-          fontFamily: "var(--font-mono)",
-          marginTop: 2,
-        }}
-      >
+      <div className="mt-0.5 font-mono text-[length:var(--text-xs)] text-[color:var(--card-accent)]">
         {step.subtitle}
       </div>
 
       {/* Expandable description */}
       {expanded && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: "12px 16px",
-            backgroundColor: "var(--bg-elevated)",
-            border: "1px solid var(--border-subtle)",
-            borderRadius: "var(--radius-lg)",
-            maxWidth: 220,
-            animation: "scale-in 200ms ease both",
-          }}
-        >
-          <p
-            style={{
-              fontSize: 12,
-              color: "var(--text-secondary)",
-              lineHeight: 1.5,
-              margin: 0,
-            }}
-          >
-            {step.description}
-          </p>
+        <div className="mt-3 max-w-[220px] animate-[scale-in_200ms_ease_both] rounded-lg border border-subtle bg-elevated px-4 py-3">
+          <p className="text-[length:var(--text-sm)] leading-normal text-secondary">{step.description}</p>
           <Link
             href={step.href}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              marginTop: 10,
-              fontSize: 12,
-              fontWeight: 500,
-              color: step.color,
-              textDecoration: "none",
-            }}
+            className="mt-2 inline-flex min-h-9 items-center gap-1 text-[length:var(--text-sm)] font-medium text-[color:var(--card-accent)] no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]"
           >
             Abrir <ArrowRight size={12} />
           </Link>
@@ -313,49 +268,17 @@ function SpecReadout() {
   ];
 
   return (
-    <div
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        border: "1px solid var(--border-subtle)",
-        borderRadius: "var(--radius-lg)",
-        fontFamily: "var(--font-mono)",
-        overflow: "hidden",
-      }}
-    >
+    <div className="overflow-hidden rounded-lg border border-subtle bg-surface font-mono">
       {rows.map((row, i) => (
         <div
           key={row.label}
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            justifyContent: "space-between",
-            gap: 16,
-            padding: "12px 16px",
-            borderTop: i === 0 ? "none" : "1px solid var(--border-subtle)",
-          }}
+          className={cn(
+            "flex items-baseline justify-between gap-4 px-4 py-3",
+            i > 0 && "border-t border-subtle",
+          )}
         >
-          <span
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.08em",
-              color: "var(--text-tertiary)",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {row.label}
-          </span>
-          <span
-            style={{
-              fontSize: 12,
-              color: "var(--text-primary)",
-              textAlign: "right",
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {row.value}
-          </span>
+          <MicroLabel className="font-semibold whitespace-nowrap">{row.label}</MicroLabel>
+          <span className="text-right text-[length:var(--text-sm)] tabular-nums text-primary">{row.value}</span>
         </div>
       ))}
     </div>
@@ -364,11 +287,11 @@ function SpecReadout() {
 
 function ArchitectureDiagram() {
   return (
-    <div style={{ overflowX: "auto", padding: "8px 0" }}>
+    <div className="overflow-x-auto py-2">
       <svg
         viewBox="0 0 900 340"
         fill="none"
-        style={{ width: "100%", maxWidth: 900, margin: "0 auto", display: "block" }}
+        className="mx-auto block w-full max-w-[900px]"
       >
         {/* ── Row 1: Frontend → API → Worker → Solver ── */}
 
@@ -478,26 +401,16 @@ export default function GuidePage() {
   const reducedMotion = usePrefersReducedMotion();
 
   return (
-    <div
-      className="h-full overflow-y-auto"
-      style={{ backgroundColor: "var(--bg-base)" }}
-    >
+    <div className="h-full overflow-y-auto bg-base">
       {/* ═══ ABERTURA — o reservatório de Volve ocupa a tela ═══ */}
       <section className="relative h-full min-h-[560px] w-full">
         <ReservoirHero />
       </section>
 
-      <div
-        className="w-full px-10 py-8"
-        style={{ maxWidth: "1200px", margin: "0 auto" }}
-      >
+      <div className="mx-auto w-full max-w-[1200px] px-10 py-8">
         {/* ═══ GUIA — abaixo da dobra ═══ */}
         <section
-          className="grid grid-cols-1 items-center gap-10 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"
-          style={{
-            padding: "48px 0 8px",
-            animation: "slide-up 500ms ease both",
-          }}
+          className="grid animate-[slide-up_500ms_ease_both] grid-cols-1 items-center gap-10 pb-2 pt-12 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"
         >
           <div>
             {/* Logo */}
@@ -507,7 +420,7 @@ export default function GuidePage() {
               viewBox="0 0 24 24"
               fill="none"
               aria-hidden="true"
-              style={{ display: "block", marginBottom: 16 }}
+              className="mb-4 block"
             >
               <path
                 d="M12 2L21.5 7.5V16.5L12 22L2.5 16.5V7.5L12 2Z"
@@ -540,59 +453,29 @@ export default function GuidePage() {
 
             <MicroLabel>Guia da plataforma</MicroLabel>
 
-            <h2
-              style={{
-                fontSize: 32,
-                fontWeight: 700,
-                color: "var(--text-primary)",
-                letterSpacing: "-0.02em",
-                lineHeight: 1.2,
-                margin: "8px 0 0",
-              }}
-            >
+            <h2 className="mt-2 text-[length:var(--text-3xl)] font-bold leading-tight tracking-tight text-primary">
               Poroelasticidade 3D
             </h2>
-            <p
-              style={{
-                fontSize: 15,
-                color: "var(--text-secondary)",
-                marginTop: 12,
-                lineHeight: 1.6,
-                maxWidth: 560,
-              }}
-            >
+            <p className="mt-3 max-w-[560px] text-[length:var(--text-lg)] leading-relaxed text-secondary">
               Plataforma de simulação poroelástica para reservatórios de petróleo e gás.
               Resolve as equações acopladas de Biot em 3D com elementos finitos, modelos
               surrogate de ML, análise de sensibilidade e otimização bayesiana.
             </p>
 
-            {/* Espaçamento em estilo inline: o reset não-camadado de
-                globals.css (`* { margin: 0; padding: 0 }`) vence as utilidades
-                de margin/padding do Tailwind, que ficam em `@layer utilities`. */}
-            <div
-              className="flex flex-wrap gap-3"
-              style={{ marginTop: "var(--space-6)" }}
-            >
+            {/* O reset de globals.css voltou para dentro de `@layer base`, então
+                as utilidades de espaçamento do Tailwind voltaram a valer e este
+                bloco não precisa mais de margem inline. */}
+            <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/solver"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent text-[color:var(--bg-base)] transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
-                style={{
-                  fontSize: "var(--text-md)",
-                  fontWeight: 500,
-                  paddingInline: "var(--space-5)",
-                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent px-5 text-[length:var(--text-md)] font-medium text-[color:var(--bg-base)] transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
               >
                 <Play size={16} />
                 Iniciar Simulação
               </Link>
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-default text-secondary transition-colors hover:border-strong hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
-                style={{
-                  fontSize: "var(--text-md)",
-                  fontWeight: 500,
-                  paddingInline: "var(--space-5)",
-                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-default px-5 text-[length:var(--text-md)] font-medium text-secondary transition-colors hover:border-strong hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]"
               >
                 <Database size={16} />
                 Ver Dashboard
@@ -604,12 +487,7 @@ export default function GuidePage() {
         </section>
 
         {/* ═══ O QUE E POROELASTICIDADE? ═══ */}
-        <section
-          style={{
-            marginTop: 16,
-            animation: "slide-up 500ms ease 80ms both",
-          }}
-        >
+        <section className="mt-4 animate-[slide-up_500ms_ease_80ms_both]">
           <Drilldown
             expanded={poroExpanded}
             onToggle={() => setPoroExpanded(!poroExpanded)}
@@ -617,92 +495,56 @@ export default function GuidePage() {
             detail={
               <>
                 <DrilldownSection title="O Fenômeno" accentColor="var(--accent-primary)">
-                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                  <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
                     Imagine uma esponja sendo comprimida debaixo d&apos;água. A água é forçada para fora enquanto a esponja deforma. Em reservatórios de petróleo, isso acontece com rochas porosas a quilômetros de profundidade — quando extraímos fluido ou injetamos água, a rocha deforma e isso pode causar subsidência na superfície, afetar a integridade de poços e mudar a produtividade.
                   </p>
                 </DrilldownSection>
                 <DrilldownSection title="As Equações de Biot" accentColor="var(--status-running)">
-                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                  <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
                     Maurice Biot (1941) formulou as equações que acoplam dois fenômenos: a deformação mecânica do esqueleto rochoso (governada por elasticidade) e o fluxo de fluido nos poros (governado pela lei de Darcy). Essas equações são resolvidas simultaneamente — a pressão do fluido afeta a deformação, e a deformação afeta o fluxo.
                   </p>
                 </DrilldownSection>
                 <DrilldownSection title="Por que Simular?" accentColor="var(--status-success)">
-                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, margin: 0 }}>
+                  <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
                     Engenheiros de reservatório precisam prever: quanto o terreno vai afundar? O poço vai se deformar? A produção vai cair? Simular em 3D com condições reais (heterogeneidade, múltiplas camadas, diferentes fluidos) exige resolução numérica — é isso que esta plataforma faz.
                   </p>
                 </DrilldownSection>
               </>
             }
           >
-            <div
-              style={{
-                padding: "20px 24px",
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                borderRadius: "var(--radius-lg)",
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                transition: "all var(--transition-base)",
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--border-default)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
-            >
-              <BookOpen size={20} style={{ color: "var(--accent-primary)", flexShrink: 0 }} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>
+            <div className="flex items-center gap-3.5 rounded-lg border border-subtle bg-surface px-6 py-5 transition-colors hover:border-default">
+              <BookOpen size={20} className="shrink-0 text-accent" />
+              <div className="flex-1">
+                <div className="text-[length:var(--text-lg)] font-semibold text-primary">
                   O que é Poroelasticidade?
                 </div>
-                <div style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 2 }}>
+                <div className="mt-0.5 text-[length:var(--text-base)] text-tertiary">
                   Entenda o fenômeno físico que esta plataforma simula
                 </div>
               </div>
               {poroExpanded
-                ? <ChevronUp size={18} style={{ color: "var(--text-tertiary)", flexShrink: 0 }} />
-                : <ChevronDown size={18} style={{ color: "var(--text-tertiary)", flexShrink: 0 }} />
+                ? <ChevronUp size={18} className="shrink-0 text-tertiary" />
+                : <ChevronDown size={18} className="shrink-0 text-tertiary" />
               }
             </div>
           </Drilldown>
         </section>
 
         {/* ═══ SECTION 2: USER FLOW ═══ */}
-        <section
-          style={{
-            marginTop: 16,
-            padding: "32px 0",
-            animation: "slide-up 500ms ease 100ms both",
-          }}
-        >
-          <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-            Como Usar
-          </h2>
-          <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4 }}>
+        <section className="mt-4 animate-[slide-up_500ms_ease_100ms_both] py-8">
+          <h2 className="text-[length:var(--text-xl)] font-semibold text-primary">Como Usar</h2>
+          <p className="mt-1 text-[length:var(--text-base)] text-tertiary">
             Clique em cada passo para ver detalhes e acessar a página correspondente.
           </p>
 
           {/* Flow steps over a continuous pipeline */}
-          <div style={{ marginTop: 32, overflowX: "auto", paddingBottom: 16 }}>
-            <div
-              style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "center",
-                gap: 12,
-              }}
-            >
+          <div className="mt-8 overflow-x-auto pb-4">
+            <div className="relative flex items-start justify-center gap-3">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 1000 72"
                 preserveAspectRatio="none"
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  height: 72,
-                  pointerEvents: "none",
-                }}
+                className="pointer-events-none absolute left-0 top-0 h-[72px] w-full"
               >
                 <path
                   d="M 36 36 H 964"
@@ -733,66 +575,35 @@ export default function GuidePage() {
         </section>
 
         {/* ═══ SECTION 3: ARCHITECTURE (collapsible) ═══ */}
-        <section
-          style={{
-            marginTop: 24,
-            animation: "slide-up 500ms ease 200ms both",
-          }}
-        >
+        <section className="mt-6 animate-[slide-up_500ms_ease_200ms_both]">
           <button
+            type="button"
             onClick={() => setArchExpanded(!archExpanded)}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "16px 20px",
-              backgroundColor: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-              borderRadius: archExpanded ? "var(--radius-lg) var(--radius-lg) 0 0" : "var(--radius-lg)",
-              cursor: "pointer",
-              transition: "all var(--transition-base)",
-              color: "var(--text-primary)",
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--border-default)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
+            aria-expanded={archExpanded}
+            className={cn(
+              "flex w-full cursor-pointer items-center justify-between border border-subtle bg-surface px-5 py-4 text-primary transition-colors",
+              "hover:border-default focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]",
+              archExpanded ? "rounded-t-lg" : "rounded-lg",
+            )}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Zap size={16} style={{ color: "var(--accent-primary)" }} />
-              <span style={{ fontSize: 15, fontWeight: 600 }}>Arquitetura Técnica</span>
-              <span style={{
-                fontSize: 10, fontWeight: 600, fontFamily: "var(--font-mono)",
-                padding: "2px 8px", borderRadius: 4,
-                backgroundColor: "var(--accent-subtle)", color: "var(--accent-primary)",
-              }}>
+            <div className="flex items-center gap-2.5">
+              <Zap size={16} className="text-accent" />
+              <span className="text-[length:var(--text-lg)] font-semibold">Arquitetura Técnica</span>
+              <span className="rounded-sm bg-accent-subtle px-2 py-0.5 font-mono text-[length:var(--text-2xs)] font-semibold text-accent">
                 20+ containers
               </span>
             </div>
-            {archExpanded ? <ChevronUp size={18} style={{ color: "var(--text-tertiary)" }} /> : <ChevronDown size={18} style={{ color: "var(--text-tertiary)" }} />}
+            {archExpanded
+              ? <ChevronUp size={18} className="text-tertiary" />
+              : <ChevronDown size={18} className="text-tertiary" />}
           </button>
 
           {archExpanded && (
-            <div
-              style={{
-                padding: "24px",
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-subtle)",
-                borderTop: "none",
-                borderRadius: "0 0 var(--radius-lg) var(--radius-lg)",
-                animation: "scale-in 200ms ease both",
-              }}
-            >
+            <div className="animate-[scale-in_200ms_ease_both] rounded-b-lg border border-t-0 border-subtle bg-surface p-6">
               <ArchitectureDiagram />
 
               {/* Stack summary */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(3, 1fr)",
-                  gap: 12,
-                  marginTop: 24,
-                }}
-              >
+              <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {[
                   { label: "Backend", value: "Python 3.12 + FastAPI", color: "var(--status-success)" },
                   { label: "Frontend", value: "Next.js 15 + React 19", color: "var(--accent-primary)" },
@@ -803,17 +614,13 @@ export default function GuidePage() {
                 ].map((item) => (
                   <div
                     key={item.label}
-                    style={{
-                      padding: "10px 14px",
-                      backgroundColor: "var(--bg-elevated)",
-                      border: "1px solid var(--border-subtle)",
-                      borderRadius: "var(--radius-md)",
-                    }}
+                    className="rounded-md border border-subtle bg-elevated px-3.5 py-2.5"
+                    style={accentVars(item.color, 10)}
                   >
-                    <div style={{ fontSize: 10, color: item.color, fontWeight: 600, fontFamily: "var(--font-mono)", letterSpacing: "0.04em" }}>
-                      {item.label.toUpperCase()}
-                    </div>
-                    <div style={{ fontSize: 13, color: "var(--text-primary)", marginTop: 4, fontWeight: 500 }}>
+                    <MicroLabel className="font-semibold text-[color:var(--card-accent)]">
+                      {item.label}
+                    </MicroLabel>
+                    <div className="mt-1 text-[length:var(--text-base)] font-medium text-primary">
                       {item.value}
                     </div>
                   </div>
@@ -824,29 +631,16 @@ export default function GuidePage() {
         </section>
 
         {/* ═══ GLOSSARIO RAPIDO ═══ */}
-        <section
-          style={{
-            marginTop: 32,
-            animation: "slide-up 500ms ease 250ms both",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
-            <HelpCircle size={18} style={{ color: "var(--text-tertiary)" }} />
-            <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-              Glossário Rápido
-            </h2>
+        <section className="mt-8 animate-[slide-up_500ms_ease_250ms_both]">
+          <div className="mb-1 flex items-center gap-2.5">
+            <HelpCircle size={18} className="text-tertiary" />
+            <h2 className="text-[length:var(--text-xl)] font-semibold text-primary">Glossário Rápido</h2>
           </div>
-          <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 16 }}>
+          <p className="mb-4 mt-1 text-[length:var(--text-base)] text-tertiary">
             Termos-chave usados ao longo da plataforma. Clique para expandir.
           </p>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2, 1fr)",
-              gap: 8,
-            }}
-          >
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {([
               { id: "k", term: "Permeabilidade (k)", definition: "Quanto o fluido consegue fluir pela rocha. Arenito: alta. Folhelho: baixíssima.", color: "var(--status-running)" },
               { id: "E", term: "Módulo de Young (E)", definition: "Rigidez da rocha. Quanto maior, menos ela deforma sob carga.", color: "var(--status-success)" },
@@ -862,43 +656,36 @@ export default function GuidePage() {
                 onToggle={() => setGlossaryTerm(glossaryTerm === item.id ? null : item.id)}
                 accentColor={item.color}
                 detail={
-                  <div style={{
-                    fontSize: 13,
-                    color: "var(--text-secondary)",
-                    lineHeight: 1.6,
-                    padding: "4px 0",
-                  }}>
+                  <div className="py-1 text-[length:var(--text-base)] leading-relaxed text-secondary">
                     {item.definition}
                   </div>
                 }
               >
                 <div
-                  style={{
-                    padding: "12px 16px",
-                    backgroundColor: "var(--bg-surface)",
-                    border: `1px solid ${glossaryTerm === item.id ? `color-mix(in srgb, ${item.color} 27%, transparent)` : "var(--border-subtle)"}`,
-                    borderRadius: "var(--radius-md)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    transition: "all var(--transition-base)",
-                  }}
+                  className={cn(
+                    "flex min-h-9 items-center justify-between rounded-md border bg-surface px-4 py-3 transition-colors",
+                    glossaryTerm === item.id
+                      ? "border-[color:var(--card-accent-soft)]"
+                      : "border-subtle hover:border-default",
+                  )}
+                  style={accentVars(item.color, 27)}
                 >
-                  <span style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: glossaryTerm === item.id ? item.color : "var(--text-primary)",
-                    fontFamily: "var(--font-mono)",
-                  }}>
+                  <span
+                    className={cn(
+                      "font-mono text-[length:var(--text-base)] font-semibold",
+                      glossaryTerm === item.id
+                        ? "text-[color:var(--card-accent)]"
+                        : "text-primary",
+                    )}
+                  >
                     {item.term}
                   </span>
                   <ChevronDown
                     size={14}
-                    style={{
-                      color: "var(--text-tertiary)",
-                      transform: glossaryTerm === item.id ? "rotate(180deg)" : "rotate(0deg)",
-                      transition: "transform 200ms ease",
-                    }}
+                    className={cn(
+                      "text-tertiary transition-transform duration-200",
+                      glossaryTerm === item.id && "rotate-180",
+                    )}
                   />
                 </div>
               </Drilldown>
@@ -907,69 +694,33 @@ export default function GuidePage() {
         </section>
 
         {/* ═══ SECTION 4: PLATFORM MODULES ═══ */}
-        <section
-          style={{
-            marginTop: 32,
-            paddingBottom: 48,
-            animation: "slide-up 500ms ease 300ms both",
-          }}
-        >
-          <h2 style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>
-            Módulos da Plataforma
-          </h2>
-          <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4, marginBottom: 20 }}>
+        <section className="mt-8 animate-[slide-up_500ms_ease_300ms_both] pb-12">
+          <h2 className="text-[length:var(--text-xl)] font-semibold text-primary">Módulos da Plataforma</h2>
+          <p className="mb-5 mt-1 text-[length:var(--text-base)] text-tertiary">
             Cada módulo pode ser acessado pelo menu lateral.
           </p>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2, 1fr)",
-              gap: 12,
-            }}
-          >
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {PLATFORM_MODULES.map((mod, i) => {
               const Icon = mod.icon;
               return (
                 <Link
                   key={mod.title}
                   href={mod.href}
+                  className="block animate-[slide-up_400ms_ease_both] rounded-lg border border-subtle bg-surface p-5 no-underline transition-all hover:-translate-y-px hover:border-default hover:shadow-[var(--shadow-md)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]"
                   style={{
-                    display: "block",
-                    padding: "20px",
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    borderRadius: "var(--radius-lg)",
-                    textDecoration: "none",
-                    transition: "all var(--transition-base)",
-                    animation: `slide-up 400ms ease ${300 + i * 60}ms both`,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-default)";
-                    e.currentTarget.style.transform = "translateY(-1px)";
-                    e.currentTarget.style.boxShadow = "var(--shadow-md)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "var(--border-subtle)";
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "none";
+                    ...accentVars(mod.tagColor, 10),
+                    animationDelay: `${300 + i * 60}ms`,
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                    <Icon size={18} style={{ color: mod.tagColor }} />
-                    <span style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>
-                      {mod.title}
-                    </span>
-                    <span style={{
-                      fontSize: 9, fontWeight: 600, fontFamily: "var(--font-mono)",
-                      padding: "2px 6px", borderRadius: 3,
-                      backgroundColor: `color-mix(in srgb, ${mod.tagColor} 10%, transparent)`, color: mod.tagColor,
-                      letterSpacing: "0.03em", marginLeft: "auto",
-                    }}>
+                  <div className="mb-2.5 flex items-center gap-2.5">
+                    <Icon size={18} className="text-[color:var(--card-accent)]" />
+                    <span className="text-[length:var(--text-lg)] font-semibold text-primary">{mod.title}</span>
+                    <span className="ml-auto rounded-sm bg-[var(--card-accent-soft)] px-1.5 py-0.5 font-mono text-[length:var(--text-2xs)] font-semibold text-[color:var(--card-accent)]">
                       {mod.tag}
                     </span>
                   </div>
-                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5, margin: 0 }}>
+                  <p className="text-[length:var(--text-base)] leading-normal text-secondary">
                     {mod.description}
                   </p>
                 </Link>
@@ -979,18 +730,10 @@ export default function GuidePage() {
         </section>
 
         {/* ═══ RODAPÉ ═══ */}
-        <footer
-          style={{
-            paddingBottom: 40,
-            textAlign: "center",
-            fontFamily: "var(--font-mono)",
-            fontSize: 10,
-            fontWeight: 600,
-            letterSpacing: "0.08em",
-            color: "var(--text-tertiary)",
-          }}
-        >
-          MBA ENG. SOFTWARE · MBA DATA SCIENCE
+        <footer className="pb-10 text-center">
+          <MicroLabel className="font-semibold">
+            MBA ENG. SOFTWARE · MBA DATA SCIENCE
+          </MicroLabel>
         </footer>
       </div>
     </div>
