@@ -243,6 +243,30 @@ token. Onze elementos já renderizaram 23% maiores que o pretendido com `tsc`,
   cor = campo em Turbo. Cursor vertical no passo corrente, fatia lateral com o
   perfil do instante, barra de cor rotulada nos extremos **brutos** (unidade
   real, não normalizada).
+- **Efeito de mouse do herói = igloo.inc, lido no bundle deles** (não de
+  memória — as duas primeiras versões descritas de memória foram rejeitadas).
+  São dois sistemas somados, e **nenhum pinta cor**:
+  1. *mouseFrost*: um buffer ping-pong (2× 512², half-float — em RGBA8 o
+     decaimento de 0,985/quadro cai abaixo de 1/255 e a mancha gruda) onde o
+     cursor pinta um **segmento** prev→atual com raio ligado à **velocidade**;
+     cada quadro o buffer se **propaga** (max dos 4 vizinhos + centro), é
+     advectado por ruído e decai; o canal `g` guarda a **frente de onda**
+     (valor − anterior). O material do campo lê esse buffer e **perturba a
+     normal e o offset de refração** — a superfície ondula/refrata onde a onda
+     passa. Referência em CPU e constantes em `lib/splat-field.ts`; GLSL em
+     `lib/glsl/splat.glsl.ts`; paridade GLSL×CPU provada num caso plantado
+     dentro da tolerância do half-float.
+  2. *plexus*: a partir do vértice mais próximo do hit, uma frente avança pelo
+     grafo da malha (0,35 s por salto) acendendo as **arestas baricêntricas**
+     e decaindo atrás — é a "malha triangulada percorrida". `lib/plexus-front.ts`.
+  Prova de matiz obrigatória a cada mudança: a única operação de cor é
+  `c' = c + lift·(1−c)`, idêntica nos três canais (algébrica, 2048 amostras) e
+  na GPU (desvio ≤ arredondamento float32). O efeito **escurece** parte do que
+  toca — desloca luz, não a soma. Custo medido: +0,06 ms/quadro a 1080p.
+  Com `prefers-reduced-motion`: sem propagação nem rastro, só o traço estático.
+  **Calibração é o botão sensível:** o portão de velocidade do igloo foi
+  ajustado para o objeto deles; aqui `SPLAT_RADIUS_EDGE_LOW`/
+  `CURSOR_VELOCITY_GAIN` decidem se movimento humano normal já pinta.
 - Viewer 3D: faces de BC em teal (drenado) e vermelho (engastado); setas de
   carga em âmbar. Exagero vertical sempre rotulado "(visual)".
 - **Exceção cartesiana (única permitida fora dos tokens):** a tríade de eixos
