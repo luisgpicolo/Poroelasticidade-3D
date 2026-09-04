@@ -19,8 +19,23 @@ function walk(dir, acc = []) {
   return acc;
 }
 
+/* Comentario NAO e divida. `canvasMounts` chegou a marcar 18 quando havia 2
+   montagens reais: as outras 16 eram a string "<Canvas" dentro de comentarios
+   que EXPLICAM a arquitetura do palco unico. Um medidor que pune a prosa
+   empurra quem o le a apagar explicacao para baixar numero — o oposto do que
+   ele existe para fazer. Tira a linha de comentario antes de contar. */
+/* Remove o bloco inteiro, nao a linha "que parece comentario": as linhas de
+   CONTINUACAO dentro de `/* ... *\/` costumam nao ter asterisco na margem, e
+   um filtro por linha deixa passar justamente as que explicam arquitetura —
+   foi o que sobrou de 18 para 5 na primeira tentativa. */
+const stripComments = (src) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
 const count = (files, re) =>
-  files.reduce((n, f) => n + (readFileSync(f, "utf8").match(re) ?? []).length, 0);
+  files.reduce(
+    (n, f) => n + (stripComments(readFileSync(f, "utf8")).match(re) ?? []).length,
+    0,
+  );
 
 const files = walk(SRC);
 const metrics = {
