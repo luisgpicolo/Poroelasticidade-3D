@@ -33,7 +33,7 @@ const ALVOS = ["../next-env.d.ts", "../tsconfig.json"].map(
    ao HEAD antes de subir. Aconteceu duas vezes nesta onda; um revisor teve
    de restaurar a mao. So mexe nos dois alvos, nunca em outro caminho. */
 for (const u of ALVOS) {
-  const rel = fileURLToPath(u).replace(/\/g, "/").split("/frontend/").pop();
+  const rel = fileURLToPath(u).replace(/\\/g, "/").split("/frontend/").pop();
   const r = spawnSync("git", ["diff", "--quiet", "--", `frontend/${rel}`], {
     cwd: new URL("../..", import.meta.url), stdio: "ignore",
   });
