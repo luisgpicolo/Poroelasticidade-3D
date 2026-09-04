@@ -102,6 +102,12 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
           }}
           className={cn(
             "relative flex h-11 w-full items-center justify-center no-underline transition-colors duration-150",
+            // Foco por `outline`: o item ativo já é `text-primary`, então mudar
+            // só a cor do texto deixaria o foco de teclado invisível justo nele.
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent-primary)]",
+            // A marca do modo ativo é o slot inteiro levemente aceso — pinta
+            // ATRÁS do ícone (é o fundo do próprio link), não por cima dele.
+            active && "bg-accent-subtle",
             mode.accent
               ? "text-accent"
               : active
@@ -110,9 +116,20 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
           )}
         >
           {active && (
+            /* Barra do modo atual. Medido: a espinha tem 46px e 1px de borda
+               direita, logo 45px de conteúdo; o ícone tem 18px centrado, então
+               sua caixa começa em x=13,5px — 11,5px depois da barra. O brilho
+               anterior (`0 0 10px`) tinha σ=5px e caixa de pintura até x=12px,
+               encostando no ícone com uma névoa teal que, por ser `absolute`,
+               pintava POR CIMA do svg (que é estático); e o pior: espalhada por
+               10px, a barra de 2px só chegava a 3,5% de alfa no pico — borrava
+               sem sequer brilhar. Agora são 3px de barra sólida com `0 0 4px`
+               (σ=2px, caixa de pintura até x=7px, 6,5px de folga até o ícone,
+               pico de 12% de alfa): o brilho não alcança o ícone e o indicador
+               ficou mais legível, não menos. */
             <span
               aria-hidden="true"
-              className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent shadow-[0_0_10px_0_var(--accent-glow)]"
+              className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-accent shadow-[0_0_4px_0_var(--accent-glow)]"
             />
           )}
           <Icon size={18} strokeWidth={active ? 2.25 : 1.75} className="shrink-0" />
