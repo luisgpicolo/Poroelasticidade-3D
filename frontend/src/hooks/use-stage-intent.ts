@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useStageStore, type StageIntent } from "@/lib/stores/stage";
+
+/**
+ * `useLayoutEffect` no cliente, `useEffect` no servidor.
+ *
+ * O palco 3D não desmonta entre rotas, então a intenção precisa ser aplicada
+ * ANTES do paint — com `useEffect` o browser chega a pintar um frame com o HUD
+ * da rota anterior. `useLayoutEffect` puro emitiria aviso na pré-renderização
+ * do Next, daí a escolha por ambiente.
+ */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
  * Declara, a partir de uma rota, como ela quer o palco 3D.
@@ -14,7 +25,7 @@ export function useStageIntent(intent: StageIntent): void {
   const applyIntent = useStageStore((s) => s.applyIntent);
   const { specimen, hud, surface } = intent;
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     applyIntent({ specimen, hud, surface });
   }, [applyIntent, specimen, hud, surface]);
 }

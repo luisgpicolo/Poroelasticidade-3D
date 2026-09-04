@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { useStageStore } from "@/lib/stores/stage";
 import { useStageIntent } from "@/hooks/use-stage-intent";
@@ -25,5 +25,26 @@ describe("useStageIntent", () => {
     const { rerender } = render(<Probe specimen="current" />);
     rerender(<Probe specimen="none" />);
     expect(useStageStore.getState().intensity).toBeCloseTo(0.25);
+  });
+
+  it("não reaplica quando o objeto muda de identidade mas os valores não", () => {
+    const spy = vi.fn();
+    const original = useStageStore.getState().applyIntent;
+    useStageStore.setState({ applyIntent: spy });
+
+    function Estavel() {
+      // objeto literal novo a cada render, mesmos valores
+      useStageIntent({ specimen: "current", hud: "full", surface: "transparent" });
+      return null;
+    }
+
+    const { rerender } = render(<Estavel />);
+    expect(spy).toHaveBeenCalledTimes(1);
+    rerender(<Estavel />);
+    rerender(<Estavel />);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // restaurar a função original
+    useStageStore.setState({ applyIntent: original });
   });
 });
