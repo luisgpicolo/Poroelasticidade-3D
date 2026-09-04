@@ -14,7 +14,10 @@ function walk(dir, acc = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, acc);
-    else if ([".ts", ".tsx", ".css"].includes(extname(p))) acc.push(p);
+    /* `.svg` entra por causa do favicon: o cromo do navegador nao resolve
+       `var()`, entao `app/icon.svg` carrega cor LITERAL — e ficava fora da rede
+       de cores proibidas. Apontado pela tarefa da marca. */
+    else if ([".ts", ".tsx", ".css", ".svg"].includes(extname(p))) acc.push(p);
   }
   return acc;
 }
@@ -28,8 +31,11 @@ function walk(dir, acc = []) {
    CONTINUACAO dentro de `/* ... *\/` costumam nao ter asterisco na margem, e
    um filtro por linha deixa passar justamente as que explicam arquitetura —
    foi o que sobrou de 18 para 5 na primeira tentativa. */
+/* Comentario de linha so quando o `//` nao vem colado a `:` — senao
+   `"http://…"` vira "comentario" e apaga o resto da linha, escondendo divida.
+   Pego pelo caso de controle da extensao a `.svg` (xmlns="http://…"). */
 const stripComments = (src) =>
-  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const count = (files, re) =>
   files.reduce(
