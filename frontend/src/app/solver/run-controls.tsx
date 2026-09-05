@@ -676,7 +676,7 @@ export function RunControls({
         )}
       >
         {running ? <Loader2 size={18} aria-hidden="true" className="animate-spin" /> : <Play size={18} aria-hidden="true" />}
-        {running ? "Simulation running..." : "Run Simulation"}
+        <span>{running ? "Simulation running..." : "Run Simulation"}</span>
       </button>
 
       {running && simId && (
@@ -686,7 +686,7 @@ export function RunControls({
           className={cn(BUTTON_BASE, "bg-error px-4 py-2.5 text-[length:var(--text-md)] text-[color:var(--bg-base)] hover:opacity-90")}
         >
           <Square size={16} aria-hidden="true" fill="currentColor" />
-          Stop Simulation
+          <span>Stop Simulation</span>
         </button>
       )}
 
@@ -704,7 +704,7 @@ export function RunControls({
         )}
       >
         <Layers size={16} aria-hidden="true" />
-        {isBatchRunning ? "Running batch..." : "Run All 4 Elements"}
+        <span>{isBatchRunning ? "Running batch..." : "Run All 4 Elements"}</span>
       </button>
 
       {batchRuns.length > 0 && (

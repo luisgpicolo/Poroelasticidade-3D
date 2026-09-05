@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { Children, forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 type ButtonVariant =
@@ -55,7 +55,7 @@ const sizeClasses: Record<ButtonSize, string> = {
 };
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "primary", size = "md", ...props }, ref) => {
+  ({ className, variant = "primary", size = "md", children, ...props }, ref) => {
     return (
       <button
         ref={ref}
@@ -78,7 +78,15 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           className
         )}
         {...props}
-      />
+      >
+        {/* Translators may replace Text nodes. Keep a stable element beside
+            changing icons so React can insert/remove them safely. */}
+        {Children.map(children, (child) =>
+          typeof child === "string" || typeof child === "number"
+            ? <span>{child}</span>
+            : child,
+        )}
+      </button>
     );
   }
 );

@@ -25,11 +25,14 @@ export const metadata: Metadata = {
   title: "Poro3D — 3D Poroelasticity",
   description:
     "3D poroelastic simulation platform with surrogate modeling and real-time visualization",
+  // Browser translation rewrites React-owned nodes and can crash dynamic
+  // controls with insertBefore/removeChild. Keep scientific readouts intact.
+  other: { google: "notranslate" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" translate="no" className="notranslate">
       <body
         className={`${sansFont.variable} ${monoFont.variable} antialiased h-screen overflow-hidden`}
       >
