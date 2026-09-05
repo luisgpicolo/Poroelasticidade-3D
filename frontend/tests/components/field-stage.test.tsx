@@ -125,9 +125,9 @@ describe("FieldStage", () => {
     expect(screen.getAllByTestId("three-canvas")).toHaveLength(1);
   });
 
-  it("carrega a atmosfera junto", () => {
+  it("mantem o fundo AMOLED sem textura", () => {
     render(<FieldStage />);
-    expect(screen.getByTestId("atmosphere")).toBeInTheDocument();
+    expect(screen.queryByTestId("atmosphere")).not.toBeInTheDocument();
   });
 
   /* ── Malha real ───────────────────────────────────────────────────── */

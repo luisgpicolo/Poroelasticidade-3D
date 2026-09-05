@@ -37,7 +37,7 @@ describe("campos da abertura", () => {
     );
     // Controle: se a base mudar e nenhum exemplo tiver `heightmap`, o teste
     // abaixo passaria por vacuidade.
-    expect(comHeightmap.size).toBe(5);
+    expect(comHeightmap.size).toBe(9);
 
     for (const campo of HERO_FIELDS) {
       expect(comHeightmap.has(campo.id)).toBe(true);

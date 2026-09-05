@@ -1,5 +1,20 @@
 # DESIGN.md — Identidade visual do Poroelasticidade-3D
 
+## Simulation workspace update — 2026-09-05
+
+The current user request supersedes the floating-panel and atmosphere rules
+below: use a pure black AMOLED background, with no scanlines or grain. Keep a
+single persistent WebGL canvas in a measured center slot. On desktop, pressure,
+displacement and von Mises time histories live on the left; profiles, maps,
+tables and inspection live on the right. On narrow screens, stack the panels
+below the stage. Never cover geometry with instruments or boundary-condition text.
+
+New-simulation selection uses searchable reservoir cards and a matching structural
+preview. Explicitly distinguish open-data geometry from parametric examples;
+regional atlas formations have illustrative material properties.
+Selected FE type must survive API serialization, cache replay and rendering.
+Quadratic display meshes include their actual additional interpolation nodes.
+
 ## Current local frontend direction — 2026-09-04
 
 The user's current instructions supersede the historical language and opening

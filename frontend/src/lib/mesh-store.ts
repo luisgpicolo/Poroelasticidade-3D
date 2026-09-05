@@ -1,3 +1,4 @@
+import { resolveElementType } from "./element-topology";
 /**
  * Fonte de verdade da malha exibida — cache, receita e regeneração.
  *
@@ -55,6 +56,9 @@ export interface MeshPayload {
   vertices: number[];
   cells: number[];
   edges?: number[];
+  element_type?: string;
+  elements?: number[][];
+  node_indices?: number[];
   time_steps: number[];
   fields: Record<string, number[][]>;
 }
@@ -84,7 +88,7 @@ export const meshCacheKey = (simId: string) => `poro3d_mesh_${simId}`;
  * ali o cache é a única cópia que existe, e recusá-la trocaria uma animação
  * curta por nenhuma.
  */
-export const MESH_CACHE_SCHEMA = 2;
+export const MESH_CACHE_SCHEMA = 3;
 /** Chave da receita (objeto `Simulation`) de uma execução. */
 export const recipeCacheKey = (simId: string) => `poro3d_sim_${simId}`;
 
@@ -396,7 +400,7 @@ export function recipeFromSimulation(simId: string, raw: unknown): MeshRecipe | 
     totalTime: asFiniteNumber(solver.total_time, 10),
     timeSteps: Math.max(1, Math.round(asFiniteNumber(solver.time_steps, 100))),
     loadMagnitude: asFiniteNumber(solver.load_magnitude, 1e6),
-    elementType: typeof solver.element_type === "string" ? solver.element_type : "hex8",
+    elementType: resolveElementType(solver.element_type, simId),
   };
 }
 
@@ -424,7 +428,8 @@ export function readRecipe(simId: string): MeshRecipe | null {
  * enxergando a receita para dizer POR QUE não deu.
  */
 export function canReplay(recipe: MeshRecipe | null): boolean {
-  return !!recipe && recipe.solverType === REPLAYABLE_SOLVER_TYPE;
+  return !!recipe && (recipe.solverType === REPLAYABLE_SOLVER_TYPE ||
+    /^demo-(terzaghi|consolidation)-(tet4|tet10|hex8|hex27)$/.test(recipe.simId));
 }
 
 /**

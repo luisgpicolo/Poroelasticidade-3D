@@ -1,3 +1,5 @@
+import { buildElementTopology, resolveElementType } from "./element-topology";
+import { sampleReservoirColumn } from "./reservoir-geometry";
 /**
  * Terzaghi 1-D consolidation — analytical solver (TypeScript).
  *
@@ -135,7 +137,7 @@ export async function computeTerzaghiAnalytical(
   const totalTime = solverCfg.total_time ?? 10.0;
   const numSteps = solverCfg.time_steps ?? 100;
   const P0 = config.load_magnitude ?? 1e6;
-  const elementType = config.element_type ?? "tet4";
+  const elementType = resolveElementType(config.element_type);
 
   // ── Derived poroelastic parameters — confined (uniaxial-strain) Biot ──
   // The FEM solves laterally-confined consolidation (roller + sealed sides),
@@ -180,8 +182,8 @@ export async function computeTerzaghiAnalytical(
   //    bounded by a node budget so the per-step field arrays fit in memory.
   const isQuadratic = elementType === "hex27" || elementType === "tet10";
   const baseDiv = isQuadratic ? 5 : 8;
-  const lateralCap = hasStructure ? (isQuadratic ? 16 : 22) : baseDiv;
-  const lateralMin = hasStructure ? 6 : 2;
+  const lateralCap = hasStructure ? (isQuadratic ? 6 : 22) : baseDiv;
+  const lateralMin = hasStructure ? (isQuadratic ? 3 : 6) : 2;
   const maxDim = Math.max(Lx, Ly, Lz, 1e-12);
   const latFor = (d: number) =>
     Math.max(lateralMin, Math.min(lateralCap, Math.round((lateralCap * d) / maxDim)));
@@ -204,33 +206,15 @@ export async function computeTerzaghiAnalytical(
   if (heightmap) {
     const baseNx = Math.max(2, heightmap.top[0].length - 1);
     const baseNy = Math.max(2, heightmap.top.length - 1);
-    const NODE_BUDGET = 60_000; // total mesh-node ceiling for real geometry
+    const NODE_BUDGET = isQuadratic ? 7_500 : 60_000; // total mesh-node ceiling for real geometry
     const fFit = Math.sqrt(NODE_BUDGET / ((baseNx + 1) * (baseNy + 1) * (nz + 1)));
-    const F = Math.max(1, Math.min(4, Math.floor(fFit)));
-    nx = baseNx * F;
-    ny = baseNy * F;
+    const F = Math.min(4, fFit < 1 ? fFit : Math.floor(fFit));
+    nx = Math.max(2, Math.floor(baseNx * F));
+    ny = Math.max(2, Math.floor(baseNy * F));
   } else {
     nx = latFor(Lx);
     ny = latFor(Ly);
   }
-
-  // ── Bilinear sampler over a node-based map grid (u,v in [0,1]) ─────────
-  const sampleMap = (grid: number[][], u: number, v: number): number => {
-    const rows = grid.length;
-    const cols = grid[0].length;
-    const x = u * (cols - 1);
-    const y = v * (rows - 1);
-    const i0 = Math.min(cols - 2, Math.max(0, Math.floor(x)));
-    const j0 = Math.min(rows - 2, Math.max(0, Math.floor(y)));
-    const fx = Math.min(1, Math.max(0, x - i0));
-    const fy = Math.min(1, Math.max(0, y - j0));
-    return (
-      grid[j0][i0] * (1 - fx) * (1 - fy) +
-      grid[j0][i0 + 1] * fx * (1 - fy) +
-      grid[j0 + 1][i0] * (1 - fx) * fy +
-      grid[j0 + 1][i0 + 1] * fx * fy
-    );
-  };
 
   // ── Active-cell mask (real field outline). Render cell (ix,iy) is active
   //    when the nearest cell of the heightmap's mask is active. Out-of-range
@@ -254,58 +238,19 @@ export async function computeTerzaghiAnalytical(
   const nCols = (nx + 1) * (ny + 1);
   const colH = new Float64Array(nCols).fill(H);
   const colZBot = new Float64Array(nCols); // zeros for the flat box
-  if (heightmap) {
-    // REAL geometry: per-column top elevation + thickness sampled from the
-    // baked grid of a published reservoir model (corner-point COORD/ZCORN).
-    const minThick = Math.max(0.5, H * 0.02);
+  if (hasStructure) {
     let minBot = Infinity;
-    const zTopArr = new Float64Array(nCols);
+    const tops = new Float64Array(nCols);
     for (let iy = 0; iy <= ny; iy++) {
       for (let ix = 0; ix <= nx; ix++) {
         const c = iy * (nx + 1) + ix;
-        const u = ix / nx;
-        const v = iy / ny;
-        const zTop = sampleMap(heightmap.top, u, v);
-        const Hl = Math.max(minThick, sampleMap(heightmap.thickness, u, v));
-        zTopArr[c] = zTop;
-        colH[c] = Hl;
-        if (zTop - Hl < minBot) minBot = zTop - Hl;
+        const column = sampleReservoirColumn(structure, H, ix / nx, iy / ny);
+        tops[c] = column.top;
+        colH[c] = column.thickness;
+        minBot = Math.min(minBot, column.top - column.thickness);
       }
     }
-    // Shift so the deepest base sits at z = 0.
-    for (let c = 0; c < nCols; c++) colZBot[c] = zTopArr[c] - colH[c] - minBot;
-  } else if (hasStructure) {
-    const relief = structure?.relief_m ?? 0;
-    const und = structure?.undulation_m ?? 0;
-    const thinning = Math.min(0.8, Math.max(0, structure?.flank_thinning ?? 0));
-    const seed = structure?.seed ?? 1;
-    // Deterministic pseudo-random phases from the seed (no Math.random).
-    const phase = (n: number) => {
-      const x = Math.sin(seed * 374761.393 + n * 668265.263) * 43758.5453;
-      return x - Math.floor(x);
-    };
-    const p1 = phase(1), p2 = phase(2), p3 = phase(3), p4 = phase(4);
-
-    const zTopArr = new Float64Array(nCols);
-    let minBot = Infinity;
-    for (let iy = 0; iy <= ny; iy++) {
-      for (let ix = 0; ix <= nx; ix++) {
-        const c = iy * (nx + 1) + ix;
-        const u = ix / nx;
-        const v = iy / ny;
-        const dome = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-        const undul =
-          0.6 * Math.sin(2 * Math.PI * (1.7 * u + p1)) * Math.cos(2 * Math.PI * (1.3 * v + p2)) +
-          0.4 * Math.sin(2 * Math.PI * (2.9 * u + p3)) * Math.sin(2 * Math.PI * (2.3 * v + p4));
-        const zTop = relief * dome + und * undul * (0.3 + 0.7 * dome);
-        const Hl = Math.max(H * 0.15, H * (1 - thinning * (1 - dome)));
-        zTopArr[c] = zTop;
-        colH[c] = Hl;
-        if (zTop - Hl < minBot) minBot = zTop - Hl;
-      }
-    }
-    // Shift everything so the deepest base sits at z = 0.
-    for (let c = 0; c < nCols; c++) colZBot[c] = zTopArr[c] - colH[c] - minBot;
+    for (let c = 0; c < nCols; c++) colZBot[c] = tops[c] - colH[c] - minBot;
   }
 
   // ── Generate vertices (per-column vertical interpolation base→top) ─────
@@ -322,7 +267,7 @@ export async function computeTerzaghiAnalytical(
       }
     }
   }
-  const numPoints = (nx + 1) * (ny + 1) * (nz + 1);
+
 
   // ── Generate surface cells (triangles for visualisation) ──────────────
   const cells: number[] = [];
@@ -364,62 +309,25 @@ export async function computeTerzaghiAnalytical(
     }
   }
 
-  // ── Element edges for the wireframe overlay (VOLUMETRIC) ────────────────
-  // Build genuine volumetric finite elements so the overlay reflects the
-  // selected type and shows the real 3-D structure (the viewer fades the
-  // surface to an x-ray while the overlay is on, so internal edges are seen):
-  //   HEX (hex8/hex27) → the 12 edges of each hexahedral cell.
-  //   TET (tet4/tet10) → split each cell into 6 tetrahedra (Freudenthal) and
-  //                      take their edges (including face/body diagonals).
-  const isTet = elementType.startsWith("tet");
-  const edgeSet = new Set<string>();
-  const addEdge = (i: number, j: number) =>
-    edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
-
-  // Local hex corner order: 0:(0,0,0) 1:(1,0,0) 2:(1,1,0) 3:(0,1,0)
-  //                         4:(0,0,1) 5:(1,0,1) 6:(1,1,1) 7:(0,1,1)
-  const HEX_EDGES = [
-    [0, 1], [1, 2], [2, 3], [3, 0], // bottom face
-    [4, 5], [5, 6], [6, 7], [7, 4], // top face
-    [0, 4], [1, 5], [2, 6], [3, 7], // verticals
-  ];
-  // 6-tetrahedra Freudenthal split of a hex (all share the 0-6 body diagonal).
-  const TET_SPLIT = [
-    [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6],
-    [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6],
-  ];
-  const TET_EDGES = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
-
-  for (let iz = 0; iz < nz; iz++) {
-    for (let iy = 0; iy < ny; iy++) {
-      for (let ix = 0; ix < nx; ix++) {
-        if (!cellActive(ix, iy)) continue;
-        const corner = [
-          idx(ix, iy, iz),
-          idx(ix + 1, iy, iz),
-          idx(ix + 1, iy + 1, iz),
-          idx(ix, iy + 1, iz),
-          idx(ix, iy, iz + 1),
-          idx(ix + 1, iy, iz + 1),
-          idx(ix + 1, iy + 1, iz + 1),
-          idx(ix, iy + 1, iz + 1),
-        ];
-        if (isTet) {
-          for (const tet of TET_SPLIT) {
-            for (const [a, b] of TET_EDGES) addEdge(corner[tet[a]], corner[tet[b]]);
-          }
-        } else {
-          for (const [a, b] of HEX_EDGES) addEdge(corner[a], corner[b]);
-        }
-      }
-    }
+  // Build topology for the requested interpolation order, including shared
+  // midside nodes (Tet10) and edge/face/interior nodes (Hex27).
+  const hexes:number[][]=[];
+  for(let iz=0;iz<nz;iz++) for(let iy=0;iy<ny;iy++) for(let ix=0;ix<nx;ix++) {
+    if(cellActive(ix,iy)) hexes.push([
+      idx(ix,iy,iz),idx(ix+1,iy,iz),idx(ix+1,iy+1,iz),idx(ix,iy+1,iz),
+      idx(ix,iy,iz+1),idx(ix+1,iy,iz+1),idx(ix+1,iy+1,iz+1),idx(ix,iy+1,iz+1),
+    ]);
   }
-
-  const edges: number[] = [];
-  for (const key of edgeSet) {
-    const u = key.indexOf("_");
-    edges.push(Number(key.slice(0, u)), Number(key.slice(u + 1)));
-  }
+  // The same interpolation weights must position a node and its local
+  // column boundaries. Bilinear XY sampling on a tetrahedral diagonal can
+  // otherwise put a midside node outside its inferred column.
+  const nodeH=Array.from({length:vertices.length/3},(_,i)=>colH[i%nCols]);
+  const nodeBottom=Array.from({length:vertices.length/3},(_,i)=>colZBot[i%nCols]);
+  const topology=buildElementTopology(vertices,hexes,elementType,(index,corners)=>{
+    nodeH[index]=corners.reduce((sum,i)=>sum+nodeH[i],0)/corners.length;
+    nodeBottom[index]=corners.reduce((sum,i)=>sum+nodeBottom[i],0)/corners.length;
+  });
+  const numPoints=vertices.length/3;
 
   // ── Time stepping ─────────────────────────────────────────────────────
   const dt = totalTime / numSteps;
@@ -523,12 +431,11 @@ export async function computeTerzaghiAnalytical(
       const disp: number[] = [];
       const pres: number[] = [];
       const vm: number[] = [];
-      const layerSize = (ny + 1) * (nx + 1);
+
 
       for (let pi = 0; pi < numPoints; pi++) {
-        const c = pi % layerSize;
-        const Hl = colH[c];
-        const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - colZBot[c]) / Hl : 0.0;
+        const Hl = nodeH[pi];
+        const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - nodeBottom[pi]) / Hl : 0.0;
         const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
         const r = terzaghiPoint(zNorm, Tl, Hl);
         // Reduced precision keeps the persisted payload small at high node
@@ -542,6 +449,9 @@ export async function computeTerzaghiAnalytical(
       pressureSteps.push(pres);
       vonMisesSteps.push(vm);
 
+    }
+
+    { // Retain full time history independently of the 3D frame budget.
       // Probe line through the depth (central column / crest)
       const probeDisp: number[] = [];
       const probePres: number[] = [];
@@ -595,7 +505,7 @@ export async function computeTerzaghiAnalytical(
     mesh: {
       vertices,
       cells,
-      edges,
+      ...topology,
       time_steps: vizTimeSteps,
       fields: {
         displacement: displacementSteps,
@@ -607,7 +517,7 @@ export async function computeTerzaghiAnalytical(
       probe_lines: [
         {
           id: "center",
-          label: `Centro (x=${probeXm.toFixed(0)}, y=${probeYm.toFixed(0)})`,
+          label: `Centro (x=${probeXm.toFixed(2)}, y=${probeYm.toFixed(2)})`,
           positions: zProbe,
           timesteps: probeTimesteps,
         },

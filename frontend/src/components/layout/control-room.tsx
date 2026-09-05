@@ -142,6 +142,7 @@ function ChromeVeil({
  * tempo — por cima, a z30.
  */
 export function ControlRoom({ children }: { children: ReactNode }) {
+  const viewport = useStageStore((s) => s.viewport);
   const hud = useStageStore((s) => s.hud);
   const surface = useStageStore((s) => s.surface);
   const specimen = useStageStore((s) => s.specimen);
@@ -188,7 +189,7 @@ export function ControlRoom({ children }: { children: ReactNode }) {
           name="Stage"
           fallback={(error, reset) => <StageFallback error={error} reset={reset} />}
         >
-          <FieldStage />
+          <div className="absolute overflow-hidden" style={viewport ?? { inset: 0 }}><FieldStage /></div>
         </ErrorBoundary>
 
         {/* Ponteiro atravessa o cromo por padrão (spec §4 fix): só as peças
@@ -207,13 +208,13 @@ export function ControlRoom({ children }: { children: ReactNode }) {
               <TelemetryBar />
             </ChromeVeil>
             <div className="relative min-h-0 flex-1">
-              {hud !== "none" ? <HudLayer level={hud} /> : null}
+              {hud !== "none" && surface === "transparent" && !viewport ? <HudLayer level={hud} /> : null}
               <ModeSurface surface={surface} specimen={specimen}>
                 {children}
               </ModeSurface>
             </div>
             <ChromeVeil hidden={opening} exit="down">
-              <TimeRail />
+              {!viewport && <TimeRail />}
             </ChromeVeil>
           </div>
         </div>

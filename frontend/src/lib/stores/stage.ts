@@ -59,6 +59,12 @@ export interface StageIntent {
 }
 
 export interface StageState extends StageIntent {
+  viewport: { left: number; top: number; width: number; height: number } | null;
+  setViewport: (viewport: StageState["viewport"]) => void;
+  wireframe: boolean;
+  setWireframe: (wireframe: boolean) => void;
+  fitKey: number;
+  fitCamera: () => void;
   /** No estado (ao contrário da intenção) o valor é sempre concreto. */
   overture: StageOverture;
   simulationId: string | null;
@@ -92,6 +98,12 @@ const clamp = (v: number, lo: number, hi: number) =>
 const IDLE_INTENSITY = 0.25;
 
 export const useStageStore = create<StageState>((set) => ({
+  viewport: null,
+  setViewport: (viewport) => set({ viewport }),
+  wireframe: true,
+  setWireframe: (wireframe) => set({ wireframe }),
+  fitKey: 0,
+  fitCamera: () => set((s) => ({ fitKey: s.fitKey + 1 })),
   simulationId: null,
   specimen: "none",
   hud: "none",

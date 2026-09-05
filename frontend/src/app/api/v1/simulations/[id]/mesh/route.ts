@@ -1,7 +1,7 @@
+import { analyticalSimulation } from "@/lib/analytical-simulation";
 import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
 import { solverStore } from "@/app/api/v1/solver/_solver-store";
-import { computeTerzaghiAnalytical, type ReservoirStructure } from "@/lib/terzaghi-solver";
 import type { Simulation } from "@/types/simulation";
 
 interface RouteContext {
@@ -56,7 +56,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   const simulation = store.get(id);
 
-  if (!simulation) {
+  if (solverStore.getResults(id)?.mesh || !simulation) {
     // Solver-generated results cached in the in-memory store.
     const solverResults = solverStore.getResults(id);
     if (solverResults) {
@@ -65,6 +65,9 @@ export async function GET(_request: Request, context: RouteContext) {
         vertices: mesh.vertices || [],
         cells: mesh.cells || [],
         edges: mesh.edges || [],
+        element_type: mesh.element_type,
+        elements: mesh.elements,
+        node_indices: mesh.node_indices,
         time_steps: mesh.time_steps || [],
         fields: mesh.fields || {},
       });
@@ -98,43 +101,11 @@ export async function GET(_request: Request, context: RouteContext) {
       { status: 422 },
     );
   }
-  const geo = simulation.geometry_parameters;
-  const mat = simulation.material_properties ?? {};
-  const solver = simulation.solver_settings ?? {};
-  // The element type comes from the user's selection (stored on the
-  // simulation). It MUST be honoured so hex/tet render correctly — never
-  // hardcode it (that made every run look like hex boxes).
-  const elementType =
-    (solver as { element_type?: string }).element_type ?? "hex8";
-  const loadMagnitude =
-    (solver as { load_magnitude?: number }).load_magnitude ?? 1e6;
-
-  // Real-reservoir presets persist their structural shape on the simulation;
-  // pass it through so the regenerated mesh matches the original geometry.
-  const structure = (geo as { structure?: ReservoirStructure }).structure;
-
-  const result = await computeTerzaghiAnalytical({
-    geometry: {
-      length: geo.length ?? geo.outer_radius ?? 1,
-      width: geo.width ?? 1,
-      height: geo.height ?? 1,
-    },
-    ...(structure ? { structure } : {}),
-    material: {
-      young_modulus: mat.young_modulus,
-      poisson_ratio: mat.poisson_ratio,
-      permeability: mat.permeability,
-      biot_coefficient: mat.biot_coefficient,
-      porosity: mat.porosity,
-      fluid_viscosity: mat.fluid_viscosity,
-    },
-    solver: {
-      total_time: solver.total_time,
-      time_steps: solver.time_steps,
-    },
-    load_magnitude: loadMagnitude,
-    element_type: elementType,
-  });
-
-  return NextResponse.json(result.mesh);
+  if(simulation.solver_settings.solver_type?.startsWith("fenicsx")) return NextResponse.json({error:"FEM mesh results unavailable"},{status:404});
+  try {
+    const result=await analyticalSimulation(simulation);
+    return NextResponse.json(result.mesh);
+  } catch {
+    return NextResponse.json({reason:"missing_geometry",error:"Simulation has no supported reservoir dimensions"},{status:422});
+  }
 }
