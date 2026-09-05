@@ -1,9 +1,9 @@
 .container {
-  height: 48px;
+  min-height: 56px;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
-  padding-left: 16px;
-  padding-right: 16px;
+  padding: 6px 12px;
   gap: 12px;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
@@ -21,8 +21,8 @@
 }
 
 .transportButton {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -180,7 +180,13 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   overflow: hidden;
-  height: 24px;
+  min-height: 36px;
+}
+
+@media (max-width: 639px) {
+  .trackWrap { flex-basis: 100%; order: 2; }
+  .container { gap: 8px; }
+  .transportGroup { flex-basis: 100%; justify-content: center; }
 }
 
 .speedButton {

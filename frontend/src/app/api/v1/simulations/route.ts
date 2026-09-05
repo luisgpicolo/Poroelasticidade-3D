@@ -166,6 +166,7 @@ export async function POST(request: NextRequest) {
       solver_settings: {
         ...baseSolver,
         mesh_elements: elemType.elements,
+        element_type: elemType.suffix,
       },
       created_at: now,
       updated_at: now,

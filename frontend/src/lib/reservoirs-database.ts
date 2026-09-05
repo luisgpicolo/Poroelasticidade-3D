@@ -1,12 +1,11 @@
-// Real oil & gas reservoir examples — box-approximated geometry + petrophysical
-// and geomechanical properties, for use as ready-made simulation presets.
-//
-// Data was researched from public sources (operators, regulators, SPE/peer-
-// reviewed papers, energy agencies) and adversarially cross-checked. Geometry is
-// a rectangular-box idealization that preserves the real areal footprint and net
-// thickness. Field-specific values are sourced; some geomechanical parameters
-// (E, nu, Biot) are representative of the lithology where field-specific lab data
-// is not published — see `dataConfidence` and `sources` on each entry.
+import utsiraGrid from "@/lib/reservoir-grids/utsira.json";
+import skadeGrid from "@/lib/reservoir-grids/skade.json";
+import gassumGrid from "@/lib/reservoir-grids/gassum.json";
+import statfjordGrid from "@/lib/reservoir-grids/statfjord.json";
+// Reservoir examples: nine published structural grids and five explicitly
+// parametric field illustrations. Open CO2 Atlas entries are regional saline
+// formations, not complete producing-field simulation models. Material values
+// can be representative: check each entry's assumptions and source attribution.
 //
 // All values in SI units (m, Pa, m^2, Pa.s).
 
@@ -439,4 +438,31 @@ export const RESERVOIR_EXAMPLES: ReservoirExample[] = [
       { title: "Eigestad et al. (2009) — Geological modeling and simulation of CO2 injection in the Johansen formation", url: "https://www.sintef.no/globalassets/upload/ikt/9011/simoslo/matmora/papers/johansen_final_ver1.pdf" },
     ],
   },
+
+  // Regional formations from the NPD/SODIR CO2 Atlas, not producing-field grids.
+  ...[utsiraGrid, skadeGrid, gassumGrid, statfjordGrid].map((grid): ReservoirExample => ({
+    id: grid.name.split(" ")[0].toLowerCase() + "-atlas",
+    name: grid.name + " (Atlas)",
+    country: "Norway",
+    basin: "Norwegian North Sea — regional CO2 Storage Atlas",
+    operator: "NPD / SODIR (public geological mapping)",
+    discoveryYear: "—",
+    reservoirType: "Sandstone formation — regional saline-aquifer model",
+    lithology: "sandstone",
+    depth_m: grid.mean_depth_m,
+    reservoirPressure_pa: grid.mean_depth_m * 1000 * 9.81,
+    fluidType: "Brine (representative single-phase fluid)",
+    color_hex: "#2dd4bf",
+    geometry: { length: grid.length_m, width: grid.width_m, height: grid.mean_thickness_m },
+    structure: realStructure(grid),
+    material: { young_modulus: 10e9, poisson_ratio: 0.25, permeability: 4.9e-13, biot_coefficient: 0.85, porosity: 0.22, fluid_viscosity: 1e-3 },
+    description: `Regional ${grid.name} geometry from public top-elevation and thickness rasters in the Norwegian CO2 Storage Atlas. The active outline is the intersection of valid map samples, resampled to ${grid.nu} × ${grid.nv} nodes.`,
+    poroelasticRelevance: "Explore the effect of measured regional relief and thickness on confined consolidation. This preset uses single-phase analytical poroelasticity; it does not simulate CO2 migration or injection operations.",
+    dataConfidence: `REAL REGIONAL GEOMETRY: NPD/SODIR CO2 Storage Atlas, via SINTEF, NLOD 2.0. Source resolution: ${grid.source_cellsize_m} m. Top and thickness are matched by geographic coordinates. The coarse mask requires four valid corners; the displayed model omits unresolved edges. E, nu, permeability, Biot, porosity and fluid viscosity are illustrative sandstone/brine parameters, NOT field measurements. Depth is the mean of the overlapping source-map samples; pressure is a hydrostatic estimate (1000 kg/m3). The solver uses an incremental applied load, not the listed reservoir pressure.`,
+    sources: [
+      { title: grid.credit + " — source archive", url: grid.source_url },
+      { title: "SODIR — open data and NLOD 2.0 attribution", url: grid.license_url },
+      { title: "SINTEF MRST — public geological datasets", url: "https://www.sintef.no/projectweb/mrst/modules/mrst-core/data-sets/" },
+    ],
+  })),
 ];

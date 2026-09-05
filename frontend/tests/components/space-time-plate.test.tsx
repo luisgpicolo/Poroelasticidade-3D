@@ -232,6 +232,16 @@ describe("SpaceTimePlate", () => {
     expect(useStageStore.getState().timestep).toBe(100);
   });
 
+  it("maps a physical time to the nearest sampled mesh frame", () => {
+    act(() => useStageStore.getState().setTotalSteps(3));
+    render(<SpaceTimePlate probe={fixture} frameTimes={[0, 0.1, 0.2, 1]} />);
+    const scrub=screen.getByTestId("plate-scrub");
+    stubBox(scrub,0,1000);
+    act(()=>firePointer(scrub,"pointerdown",300));
+    expect(useStageStore.getState().timestep).toBe(2);
+    act(()=>firePointer(scrub,"pointerup",300));
+  });
+
   it("o cursor é operável pelo teclado e anuncia o passo", () => {
     act(() => {
       useStageStore.getState().setTotalSteps(100);

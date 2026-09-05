@@ -48,17 +48,14 @@ export function TelemetryBar() {
   useEffect(() => setWordmarkReady(true), []);
   return (
     <header
-      className="flex shrink-0 items-center gap-4 bg-transparent px-4"
+      className="flex min-w-0 shrink-0 items-center gap-2 bg-transparent px-2 md:gap-4 md:px-4"
       style={{ height: "var(--telemetry-height)" }}
     >
       <Wordmark rotating={wordmarkReady && overture !== "opening"} />
       <CommandTrail />
       <div className="flex shrink-0 items-center">
         <SolverSegment />
-        <TelemetryDivider />
-        <LatencySegment />
-        <TelemetryDivider />
-        <ClockSegment />
+        <div className="hidden items-center lg:flex"><TelemetryDivider /><LatencySegment /><TelemetryDivider /><ClockSegment /></div>
       </div>
     </header>
   );
@@ -72,7 +69,7 @@ function TelemetryDivider() {
 
 function Wordmark({ rotating }: { rotating: boolean }) {
   return (
-    <span className="hud flex shrink-0 items-center gap-2 font-mono text-[12px] font-semibold tracking-[0.08em] text-secondary uppercase select-none">
+    <span className="hud hidden shrink-0 items-center gap-2 sm:flex font-mono text-[12px] font-semibold tracking-[0.08em] text-secondary uppercase select-none">
       {/* A mesma marca da espinha, aqui em 24px: a barra tem 42px de altura, o
           bloco extrudado ocupa 79% do viewBox (19px pintados) e sobram 11px de
           folga em cima e embaixo. Menos que isso e as duas camadas da extrusão
@@ -197,7 +194,7 @@ function SolverSegment() {
         <div
           role="dialog"
           aria-label="Runtime mode"
-          className="absolute top-[calc(100%+8px)] right-0 z-50 w-[320px] rounded-md border border-default bg-elevated p-3 shadow-lg"
+          className="absolute top-[calc(100%+8px)] right-0 z-50 w-[min(320px,calc(100vw-72px))] rounded-md border border-default bg-elevated p-3 shadow-lg"
         >
           <div className="mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
             Solver route

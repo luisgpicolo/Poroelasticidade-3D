@@ -10,7 +10,8 @@ import { solverClient } from "@/lib/api-client";
 import { computeTerzaghiAnalytical, type TerzaghiProgress } from "@/lib/terzaghi-solver";
 import type { ProgressPayload } from "@/types/websocket";
 import type { SimConfig, SimStatus, StatusResponse, SolverResults } from "@/types/solver";
-import { ConfigPanel } from "./config-panel";
+import { ReservoirPreview } from "@/components/ui/reservoir-preview";
+import { ConfigPanel, ReservoirSelection } from "./config-panel";
 import { BcPanel } from "./bc-panel";
 import { StatusReadout, formatSolverType } from "./status-readout";
 import { ResultsSection } from "./results-section";
@@ -321,7 +322,7 @@ export default function SolverPage() {
         // Network error, keep polling
       }
     }, 1000);
-  }, []);
+  }, [solverType]);
 
   /* ── In-browser analytical fallback (Docker/API offline) ── */
   const runAnalyticalInBrowser = useCallback(
@@ -511,6 +512,11 @@ export default function SolverPage() {
 
   return (
     <ErrorBoundary name="Solver">
+      <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <ReservoirSelection config={config} onChange={patchConfig} />
+        <ReservoirPreview config={config} />
+      </div>
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
           <ConfigPanel config={config} onChange={patchConfig} />
@@ -550,6 +556,7 @@ export default function SolverPage() {
             persistence={persistence}
           />
         </div>
+      </div>
       </div>
     </ErrorBoundary>
   );

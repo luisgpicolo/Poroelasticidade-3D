@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { GizmoHelper, GizmoViewport } from "@react-three/drei";
 import { useStageStore } from "@/lib/stores/stage";
-import { Atmosphere } from "./atmosphere";
+
 import {
   AXIS_TRIAD,
   AXIS_LABEL_COLOR,
@@ -31,12 +31,12 @@ import {
    então o palco assume EXATAMENTE os mesmos valores iniciais que o viewer
    assumia ao abrir. Assim a primeira imagem é idêntica à de antes; o que falta
    é o controle, não o comportamento. */
-const SHOW_WIREFRAME = true;
+
 const SHOW_XRAY = false;
 const CLIPPING_PLANES = null;
 /** `CameraRig` já reenquadra sozinho quando a caixa da malha muda; a chave só
  *  existia para o botão "Enquadrar", que hoje não tem onde ser apertado. */
-const FIT_KEY = 0;
+
 
 /**
  * Cena ociosa: luzes, grade de referência e gizmo de eixos, sem malha.
@@ -77,6 +77,8 @@ function IdleScene() {
  * casos: o que troca é o conteúdo, nunca o canvas.
  */
 export function FieldStage() {
+  const wireframe = useStageStore((s) => s.wireframe);
+  const fitKey = useStageStore((s) => s.fitKey);
   const intensity = useStageStore((s) => s.intensity);
   const specimen = useStageStore((s) => s.specimen);
   const simulationId = useStageStore((s) => s.simulationId);
@@ -182,12 +184,13 @@ export function FieldStage() {
               meshData={meshData}
               activeField={activeField}
               currentStepIndex={timestep}
-              showWireframe={SHOW_WIREFRAME}
+              showBoundaryLabels={false}
+              showWireframe={wireframe}
               showXray={SHOW_XRAY}
               clippingPlanes={CLIPPING_PLANES}
               zScale={zExaggeration}
               scaledBounds={scaledBounds}
-              fitKey={FIT_KEY}
+              fitKey={fitKey}
             />
           ) : (
             <IdleScene />
@@ -223,7 +226,7 @@ export function FieldStage() {
           <MicroLabel>Loading mesh…</MicroLabel>
         </div>
       ) : null}
-      <Atmosphere intensity={intensity} />
+
     </div>
   );
 }

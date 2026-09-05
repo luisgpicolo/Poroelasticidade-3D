@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo, Component, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
-import { AlertTriangle, PanelLeft, PanelRight, BarChart3, ChevronDown, ChevronUp, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
+import { interpolateTurbo } from 'd3-scale-chromatic';
+import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { readMeshFromCache } from '@/lib/mesh-store';
@@ -14,6 +14,10 @@ import { useStageIntent } from '@/hooks/use-stage-intent';
 import { useStageStore, type StageField } from '@/lib/stores/stage';
 import { GlassPanel, MicroLabel } from '@/components/ui/hud';
 import { OfflineInstrument } from '@/components/ui/offline-instrument';
+import * as Tabs from '@radix-ui/react-tabs';
+import { StageWindow } from '@/components/stage/stage-window';
+import { ProbeTimeHistories } from '@/components/analysis/probe-time-histories';
+import { ProbeWorkbench } from '@/components/analysis/probe-workbench';
 import { cn } from '@/lib/utils';
 import type { Simulation, SimulationStatus } from '@/types/simulation';
 
@@ -77,6 +81,8 @@ const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
 interface MeshData {
   vertices: number[];
   cells: number[];
+  element_type?: string;
+  elements?: number[][];
   time_steps: number[];
   fields: { [fieldName: string]: number[][] };
 }
@@ -97,24 +103,6 @@ interface ProbeLineData {
 /* ------------------------------------------------------------------ */
 /*  Dynamic imports (heavy components, client-only)                    */
 /* ------------------------------------------------------------------ */
-
-const Fallback = () => (
-  <div className="flex h-full items-center justify-center">
-    <Spinner size={24} />
-  </div>
-);
-
-/* Dynamic import (ssr: false) da chapa espaço-tempo — desenha com
- * `interpolateTurbo` e lê a store, então não roda no servidor. O viewer 3D
- * (`vtk-viewer.tsx`) NÃO é mais montado por esta rota — o palco persistente
- * (`FieldStage`, camada raiz) desenha o campo a partir da store. Nem por esta
- * nem por nenhuma outra: `/solver` também declara intenção de palco em vez de
- * montar viewer próprio. O que sobrevive de `vtk-viewer.tsx` é a `VtkScene`,
- * que o `FieldStage` monta dentro do `<Canvas>` único do layout raiz. */
-const SpaceTimePlate = dynamic(
-  () => import('@/components/analysis/space-time-plate').then(m => m.SpaceTimePlate),
-  { ssr: false, loading: Fallback },
-);
 
 /* Static imports for lightweight UI panels */
 import SimulationTree from '@/components/simulation-tree';
@@ -159,55 +147,6 @@ function fieldMinMax(data: number[]): { min: number; max: number } {
   return { min, max };
 }
 
-/** Largura mínima (px) do palco antes de recolher os painéis por padrão —
- *  abaixo disso, quem cede espaço são os painéis, nunca o campo (piso duro
- *  de 560px de largura útil a 1024px de viewport). */
-const WIDE_STAGE_BREAKPOINT = 1280;
-
-function useIsWideStage(breakpointPx: number): boolean {
-  const [isWide, setIsWide] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(`(min-width: ${breakpointPx}px)`);
-    const update = () => setIsWide(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, [breakpointPx]);
-  return isWide;
-}
-
-/** Botão de instrumento: alvo ≥ 36px, hover/focus só em CSS. */
-function PanelToggle({
-  onClick,
-  title,
-  children,
-  active,
-  className,
-}: {
-  onClick: () => void;
-  title: string;
-  children: ReactNode;
-  active?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      className={cn(
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-subtle bg-elevated text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:bg-hover',
-        active && 'border-accent bg-accent text-[color:var(--bg-base)] hover:bg-accent-hover hover:text-[color:var(--bg-base)]',
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /*  Main page                                                          */
 /* ------------------------------------------------------------------ */
@@ -228,7 +167,15 @@ export default function SimulationViewerPage() {
   const setTimestepStore = useStageStore((s) => s.setTimestep);
 
   /* ---- Field / playback state ---- */
-  const [activeField, setActiveField] = useState('displacement');
+  const stageField = useStageStore(s => s.field);
+  const activeField = stageField === 'vonMises' ? 'von_mises' : stageField;
+  const setActiveField = useCallback((field: string) => setFieldStore(STAGE_FIELD_MAP[field] ?? 'displacement'), [setFieldStore]);
+  const wireframe = useStageStore(s => s.wireframe);
+  const setWireframe = useStageStore(s => s.setWireframe);
+  const fitCamera = useStageStore(s => s.fitCamera);
+  const zExaggeration = useStageStore(s => s.zExaggeration);
+  const [analysisOpen, setAnalysisOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
@@ -238,36 +185,10 @@ export default function SimulationViewerPage() {
   const [meshLoading, setMeshLoading] = useState(true);
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
-  const [activeProbeId, setActiveProbeId] = useState<string | null>(null);
+
   /* O campo da chapa vem da store (barra de telemetria); esta rota não guarda
    * mais um campo local só para a sonda. */
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  /* ---- Painéis: recolhidos por padrão abaixo de 1280px — o campo nunca cede. ---- */
-  const isWideStage = useIsWideStage(WIDE_STAGE_BREAKPOINT);
-  const isWideStageRef = useRef(isWideStage);
-  useEffect(() => { isWideStageRef.current = isWideStage; }, [isWideStage]);
-
-  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  const [probesPanelOpen, setProbesPanelOpen] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
-  const narrowDefaultAppliedRef = useRef(false);
-  // Aplicado uma única vez, no primeiro mount — lê `matchMedia` diretamente
-  // (não a `isWideStage` do hook irmão) para não depender da ordem de
-  // flush de dois efeitos: `isWideStage` só reflete o valor real DEPOIS de
-  // um re-render, e por essa janela o guard de "aplicar uma vez" fechava os
-  // painéis mesmo em telas largas. Ler `matchMedia` aqui resolve no mesmo
-  // commit, sem essa corrida.
-  useEffect(() => {
-    if (narrowDefaultAppliedRef.current) return;
-    narrowDefaultAppliedRef.current = true;
-    const wide = window.matchMedia(`(min-width: ${WIDE_STAGE_BREAKPOINT}px)`).matches;
-    if (!wide) {
-      setLeftPanelOpen(false);
-      setRightPanelOpen(false);
-    }
-  }, []);
 
   /* ---- Reset all visualization state when simulation ID changes ---- */
   useEffect(() => {
@@ -275,11 +196,11 @@ export default function SimulationViewerPage() {
     setMeshData(null);
     setMeshLoading(true);
     setProbeData(null);
-    setActiveProbeId(null);
+
     setIsPlaying(false);
-    setActiveField('displacement');
+    setFieldStore('displacement');
     setSimulationStore(id ?? null);
-  }, [id, setSimulationStore]);
+  }, [id, setSimulationStore, setFieldStore]);
 
   /* ---- Load mesh + probe data (sequential: seed server → fetch mesh → fetch probes) ---- */
   useEffect(() => {
@@ -290,7 +211,9 @@ export default function SimulationViewerPage() {
       if (cancelled) return;
       setMeshData(md);
       const f = Object.keys(md.fields ?? {});
-      if (f.length > 0) setActiveField(f[0]);
+      const selected = useStageStore.getState().field;
+      const key = selected === 'vonMises' ? 'von_mises' : selected;
+      if (f.length > 0 && !f.includes(key)) setFieldStore(STAGE_FIELD_MAP[f[0]] ?? 'displacement');
       setTimestepStore(0);
     };
 
@@ -310,8 +233,8 @@ export default function SimulationViewerPage() {
           const probes = parsed.probe_lines ?? (Array.isArray(parsed) ? parsed : []);
           if (probes.length > 0) {
             setProbeData(probes);
-            setActiveProbeId(probes[0].id);
-            if (isWideStageRef.current) setProbesPanelOpen(true);
+
+
             return true;
           }
         }
@@ -366,10 +289,7 @@ export default function SimulationViewerPage() {
         const raw = data as { probe_lines?: ProbeLineData[] };
         const lines = raw.probe_lines ?? (Array.isArray(data) ? data as ProbeLineData[] : []);
         setProbeData(lines);
-        if (lines.length > 0) {
-          setActiveProbeId(lines[0].id);
-          if (isWideStageRef.current) setProbesPanelOpen(true);
-        }
+
       } catch (err) {
         if (cancelled) return;
         console.error('[ProbeData] API failed, checking localStorage:', err);
@@ -381,7 +301,13 @@ export default function SimulationViewerPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [id, simulation, setTimestepStore]);
+  }, [id, simulation, setTimestepStore, setFieldStore]);
+
+  const globalFieldRange = useMemo(() => {
+    let min=Infinity, max=-Infinity;
+    for(const values of meshData?.fields?.[activeField] ?? []) for(const v of values) if(Number.isFinite(v)) { min=Math.min(min,v); max=Math.max(max,v); }
+    return {min,max};
+  }, [meshData,activeField]);
 
   /* ---- Derived ---- */
   const timeSteps = meshData?.time_steps ?? [];
@@ -421,9 +347,7 @@ export default function SimulationViewerPage() {
     setTotalStepsStore(maxStepIndex);
   }, [maxStepIndex, setTotalStepsStore]);
 
-  useEffect(() => {
-    setFieldStore(STAGE_FIELD_MAP[activeField] ?? 'displacement');
-  }, [activeField, setFieldStore]);
+
 
   const { currentFieldMin, currentFieldMax } = useMemo(() => {
     if (!meshData) return { currentFieldMin: undefined, currentFieldMax: undefined };
@@ -565,119 +489,41 @@ export default function SimulationViewerPage() {
       ? `Completed on ${new Date(simulation.completed_at).toLocaleDateString('en-US')}`
       : undefined;
 
-  const activeProbe = probeData?.find(p => p.id === activeProbeId) ?? probeData?.[0] ?? null;
 
-  /* ================================================================ */
-  /*  RENDER — o viewer 3D é o palco persistente (layout raiz); esta    */
-  /*  rota só desenha os instrumentos flutuantes sobre ele.             */
-  /* ================================================================ */
 
   return (
     <ErrorBoundary name="Simulation Viewer">
-      <div className="relative h-full w-full">
-        {/* ======== COLUNA ESQUERDA: elemento FEM + árvore ======== */}
-        <div className="pointer-events-auto absolute top-4 left-4 z-20 flex max-h-[55%] flex-col items-start gap-3">
-          <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
-          {leftPanelOpen ? (
-            <GlassPanel className="flex min-h-0 w-[168px] flex-1 flex-col overflow-hidden xl:w-[220px]">
-              <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
-                <MicroLabel>Tree</MicroLabel>
-                <PanelToggle onClick={() => setLeftPanelOpen(false)} title="Collapse simulation tree" className="h-6 w-6">
-                  <PanelLeft size={13} />
-                </PanelToggle>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto">
-                <SafeBoundary name="SimulationTree">
-                  <SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField} />
-                </SafeBoundary>
-              </div>
-            </GlassPanel>
-          ) : (
-            <PanelToggle onClick={() => setLeftPanelOpen(true)} title="Expand simulation tree">
-              <PanelLeft size={14} />
-            </PanelToggle>
-          )}
+      <div className={cn("simulation-workspace", !inspectorOpen && "inspector-hidden", !analysisOpen && "analysis-hidden")}>
+        <div className="simulation-toolbar pointer-events-auto flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {timeSteps.length} available frames</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="3D field" value={activeField} onChange={e => setActiveField(e.target.value)} className="analysis-select"><option value="displacement">Displacement (m)</option><option value="pressure">Pressure (Pa)</option><option value="von_mises">Von Mises (Pa)</option></select>
+            <button type="button" className="preview-control px-3" onClick={fitCamera}>Fit model</button>
+            <button type="button" className="preview-control px-3" aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>Mesh edges</button>
+            <button type="button" className="preview-control px-3" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(v => !v)}>Details & profiles</button>
+            <button type="button" className="preview-control px-3" aria-expanded={analysisOpen} onClick={() => setAnalysisOpen(v => !v)}>Time histories</button>
+          </div>
+          {variantsForBar && <div className="w-full"><ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} /></div>}
+          <div aria-label="3D color scale" className="flex w-full min-w-0 flex-wrap items-center gap-3 font-mono text-[length:var(--text-2xs)] text-secondary">
+            <span>{currentFieldMin === undefined ? '—' : globalFieldRange.min.toExponential(2)}</span>
+            <svg width="160" height="8" aria-hidden="true" className="max-w-full rounded-full"><defs><linearGradient id="simulation-color-scale">{Array.from({length:17},(_,i)=><stop key={i} offset={`${i/16*100}%`} stopColor={interpolateTurbo(i/16)}/>)}</linearGradient></defs><rect width="160" height="8" fill="url(#simulation-color-scale)"/></svg>
+            <span>{currentFieldMax === undefined ? '—' : globalFieldRange.max.toExponential(2)} {activeField === 'displacement' ? 'm' : 'Pa'}</span>
+            <span className="text-tertiary">{meshData?.element_type?.toUpperCase() ?? simulation.solver_settings?.element_type?.toUpperCase() ?? 'Surface mesh'} · {meshData?.elements?.length.toLocaleString('en-US') ?? '—'} display elements · Vertical ×{zExaggeration.toFixed(1)} (visual) · drag to orbit</span>
+          </div>
         </div>
-
-        {/* ======== COLUNA DIREITA: propriedades + sondas ======== */}
-        <div className="pointer-events-auto absolute top-4 right-4 z-20 flex max-h-[70%] flex-col items-end gap-3">
-          {rightPanelOpen ? (
-            <GlassPanel className="flex min-h-0 w-[200px] flex-1 flex-col overflow-hidden xl:w-[260px]">
-              <div className="flex h-9 shrink-0 items-center justify-between border-b border-subtle px-2">
-                <MicroLabel>Properties</MicroLabel>
-                <PanelToggle onClick={() => setRightPanelOpen(false)} title="Collapse properties" className="h-6 w-6">
-                  <PanelRight size={13} />
-                </PanelToggle>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto">
-                <SafeBoundary name="Properties">
-                  <PropertiesPanel
-                    simulation={simulation}
-                    fieldMin={currentFieldMin}
-                    fieldMax={currentFieldMax}
-                    activeField={activeField}
-                    maxDisplacement={maxDisplacement}
-                    maxPressure={maxPressure}
-                    maxVonMises={maxVonMises}
-                  />
-                </SafeBoundary>
-              </div>
-            </GlassPanel>
-          ) : (
-            <PanelToggle onClick={() => setRightPanelOpen(true)} title="Expand properties">
-              <PanelRight size={14} />
-            </PanelToggle>
-          )}
-
-          {probesPanelOpen && (
-            <GlassPanel className="flex min-h-0 w-[240px] flex-1 flex-col overflow-hidden xl:w-[360px]">
-              <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-subtle px-2">
-                <MicroLabel className="shrink-0">Probes</MicroLabel>
-                {probeData && probeData.length > 0 && (
-                  <select
-                    value={activeProbeId ?? ''}
-                    onChange={(e) => setActiveProbeId(e.target.value)}
-                    aria-label="Active probe"
-                    className="min-w-0 flex-1 rounded-sm border border-subtle bg-elevated px-1.5 py-1 text-[length:var(--text-xs)] text-secondary"
-                  >
-                    {probeData.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                  </select>
-                )}
-              </div>
-              <div className="min-h-[160px] flex-1 overflow-hidden">
-                {probeError ? (
-                  <div className="flex h-full items-center justify-center p-4 text-center font-mono text-[length:var(--text-xs)] text-error">
-                    <div>
-                      <div className="font-semibold">Failed to load probe data</div>
-                      <div className="mt-1 text-tertiary">{probeError}</div>
-                    </div>
-                  </div>
-                ) : (
-                  <SafeBoundary name="Space-time plate">
-                    <SpaceTimePlate
-                      probe={activeProbe ?? { positions: [], timesteps: [] }}
-                    />
-                  </SafeBoundary>
-                )}
-              </div>
-            </GlassPanel>
-          )}
-        </div>
-
-        {/* ======== ETIQUETA DE INSTRUMENTO: nome, status, BCs (canto inferior esquerdo) ======== */}
-        <GlassPanel
-          as="aside"
-          className="pointer-events-auto absolute bottom-4 left-4 z-20 flex max-h-[42%] w-full max-w-[300px] flex-col overflow-hidden"
-        >
-          <details open className="group flex min-h-0 flex-col">
-            <summary className="flex shrink-0 cursor-pointer list-none items-center gap-2 border-b border-subtle px-3 py-2">
-              <span className={cn('h-2 w-2 shrink-0 rounded-full', STATUS_DOT_CLASS[simulation.status])} />
-              <span className="min-w-0 flex-1 truncate text-[length:var(--text-base)] font-semibold text-primary">
-                {simulation.name}
-              </span>
-              <ChevronDown size={14} className="shrink-0 text-tertiary transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="min-h-0 overflow-y-auto px-3 py-2.5">
+        <StageWindow />
+        {inspectorOpen && <GlassPanel as="aside" aria-label="Simulation inspector" className="simulation-inspector pointer-events-auto min-w-0 overflow-auto rounded-lg">
+          <Tabs.Root defaultValue="analysis">
+            <Tabs.List aria-label="Inspector views" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-subtle bg-base p-2">
+              <Tabs.Trigger value="analysis" className="workbench-tab">Profiles</Tabs.Trigger>
+              <Tabs.Trigger value="overview" className="workbench-tab">Details</Tabs.Trigger><Tabs.Trigger value="log" className="workbench-tab">Log</Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Content value="analysis"><SafeBoundary name="Analysis"><ProbeWorkbench compact frameTimes={timeSteps} probes={probeData} time={timeSteps[currentStepIndex] ?? 0} loading={meshLoading || (probeData === null && !probeError)} error={probeError} onTimeChange={time => {
+          let closest=0;
+          timeSteps.forEach((t,i) => { if(Math.abs(t-time)<Math.abs(timeSteps[closest]-time)) closest=i; });
+          handleStepChange(closest);
+        }}/></SafeBoundary></Tabs.Content>
+            <Tabs.Content value="overview" className="p-4">
               <div className="text-[length:var(--text-xs)] text-secondary">
                 {STATUS_LABELS[simulation.status]}
                 {statusDetail ? ` · ${statusDetail}` : ''}
@@ -723,54 +569,18 @@ export default function SimulationViewerPage() {
                   <span>{avisoDeQuadros}</span>
                 </p>
               )}
-            </div>
-          </details>
-        </GlassPanel>
 
-        {/* ======== TRANSPORTE: scrubber da linha do tempo (centro-inferior) ======== */}
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
-          <div className="pointer-events-auto w-[min(620px,100%)] overflow-hidden rounded-lg border border-subtle shadow-lg">
-            <TimelineScrubber
-              timeSteps={timeSteps}
-              currentStepIndex={currentStepIndex}
-              isPlaying={isPlaying}
-              playbackSpeed={playbackSpeed}
-              solverSteps={simulation.solver_settings?.time_steps}
-              samplingNotice={avisoDeQuadros}
-              totalTime={simulation.solver_settings?.total_time}
-              onStepChange={handleStepChange}
-              onPlayPause={handlePlayPause}
-              onStepForward={handleStepForward}
-              onStepBackward={handleStepBackward}
-              onSpeedChange={handleSpeedChange}
-            />
-          </div>
-        </div>
+            <details className="mt-3"><summary className="preview-control w-full">Material & results</summary><SafeBoundary name="Properties"><PropertiesPanel simulation={simulation} fieldMin={currentFieldMin} fieldMax={currentFieldMax} activeField={activeField} maxDisplacement={maxDisplacement} maxPressure={maxPressure} maxVonMises={maxVonMises}/></SafeBoundary></details>
+            <details className="mt-3"><summary className="preview-control w-full">Model tree</summary><SafeBoundary name="SimulationTree"><SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField}/></SafeBoundary></details>
 
-        {/* ======== FERRAMENTAS: sondas + log (canto inferior direito) ======== */}
-        <div className="pointer-events-auto absolute right-4 bottom-4 z-20 flex flex-col items-end gap-2">
-          {logOpen && (
-            <div className="w-[min(420px,80vw)] overflow-hidden rounded-lg border border-subtle shadow-lg">
-              <LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => setLogOpen(false)} />
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <PanelToggle
-              onClick={() => setProbesPanelOpen((v) => !v)}
-              title={probesPanelOpen ? 'Hide probe chart' : 'Show probe chart'}
-              active={probesPanelOpen}
-            >
-              <BarChart3 size={15} />
-            </PanelToggle>
-            <PanelToggle
-              onClick={() => setLogOpen((v) => !v)}
-              title={logOpen ? 'Hide output log' : 'Show output log'}
-              active={logOpen}
-            >
-              {logOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-            </PanelToggle>
-          </div>
+            </Tabs.Content>
+            <Tabs.Content value="log"><LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => {}}/></Tabs.Content>
+          </Tabs.Root>
+        </GlassPanel>}
+        <div className="simulation-timeline pointer-events-auto min-w-0 overflow-hidden rounded-lg border border-subtle">
+          <TimelineScrubber timeSteps={timeSteps} currentStepIndex={currentStepIndex} isPlaying={isPlaying} playbackSpeed={playbackSpeed} solverSteps={simulation.solver_settings?.time_steps} samplingNotice={avisoDeQuadros} totalTime={simulation.solver_settings?.total_time} onStepChange={handleStepChange} onPlayPause={handlePlayPause} onStepForward={handleStepForward} onStepBackward={handleStepBackward} onSpeedChange={handleSpeedChange}/>
         </div>
+        {analysisOpen && <GlassPanel as="aside" aria-label="Time histories" className="simulation-history pointer-events-auto rounded-lg"><SafeBoundary name="Time histories"><ProbeTimeHistories probes={probeData} time={timeSteps[currentStepIndex] ?? 0}/></SafeBoundary></GlassPanel>}
       </div>
     </ErrorBoundary>
   );
@@ -834,7 +644,7 @@ function ElementBarDock({
             onClick={() => { if (!v.isActive) router.push(`/simulations/${v.id}`); }}
             title={`${v.fullName} — ${v.order}, ${v.nodes} nodes/element`}
             className={cn(
-              'rounded-sm border px-2.5 py-1 font-mono text-[length:var(--text-xs)] whitespace-nowrap transition-colors',
+              'min-h-9 rounded-sm border px-2.5 py-1 font-mono text-[length:var(--text-xs)] whitespace-nowrap transition-colors',
               v.isActive
                 ? 'cursor-default border-accent bg-accent font-semibold text-[color:var(--bg-base)]'
                 : 'cursor-pointer border-subtle bg-elevated font-normal text-secondary hover:bg-hover',

@@ -1,4 +1,5 @@
 "use client";
+import { surfaceEdges } from "@/lib/element-topology";
 
 import { useEffect, useMemo, useRef } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
@@ -33,6 +34,9 @@ export interface MeshData {
   cells: number[];
   /** Flat vertex-index pairs [a0,b0, a1,b1, ...] for the element-edge wireframe. */
   edges?: number[];
+  element_type?: string;
+  elements?: number[][];
+  node_indices?: number[];
   time_steps: number[];
   fields: {
     [fieldName: string]: number[][];
@@ -84,6 +88,7 @@ function SimulationMesh({
   activeField: string;
   currentStepIndex: number;
   showWireframe: boolean;
+  showBoundaryLabels?: boolean;
   showXray: boolean;
   clippingPlanes: THREE.Plane[] | null;
 }) {
@@ -139,9 +144,7 @@ function SimulationMesh({
 
   // Element-edge overlay so users can see the FE mesh. Prefer the explicit
   // edges emitted by the generator (they reflect the element type — hex shows
-  // quad edges, tet shows triangular faces). Otherwise derive clean quad edges
-  // from the surface triangles by dropping each triangle's longest edge (the
-  // quad's triangulation diagonal — the hypotenuse is always the longest).
+  // quad edges, tet shows triangular faces). Legacy payloads retain all supplied surface edges.
   const wireframe = useMemo(() => {
     const verts = meshData.vertices ?? [];
     const positions: number[] = [];
@@ -156,38 +159,8 @@ function SimulationMesh({
         pushEdge(explicit[e], explicit[e + 1]);
       }
     } else {
-      const cells = meshData.cells ?? [];
-      const dist2 = (i: number, j: number) => {
-        const dx = verts[i * 3] - verts[j * 3];
-        const dy = verts[i * 3 + 1] - verts[j * 3 + 1];
-        const dz = verts[i * 3 + 2] - verts[j * 3 + 2];
-        return dx * dx + dy * dy + dz * dz;
-      };
-      const edgeSet = new Set<string>();
-      const addEdge = (i: number, j: number) =>
-        edgeSet.add(i < j ? `${i}_${j}` : `${j}_${i}`);
-
-      let ptr = 0;
-      while (ptr < cells.length) {
-        const n = cells[ptr];
-        if (typeof n !== "number" || n <= 0) break;
-        if (n === 3) {
-          const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3];
-          const eAB = dist2(a, b), eBC = dist2(b, c), eCA = dist2(c, a);
-          const longest = Math.max(eAB, eBC, eCA);
-          if (eAB < longest) addEdge(a, b);
-          if (eBC < longest) addEdge(b, c);
-          if (eCA < longest) addEdge(c, a);
-        } else if (n === 4) {
-          const a = cells[ptr + 1], b = cells[ptr + 2], c = cells[ptr + 3], d = cells[ptr + 4];
-          addEdge(a, b); addEdge(b, c); addEdge(c, d); addEdge(d, a);
-        }
-        ptr += n + 1;
-      }
-      for (const key of edgeSet) {
-        const us = key.indexOf("_");
-        pushEdge(Number(key.slice(0, us)), Number(key.slice(us + 1)));
-      }
+      const boundaryEdges=surfaceEdges(meshData.cells ?? []);
+      for(let i=0;i<boundaryEdges.length;i+=2) pushEdge(boundaryEdges[i],boundaryEdges[i+1]);
     }
 
     const g = new THREE.BufferGeometry();
@@ -197,6 +170,14 @@ function SimulationMesh({
     );
     return g;
   }, [meshData.vertices, meshData.cells, meshData.edges]);
+
+  const nodeGeometry=useMemo(()=>{
+    const g=new THREE.BufferGeometry();
+    const ids=meshData.node_indices ?? [];
+    g.setAttribute("position",new THREE.Float32BufferAttribute(ids.flatMap(i=>meshData.vertices.slice(3*i,3*i+3)),3));
+    return g;
+  },[meshData.node_indices,meshData.vertices]);
+  useEffect(()=>()=>nodeGeometry.dispose(),[nodeGeometry]);
 
   // Dispose geometries on unmount or when they change
   useEffect(() => {
@@ -273,6 +254,7 @@ function SimulationMesh({
           clippingPlanes={clippingPlanes}
         />
       </mesh>
+      {showWireframe && (meshData.element_type === "tet10" || meshData.element_type === "hex27") && <points geometry={nodeGeometry}><pointsMaterial color="#2dd4bf" size={3} sizeAttenuation={false} clippingPlanes={clippingPlanes}/></points>}
       {showWireframe && (
         <lineSegments geometry={wireframe}>
           <lineBasicMaterial
@@ -408,7 +390,7 @@ function CompressionArrow({
 }
 
 /** Visual overlay showing boundary conditions on the mesh faces */
-function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
+function BoundaryConditionOverlay({ meshData, showLabels = true }: { meshData: MeshData; showLabels?: boolean }) {
   const { xMin, xMax, yMin, yMax, zMin, zMax } = useMemo(() => {
     let xMin = Infinity,
       xMax = -Infinity;
@@ -518,11 +500,11 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       ))}
 
       {/* Bottom face label */}
-      <BCLabel
+      {showLabels && <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMin]}
         lines={["\u03C3_zz = \u2013P\u2080 (compression)", "p = 0 (drained)"]}
         borderColor="#2dd4bf"
-      />
+      />}
 
       {/* ---- Top face: z=H fixed surface ---- */}
       <mesh position={[centerX, centerY, zMax]}>
@@ -541,11 +523,11 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
       </lineSegments>
 
       {/* Top face label */}
-      <BCLabel
+      {showLabels && <BCLabel
         position={[centerX, yMax + sizeY * 0.15, zMax]}
         lines={["Engastada (u = 0)"]}
         borderColor="#e5484d"
-      />
+      />}
 
       {/* ---- Axis labels ---- */}
       <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color={AXIS_TRIAD[0]} />
@@ -563,6 +545,7 @@ function BoundaryConditionOverlay({ meshData }: { meshData: MeshData }) {
  */
 function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const viewportSize = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as unknown as ControlsLike;
 
   // Target camera position/look-at we ease toward (instead of snapping). The
@@ -592,7 +575,8 @@ function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }
     const r = Math.max(radius, 1e-3);
 
     const fov = (camera.fov * Math.PI) / 180;
-    const dist = (r / Math.sin(fov / 2)) * 1.2;
+    const horizontalFov = 2 * Math.atan(Math.tan(fov / 2) * viewportSize.width / Math.max(1, viewportSize.height));
+    const dist = (r / Math.sin(Math.min(fov, horizontalFov) / 2)) * 1.2;
 
     // Isometric-ish viewing direction (world is z-up).
     const dir = new THREE.Vector3(1, -1, 0.75).normalize();
@@ -621,7 +605,7 @@ function CameraRig({ bounds, fitKey }: { bounds: Bounds | null; fitKey: number }
       desiredPos.current = pos;
       desiredTarget.current = target;
     }
-  }, [bounds, fitKey, camera, controls]);
+  }, [bounds, fitKey, camera, controls, viewportSize.width, viewportSize.height]);
 
   // Ease the camera toward the framing target with an exponential-decay lerp
   // (frame-rate independent). Converges then releases control back to the user.
@@ -682,6 +666,7 @@ export interface VtkSceneProps {
   activeField: string;
   currentStepIndex: number;
   showWireframe: boolean;
+  showBoundaryLabels?: boolean;
   showXray: boolean;
   clippingPlanes: THREE.Plane[] | null;
   zScale: number;
@@ -700,6 +685,7 @@ export interface VtkSceneProps {
  * e o gizmo de eixos não mudam de comportamento.
  */
 export function VtkScene({
+  showBoundaryLabels = true,
   meshData,
   activeField,
   currentStepIndex,
@@ -726,7 +712,7 @@ export function VtkScene({
           showXray={showXray}
           clippingPlanes={clippingPlanes}
         />
-        <BoundaryConditionOverlay meshData={meshData} />
+        <BoundaryConditionOverlay meshData={meshData} showLabels={showBoundaryLabels} />
       </group>
       <CameraRig bounds={scaledBounds} fitKey={fitKey} />
       <OrbitControls makeDefault enableDamping dampingFactor={0.1} />

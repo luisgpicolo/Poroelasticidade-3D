@@ -219,13 +219,15 @@ function EmptyPlate({ deltaLabel }: { deltaLabel: string }) {
 
 export interface SpaceTimePlateProps {
   probe: ProbeSeries;
+  /** Physical times of stored mesh frames; may be non-uniform or decimated. */
+  frameTimes?: number[];
   /** Colunas da grade (tempo). */
   nt?: number;
   /** Linhas da grade (profundidade). */
   nz?: number;
 }
 
-export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps) {
+export function SpaceTimePlate({ probe, frameTimes, nt = 56, nz = 34 }: SpaceTimePlateProps) {
   const field = useStageStore((s) => s.field);
   const timestep = useStageStore((s) => s.timestep);
   const totalSteps = useStageStore((s) => s.totalSteps);
@@ -254,9 +256,14 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
       const box = el.getBoundingClientRect();
       if (box.width <= 0) return;
       const f = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-      setTimestep(Math.round(f * totalSteps));
+      if (frameTimes?.length && grid) {
+        const time = grid.times[0] + f * (grid.times[grid.times.length - 1] - grid.times[0]);
+        let closest = 0;
+        frameTimes.forEach((t, i) => { if (Math.abs(t-time) < Math.abs(frameTimes[closest]-time)) closest=i; });
+        setTimestep(closest);
+      } else setTimestep(Math.round(f * totalSteps));
     },
-    [setTimestep, totalSteps],
+    [setTimestep, totalSteps, frameTimes, grid],
   );
 
   // Ponteiro solto FORA da chapa (sem captura disponível) não pode deixar o
@@ -330,8 +337,10 @@ export function SpaceTimePlate({ probe, nt = 56, nz = 34 }: SpaceTimePlateProps)
 
   const cw = W / nt;
   const ch = H / nz;
-  const cursorFrac =
-    totalSteps > 0 ? Math.min(1, Math.max(0, timestep / totalSteps)) : 0;
+  const timeSpan = grid.times[grid.times.length - 1] - grid.times[0];
+  const cursorFrac = frameTimes?.length && timeSpan > 0
+    ? Math.min(1, Math.max(0, ((frameTimes[timestep] ?? grid.times[0]) - grid.times[0]) / timeSpan))
+    : totalSteps > 0 ? Math.min(1, Math.max(0, timestep / totalSteps)) : 0;
   const cursorPct = cursorFrac * 100;
   const sliceCol = Math.min(nt - 1, Math.max(0, Math.round(cursorFrac * (nt - 1))));
   const probeRow = Math.min(grid.values.length - 1, Math.floor(nz / 2));

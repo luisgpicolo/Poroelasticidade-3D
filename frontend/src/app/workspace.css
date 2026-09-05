@@ -1,0 +1,131 @@
+/* Explicit slots reserve the center for the persistent canvas. */
+.preview-control,
+.workbench-tab {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.preview-control:hover,
+.workbench-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.preview-control[aria-pressed="true"],
+.workbench-tab[data-state="active"] {
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  background: var(--accent-subtle);
+}
+.preview-control:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.workbench-tab {
+  padding-inline: var(--space-3);
+}
+.preview-control:focus-visible,
+.workbench-tab:focus-visible,
+.reservoir-option:focus-visible,
+.analysis-select:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+.analysis-select {
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  padding-inline: var(--space-3);
+  font-size: var(--text-xs);
+}
+.simulation-workspace {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(230px, 19%) minmax(0, 1fr) minmax(240px, 20%);
+  grid-template-rows: max-content minmax(400px, 1fr) max-content;
+  grid-template-areas: "toolbar toolbar toolbar" "history stage inspector" "timeline timeline timeline";
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.simulation-toolbar {
+  grid-area: toolbar;
+}
+.simulation-stage-window {
+  grid-area: stage;
+  min-height: 400px;
+  pointer-events: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+.simulation-inspector {
+  grid-area: inspector;
+  min-height: 0;
+  background: #000;
+}
+.simulation-history {
+  grid-area: history;
+  min-height: 0;
+  overflow: auto;
+  background: #000;
+}
+.simulation-timeline {
+  grid-area: timeline;
+}
+.simulation-workspace.inspector-hidden {
+  grid-template-columns: minmax(230px, 19%) minmax(0, 1fr);
+  grid-template-areas: "toolbar toolbar" "history stage" "timeline timeline";
+}
+.simulation-workspace.analysis-hidden {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 20%);
+  grid-template-areas: "toolbar toolbar" "stage inspector" "timeline timeline";
+}
+.simulation-workspace.analysis-hidden.inspector-hidden {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "toolbar" "stage" "timeline";
+}
+.simulation-inspector .glass {
+  background: #000;
+}
+@media (max-width: 1099px) {
+  .simulation-workspace,
+  .simulation-workspace.inspector-hidden,
+  .simulation-workspace.analysis-hidden,
+  .simulation-workspace.analysis-hidden.inspector-hidden {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: max-content minmax(400px, 55vh) max-content max-content;
+    grid-template-areas: "toolbar toolbar" "stage stage" "timeline timeline" "history inspector";
+  }
+  .simulation-inspector,
+  .simulation-history {
+    min-height: 650px;
+    max-height: none;
+  }
+}
+@media (max-width: 639px) {
+  .simulation-workspace,
+  .simulation-workspace.inspector-hidden,
+  .simulation-workspace.analysis-hidden,
+  .simulation-workspace.analysis-hidden.inspector-hidden {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content minmax(400px, 55vh) max-content max-content max-content;
+    grid-template-areas: "toolbar" "stage" "timeline" "history" "inspector";
+  }
+  .simulation-inspector,
+  .simulation-history {
+    max-height: none;
+  }
+}

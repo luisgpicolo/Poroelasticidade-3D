@@ -68,34 +68,6 @@ const SpaceTimePlate = dynamic(loadPlate, {
   ),
 });
 
-/** Wireframe isométrico do bloco (12 arestas) para o estado vazio. */
-function IsoWireframe() {
-  const V: Record<string, [number, number]> = {
-    a: [40, 78], b: [92, 96], c: [140, 78], d: [88, 60],
-    e: [40, 30], f: [92, 48], g: [140, 30], h: [88, 12],
-  };
-  const edges: [keyof typeof V, keyof typeof V][] = [
-    ["a", "b"], ["b", "c"], ["c", "d"], ["d", "a"],
-    ["e", "f"], ["f", "g"], ["g", "h"], ["h", "e"],
-    ["a", "e"], ["b", "f"], ["c", "g"], ["d", "h"],
-  ];
-  return (
-    <svg viewBox="0 0 180 108" width={180} height={108} aria-hidden="true">
-      {edges.map(([p, q], i) => (
-        <line
-          key={i}
-          x1={V[p][0]} y1={V[p][1]} x2={V[q][0]} y2={V[q][1]}
-          stroke="var(--border-strong)"
-          strokeWidth={1}
-        />
-      ))}
-      {Object.values(V).map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={1.6} fill="var(--text-disabled)" />
-      ))}
-    </svg>
-  );
-}
-
 /** Parâmetros computados devolvidos pelo solver — nada é inventado aqui. */
 function computedChannels(results: SolverResults) {
   const p = results.parameters;
@@ -246,17 +218,7 @@ export function ResultsSection({
   const handleSpeedChange = useCallback((sp: number) => setPlaybackSpeed(sp), []);
 
   /* ── Vazio: nenhuma execução ainda (só em repouso, como antes) ── */
-  if (!hasField || !results) {
-    if (status !== "idle") return null;
-    return (
-      <Panel title="Result vs Analytical" icon={<BarChart3 size={16} className="text-tertiary" />}>
-        <div className="flex flex-col items-center justify-center gap-4 py-8">
-          <IsoWireframe />
-          <MicroLabel>no data · run a simulation</MicroLabel>
-        </div>
-      </Panel>
-    );
-  }
+  if (!hasField || !results) return null;
 
   const badge = formatSolverType(results.solver_type ?? "");
   const hasProbes = (results.probes?.probe_lines?.length ?? 0) > 0;
@@ -267,7 +229,7 @@ export function ResultsSection({
 
       <Panel title="Field on stage" icon={<Box size={16} className="text-tertiary" />}>
         <p className="mb-4 text-[length:var(--text-sm)] leading-normal text-secondary">
-          The solved mesh is displayed on the Control Room 3D stage—{" "}
+          Open the completed simulation to inspect the solved 3D mesh. Solver:{" "}
           <span className="font-mono text-accent">{badge.label}</span>. The footer timeline
           and the slider below control the same time step.
         </p>
@@ -316,6 +278,7 @@ export function ResultsSection({
           <div className="h-[440px]">
             <ErrorBoundary name="Space-time plate">
               <SpaceTimePlate
+                frameTimes={timeSteps}
                 probe={
                   results.probes.probe_lines[0] ?? { positions: [], timesteps: [] }
                 }

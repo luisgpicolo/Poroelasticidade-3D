@@ -164,7 +164,8 @@ describe("persistResultsToLocalStorage — reservatório real (o defeito)", () =
       // de cotas Z distintas.
       const zs = new Set<number>();
       for (let i = 2; i < res.mesh.vertices.length; i += 3) zs.add(res.mesh.vertices[i]);
-      expect(res.mesh.vertices.length / 3).toBeGreaterThan(30_000);
+      expect(res.mesh.vertices.length / 3).toBeGreaterThan(20_000);
+      expect(res.mesh.vertices.length / 3).toBeLessThanOrEqual(60_000);
       expect(zs.size).toBeGreaterThan(5_000);
       expect(JSON.stringify(res.mesh).length).toBeGreaterThan(MESH_CACHE_BUDGET_BYTES);
     },

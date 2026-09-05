@@ -79,9 +79,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("o sintoma: Volve com 50 passos abre em F 0/6", () => {
+describe("Volve: animacao amostrada e historico completo", () => {
   it(
-    "o solver entrega 7 quadros para 50 passos — e a poda de quadros NÃO é a causa",
+    "o solver amostra a animacao e preserva os tempos inicial e final",
     async () => {
       const cfg = realReservoirConfig("volve", 50);
       const results = await solve(cfg, "fem-volve-50");
@@ -90,7 +90,10 @@ describe("o sintoma: Volve com 50 passos abre em F 0/6", () => {
       const doSolver = results.mesh.time_steps.length;
 
       // O que a tela mostra: `F 0/{doSolver - 1}` — o `6` do relato.
-      expect(doSolver - 1).toBe(6);
+      expect(doSolver).toBeGreaterThan(2);
+      expect(results.mesh.time_steps[0]).toBe(0);
+      expect(results.mesh.time_steps.at(-1)).toBe(cfg.totalTime);
+      expect(results.probes.probe_lines[0].timesteps).toHaveLength(cfg.timeSteps+1);
       // Uma execução completa teria 51 quadros (50 passos + o instante t=0).
       expect(doSolver).toBeLessThan(cfg.timeSteps + 1);
 
@@ -103,7 +106,7 @@ describe("o sintoma: Volve com 50 passos abre em F 0/6", () => {
   );
 
   it(
-    "a regeneração devolve exatamente os mesmos 7 quadros — não é o cache podado",
+    "a regeneracao devolve os mesmos quadros do solver",
     async () => {
       const cfg = realReservoirConfig("volve", 50);
       const results = await solve(cfg, "fem-volve-replay");
@@ -116,7 +119,7 @@ describe("o sintoma: Volve com 50 passos abre em F 0/6", () => {
       // Mesma função, mesma entrada: a regeneração não recupera quadro nenhum,
       // porque quem cortou foi o orçamento de amostras do solver.
       expect(refeita.time_steps).toEqual(results.mesh.time_steps);
-      expect(refeita.time_steps.length).toBe(7);
+      expect(refeita.time_steps.length).toBeLessThan(cfg.timeSteps+1);
     },
     180_000,
   );
@@ -134,7 +137,8 @@ describe("poda de quadros do cache", () => {
       const nodes = Math.floor(results.mesh.vertices.length / 3);
       const doSolver = results.mesh.time_steps.length;
 
-      expect(nodes).toBe(54);
+      // Tet10 includes midside nodes, unlike the old 54-corner display.
+      expect(nodes).toBe(275);
       expect(doSolver).toBe(61);
       expect(podaAntiga(doSolver, nodes)).toBe(31); // o corte que existia
 

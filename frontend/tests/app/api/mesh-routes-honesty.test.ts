@@ -61,4 +61,30 @@ describe("rotas de malha/sondas — nunca fabricam resultado", () => {
     expect(res.status).toBe(422);
     expect((await res.json()).reason).toBe("missing_geometry");
   });
+
+  it("preserva o tipo escolhido e usa a mesma fisica na malha e nas sondas", async () => {
+    for (const element of ["tet4", "tet10", "hex8", "hex27"]) {
+      const id=`legacy-${element}`;
+      (store as Map<string, unknown>).set(id, {
+        id, geometry_parameters:{length:1,width:1,height:1},
+        material_properties:{}, solver_settings:{time_steps:2,total_time:1},
+      });
+      const mesh=await (await getMesh(req,ctx(id))).json();
+      const probes=await (await getProbes(req,ctx(id))).json();
+      expect(mesh.element_type).toBe(element);
+      const node=mesh.vertices.findIndex((v:number,i:number)=>i%3===2 && v===0);
+      const sample=probes.probe_lines[0].timesteps.at(-1);
+      expect(sample.displacement_z[0]).toBeCloseTo(mesh.fields.displacement.at(-1)[Math.floor(node/3)],6);
+      expect(sample.pressure[0]).toBeCloseTo(mesh.fields.pressure.at(-1)[Math.floor(node/3)],1);
+      expect(sample.von_mises[0]).toBeCloseTo(mesh.fields.von_mises.at(-1)[Math.floor(node/3)],1);
+    }
+  });
+
+  it("prefere resultados FEM existentes mesmo quando a receita tambem existe", async () => {
+    (store as Map<string, unknown>).set("fem-existing",{id:"fem-existing"});
+    const probes={probe_lines:[]};
+    vi.mocked(solverStore.getResults).mockReturnValue({mesh:{vertices:[1,2,3],cells:[],fields:{},time_steps:[1]},probes});
+    expect((await (await getMesh(req,ctx("fem-existing"))).json()).vertices).toEqual([1,2,3]);
+    expect(await (await getProbes(req,ctx("fem-existing"))).json()).toEqual(probes);
+  });
 });

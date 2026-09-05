@@ -5,7 +5,7 @@ import type { Simulation } from "@/types/simulation";
  * All demo simulations are pre-seeded as "completed" so they always have viewable results.
  */
 
-const STORE_KEY = "__poroelastic_sim_store_v4__" as const;
+const STORE_KEY = "__poroelastic_sim_store_v5__" as const;
 
 const now = new Date().toISOString();
 
@@ -158,6 +158,7 @@ const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
     convergence_tolerance: 1e-6,
     solver_type: "direct",
     mesh_elements: elem.elements,
+    element_type: elem.id,
   },
   created_at: now,
   updated_at: now,
@@ -313,7 +314,12 @@ const benchmarkDemos: Simulation[] = [
   },
 ];
 
-const allSeed = [...benchmarkDemos, ...seed];
+// Every benchmark variant carries its own selected element type.
+const allSeed = [...benchmarkDemos.flatMap(base => ELEMENT_CONFIGS.map(elem => ({
+  ...base,
+  id: base.id.replace(/-tet4$/, `-${elem.id}`),
+  solver_settings: { ...base.solver_settings, element_type: elem.id },
+}))), ...seed];
 
 function getOrCreateStore(): Map<string, Simulation> {
   const g = globalThis as unknown as Record<string, Map<string, Simulation>>;

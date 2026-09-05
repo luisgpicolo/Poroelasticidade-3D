@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Box, ChevronDown, Info } from "lucide-react";
 import { MicroLabel } from "@/components/ui/hud";
 import { ReservoirGallery } from "@/components/ui/reservoir-gallery";
@@ -80,12 +80,14 @@ export function NumberField({
   className?: string;
   children?: ReactNode;
 }) {
+  const id = useId();
   return (
     <div className={className}>
-      <label className="mb-1.5 block text-[length:var(--text-sm)] text-secondary">
+      <label htmlFor={id} className="mb-1.5 block text-[length:var(--text-sm)] text-secondary">
         {label}
       </label>
       <input
+        id={id}
         type="number"
         step={step}
         min={min}
@@ -164,55 +166,8 @@ export function ConfigPanel({
     ? RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId)
     : undefined;
 
-  // Selecionar um reservatório real preenche a geometria e troca o material;
-  // "" (Personalizado) volta ao modo manual rocha/fluido.
-  const selectReservoir = (id: string) => {
-    if (!id) {
-      onChange({ reservoirId: undefined });
-      return;
-    }
-    const r = RESERVOIR_EXAMPLES.find((x) => x.id === id);
-    if (!r) return;
-    onChange({
-      reservoirId: id,
-      length: r.geometry.length,
-      width: r.geometry.width,
-      height: r.geometry.height,
-      // tamanho de elemento sensato para campos de escala km (~10 células na espessura)
-      elementSize: Math.max(1, Math.round(r.geometry.height / 10)),
-    });
-  };
-
   return (
     <Panel title="Simulation Configuration" icon={<Box size={16} className="text-tertiary" />}>
-      <SectionLabel>Reservoir (real example)</SectionLabel>
-      <ReservoirGallery
-        selectedId={config.reservoirId}
-        onSelect={(r) => selectReservoir(r?.id ?? "")}
-      />
-      {selectedReservoir && (
-        <div className="mt-2 rounded-lg border border-subtle bg-elevated p-3 text-[length:var(--text-sm)] leading-normal text-secondary">
-          <p>{selectedReservoir.description}</p>
-          <p className="mt-1.5 text-tertiary">
-            {selectedReservoir.reservoirType} ·{" "}
-            {selectedReservoir.depth_m.toLocaleString("en-US")} m ·{" "}
-            {selectedReservoir.fluidType}
-          </p>
-          {selectedReservoir.sources[0] && (
-            <a
-              href={selectedReservoir.sources[0].url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1.5 inline-block text-accent underline-offset-2 hover:underline focus-visible:underline"
-            >
-              Source: {selectedReservoir.sources[0].title}
-            </a>
-          )}
-        </div>
-      )}
-
-      <hr className="my-5 border-t border-subtle" />
-
       <SectionLabel>Geometry</SectionLabel>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {DIMENSIONS.map((dim) => (
@@ -387,4 +342,56 @@ export function estimateTime(cfg: SimConfig): string {
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
   const hours = Math.round(minutes / 60);
   return `${hours} hora${hours > 1 ? "s" : ""}`;
+}
+
+export function ReservoirSelection({ config, onChange }: { config: SimConfig; onChange: (patch: Partial<SimConfig>) => void }) {
+  const selectedReservoir = RESERVOIR_EXAMPLES.find(r => r.id === config.reservoirId);
+  // Selecionar um reservatório real preenche a geometria e troca o material;
+  // "" (Personalizado) volta ao modo manual rocha/fluido.
+  const selectReservoir = (id: string) => {
+    if (!id) {
+      onChange({ reservoirId: undefined });
+      return;
+    }
+    const r = RESERVOIR_EXAMPLES.find((x) => x.id === id);
+    if (!r) return;
+    onChange({
+      reservoirId: id,
+      length: r.geometry.length,
+      width: r.geometry.width,
+      height: r.geometry.height,
+      // tamanho de elemento sensato para campos de escala km (~10 células na espessura)
+      elementSize: Math.max(1, Math.round(r.geometry.height / 10)),
+    });
+  };
+
+  return <Panel title="Choose a reservoir" icon={<Box size={16} className="text-accent" />}>
+      <SectionLabel>Open data & representative models</SectionLabel>
+      <ReservoirGallery
+        selectedId={config.reservoirId}
+        onSelect={(r) => selectReservoir(r?.id ?? "")}
+      />
+      {selectedReservoir && (
+        <details className="mt-2 rounded-lg border border-subtle bg-elevated p-3 text-[length:var(--text-sm)] leading-normal text-secondary">
+          <summary className="cursor-pointer text-accent">About this reservoir</summary>
+          <p className="mt-2">{selectedReservoir.description}</p>
+          <p className="mt-1.5 text-tertiary">
+            {selectedReservoir.reservoirType} ·{" "}
+            {selectedReservoir.depth_m.toLocaleString("en-US")} m ·{" "}
+            {selectedReservoir.fluidType}
+          </p>
+          {selectedReservoir.sources[0] && (
+            <a
+              href={selectedReservoir.sources[0].url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-block text-accent underline-offset-2 hover:underline focus-visible:underline"
+            >
+              Source: {selectedReservoir.sources[0].title}
+            </a>
+          )}
+        </details>
+      )}
+
+  </Panel>;
 }
