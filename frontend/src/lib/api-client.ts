@@ -266,8 +266,11 @@ export const apiClient = {
   },
 
   getSimulation: async (id: string): Promise<Simulation> => {
-    // Check localStorage first — avoids Vercel serverless cold-start 404s
     const cached = lsLoadSimulation(id);
+    // Browser runs are created and completed locally. Waiting for a server
+    // that never owned them can leave the viewer loading for the full timeout.
+    if (cached?.status === "completed" && id.startsWith("fem-") &&
+        cached.solver_settings.solver_type === "analytical_terzaghi") return cached;
 
     try {
       const { data } = await http.get<Simulation>(`/simulations/${id}`);
@@ -382,10 +385,13 @@ export const solverClient = {
   /** Returns the base URL for solver API calls based on deployment mode */
   getBaseUrl(): string {
     if (typeof window === "undefined") return "";
-    const mode = localStorage.getItem("poro3d_deployment_mode");
+    let mode: string | null = null;
+    try { mode = localStorage.getItem("poro3d_deployment_mode"); } catch { /* Storage is optional. */ }
     if (mode === "local") return "http://localhost:8000";
     if (mode === "tunnel") return process.env.NEXT_PUBLIC_BACKEND_URL || "";
-    return process.env.NEXT_PUBLIC_BACKEND_URL || "";
+    // Cloud means the explicitly labelled in-browser analytical solver. An
+    // environment URL may be stale or offline; it must never override this mode.
+    return "";
   },
 
   /** Fetch wrapper that adds ngrok-skip-browser-warning header and auth token */
