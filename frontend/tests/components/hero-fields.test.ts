@@ -30,7 +30,7 @@ import {
  */
 describe("campos da abertura", () => {
   it("são cinco, e só os que têm malha real", () => {
-    expect(HERO_FIELDS).toHaveLength(5);
+    expect(HERO_FIELDS).toHaveLength(9);
 
     const comHeightmap = new Set(
       RESERVOIR_EXAMPLES.filter((e) => "heightmap" in e.structure).map((e) => e.id),
@@ -38,6 +38,7 @@ describe("campos da abertura", () => {
     // Controle: se a base mudar e nenhum exemplo tiver `heightmap`, o teste
     // abaixo passaria por vacuidade.
     expect(comHeightmap.size).toBe(9);
+    expect(new Set(HERO_FIELDS.map(f => f.id))).toEqual(comHeightmap);
 
     for (const campo of HERO_FIELDS) {
       expect(comHeightmap.has(campo.id)).toBe(true);
@@ -166,6 +167,7 @@ describe("campos da abertura", () => {
     // E os créditos são de fato diferentes entre campos — atribuição errada é
     // problema de licença, não de texto desatualizado.
     const creditos = new Set(HERO_FIELDS.map((f) => f.grid.credit));
-    expect(creditos.size).toBe(HERO_FIELDS.length);
+    // The four Atlas formations share their publisher and licence.
+    expect(creditos.size).toBe(6);
   });
 });

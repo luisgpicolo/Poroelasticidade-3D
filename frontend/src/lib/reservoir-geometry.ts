@@ -25,11 +25,7 @@ export function sampleReservoirColumn(
   if (structure?.heightmap) {
     return {
       top: sampleMap(structure.heightmap.top, u, v),
-      thickness: Math.max(
-        0.5,
-        height * 0.02,
-        sampleMap(structure.heightmap.thickness, u, v),
-      ),
+      thickness: sampleMap(structure.heightmap.thickness, u, v),
     };
   }
   const seed = structure?.seed ?? 1;

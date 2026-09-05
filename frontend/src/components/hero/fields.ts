@@ -1,8 +1,8 @@
 /**
  * Os campos que a abertura sabe mostrar.
  *
- * **Só malha real.** `lib/reservoirs-database.ts` tem dez exemplos, mas apenas
- * cinco trazem `heightmap` — os outros cinco são paramétricos, domos gerados por
+ * **Só geometria publicada.** O catálogo inclui nove mapas estruturais reais
+ * (cinco campos e quatro formações regionais com `heightmap`) — os outros cinco são paramétricos, domos gerados por
  * fórmula. Pôr um domo procedural girando na abertura, com leituras em mono
  * tabular ao lado, seria exibir geometria inventada com a tipografia de
  * medição: exatamente o que a seção 5 do DESIGN.md proíbe. Se um dia houver
@@ -18,6 +18,10 @@ import johansen from "@/lib/reservoir-grids/johansen.json";
 import namorado from "@/lib/reservoir-grids/namorado.json";
 import norne from "@/lib/reservoir-grids/norne.json";
 import volve from "@/lib/reservoir-grids/volve.json";
+import utsira from "@/lib/reservoir-grids/utsira.json";
+import skade from "@/lib/reservoir-grids/skade.json";
+import gassum from "@/lib/reservoir-grids/gassum.json";
+import statfjord from "@/lib/reservoir-grids/statfjord.json";
 
 import type { ReservoirReadoutSource } from "./readouts";
 
@@ -39,7 +43,7 @@ export interface HeroGrid extends ReservoirReadoutSource {
 
 export interface HeroField {
   /** Mesmo identificador de `RESERVOIR_EXAMPLES` — para não haver dois nomes. */
-  id: "volve" | "norne" | "groningen" | "namorado-unisim" | "johansen";
+  id: "volve" | "norne" | "groningen" | "namorado-unisim" | "johansen" | "utsira-atlas" | "skade-atlas" | "gassum-atlas" | "statfjord-atlas";
   /** Nome curto, tirado do próprio JSON. Nada digitado à mão. */
   name: string;
   grid: HeroGrid;
@@ -55,6 +59,10 @@ export const HERO_FIELDS: readonly HeroField[] = [
   { id: "groningen", name: groningen.name, grid: groningen },
   { id: "namorado-unisim", name: namorado.name, grid: { ...namorado, credit: "UNISIM-I-H (Namorado, Campos Basin) — UNICAMP/CEPETRO, ODbL 1.0" } },
   { id: "johansen", name: johansen.name, grid: johansen },
+  { id: "utsira-atlas", name: utsira.name, grid: utsira },
+  { id: "skade-atlas", name: skade.name, grid: skade },
+  { id: "gassum-atlas", name: gassum.name, grid: gassum },
+  { id: "statfjord-atlas", name: statfjord.name, grid: statfjord },
 ] as const;
 
 export type HeroFieldId = HeroField["id"];

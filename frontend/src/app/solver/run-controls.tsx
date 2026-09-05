@@ -45,7 +45,7 @@ export function resolveMaterial(cfg: SimConfig) {
     ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
     : undefined;
   if (reservoir) {
-    return { ...reservoir.material };
+    return { ...reservoir.material, fluid_bulk_modulus:cfg.fluidBulkModulus ?? 2.2e9 };
   }
   const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
   const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
@@ -56,6 +56,7 @@ export function resolveMaterial(cfg: SimConfig) {
     biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
     porosity: rock?.properties.porosity.value ?? 0.2,
     fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+    fluid_bulk_modulus: cfg.fluidBulkModulus ?? fluid?.properties.bulk_modulus.value ?? 2.2e9,
   };
 }
 
@@ -80,6 +81,7 @@ export function buildApiConfig(cfg: SimConfig) {
       biot_coefficient: m.biot_coefficient,
       porosity: m.porosity,
       fluid_viscosity: m.fluid_viscosity,
+      fluid_bulk_modulus: m.fluid_bulk_modulus,
     },
     element_type: cfg.elementType,
     solver: {
@@ -288,11 +290,8 @@ export function persistResultsToLocalStorage(
         // the SAME element type if the localStorage cache is ever missed.
         element_type: cfg.elementType,
         load_magnitude: cfg.loadMagnitude,
-        mesh_elements: Math.round(
-          (cfg.length / cfg.elementSize) *
-          (cfg.width / cfg.elementSize) *
-          (cfg.height / cfg.elementSize),
-        ),
+        mesh_elements: resultsData.mesh.elements?.length,
+        physics_model: solverType === ANALYTICAL_SOLVER_TYPE ? "confined_columns" : "biot_3d",
       },
       boundary_conditions: {
         displacement: [

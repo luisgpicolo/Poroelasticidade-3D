@@ -170,10 +170,7 @@ class FEniCSxSolverAdapter(SolverPort):
                 fatal error.
         """
         if not _FENICSX_AVAILABLE:
-            logger.warning("Using analytical Terzaghi fallback (no FEniCSx)")
-            async for ts in self._analytical_fallback.solve(config):
-                yield ts
-            return
+            raise RuntimeError("FEniCSx is unavailable; no analytical result was substituted")
 
         # --- Convert domain config to BiotSolver params ---
         params = _config_to_biot_params(config)
@@ -244,7 +241,7 @@ class FEniCSxSolverAdapter(SolverPort):
                     dt=dt,
                     converged=info.get("converged_reason", 1) > 0,
                     iterations=info.get("ksp_iterations", 1),
-                    residual=0.0,  # LU direct solver — no iterative residual
+                    residual=info.get("relative_residual"),  # LU direct solver — no iterative residual
                 )
                 yield ts
 

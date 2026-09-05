@@ -224,10 +224,7 @@ def export_to_json(
             p_vals[i] = p_val[0, 0]
 
     # Von Mises (cell-wise)
-    try:
-        vm = _compute_von_mises(u_sub, domain, solver.mat)
-    except Exception:
-        vm = np.zeros(num_cells)
+    vm = _compute_von_mises(u_sub, domain, solver.mat)
 
     # ---- Probe line -------------------------------------------------- #
     if probe_x is None:

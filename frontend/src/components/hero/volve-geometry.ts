@@ -242,7 +242,8 @@ export function buildVolveMesh(
   const depthMeters: number[] = [];
 
   const pushVertex = (c: Corner): void => {
-    positions.push(c.i * dx, -c.meters, c.j * dz);
+    // Baked maps store elevation (positive up), not positive-down depth.
+    positions.push(c.i * dx, c.meters, c.j * dz);
     depthMeters.push(grid.top[c.j][c.i]);
   };
 
@@ -266,7 +267,7 @@ export function buildVolveMesh(
   const baseCorner = (j: number, i: number): Corner => ({
     j,
     i,
-    meters: grid.top[j][i] + grid.thickness[j][i],
+    meters: grid.top[j][i] - grid.thickness[j][i],
   });
 
   for (let j = 0; j < cellRows; j += 1) {

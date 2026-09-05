@@ -245,7 +245,14 @@ export function ConfigPanel({
 
       <hr className="my-5 border-t border-subtle" />
 
+      <NumberField label="Fluid bulk modulus (Pa)"
+        value={config.fluidBulkModulus ?? (selectedReservoir ? 2.2e9 : selectedFluid?.properties.bulk_modulus.value ?? 2.2e9)}
+        step="1000000" min="1" onChange={v=>onChange({fluidBulkModulus:v})}>
+        <Hint>{selectedReservoir ? "Required modelling assumption: the default 2.2 GPa is water-like, not a measured value for this field. Enter the appropriate fluid modulus, especially for gas." : "Used in Biot storage and initial pore pressure. Values refer to the selected fluid's reference conditions."} Grain modulus is assumed to be 36 GPa.</Hint>
+      </NumberField>
+      <hr className="my-5 border-t border-subtle" />
       <SectionLabel>Element type</SectionLabel>
+      <Hint>In analytical mode, this selects display connectivity only; all four use the same 1D equations. The FEM service supports Tet10/P1 and Hex27/Q1 mixed pairs on block geometry.</Hint>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {ELEMENT_TYPES.map((el) => {
           const active = config.elementType === el.id;

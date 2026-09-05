@@ -88,7 +88,7 @@ export const meshCacheKey = (simId: string) => `poro3d_mesh_${simId}`;
  * ali o cache é a única cópia que existe, e recusá-la trocaria uma animação
  * curta por nenhuma.
  */
-export const MESH_CACHE_SCHEMA = 3;
+export const MESH_CACHE_SCHEMA = 4;
 /** Chave da receita (objeto `Simulation`) de uma execução. */
 export const recipeCacheKey = (simId: string) => `poro3d_sim_${simId}`;
 
@@ -281,6 +281,8 @@ export interface MeshRecipe {
     biot_coefficient?: number;
     porosity?: number;
     fluid_viscosity?: number;
+    fluid_bulk_modulus?: number;
+    grain_bulk_modulus?: number;
   };
   totalTime: number;
   timeSteps: number;
@@ -396,6 +398,8 @@ export function recipeFromSimulation(simId: string, raw: unknown): MeshRecipe | 
       biot_coefficient: asOptionalNumber(mat.biot_coefficient),
       porosity: asOptionalNumber(mat.porosity),
       fluid_viscosity: asOptionalNumber(mat.fluid_viscosity),
+      fluid_bulk_modulus: asOptionalNumber(mat.fluid_bulk_modulus),
+      grain_bulk_modulus: asOptionalNumber(mat.grain_bulk_modulus),
     },
     totalTime: asFiniteNumber(solver.total_time, 10),
     timeSteps: Math.max(1, Math.round(asFiniteNumber(solver.time_steps, 100))),

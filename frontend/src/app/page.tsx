@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import { ArrowRight, Box, Braces, ChartNoAxesCombined, GitBranch, Play, ScanSearch } from "lucide-react";
 import { ReservoirHero } from "@/components/hero/reservoir-hero";
+import { AuthorFooter } from "@/components/layout/author-footer";
 import { Mark } from "@/components/ui/mark";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
@@ -97,9 +98,10 @@ export default function GuidePage() {
         </section>
 
         <section className="grid border-x border-b border-subtle bg-surface md:grid-cols-[0.72fr_1.28fr]" aria-labelledby="reading-title">
-          <div className="border-b border-subtle px-6 py-9 md:border-b-0 md:border-r md:px-10"><ChartNoAxesCombined size={20} className="text-accent" aria-hidden="true" /><h2 id="reading-title" className="mt-4 text-[length:var(--text-xl)] font-semibold text-primary">What the opening field shows</h2><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">The opening is a real reservoir grid. Turbo color encodes top depth, while readouts and source attribution update as you move through the available fields.</p><div className="mt-5 border-l border-[color:var(--accent-warm)] pl-3 font-mono text-[length:var(--text-2xs)] leading-relaxed text-tertiary"><span className="text-[color:var(--accent-warm)]">DISPLAY ONLY</span> · Vertical relief may be exaggerated to make structure readable. Denser triangles improve the display surface; they do not add data samples. Raw readouts remain unchanged.</div></div>
+          <div className="border-b border-subtle px-6 py-9 md:border-b-0 md:border-r md:px-10"><ChartNoAxesCombined size={20} className="text-accent" aria-hidden="true" /><h2 id="reading-title" className="mt-4 text-[length:var(--text-xl)] font-semibold text-primary">What the opening field shows</h2><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">The opening is a real reservoir grid. Turbo color encodes top structural elevation, while readouts and source attribution update as you move through the available fields.</p><div className="mt-5 border-l border-[color:var(--accent-warm)] pl-3 font-mono text-[length:var(--text-2xs)] leading-relaxed text-tertiary"><span className="text-[color:var(--accent-warm)]">DISPLAY ONLY</span> · Vertical relief may be exaggerated to make structure readable. Denser triangles improve the display surface; they do not add data samples. Raw readouts remain unchanged.</div></div>
           <div className="px-6 py-9 md:px-10"><MicroLabel>ANALYSE BEYOND ONE RUN</MicroLabel><div className="mt-4 grid gap-3 sm:grid-cols-3">{ADVANCED.map((tool) => <Link key={tool.href} href={tool.href} data-liquid="" className="group min-h-[145px] border border-subtle px-4 py-4 no-underline transition-colors hover:border-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><GitBranch size={15} className="text-tertiary group-hover:text-accent" aria-hidden="true" /><h3 className="mt-5 text-[length:var(--text-sm)] font-semibold text-primary">{tool.title}</h3><p className="mt-2 text-[length:var(--text-xs)] leading-relaxed text-tertiary">{tool.copy}</p></Link>)}</div></div>
         </section>
+        <AuthorFooter />
       </div>
     </main>
   );

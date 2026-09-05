@@ -9,6 +9,8 @@ export interface MaterialProperties {
   biot_coefficient: number;
   porosity: number;
   fluid_viscosity: number;
+  fluid_bulk_modulus?: number;
+  grain_bulk_modulus?: number;
 }
 
 /** Boundary condition entry */

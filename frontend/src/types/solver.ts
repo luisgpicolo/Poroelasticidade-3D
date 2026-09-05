@@ -6,6 +6,7 @@ export interface SimConfig {
   // Material & Fluid
   rockId: string;
   fluidId: string;
+  fluidBulkModulus?: number;
   // Element type
   elementType: string;
   // Solver
@@ -79,6 +80,8 @@ export interface SolverResults {
     alpha: number;
     phi: number;
     mu_f: number;
+    K_f?: number;
+    K_s?: number;
     P0: number;
     cv: number;
     H: number;

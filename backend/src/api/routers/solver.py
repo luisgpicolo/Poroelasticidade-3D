@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
 import time as _time
 from typing import Any, cast
@@ -20,6 +19,8 @@ from typing import Any, cast
 import redis
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+
+from solver.consolidation import validate_fem_payload
 
 from src.shared.rbac import get_current_user, require_any_role
 from src.user_management.domain.entities import Role, User
@@ -41,7 +42,8 @@ class SolverConfig(BaseModel):
     material: dict = Field(default_factory=dict)
     solver: dict = Field(default_factory=lambda: {"total_time": 10.0, "time_steps": 100})
     load_magnitude: float = 1e6
-    element_type: str = "tet4"
+    element_type: str = "tet10"
+    structure: dict | None = None
 
 
 # ── Redis helpers ───────────────────────────────────────────────────────────
@@ -115,130 +117,6 @@ class _MaterialParams:
         self.alpha, self.phi, self.mu_f = alpha, phi, mu_f
 
 
-def _run_analytical_fallback(sim_id: str, config: SolverConfig) -> None:
-    """Terzaghi analytical solution — runs in backend process."""
-    t_start = _time.time()
-
-    mat_dict = config.material
-    geo = config.geometry
-    sol = config.solver
-
-    Lx = geo.get("length", 1.0)
-    Ly = geo.get("width", 1.0)
-    Lz = geo.get("height", 1.0)
-    total_time = sol.get("total_time", 10.0)
-    num_steps = sol.get("time_steps", 100)
-    dt = total_time / max(num_steps, 1)
-    P0 = config.load_magnitude
-
-    E = mat_dict.get("young_modulus", 14.4e9)
-    nu = mat_dict.get("poisson_ratio", 0.2)
-    k = mat_dict.get("permeability", 190e-15)
-    alpha = mat_dict.get("biot_coefficient", 0.79)
-    phi = mat_dict.get("porosity", 0.21)
-    mu_f = mat_dict.get("fluid_viscosity", 1e-3)
-
-    G = E / (2.0 * (1.0 + nu))
-    K_dr = E / (3.0 * (1.0 - 2.0 * nu))
-    K_f, K_s = 2.2e9, 36.0e9
-    M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s)
-    S_e = (alpha ** 2) / K_dr + 1.0 / M_biot
-    cv = k / (mu_f * S_e)
-    mv = 1.0 / (K_dr + (4.0 * G) / 3.0)
-    H = Lz
-
-    n_side = 5
-    vertices = []
-    for iz in range(n_side + 1):
-        for iy in range(n_side + 1):
-            for ix in range(n_side + 1):
-                vertices.extend([ix / n_side * Lx, iy / n_side * Ly, iz / n_side * Lz])
-    n_pts = (n_side + 1) ** 3
-
-    n_fourier = 20
-    Ms = [((2 * n + 1) * math.pi) / 2.0 for n in range(n_fourier)]
-
-    time_steps_arr = [round(i * dt, 8) for i in range(num_steps + 1)]
-    disp_steps, pres_steps, vm_steps = [], [], []
-
-    for si in range(num_steps + 1):
-        if _stop_requested(sim_id):
-            _clear_stop(sim_id)
-            elapsed = round(_time.time() - t_start, 2)
-            _write_progress(sim_id, {
-                "status": "stopped", "step": si, "total_steps": num_steps,
-                "progress": round((si / num_steps) * 100, 1),
-                "elapsed": elapsed,
-                "solver_type": "analytical_terzaghi", "element_type": config.element_type,
-            })
-            _write_results(sim_id, {
-                "simulation_id": sim_id, "solver_type": "analytical_terzaghi",
-                "element_type": config.element_type, "status": "stopped",
-                "elapsed_seconds": elapsed, "steps_completed": si,
-            })
-            return
-
-        t = time_steps_arr[si]
-        T_dim = cv * t / (H * H) if H > 0 else 0
-
-        U = 1.0
-        for M in Ms:
-            U -= (2.0 / (M * M)) * math.exp(-M * M * T_dim)
-
-        d_arr, p_arr, v_arr = [], [], []
-        for pi in range(n_pts):
-            z = vertices[pi * 3 + 2]
-            z_norm = z / H if H > 0 else 0
-
-            p_val = 0.0
-            dpdz = 0.0
-            for M in Ms:
-                exp_t = math.exp(-M * M * T_dim)
-                p_val += (2.0 / M) * math.sin(M * z_norm) * exp_t
-                dpdz += (2.0 / H) * math.cos(M * z_norm) * exp_t
-            p_val *= P0
-            dpdz *= P0
-
-            u_z = mv * P0 * H * (1.0 - z_norm) * U
-            vm_val = abs(dpdz) * 0.5 + (G * mv * P0) * U * (1 - z_norm) * (1 - 0.5 * (1 - z_norm))
-
-            d_arr.append(round(u_z, 10))
-            p_arr.append(round(p_val, 4))
-            v_arr.append(round(vm_val, 4))
-
-        disp_steps.append(d_arr)
-        pres_steps.append(p_arr)
-        vm_steps.append(v_arr)
-
-        _write_progress(sim_id, {
-            "status": "running", "step": si, "total_steps": num_steps,
-            "time": t, "progress": round((si / num_steps) * 100, 1),
-            "elapsed": round(_time.time() - t_start, 2),
-            "solver_type": "analytical_terzaghi", "element_type": config.element_type,
-        })
-
-    elapsed = round(_time.time() - t_start, 2)
-    results = {
-        "simulation_id": sim_id, "solver_type": "analytical_terzaghi",
-        "element_type": config.element_type, "status": "completed",
-        "elapsed_seconds": elapsed,
-        "mesh": {
-            "vertices": vertices, "cells": [],
-            "time_steps": time_steps_arr,
-            "fields": {"displacement": disp_steps, "pressure": pres_steps, "von_mises": vm_steps},
-        },
-        "parameters": {
-            "E": E, "nu": nu, "k": k, "alpha": alpha, "phi": phi, "mu_f": mu_f,
-            "P0": P0, "cv": cv, "H": H, "Lx": Lx, "Ly": Ly,
-            "total_time": total_time, "num_steps": num_steps,
-        },
-    }
-    _write_progress(sim_id, {"status": "completed", "progress": 100,
-                             "solver_type": "analytical_terzaghi",
-                             "element_type": config.element_type})
-    _write_results(sim_id, results)
-
-
 # ── Endpoints ───────────────────────────────────────────────────────────────
 
 @router.post(
@@ -251,6 +129,10 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
     Dispatches to Celery worker (FEniCSx) if available.
     Falls back to inline analytical Terzaghi if Celery fails.
     """
+    try:
+        validate_fem_payload(config.model_dump())
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     sim_id = f"fem-{int(_time.time() * 1000)}"
 
     _write_progress(sim_id, {
@@ -282,13 +164,12 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
         logger.info("Dispatched FEniCSx solver task to Celery worker for %s", sim_id)
         return {"simulation_id": sim_id, "status": "running", "solver_type": "fenicsx_biot"}
 
-    except Exception:
+    except Exception as exc:
         logger.warning(
-            "Celery dispatch failed for %s, falling back to analytical",
+            "Celery dispatch failed for %s",
             sim_id, exc_info=True,
         )
-        background_tasks.add_task(_run_analytical_fallback, sim_id, config)
-        return {"simulation_id": sim_id, "status": "running", "solver_type": "analytical_terzaghi"}
+        raise HTTPException(status_code=503, detail="FEM worker unavailable. No analytical result was substituted.") from exc
 
 
 @router.get("/status/{sim_id}")

@@ -1254,7 +1254,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             </HudText>
             <HudText as="p" tone="secondary" className="block" style={LEAD_STYLE}>
               A real reservoir grid, shaped by its active-cell mask. Color maps
-              top depth with Turbo; the surface facets respond to the cursor.
+              top structural elevation with Turbo; the surface facets respond to the cursor.
             </HudText>
             <p className="mt-4 text-[length:var(--text-sm)] leading-relaxed text-secondary">
               By Luís Gustavo Picolo
