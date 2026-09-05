@@ -45,7 +45,7 @@ export function resolveMaterial(cfg: SimConfig) {
     ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
     : undefined;
   if (reservoir) {
-    return { ...reservoir.material };
+    return { ...reservoir.material, fluid_bulk_modulus:cfg.fluidBulkModulus ?? 2.2e9 };
   }
   const rock = ROCK_TYPES.find((r) => r.id === cfg.rockId);
   const fluid = FLUID_TYPES.find((f) => f.id === cfg.fluidId);
@@ -56,6 +56,7 @@ export function resolveMaterial(cfg: SimConfig) {
     biot_coefficient: rock?.properties.biot_coefficient.value ?? 0.79,
     porosity: rock?.properties.porosity.value ?? 0.2,
     fluid_viscosity: fluid?.properties.viscosity.value ?? 1e-3,
+    fluid_bulk_modulus: cfg.fluidBulkModulus ?? fluid?.properties.bulk_modulus.value ?? 2.2e9,
   };
 }
 
@@ -80,6 +81,7 @@ export function buildApiConfig(cfg: SimConfig) {
       biot_coefficient: m.biot_coefficient,
       porosity: m.porosity,
       fluid_viscosity: m.fluid_viscosity,
+      fluid_bulk_modulus: m.fluid_bulk_modulus,
     },
     element_type: cfg.elementType,
     solver: {
@@ -288,11 +290,8 @@ export function persistResultsToLocalStorage(
         // the SAME element type if the localStorage cache is ever missed.
         element_type: cfg.elementType,
         load_magnitude: cfg.loadMagnitude,
-        mesh_elements: Math.round(
-          (cfg.length / cfg.elementSize) *
-          (cfg.width / cfg.elementSize) *
-          (cfg.height / cfg.elementSize),
-        ),
+        mesh_elements: resultsData.mesh.elements?.length,
+        physics_model: solverType === ANALYTICAL_SOLVER_TYPE ? "confined_columns" : "biot_3d",
       },
       boundary_conditions: {
         displacement: [
@@ -409,7 +408,7 @@ export function persistResultsToLocalStorage(
     if (resultsData.probes) {
       lsSetWithEviction(
         `poro3d_probes_${simId}`,
-        JSON.stringify({ ...resultsData.probes, _savedAt: Date.now() }),
+        JSON.stringify({ ...resultsData.probes, _schema: MESH_CACHE_SCHEMA, _savedAt: Date.now() }),
         simId,
       );
     }
@@ -557,7 +556,13 @@ export function RunControls({
 
             // Poll until completed
             await new Promise<void>((resolve) => {
+              const deadline=Date.now()+30*60*1000;
               const poll = setInterval(async () => {
+                if(Date.now()>deadline) {
+                  clearInterval(poll);
+                  setBatchRuns(prev=>prev.map((r,idx)=>idx===i?{...r,status:"error"}:r));
+                  resolve(); return;
+                }
                 try {
                   const statusRes = await solverClient.fetch(
                     `${base}/api/v1/solver/status/${batchSimId}`,
@@ -589,19 +594,19 @@ export function RunControls({
                       } else {
                         setBatchRuns((prev) =>
                           prev.map((r, idx) =>
-                            idx === i ? { ...r, status: "completed", progress: 100 } : r,
+                            idx === i ? { ...r, status: "error" } : r,
                           ),
                         );
                       }
                     } catch {
                       setBatchRuns((prev) =>
                         prev.map((r, idx) =>
-                          idx === i ? { ...r, status: "completed", progress: 100 } : r,
+                          idx === i ? { ...r, status: "error" } : r,
                         ),
                       );
                     }
                     resolve();
-                  } else if (statusData.status === "error") {
+                  } else if (["error", "stopped", "failed"].includes(statusData.status)) {
                     clearInterval(poll);
                     setBatchRuns((prev) =>
                       prev.map((r, idx) => (idx === i ? { ...r, status: "error" } : r)),
@@ -620,7 +625,11 @@ export function RunControls({
       }
 
       // Backend offline → solve this element analytically in the browser.
-      if (!backendOk) {
+      if (base && !backendOk) {
+        setBatchRuns(prev => prev.map((r,idx)=>idx===i?{...r,status:"error"}:r));
+        onLog(prev=>[...prev,"[ERROR] FEM request failed; no analytical result was substituted."]);
+      }
+      if (!base) {
         onAnalyticalFallback();
         const batchSimId = `fem-${Date.now()}-${et}`;
         setBatchRuns((prev) => prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r)));
@@ -655,7 +664,7 @@ export function RunControls({
         <div className="flex gap-2.5 rounded-lg border border-warning bg-accent-warm-subtle p-3.5 text-[length:var(--text-sm)] leading-normal text-secondary">
           <AlertTriangle size={18} aria-hidden="true" className="mt-px shrink-0 text-warning" />
           <p>
-            <strong className="text-warning">API offline—Docker services are stopped.</strong>{" "}
+            <strong className="text-warning">Analytical mode selected.</strong>{" "}
             Simulations will be solved <strong>analytically</strong> (Terzaghi 1D solution)
             directly in your browser. Results are a 1D approximation; start Docker services for the
             complete 3D FEM solver (FEniCSx).

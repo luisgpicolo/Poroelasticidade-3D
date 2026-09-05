@@ -56,7 +56,7 @@ def bake(directory,formation,name):
       processing='Nearest source samples on a regular geographic node grid; active cells require valid top and positive thickness at all four corners. Outside-mask nearest fill only. Top elevations shifted by datum; regional atlas resolution, not full reservoir grid.',
       grid_dims=f'{int(tm["ncols"])}x{int(tm["nrows"])} top raster',source_cellsize_m=tm['cellsize'],nu=nu,nv=nv,length_m=length,width_m=width,
       origin_xy_m=[x0,y0],top_elevation_datum_m=round(datum,2),mean_depth_m=round(float(-t[valid].mean()),1),mean_thickness_m=round(float(hh[valid].mean()),1),max_thickness_m=round(float(hh[valid].max()),1),relief_m=round(float(tops[good].max()-tops[good].min()),1),active_fraction=round(float(active.mean()),4),
-      top=np.round(tops-datum,2).tolist(),thickness=np.round(thickness,2).tolist(),active=active.astype(int).tolist())
+      top=np.round(tops-datum,2).tolist(),thickness=thickness.tolist(),active=active.astype(int).tolist())
     target=Path(__file__).resolve().parents[1]/'frontend/src/lib/reservoir-grids'/f'{name.lower()}.json'
     target.write_text(json.dumps(result,separators=(',',':'),allow_nan=False)+'\n',encoding='utf-8')
     print(name,nu,nv,'active',int(active.sum()),'extent',length,width,'mean thickness',result['mean_thickness_m'])

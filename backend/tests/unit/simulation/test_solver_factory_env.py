@@ -65,20 +65,20 @@ class TestEnvironmentDrivenSelection:
     def test_env_auto_resolves_to_available_backend(self, monkeypatch):
         monkeypatch.setenv("APP_SOLVER_BACKEND", "auto")
 
-        solver = SolverFactory.create()
-
         if is_fenicsx_available():
-            assert isinstance(solver, FEniCSxAdapter)
+            assert isinstance(SolverFactory.create(), FEniCSxAdapter)
         else:
-            assert isinstance(solver, AnalyticalSolverAdapter)
+            with pytest.raises(RuntimeError, match="not installed"):
+                SolverFactory.create()
 
     def test_default_without_env_is_auto(self, monkeypatch):
         monkeypatch.delenv("APP_SOLVER_BACKEND", raising=False)
 
-        solver = SolverFactory.create()
-
-        # "auto" must always produce a working SolverPort implementation.
-        assert isinstance(solver, SolverPort)
+        if is_fenicsx_available():
+            assert isinstance(SolverFactory.create(), SolverPort)
+        else:
+            with pytest.raises(RuntimeError, match="not installed"):
+                SolverFactory.create()
 
     def test_env_unknown_backend_raises_value_error(self, monkeypatch):
         monkeypatch.setenv("APP_SOLVER_BACKEND", "quantum")
@@ -101,7 +101,9 @@ class TestEnvironmentDrivenSelection:
         first = SolverFactory.create()
 
         monkeypatch.setenv("APP_SOLVER_BACKEND", "auto")
-        second = SolverFactory.create()
-
         assert isinstance(first, AnalyticalSolverAdapter)
-        assert isinstance(second, SolverPort)
+        if is_fenicsx_available():
+            assert isinstance(SolverFactory.create(), FEniCSxAdapter)
+        else:
+            with pytest.raises(RuntimeError, match="not installed"):
+                SolverFactory.create()

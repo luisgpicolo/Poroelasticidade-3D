@@ -1,3 +1,4 @@
+import { confinedConstants, confinedPoint } from "./confined-consolidation";
 import { buildElementTopology, resolveElementType } from "./element-topology";
 import { sampleReservoirColumn } from "./reservoir-geometry";
 /**
@@ -75,6 +76,8 @@ export interface TerzaghiConfig {
     biot_coefficient?: number;
     porosity?: number;
     fluid_viscosity?: number;
+    fluid_bulk_modulus?: number;
+    grain_bulk_modulus?: number;
   };
   solver?: {
     total_time?: number;
@@ -139,22 +142,17 @@ export async function computeTerzaghiAnalytical(
   const P0 = config.load_magnitude ?? 1e6;
   const elementType = resolveElementType(config.element_type);
 
-  // ── Derived poroelastic parameters — confined (uniaxial-strain) Biot ──
-  // The FEM solves laterally-confined consolidation (roller + sealed sides),
-  // so the response is EXACTLY 1-D in z. These are the exact constants for
-  // that problem (cf. Cheng, "Poroelasticity"; Verruijt).
-  const G = E / (2.0 * (1.0 + nu)); // shear modulus
-  const lambda = (E * nu) / ((1.0 + nu) * (1.0 - 2.0 * nu)); // Lamé lambda
-  const K_v = lambda + 2.0 * G; // constrained (oedometric) modulus = K_dr + 4G/3
-  const K_f = 2.2e9; // fluid bulk modulus (water)
-  const K_s = 36.0e9; // solid grain bulk modulus (quartz)
-  const M_biot = 1.0 / (phi / K_f + (alpha - phi) / K_s); // Biot modulus
-  // Uniaxial-strain storage + consolidation coefficient.
-  const storage = (alpha * alpha) / K_v + 1.0 / M_biot;
-  const cv = k / (mu_f * storage);
-  // Loading efficiency: instantaneous (undrained) excess pore pressure = gamma*P0.
-  const gamma = (alpha * M_biot) / (K_v + alpha * alpha * M_biot);
-  const p0 = gamma * P0;
+  if (![Lx,Ly,Lz,totalTime,P0].every(Number.isFinite) || Lx<=0 || Ly<=0 || Lz<=0 ||
+      totalTime<=0 || P0<0 || !Number.isInteger(numSteps) || numSteps<1 || numSteps>10000)
+    throw new Error("Invalid geometry, load or time settings (1–10000 integer steps)");
+  if (config.element_type && !["tet4","tet10","hex8","hex27"].includes(config.element_type))
+    throw new Error("Unsupported element type");
+  const constants = confinedConstants({
+    young_modulus:E, poisson_ratio:nu, permeability:k, biot_coefficient:alpha,
+    porosity:phi, fluid_viscosity:mu_f, fluid_bulk_modulus:mat.fluid_bulk_modulus,
+    grain_bulk_modulus:mat.grain_bulk_modulus,
+  });
+  const { cv } = constants;
   const H = Lz;
 
   // ── Structural geometry (real-reservoir presets) ──────────────────────
@@ -172,6 +170,22 @@ export async function computeTerzaghiAnalytical(
       ((structure.relief_m ?? 0) > 0 ||
         (structure.undulation_m ?? 0) > 0 ||
         (structure.flank_thinning ?? 0) > 0));
+
+  if (structure?.heightmap) {
+    const hm=structure.heightmap, rows=hm.top?.length, cols=hm.top?.[0]?.length;
+    const validGrid=(g:number[][]) => Array.isArray(g) && g.length===rows &&
+      g.every(row => Array.isArray(row) && row.length===cols && row.every(Number.isFinite));
+    if (!(rows>=2 && cols>=2) || !validGrid(hm.top) || !validGrid(hm.thickness))
+      throw new Error("Invalid structural grid: top and thickness must be finite rectangular maps");
+    if (hm.active && (hm.active.length!==rows-1 || hm.active.some(row =>
+      row.length!==cols-1 || row.some(v=>v!==0 && v!==1))))
+      throw new Error("Invalid reservoir active mask");
+    for(let j=0;j<rows-1;j++) for(let i=0;i<cols-1;i++) {
+      if(hm.active && !hm.active[j][i]) continue;
+      if([hm.thickness[j][i],hm.thickness[j+1][i],hm.thickness[j][i+1],hm.thickness[j+1][i+1]].some(h=>h<=0))
+        throw new Error("Active cells require positive measured thickness; no artificial thickness is inserted");
+    }
+  }
 
   // ── Grid resolution: divisions PER AXIS, proportional to the geometry, so
   //    the true aspect ratio is shown (a 1000x10000x10 slab is NOT a cube).
@@ -238,8 +252,17 @@ export async function computeTerzaghiAnalytical(
   const nCols = (nx + 1) * (ny + 1);
   const colH = new Float64Array(nCols).fill(H);
   const colZBot = new Float64Array(nCols); // zeros for the flat box
+  let minBot = 0;
   if (hasStructure) {
-    let minBot = Infinity;
+    minBot = Infinity;
+    // Keep the elevation datum independent of the selected display mesh.
+    const source = structure?.heightmap;
+    const datumNx = source ? source.top[0].length-1 : 40;
+    const datumNy = source ? source.top.length-1 : 40;
+    for(let j=0;j<=datumNy;j++) for(let i=0;i<=datumNx;i++) {
+      const column=sampleReservoirColumn(structure,H,i/datumNx,j/datumNy);
+      minBot=Math.min(minBot,column.top-column.thickness);
+    }
     const tops = new Float64Array(nCols);
     for (let iy = 0; iy <= ny; iy++) {
       for (let ix = 0; ix <= nx; ix++) {
@@ -247,7 +270,6 @@ export async function computeTerzaghiAnalytical(
         const column = sampleReservoirColumn(structure, H, ix / nx, iy / ny);
         tops[c] = column.top;
         colH[c] = column.thickness;
-        minBot = Math.min(minBot, column.top - column.thickness);
       }
     }
     for (let c = 0; c < nCols; c++) colZBot[c] = tops[c] - colH[c] - minBot;
@@ -323,6 +345,19 @@ export async function computeTerzaghiAnalytical(
   // otherwise put a midside node outside its inferred column.
   const nodeH=Array.from({length:vertices.length/3},(_,i)=>colH[i%nCols]);
   const nodeBottom=Array.from({length:vertices.length/3},(_,i)=>colZBot[i%nCols]);
+  if (!hexes.length) throw new Error("Reservoir has no active cells");
+  // Exclude unused map nodes: they must not influence ranges or statistics.
+  const used=[...new Set(hexes.flat())].sort((a,b)=>a-b);
+  const remap=new Map(used.map((old,i)=>[old,i]));
+  const compact=used.flatMap(old=>vertices.slice(old*3,old*3+3));
+  const compactH=used.map(old=>nodeH[old]), compactBottom=used.map(old=>nodeBottom[old]);
+  vertices.length=0; for(const v of compact) vertices.push(v);
+  nodeH.length=0; nodeBottom.length=0;
+  for(const h of compactH) nodeH.push(h);
+  for(const b of compactBottom) nodeBottom.push(b);
+  for(const hex of hexes) for(let i=0;i<hex.length;i++) hex[i]=remap.get(hex[i])!;
+  // Surface connectivity has the same original node IDs.
+  for(let c=0;c<cells.length;) { const n=cells[c++]; for(let j=0;j<n;j++,c++) cells[c]=remap.get(cells[c])!; }
   const topology=buildElementTopology(vertices,hexes,elementType,(index,corners)=>{
     nodeH[index]=corners.reduce((sum,i)=>sum+nodeH[i],0)/corners.length;
     nodeBottom[index]=corners.reduce((sum,i)=>sum+nodeBottom[i],0)/corners.length;
@@ -333,49 +368,20 @@ export async function computeTerzaghiAnalytical(
   const dt = totalTime / numSteps;
   const timeSteps: number[] = [];
   for (let i = 0; i <= numSteps; i++) {
-    timeSteps.push(parseFloat((i * dt).toFixed(8)));
+    timeSteps.push(i === numSteps ? totalTime : i * dt);
   }
 
   // Frame budget: the per-node field arrays are computed only at a bounded
   // number of frames so a dense real-geometry mesh does not exhaust browser
   // memory / the localStorage quota (which, if overflowed, drops the persist
-  // and falls back to the API route). ~700k field samples total; dense meshes
+  // and falls back to the API route). 75k full-precision samples for cacheable
+  // meshes, 700k for dense source grids regenerated from recipes. Dense meshes
   // trade animation frames for spatial density (floor of 6). Geometry and edges
   // are always kept in full — only the animation cadence is throttled.
-  const vizFrames = Math.max(6, Math.min(60, Math.floor(700_000 / (3 * Math.max(1, numPoints)))));
+  const vizFrames = Math.max(6, Math.min(60, Math.floor((hmActive ? 700_000 : 75_000) / (3 * Math.max(1, numPoints)))));
   const fStride = Math.max(1, Math.ceil((numSteps + 1) / vizFrames));
   const keepStep = (si: number) => si % fStride === 0 || si === numSteps;
   const vizTimeSteps: number[] = [];
-
-  // ── Fourier series terms ──────────────────────────────────────────────
-  const nFourier = 20;
-  const Ms: number[] = [];
-  for (let nn = 0; nn < nFourier; nn++) {
-    Ms.push(((2 * nn + 1) * Math.PI) / 2.0);
-  }
-
-  // Closed-form fields at a point of a column with local thickness Hcol
-  // (depth zNorm = (z - zBot)/Hcol, dimensionless time T = cv t / Hcol²).
-  //   p   = p0 * Σ (2/Mn) sin(Mn zN) e^{-Mn^2 T}                   (drained base)
-  //   u_z = [ P0 Hcol (1 - zN) - α p0 Hcol Σ (2/Mn^2) cos(Mn zN) e^{-Mn^2 T} ] / K_v
-  //   σvm = (2G/K_v) |α p - P0|   (von Mises of effective stress, uniaxial strain)
-  // Flat box → every column identical (exactly the confined FEM problem).
-  // Structural preset → 1-D consolidation PER COLUMN (industry-standard
-  // compaction proxy): thin flanks drain faster than the thick crest, so the
-  // lateral variation you see is physical, not cosmetic.
-  const terzaghiPoint = (zNorm: number, T: number, Hcol: number) => {
-    let pSeries = 0.0;
-    let uSeries = 0.0;
-    for (const M of Ms) {
-      const expTerm = Math.exp(-(M * M) * T);
-      pSeries += (2.0 / M) * Math.sin(M * zNorm) * expTerm;
-      uSeries += (2.0 / (M * M)) * Math.cos(M * zNorm) * expTerm;
-    }
-    const p = Math.max(0, p0 * pSeries);
-    const uz = (P0 * Hcol * (1.0 - zNorm) - alpha * p0 * Hcol * uSeries) / K_v;
-    const vmv = ((2.0 * G) / K_v) * Math.abs(alpha * p - P0);
-    return { p, uz, vmv };
-  };
 
   const displacementSteps: number[][] = [];
   const pressureSteps: number[][] = [];
@@ -385,29 +391,23 @@ export async function computeTerzaghiAnalytical(
   // structural presets), spanning that column's local base→top. With an
   // active mask, snap to the active-cell centroid so the probe never sits
   // in a carved-out (inactive) part of the field.
-  let centreCol = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
+  // Choose the monitoring point from source cells, independently of display FE.
+  let probeX = 0.5, probeY = 0.5;
   if (hmActive) {
-    let sx = 0, sy = 0, na = 0;
-    for (let iy = 0; iy < ny; iy++)
-      for (let ix = 0; ix < nx; ix++)
-        if (cellActive(ix, iy)) { sx += ix + 0.5; sy += iy + 0.5; na++; }
-    if (na > 0) {
-      const pcx = sx / na;
-      const pcy = sy / na;
-      let best = Infinity, bx = Math.floor(pcx), by = Math.floor(pcy);
-      for (let iy = 0; iy < ny; iy++)
-        for (let ix = 0; ix < nx; ix++)
-          if (cellActive(ix, iy)) {
-            const d = (ix + 0.5 - pcx) ** 2 + (iy + 0.5 - pcy) ** 2;
-            if (d < best) { best = d; bx = ix; by = iy; }
-          }
-      centreCol = by * (nx + 1) + bx;
-    }
+    const rows = hmActive.length, cols = hmActive[0].length;
+    const active: [number, number][] = [];
+    for (let y=0;y<rows;y++) for(let x=0;x<cols;x++)
+      if(hmActive[y][x]) active.push([(x+0.5)/cols,(y+0.5)/rows]);
+    if (!active.length) throw new Error("Reservoir has no active cells");
+    const meanX=active.reduce((sum,p)=>sum+p[0],0)/active.length;
+    const meanY=active.reduce((sum,p)=>sum+p[1],0)/active.length;
+    [probeX,probeY]=active.reduce((best,p)=>
+      (p[0]-meanX)**2+(p[1]-meanY)**2 < (best[0]-meanX)**2+(best[1]-meanY)**2 ? p : best);
   }
-  const probeXm = ((centreCol % (nx + 1)) / nx) * Lx;
-  const probeYm = (Math.floor(centreCol / (nx + 1)) / ny) * Ly;
-  const probeH = colH[centreCol];
-  const probeZBot = colZBot[centreCol];
+  const probeXm = probeX * Lx, probeYm = probeY * Ly;
+  const probeColumn = sampleReservoirColumn(structure, H, probeX, probeY);
+  const probeH = probeColumn.thickness;
+  const probeZBot = probeColumn.top - probeH - minBot;
   const nProbe = 50;
   const zProbe: number[] = [];
   for (let i = 0; i < nProbe; i++) {
@@ -415,9 +415,11 @@ export async function computeTerzaghiAnalytical(
   }
   const probeTimesteps: SolverResults["probes"]["probe_lines"][number]["timesteps"] = [];
 
+  let stopped = false;
   for (let si = 0; si <= numSteps; si++) {
     // Cooperative cancellation
     if (shouldStop?.()) {
+      stopped = true;
       break;
     }
 
@@ -436,13 +438,10 @@ export async function computeTerzaghiAnalytical(
       for (let pi = 0; pi < numPoints; pi++) {
         const Hl = nodeH[pi];
         const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - nodeBottom[pi]) / Hl : 0.0;
-        const Tl = Hl > 0 ? (cv * t) / (Hl * Hl) : 0.0;
-        const r = terzaghiPoint(zNorm, Tl, Hl);
-        // Reduced precision keeps the persisted payload small at high node
-        // counts (disp ~µm, pressure/stress ~0.1 Pa — well below the noise).
-        disp.push(parseFloat(r.uz.toFixed(6)));
-        pres.push(parseFloat(r.p.toFixed(1)));
-        vm.push(parseFloat(r.vmv.toFixed(1)));
+        const r = confinedPoint(constants, P0, Hl, zNorm, t);
+        disp.push(r.uz);
+        pres.push(r.p);
+        vm.push(r.vm);
       }
 
       displacementSteps.push(disp);
@@ -456,13 +455,12 @@ export async function computeTerzaghiAnalytical(
       const probeDisp: number[] = [];
       const probePres: number[] = [];
       const probeVm: number[] = [];
-      const probeT = probeH > 0 ? (cv * t) / (probeH * probeH) : 0.0;
       for (const z of zProbe) {
         const zN = probeH > 0 ? (z - probeZBot) / probeH : 0.0;
-        const r = terzaghiPoint(zN, probeT, probeH);
-        probeDisp.push(parseFloat(r.uz.toFixed(10)));
-        probePres.push(parseFloat(r.p.toFixed(4)));
-        probeVm.push(parseFloat(r.vmv.toFixed(4)));
+        const r = confinedPoint(constants, P0, probeH, zN, t);
+        probeDisp.push(r.uz);
+        probePres.push(r.p);
+        probeVm.push(r.vm);
       }
 
       probeTimesteps.push({
@@ -500,7 +498,7 @@ export async function computeTerzaghiAnalytical(
     simulation_id: simId,
     solver_type: ANALYTICAL_SOLVER_TYPE,
     element_type: elementType,
-    status: "completed",
+    status: stopped ? "stopped" : "completed",
     elapsed_seconds: elapsed,
     mesh: {
       vertices,
@@ -517,8 +515,9 @@ export async function computeTerzaghiAnalytical(
       probe_lines: [
         {
           id: "center",
-          label: `Centro (x=${probeXm.toFixed(2)}, y=${probeYm.toFixed(2)})`,
+          label: `Probe (x=${probeXm.toFixed(2)}, y=${probeYm.toFixed(2)})`,
           positions: zProbe,
+          x: probeXm, y: probeYm,
           timesteps: probeTimesteps,
         },
       ],
@@ -530,6 +529,8 @@ export async function computeTerzaghiAnalytical(
       alpha,
       phi,
       mu_f,
+      K_f: constants.Kf,
+      K_s: constants.Ks,
       P0,
       cv,
       H,

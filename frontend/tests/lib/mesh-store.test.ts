@@ -244,7 +244,7 @@ describe("recipeFromSimulation", () => {
         },
       }),
     );
-    expect(recipe!.structure).toBeUndefined();
+    expect(recipe).toBeNull();
   });
 });
 

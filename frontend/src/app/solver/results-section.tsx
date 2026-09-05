@@ -72,7 +72,7 @@ const SpaceTimePlate = dynamic(loadPlate, {
 function computedChannels(results: SolverResults) {
   const p = results.parameters;
   return [
-    { label: "cv", value: (p.cv ?? 0).toExponential(3), unit: "m²/s" },
+    { label: "cv", value: p.cv === undefined ? "—" : p.cv.toExponential(3), unit: "m²/s" },
     { label: "H", value: (p.H ?? 0).toFixed(2), unit: "m" },
     { label: "dt", value: (p.num_steps ? p.total_time / p.num_steps : 0).toFixed(4), unit: "s" },
     { label: "E", value: ((p.E ?? 0) / 1e9).toFixed(2), unit: "GPa" },

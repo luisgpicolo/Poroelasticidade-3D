@@ -1,3 +1,4 @@
+import { confinedConstants } from "./confined-consolidation";
 /**
  * Real, deterministic poroelastic analytics — computed in-browser from the SAME
  * confined Terzaghi physics as terzaghi-solver.ts. No backend, no Math.random,
@@ -8,7 +9,7 @@
  *                          pressure, 90% consolidation time) for one parameter set;
  *  - sobolTerzaghi():      real first-/total-order Sobol indices via a seeded
  *                          Saltelli design over those scalar outputs;
- *  - sampleDesign():       a seeded low-discrepancy-ish sample of the parameter
+ *  - sampleDesign():       a seeded independent uniform sample of the parameter
  *                          space for deterministic optimization.
  *
  * The 5 input parameters and their physical ranges mirror params.yaml
@@ -59,19 +60,9 @@ const K_S = 36e9; // grain bulk modulus (Pa)
  *   consolidation_time= time to 90% dissipation          0.848·H² / cv
  */
 export function analyticalScalars(p: Record<ParamName, number>): Record<OutputName, number> {
-  const E = p.young_modulus;
-  const nu = p.poisson_ratio;
-  const k = p.permeability;
-  const alpha = p.biot_coefficient;
-  const phi = p.porosity;
-
-  const G = E / (2 * (1 + nu));
-  const lambda = (E * nu) / ((1 + nu) * (1 - 2 * nu));
-  const K_v = lambda + 2 * G; // constrained (oedometric) modulus
-  const M = 1 / (phi / K_F + (alpha - phi) / K_S); // Biot modulus
-  const storage = (alpha * alpha) / K_v + 1 / M;
-  const cv = k / (MU_F * storage);
-  const gamma = (alpha * M) / (K_v + alpha * alpha * M);
+  const { Kv: K_v, cv, gamma } = confinedConstants({
+    ...p, fluid_viscosity: MU_F, fluid_bulk_modulus: K_F, grain_bulk_modulus: K_S,
+  });
 
   return {
     max_displacement: (P0 * H) / K_v,
@@ -114,7 +105,7 @@ export interface SobolResult {
   /** Per-output first-order (S1) and total-order (ST) indices per parameter. */
   perOutput: Record<OutputName, { S1: Record<ParamName, number>; ST: Record<ParamName, number> }>;
   /** Indices averaged across the 3 outputs, with a CI half-width (conf). */
-  avg: Record<ParamName, { S1: number; ST: number; conf: number }>;
+  avg: Record<ParamName, { S1: number; ST: number; conf: number; ST_conf: number }>;
   /** Total model evaluations N·(d+2). */
   nEvals: number;
   /** Sample (paramValue→outputValue) pairs for scatter plots, from the A matrix. */
@@ -126,6 +117,7 @@ export interface SobolResult {
  * scalar outputs w.r.t. the 5 parameters, using a seeded sample design.
  */
 export function sobolTerzaghi(N = 256, seed = 0x9e3779b9): SobolResult {
+  if (!Number.isInteger(N) || N < 16 || N > 8192) throw new Error("Sobol base sample must be 16–8192");
   const d = PARAM_NAMES.length;
   const rng = mulberry32(seed);
   const A: number[][] = [];
@@ -144,40 +136,40 @@ export function sobolTerzaghi(N = 256, seed = 0x9e3779b9): SobolResult {
   const YA = A.map(evalRow);
   const YB = B.map(evalRow);
 
-  const perOutput = {} as SobolResult["perOutput"];
-  for (const out of OUTPUT_NAMES) {
-    const yA = YA.map((y) => y[out]);
-    const yB = YB.map((y) => y[out]);
-    const mean = yA.reduce((s, v) => s + v, 0) / N;
-    let varY = yA.reduce((s, v) => s + (v - mean) ** 2, 0) / N;
-    if (!isFinite(varY) || varY <= 0) varY = 1e-30;
-    const S1 = {} as Record<ParamName, number>;
-    const ST = {} as Record<ParamName, number>;
-    PARAM_NAMES.forEach((nm, i) => {
-      let s1num = 0;
-      let stnum = 0;
-      for (let r = 0; r < N; r++) {
-        const row = A[r].slice();
-        row[i] = B[r][i];
-        const yABi = evalRow(row)[out];
-        s1num += yB[r] * (yABi - yA[r]); // Saltelli 2010
-        stnum += (yA[r] - yABi) ** 2; // Jansen
-      }
-      S1[nm] = Math.max(0, Math.min(1, s1num / N / varY));
-      ST[nm] = Math.max(0, Math.min(1, (0.5 * stnum) / N / varY));
-    });
-    perOutput[out] = { S1, ST };
-  }
-
-  const avg = {} as SobolResult["avg"];
-  for (const nm of PARAM_NAMES) {
-    const s1s = OUTPUT_NAMES.map((o) => perOutput[o].S1[nm]);
-    const sts = OUTPUT_NAMES.map((o) => perOutput[o].ST[nm]);
-    const s1 = s1s.reduce((a, b) => a + b, 0) / s1s.length;
-    const st = sts.reduce((a, b) => a + b, 0) / sts.length;
-    const s1var = s1s.reduce((a, b) => a + (b - s1) ** 2, 0) / s1s.length;
-    avg[nm] = { S1: s1, ST: st, conf: Math.sqrt(s1var) };
-  }
+  const YAB = PARAM_NAMES.map((_, j) => A.map((row,r) => {
+    const hybrid = row.slice(); hybrid[j]=B[r][j]; return evalRow(hybrid);
+  }));
+  const estimate = (rows: number[]) => {
+    const perOutput = {} as SobolResult["perOutput"];
+    for (const out of OUTPUT_NAMES) {
+      const mean=rows.reduce((sum,r)=>sum+YA[r][out]+YB[r][out],0)/(2*rows.length);
+      const variance=rows.reduce((sum,r)=>sum+(YA[r][out]-mean)**2+(YB[r][out]-mean)**2,0)/(2*rows.length);
+      if (!(variance>0)) throw new Error("Sobol indices require nonzero output variance");
+      const S1={} as Record<ParamName,number>, ST={} as Record<ParamName,number>;
+      PARAM_NAMES.forEach((nm,j)=>{
+        S1[nm]=rows.reduce((sum,r)=>sum+(YB[r][out]-mean)*(YAB[j][r][out]-YA[r][out]),0)/rows.length/variance;
+        ST[nm]=rows.reduce((sum,r)=>sum+(YA[r][out]-YAB[j][r][out])**2,0)/(2*rows.length*variance);
+      });
+      perOutput[out]={S1,ST};
+    }
+    return perOutput;
+  };
+  const perOutput = estimate(Array.from({length:N},(_,r)=>r));
+  const average = (e: SobolResult["perOutput"], nm: ParamName, key: "S1"|"ST") =>
+    OUTPUT_NAMES.reduce((sum,out)=>sum+e[out][key][nm],0)/OUTPUT_NAMES.length;
+  // Paired row bootstrap preserves A/B/hybrid and cross-output dependence.
+  // Report normal 95% half-widths of the output-averaged estimator.
+  const bootstrap=Array.from({length:128},()=>estimate(Array.from({length:N},()=>Math.floor(rng()*N))));
+  const halfWidth=(values:number[])=>{
+    const mean=values.reduce((s,v)=>s+v,0)/values.length;
+    return 1.96*Math.sqrt(values.reduce((s,v)=>s+(v-mean)**2,0)/(values.length-1));
+  };
+  const avg={} as SobolResult["avg"];
+  for(const nm of PARAM_NAMES) avg[nm]={
+    S1:average(perOutput,nm,"S1"), ST:average(perOutput,nm,"ST"),
+    conf:halfWidth(bootstrap.map(e=>average(e,nm,"S1"))),
+    ST_conf:halfWidth(bootstrap.map(e=>average(e,nm,"ST"))),
+  };
 
   const scatter = {} as SobolResult["scatter"];
   const nScatter = Math.min(80, N);

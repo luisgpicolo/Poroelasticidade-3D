@@ -269,7 +269,7 @@ class BiotSolver:
     def _neumann_form(self, v, ds):
         """Return the Neumann (traction) contribution to the RHS, or ``None``.
 
-        Default behaviour: applied traction ``t = -P0 * e_z`` on the bottom
+        Default behaviour: applied traction ``t = +P0 * e_z`` on the bottom
         face (tag 1 in :meth:`_build_facet_tags`).  The outward normal on
         the bottom face points in ``-z``, so this is the load pointing
         *into* the domain.  Subclasses override this to apply their own
@@ -280,7 +280,7 @@ class BiotSolver:
         )
         # Store the constant for possible later update
         self._P0_const = P0
-        traction = ufl.as_vector([0.0, 0.0, -P0])
+        traction = ufl.as_vector([0.0, 0.0, P0])
         return ufl.inner(traction, v) * ds(1)
 
     def set_initial_conditions(self) -> None:
@@ -364,7 +364,7 @@ class BiotSolver:
             + alpha * ufl.div(u_n) * q / dt * dx
         )
 
-        # Traction (Neumann) term — default: -P0*e_z on the bottom face.
+        # Traction (Neumann) term — default: +P0*e_z on the bottom face.
         neumann = self._neumann_form(v, ds)
         if neumann is not None:
             L = L + neumann
@@ -441,7 +441,20 @@ class BiotSolver:
             # reassemble every step unless dt changes.
 
             solver.solve(b, self.wh.x.petsc_vec)
+            reason = int(solver.getConvergedReason())
+            if reason <= 0:
+                solver.destroy()
+                A.destroy()
+                b.destroy()
+                raise RuntimeError(f"PETSc failed at step {step}: convergence reason {reason}")
             self.wh.x.scatter_forward()
+            if not np.isfinite(self.wh.x.array).all():
+                raise RuntimeError(f"Non-finite FEM solution at step {step}")
+            residual = b.duplicate()
+            A.mult(self.wh.x.petsc_vec, residual)
+            residual.axpy(-1.0, b)
+            relative_residual = residual.norm() / max(b.norm(), 1e-300)
+            residual.destroy()
 
             wall_time = _time.perf_counter() - wall0
 
@@ -454,7 +467,8 @@ class BiotSolver:
                 "time": t,
                 "wall_time": wall_time,
                 "ksp_iterations": solver.getIterationNumber(),
-                "converged_reason": int(solver.getConvergedReason()),
+                "converged_reason": reason,
+                "relative_residual": float(relative_residual),
             }
 
             self.results.append(

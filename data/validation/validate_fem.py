@@ -204,23 +204,7 @@ def run_terzaghi_validation():
     # Analytical solution at final time
     p_analytical = terzaghi_analytical(z_fem, T, H, cv, p_init, n_terms=500)
 
-    # Sign convention check: the solver may produce negative pressures
-    # (compression-positive vs tension-positive convention).
-    # Detect and correct if FEM and analytical have opposite signs.
-    mask_interior = (z_fem > 0.1) & (z_fem < 0.9) & (~np.isnan(p_fem_raw))
-    if np.sum(mask_interior) > 0:
-        sign_fem = np.sign(np.mean(p_fem_raw[mask_interior]))
-        sign_ana = np.sign(np.mean(p_analytical[mask_interior]))
-        if sign_fem * sign_ana < 0:
-            print(f"\n  NOTE: Sign convention mismatch detected.")
-            print(f"        FEM mean interior pressure:        {np.mean(p_fem_raw[mask_interior]):.4e}")
-            print(f"        Analytical mean interior pressure:  {np.mean(p_analytical[mask_interior]):.4e}")
-            print(f"        Negating FEM pressure for comparison.")
-            p_fem = -p_fem_raw
-        else:
-            p_fem = p_fem_raw
-    else:
-        p_fem = p_fem_raw
+    p_fem = p_fem_raw  # Preserve the computed sign in the error metric.
 
     # Compute L2 relative error (excluding z=0 where p=0 is BC)
     mask = z_fem > 1e-10  # exclude drained boundary

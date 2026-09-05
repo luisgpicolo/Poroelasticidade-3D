@@ -11,6 +11,7 @@ export async function GET(_request: Request, context: {params:Promise<{id:string
   const simulation=store.get(id);
   if(!simulation) return NextResponse.json({reason:"not_found_on_this_instance",error:"Simulation not found"},{status:404});
   if(simulation.solver_settings?.solver_type?.startsWith("fenicsx")) return NextResponse.json({error:"FEM probe results unavailable"},{status:404});
+  if(simulation.status !== "completed") return NextResponse.json({error:"Simulation has no completed result"},{status:409});
   try {
     const result=await analyticalSimulation(simulation);
     return NextResponse.json(result.probes);

@@ -208,7 +208,7 @@ class SimulationService:
                 await self._sim_repo.save(simulation)
 
                 logger.debug(
-                    "Step %d/%d completed (t=%.4f s, residual=%.2e)",
+                    "Step %d/%d completed (t=%.4f s, residual=%s)",
                     step.index + 1,
                     total_steps,
                     step.time,

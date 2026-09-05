@@ -157,22 +157,6 @@ def settlement_analytical(t, mat, H, P0, cv, n_terms=200):
 # ======================================================================
 
 
-def apply_sign_convention(z, p_fem_raw, p_analytical, H):
-    """Negate the FEM pressure if it has the opposite sign convention.
-
-    The solver produces negative pore pressures for the -P0*e_z traction
-    at z=0 (see the sign-convention note in validate_fem.py); the
-    analytical solution uses the positive-pressure convention.
-    """
-    mask_interior = (z > 0.1 * H) & (z < 0.9 * H) & (~np.isnan(p_fem_raw))
-    if np.sum(mask_interior) > 0:
-        sign_fem = np.sign(np.mean(p_fem_raw[mask_interior]))
-        sign_ana = np.sign(np.mean(p_analytical[mask_interior]))
-        if sign_fem * sign_ana < 0:
-            return -p_fem_raw
-    return p_fem_raw
-
-
 def relative_l2_error(z, p_fem, p_analytical):
     """Relative L2 error via trapezoidal rule along the vertical line.
 
@@ -401,7 +385,7 @@ def run_case(
             solver, x=0.5, y=0.5, n_points=n_probe
         )
         p_ana = terzaghi_analytical(z_vals, T, H, cv, p_init, n_terms=500)
-        p_fem = apply_sign_convention(z_vals, p_raw, p_ana, H)
+        p_fem = p_raw  # Keep the computed sign; a sign error must fail validation.
         err = relative_l2_error(z_vals, p_fem, p_ana)
         l2_by_time[f"Tv={tv:g}"] = err
         profile_records.append(

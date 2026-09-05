@@ -30,9 +30,9 @@ interface ParameterIndex {
   name: string;
   label: string;
   S1: number;
-  S1_conf: number;
+  S1_conf: number | null;
   ST: number;
-  ST_conf: number;
+  ST_conf: number | null;
 }
 
 interface OutputInfluence {
@@ -242,7 +242,7 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
           const s1End = scale(p.S1);
           const stEnd = scale(p.ST);
           const isHover = hovered === p.name;
-          const confPx = Number.isFinite(p.S1_conf) ? p.S1_conf * trackW : 0;
+          const confPx = typeof p.S1_conf === "number" && Number.isFinite(p.S1_conf) ? p.S1_conf * trackW : 0;
           return (
             <g
               key={p.name}
@@ -349,7 +349,7 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
               <div key={row.k} className="flex justify-between gap-4">
                 <span className="text-secondary">{row.k}</span>
                 <span className={cn(row.c, "tabular-nums")}>
-                  {row.prefix ?? ""}{Number.isFinite(row.v) ? row.v.toFixed(4) : "—"}
+                  {row.prefix ?? ""}{typeof row.v === "number" && Number.isFinite(row.v) ? row.v.toFixed(4) : "—"}
                 </span>
               </div>
             ))}

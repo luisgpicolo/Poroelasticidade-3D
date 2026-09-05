@@ -66,8 +66,8 @@ describe("rotas de malha/sondas — nunca fabricam resultado", () => {
     for (const element of ["tet4", "tet10", "hex8", "hex27"]) {
       const id=`legacy-${element}`;
       (store as Map<string, unknown>).set(id, {
-        id, geometry_parameters:{length:1,width:1,height:1},
-        material_properties:{}, solver_settings:{time_steps:2,total_time:1},
+        id, status:"completed", geometry_type:"cube", geometry_parameters:{length:1,width:1,height:1},
+        material_properties:{}, solver_settings:{time_steps:2,total_time:1,solver_type:"analytical_terzaghi",element_type:element},
       });
       const mesh=await (await getMesh(req,ctx(id))).json();
       const probes=await (await getProbes(req,ctx(id))).json();

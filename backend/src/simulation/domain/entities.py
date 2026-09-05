@@ -303,7 +303,7 @@ class Simulation(BaseModel):
         self._record_event(event)
 
     def record_solver_step(
-        self, step: int, time: float, residual_norm: float
+        self, step: int, time: float, residual_norm: float | None
     ) -> None:
         """Record completion of an individual solver step.
 

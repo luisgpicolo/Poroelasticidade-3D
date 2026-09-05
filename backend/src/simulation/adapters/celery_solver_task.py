@@ -11,7 +11,6 @@ import logging
 import os
 import time as _time
 
-import numpy as np
 import redis
 
 from src.simulation.adapters.celery_tasks import celery_app
@@ -103,18 +102,23 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
     try:
         from solver.biot_solver import BiotSolver
+        from solver.consolidation import constants, validate_fem_payload
         from solver.material import PoroelasticMaterial
 
+        divisions = validate_fem_payload(payload)
+        K_f = mat_dict.get("fluid_bulk_modulus", 2.2e9)
+        K_s = mat_dict.get("grain_bulk_modulus", 36e9)
+        constants(E, nu, k, alpha, phi, mu_f, K_f, K_s)
+
         fenicsx_material = PoroelasticMaterial(
-            E=E, nu=nu, k=k, alpha=alpha, phi=phi, mu_f=mu_f,
+            E=E, nu=nu, k=k, alpha=alpha, phi=phi, mu_f=mu_f, K_f=K_f, K_s=K_s,
         )
 
-        n_per_side = {"tet4": 5, "tet10": 4, "hex8": 5, "hex27": 4}.get(element_type, 5)
 
         biot_params = {
             "material": fenicsx_material,
             "geometry": {"lx": Lx, "ly": Ly, "lz": Lz},
-            "mesh": {"element_type": element_type, "n_elements": [n_per_side, n_per_side, n_per_side]},
+            "mesh": {"element_type": element_type, "n_elements": divisions},
             "time": {"T": total_time, "num_steps": num_steps, "dt": dt},
             "loading": {"P0": P0},
         }
@@ -146,126 +150,17 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
         results = biot.solve(callback=on_step)
 
-        # ---- Post-process results into the frontend mesh payload ------ #
-        from dolfinx import fem
+        from solver.fem_payload import build_fem_payload
 
-        from solver.results_exporter import (
-            build_von_mises_expression,
-            extract_surface_cells,
-            geometry_node_to_dof_map,
-        )
-
-        domain = biot.domain
-        if domain is None or biot.W is None:
-            raise RuntimeError(
-                "BiotSolver mesh/function space not initialised after run"
-            )
-        W_mixed = biot.W
-        coords = domain.geometry.x
-        n_pts = coords.shape[0]
-        vertices = coords.flatten().tolist()
-
-        # Real mesh connectivity: exterior surface facets in the flat
-        # VTK-style format [n, i0, i1, ..., n, j0, ...] the viewer expects.
-        cells = extract_surface_cells(domain)
-
-        time_steps_arr = [round(i * dt, 8) for i in range(num_steps + 1)]
-
-        # -- Reusable FEM objects (built once, updated per step) -------- #
-        # P2 displacement holder matching the per-step arrays in `results`
-        V_sub, _ = W_mixed.sub(0).collapse()
-        u_p2 = fem.Function(V_sub)
-
-        # P1 vector space to bring displacement down to mesh vertices
-        V1 = fem.functionspace(domain, ("Lagrange", 1, (3,)))
-        u_p1 = fem.Function(V1)
-        u_bs = V1.dofmap.index_map_bs
-        node_to_udof = geometry_node_to_dof_map(domain, V1)
-
-        # Map for the collapsed P1 pressure space (aligns dofs to vertices)
-        Q_sub, _ = W_mixed.sub(1).collapse()
-        node_to_pdof = geometry_node_to_dof_map(domain, Q_sub)
-
-        # Real Von Mises stress: DG0 projection (as in results_exporter),
-        # compiled once and re-interpolated per step.
-        W_dg = fem.functionspace(domain, ("DG", 0))
-        vm_expr = build_von_mises_expression(u_p2, biot.mat, W_dg)
-        vm_func = fem.Function(W_dg)
-
-        tdim = domain.topology.dim
-        num_cells = domain.topology.index_map(tdim).size_local
-        cell_nodes = np.asarray(domain.geometry.dofmap)[:num_cells]
-        vm_cell_dofs = np.array(
-            [W_dg.dofmap.cell_dofs(c)[0] for c in range(num_cells)],
-            dtype=np.int64,
-        )
-        nodes_per_cell = cell_nodes.shape[1]
-        node_cell_count = np.zeros(n_pts)
-        np.add.at(node_cell_count, cell_nodes.ravel(), 1.0)
-        node_cell_count = np.maximum(node_cell_count, 1.0)
-
-        # Process results per step (round to reduce JSON size — all steps kept)
-        def _compact(arr, decimals=6):
-            """Round array values to N decimals for compact JSON."""
-            a = np.asarray(arr, dtype=np.float64)
-            return np.round(a, decimals).tolist()
-
-        # Step 0 = initial (unloaded) state, so field arrays line up with
-        # time_steps_arr (num_steps + 1 entries), like the analytical
-        # fallback payload in src/api/routers/solver.py.
-        zeros = np.zeros(n_pts)
-        displacement_steps = [_compact(zeros)]
-        pressure_steps = [_compact(zeros)]
-        von_mises_steps = [_compact(zeros)]
-
-        for res in results:
-            # (c) Displacement: interpolate P2 -> P1 vertices so the array
-            # is aligned with the mesh vertices (len == n_pts).
-            u_p2.x.array[:] = np.asarray(res["u"], dtype=np.float64)
-            u_p1.interpolate(u_p2)
-            u_verts = u_p1.x.array.reshape(-1, u_bs)[node_to_udof]
-            u_mag = np.linalg.norm(u_verts, axis=1)
-
-            # Pressure: reorder collapsed P1 dofs to vertex order
-            p_raw = np.asarray(res["p"], dtype=np.float64)
-            p_verts = p_raw[node_to_pdof] if len(p_raw) == n_pts else p_raw
-
-            # (b) Real Von Mises via DG0 projection, averaged to vertices
-            vm_func.interpolate(vm_expr)
-            vm_cells = vm_func.x.array[vm_cell_dofs]
-            vm_verts = np.zeros(n_pts)
-            np.add.at(
-                vm_verts,
-                cell_nodes.ravel(),
-                np.repeat(vm_cells, nodes_per_cell),
-            )
-            vm_verts /= node_cell_count
-
-            displacement_steps.append(_compact(u_mag))
-            pressure_steps.append(_compact(p_verts))
-            von_mises_steps.append(_compact(vm_verts))
-
+        payload_fields = build_fem_payload(biot, results, element_type)
         elapsed = round(_time.time() - t_start, 2)
-
         result_data = {
-            "simulation_id": sim_id,
-            "solver_type": "fenicsx_biot",
-            "element_type": element_type,
-            "status": "completed",
-            "elapsed_seconds": elapsed,
-            "mesh": {
-                "vertices": vertices,
-                "cells": cells,
-                "time_steps": time_steps_arr,
-                "fields": {
-                    "displacement": displacement_steps,
-                    "pressure": pressure_steps,
-                    "von_mises": von_mises_steps,
-                },
-            },
+            "simulation_id": sim_id, "solver_type": "fenicsx_biot",
+            "element_type": element_type, "status": "completed",
+            "elapsed_seconds": elapsed, **payload_fields,
             "parameters": {
-                "E": E, "nu": nu, "k": k, "alpha": alpha,
-                "phi": phi, "mu_f": mu_f, "P0": P0,
+                "E": E, "nu": nu, "k": k, "alpha": alpha, "phi": phi,
+                "mu_f": mu_f, "K_f": K_f, "K_s": K_s, "P0": P0,
                 "H": Lz, "Lx": Lx, "Ly": Ly,
                 "total_time": total_time, "num_steps": num_steps,
             },

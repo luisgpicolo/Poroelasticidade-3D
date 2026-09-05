@@ -953,7 +953,7 @@ function EnterButton() {
  */
 function Attribution({ grid }: { grid: HeroGrid }) {
   return (
-    <MicroLabel className="pointer-events-auto block max-w-[46ch] leading-normal">
+    <MicroLabel className="pointer-events-auto block max-w-[46ch] break-words leading-normal">
       {grid.credit} · {grid.license} ·{" "}
       <a
         href={grid.source_url}
@@ -1181,10 +1181,10 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   }, [reducedMotion, clearResume]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-base">
+    <div className="reservoir-hero-layout relative h-full w-full overflow-hidden bg-black" data-ready={finalizado}>
       {/* Cena */}
       <div
-        className="absolute inset-0"
+        className="reservoir-hero-scene absolute inset-0"
         /* Quem já mexeu no ponteiro decidiu que quer o produto, não o filme.
            `onPointerDownCapture` para que o salto aconteça mesmo quando o
            `OrbitControls` consome o evento no canvas. Não há manipulador de
@@ -1247,14 +1247,14 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
           /* CSS visibility keeps controls accessible in reduced motion before hydration. */
           style={{ padding: "var(--space-8)" }}
         >
-          <header className="max-w-[46ch]">
+          <header className="reservoir-hero-copy max-w-[46ch]">
             <MicroLabel>{EYEBROW}</MicroLabel>
             <HudText as="h1" className="block font-medium" style={TITLE_STYLE}>
               {field.grid.name}
             </HudText>
             <HudText as="p" tone="secondary" className="block" style={LEAD_STYLE}>
               A real reservoir grid, shaped by its active-cell mask. Color maps
-              top depth with Turbo; the surface facets respond to the cursor.
+              top structural elevation with Turbo; the surface facets respond to the cursor.
             </HudText>
             <p className="mt-4 text-[length:var(--text-sm)] leading-relaxed text-secondary">
               By Luís Gustavo Picolo
@@ -1277,7 +1277,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
             </div>
           </header>
 
-          <div className="flex flex-wrap items-end justify-between gap-8">
+          <div className="reservoir-hero-readouts flex flex-wrap items-end justify-between gap-8">
             <Attribution grid={field.grid} />
             <Readouts grid={field.grid} />
           </div>

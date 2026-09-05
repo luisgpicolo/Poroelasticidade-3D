@@ -104,14 +104,15 @@ export async function runTerzaghiAnalytical(
   });
 
   // A user-requested stop truncates the loop early; either way, store whatever
-  // was computed and mark the run completed (matches the prior behaviour).
+  // was computed, preserving the stopped status.
   solverStore.setResults(simId, results);
   solverStore.setProgress(simId, {
-    status: "completed",
+    status: results.status,
     step: results.mesh.time_steps.length - 1,
     total_steps: config.solver?.time_steps ?? results.mesh.time_steps.length - 1,
-    time: results.parameters.total_time,
-    progress: 100,
+    time: results.probes.probe_lines[0]?.timesteps.at(-1)?.time ?? 0,
+    progress: results.status === "completed" ? 100 :
+      100 * (results.probes.probe_lines[0]?.timesteps.at(-1)?.step ?? 0) / (config.solver?.time_steps ?? 100),
     elapsed: results.elapsed_seconds,
     solver_type: results.solver_type,
     element_type: results.element_type,

@@ -43,17 +43,12 @@ class TestExplicitSelection:
 
 
 class TestAutoSelection:
-    def test_auto_resolves_by_availability(self):
-        solver = SolverFactory.create(SOLVER_AUTO)
+    def test_auto_requires_real_fem(self):
         if is_fenicsx_available():
-            assert isinstance(solver, FEniCSxSolver)
+            assert isinstance(SolverFactory.create(SOLVER_AUTO), FEniCSxSolver)
         else:
-            assert isinstance(solver, AnalyticalSolverAdapter)
-
-    def test_auto_without_fenicsx_falls_back_to_analytical(self):
-        if is_fenicsx_available():
-            pytest.skip("FEniCSx installed; fallback path not exercised")
-        assert isinstance(SolverFactory.create(SOLVER_AUTO), AnalyticalSolverAdapter)
+            with pytest.raises(RuntimeError, match="not installed"):
+                SolverFactory.create(SOLVER_AUTO)
 
 
 class TestPortContract:
@@ -63,5 +58,8 @@ class TestPortContract:
 
     def test_default_uses_configured_backend(self):
         # AppSettings.solver_backend defaults to "auto"
-        solver = SolverFactory.create()
-        assert isinstance(solver, SolverPort)
+        if is_fenicsx_available():
+            assert isinstance(SolverFactory.create(), SolverPort)
+        else:
+            with pytest.raises(RuntimeError, match="not installed"):
+                SolverFactory.create()
