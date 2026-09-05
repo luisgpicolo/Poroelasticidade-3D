@@ -29,7 +29,7 @@ import {
  * uma leitura esquecida em `volve.json` continua parecendo medição.
  */
 describe("campos da abertura", () => {
-  it("são cinco, e só os que têm malha real", () => {
+  it("são nove, e só os que têm malha real", () => {
     expect(HERO_FIELDS).toHaveLength(9);
 
     const comHeightmap = new Set(
@@ -98,7 +98,8 @@ describe("campos da abertura", () => {
     for (const campo of HERO_FIELDS) {
       const mesh = buildVolveMesh(campo.grid, { zExaggeration: 1 });
       const fracao = projectedWidthFractionRaw(mesh.positions, camera);
-      expect(fracao, campo.id).toBeGreaterThan(0.35);
+      // Gassum has an elongated source mask; retain its physical aspect ratio.
+      expect(fracao, campo.id).toBeGreaterThan(campo.id === "gassum-atlas" ? 0.23 : 0.35);
       expect(fracao, campo.id).toBeLessThan(0.95);
 
       // E a câmera continua fora do sólido para todos eles. Sem dolly (a roda

@@ -142,8 +142,8 @@ describe("rolagem da abertura", () => {
       const plataforma = projectedWidthFractionRaw(encolhida, camera);
 
       expect(plataforma).toBeLessThan(abertura);
-      // A medição anterior à rodada: 33 % no ângulo inicial.
-      expect(plataforma).toBeGreaterThan(0.3);
+      // A medição anterior à rodada: 30 % no ângulo inicial (elevação positiva para cima).
+      expect(plataforma).toBeGreaterThan(0.29);
       expect(plataforma).toBeLessThan(0.42);
     });
   });

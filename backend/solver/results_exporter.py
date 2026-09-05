@@ -214,6 +214,8 @@ def export_to_json(
 
     for i in range(n_verts):
         cells = coll.links(i)
+        if len(cells) == 0:
+            raise ValueError(f"Mesh vertex {i} could not be evaluated")
         if len(cells) > 0:
             pt = pts[i].reshape(1, 3)
             u_val = u_sub.eval(pt, [cells[0]])

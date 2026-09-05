@@ -5,7 +5,7 @@ Flow:
   2. Worker runs BiotSolver, writes progress/results to Redis
   3. GET /solver/status/{id} → reads progress from Redis
   4. GET /solver/results/{id} → reads results from Redis
-  5. If Celery dispatch fails → falls back to inline analytical Terzaghi
+  5. If Celery dispatch fails → return 503 without substitute results
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from solver.consolidation import validate_fem_payload
-
 from src.shared.rbac import get_current_user, require_any_role
 from src.user_management.domain.entities import Role, User
 
@@ -127,7 +126,7 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
     """Start a solver run.
 
     Dispatches to Celery worker (FEniCSx) if available.
-    Falls back to inline analytical Terzaghi if Celery fails.
+    Dispatch failure returns 503 without substituting the requested physics.
     """
     try:
         validate_fem_payload(config.model_dump())

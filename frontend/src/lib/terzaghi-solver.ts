@@ -252,8 +252,17 @@ export async function computeTerzaghiAnalytical(
   const nCols = (nx + 1) * (ny + 1);
   const colH = new Float64Array(nCols).fill(H);
   const colZBot = new Float64Array(nCols); // zeros for the flat box
+  let minBot = 0;
   if (hasStructure) {
-    let minBot = Infinity;
+    minBot = Infinity;
+    // Keep the elevation datum independent of the selected display mesh.
+    const source = structure?.heightmap;
+    const datumNx = source ? source.top[0].length-1 : 40;
+    const datumNy = source ? source.top.length-1 : 40;
+    for(let j=0;j<=datumNy;j++) for(let i=0;i<=datumNx;i++) {
+      const column=sampleReservoirColumn(structure,H,i/datumNx,j/datumNy);
+      minBot=Math.min(minBot,column.top-column.thickness);
+    }
     const tops = new Float64Array(nCols);
     for (let iy = 0; iy <= ny; iy++) {
       for (let ix = 0; ix <= nx; ix++) {
@@ -261,7 +270,6 @@ export async function computeTerzaghiAnalytical(
         const column = sampleReservoirColumn(structure, H, ix / nx, iy / ny);
         tops[c] = column.top;
         colH[c] = column.thickness;
-        minBot = Math.min(minBot, column.top - column.thickness);
       }
     }
     for (let c = 0; c < nCols; c++) colZBot[c] = tops[c] - colH[c] - minBot;
@@ -366,10 +374,11 @@ export async function computeTerzaghiAnalytical(
   // Frame budget: the per-node field arrays are computed only at a bounded
   // number of frames so a dense real-geometry mesh does not exhaust browser
   // memory / the localStorage quota (which, if overflowed, drops the persist
-  // and falls back to the API route). ~700k field samples total; dense meshes
+  // and falls back to the API route). 75k full-precision samples for cacheable
+  // meshes, 700k for dense source grids regenerated from recipes. Dense meshes
   // trade animation frames for spatial density (floor of 6). Geometry and edges
   // are always kept in full — only the animation cadence is throttled.
-  const vizFrames = Math.max(6, Math.min(60, Math.floor(700_000 / (3 * Math.max(1, numPoints)))));
+  const vizFrames = Math.max(6, Math.min(60, Math.floor((hmActive ? 700_000 : 75_000) / (3 * Math.max(1, numPoints)))));
   const fStride = Math.max(1, Math.ceil((numSteps + 1) / vizFrames));
   const keepStep = (si: number) => si % fStride === 0 || si === numSteps;
   const vizTimeSteps: number[] = [];
@@ -382,29 +391,23 @@ export async function computeTerzaghiAnalytical(
   // structural presets), spanning that column's local base→top. With an
   // active mask, snap to the active-cell centroid so the probe never sits
   // in a carved-out (inactive) part of the field.
-  let centreCol = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
+  // Choose the monitoring point from source cells, independently of display FE.
+  let probeX = 0.5, probeY = 0.5;
   if (hmActive) {
-    let sx = 0, sy = 0, na = 0;
-    for (let iy = 0; iy < ny; iy++)
-      for (let ix = 0; ix < nx; ix++)
-        if (cellActive(ix, iy)) { sx += ix + 0.5; sy += iy + 0.5; na++; }
-    if (na > 0) {
-      const pcx = sx / na;
-      const pcy = sy / na;
-      let best = Infinity, bx = Math.floor(pcx), by = Math.floor(pcy);
-      for (let iy = 0; iy < ny; iy++)
-        for (let ix = 0; ix < nx; ix++)
-          if (cellActive(ix, iy)) {
-            const d = (ix + 0.5 - pcx) ** 2 + (iy + 0.5 - pcy) ** 2;
-            if (d < best) { best = d; bx = ix; by = iy; }
-          }
-      centreCol = by * (nx + 1) + bx;
-    }
+    const rows = hmActive.length, cols = hmActive[0].length;
+    const active: [number, number][] = [];
+    for (let y=0;y<rows;y++) for(let x=0;x<cols;x++)
+      if(hmActive[y][x]) active.push([(x+0.5)/cols,(y+0.5)/rows]);
+    if (!active.length) throw new Error("Reservoir has no active cells");
+    const meanX=active.reduce((sum,p)=>sum+p[0],0)/active.length;
+    const meanY=active.reduce((sum,p)=>sum+p[1],0)/active.length;
+    [probeX,probeY]=active.reduce((best,p)=>
+      (p[0]-meanX)**2+(p[1]-meanY)**2 < (best[0]-meanX)**2+(best[1]-meanY)**2 ? p : best);
   }
-  const probeXm = ((centreCol % (nx + 1)) / nx) * Lx;
-  const probeYm = (Math.floor(centreCol / (nx + 1)) / ny) * Ly;
-  const probeH = colH[centreCol];
-  const probeZBot = colZBot[centreCol];
+  const probeXm = probeX * Lx, probeYm = probeY * Ly;
+  const probeColumn = sampleReservoirColumn(structure, H, probeX, probeY);
+  const probeH = probeColumn.thickness;
+  const probeZBot = probeColumn.top - probeH - minBot;
   const nProbe = 50;
   const zProbe: number[] = [];
   for (let i = 0; i < nProbe; i++) {
@@ -436,8 +439,6 @@ export async function computeTerzaghiAnalytical(
         const Hl = nodeH[pi];
         const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - nodeBottom[pi]) / Hl : 0.0;
         const r = confinedPoint(constants, P0, Hl, zNorm, t);
-        // Reduced precision keeps the persisted payload small at high node
-        // counts (disp ~µm, pressure/stress ~0.1 Pa — well below the noise).
         disp.push(r.uz);
         pres.push(r.p);
         vm.push(r.vm);
@@ -516,6 +517,7 @@ export async function computeTerzaghiAnalytical(
           id: "center",
           label: `Probe (x=${probeXm.toFixed(2)}, y=${probeYm.toFixed(2)})`,
           positions: zProbe,
+          x: probeXm, y: probeYm,
           timesteps: probeTimesteps,
         },
       ],

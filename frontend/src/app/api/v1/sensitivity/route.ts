@@ -34,7 +34,7 @@ function realSobolResults() {
     S1: parseFloat(sob.avg[nm].S1.toFixed(4)),
     S1_conf: parseFloat(sob.avg[nm].conf.toFixed(4)),
     ST: parseFloat(sob.avg[nm].ST.toFixed(4)),
-    ST_conf: parseFloat(sob.avg[nm].conf.toFixed(4)),
+    ST_conf: sob.avg[nm].ST_conf,
   }));
   const output_influence = OUTPUT_NAMES.map((output) => ({
     output,
@@ -50,7 +50,7 @@ function realSobolResults() {
     parameters,
     output_influence,
     num_simulations: sob.nEvals,
-    sampling_method: "Saltelli (Sobol) — analytical Terzaghi solver",
+    sampling_method: "Saltelli/Jansen estimators · seeded uniform sampling · 128 paired bootstrap replicates (95% normal intervals)",
     most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null,
     scatter_data: sob.scatter,
   };
@@ -66,18 +66,16 @@ export async function GET() {
       const paramNames: string[] = backendData.parameters;
       const outputNames = Object.keys(backendData.outputs);
       const parameters = paramNames.map((name: string, idx: number) => {
-        let s1Sum = 0, stSum = 0, s1ConfSum = 0, stConfSum = 0, count = 0;
+        let s1Sum = 0, stSum = 0, count = 0;
         for (const oName of outputNames) {
           const o = backendData.outputs[oName];
           s1Sum += o.S1?.[idx] ?? 0;
           stSum += o.ST?.[idx] ?? 0;
-          s1ConfSum += o.S1_conf?.[idx] ?? 0;
-          stConfSum += o.ST_conf?.[idx] ?? 0;
           count++;
         }
         return {
           name, S1: s1Sum / count, ST: stSum / count,
-          S1_conf: s1ConfSum / count, ST_conf: stConfSum / count,
+          S1_conf: null, ST_conf: null, // Cross-output covariance is unavailable.
         };
       });
       const output_influence = outputNames.map((output: string) => {
@@ -129,8 +127,5 @@ export async function POST(_request: NextRequest) {
     body: "{}",
   });
   if (data) return NextResponse.json(data);
-  return NextResponse.json({
-    status: "completed",
-    message: "Sobol sensitivity analysis (analytical solver) completed.",
-  });
+  return NextResponse.json({ ...realSobolResults(), status: "completed" });
 }

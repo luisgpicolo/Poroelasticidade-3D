@@ -2,8 +2,7 @@
 
 Solves the 1-D Terzaghi consolidation problem in closed form (Fourier
 series solution of Biot's equations reduced to one dimension). It is the
-fallback strategy when the FEniCSx/DOLFINx stack is not installed, and can
-also be selected explicitly through the SolverFactory.
+analytical strategy selected explicitly through the SolverFactory.
 
 The adapter produces the same TimeStep stream as the FEM pipeline expects,
 so the service/Celery layers work unchanged. Pore-pressure profiles are
@@ -16,6 +15,7 @@ import logging
 import math
 from collections.abc import AsyncIterator
 
+from solver.consolidation import normalized
 from src.simulation.domain.entities import (
     BCField,
     BCType,
@@ -31,33 +31,25 @@ logger = logging.getLogger(__name__)
 # does not carry fluid viscosity, so the adapter assumes water.
 WATER_VISCOSITY = 1.0e-3
 
-# Number of Fourier terms retained in the Terzaghi series.
-SERIES_TERMS = 50
-
 
 def extract_loading_pressure(config: SimulationConfig) -> float:
-    """Derive the applied compressive load P0 from boundary conditions.
-
-    Scans the BCs for a Neumann pressure condition on the "bottom" region.
-    Falls back to a default of 1000 Pa if not found.
-    """
+    """Read mechanical traction, never reinterpret a hydraulic flux as load."""
+    loads = [
+        bc
+        for bc in config.boundary_conditions
+        if bc.bc_type == BCType.NEUMANN and bc.field == BCField.DISPLACEMENT
+    ]
+    if len(loads) != 1 or loads[0].region.lower() not in ("bottom", "base", "z0"):
+        raise ValueError("Confined consolidation requires one mechanical traction at the bottom")
     for bc in config.boundary_conditions:
-        if (
-            bc.bc_type == BCType.NEUMANN
-            and bc.field == BCField.PRESSURE
-            and bc.region.lower() in ("bottom", "base", "z0")
-        ):
-            return abs(bc.value)
-
-    # Also accept a generic Neumann traction BC
-    for bc in config.boundary_conditions:
-        if bc.bc_type == BCType.NEUMANN:
-            return abs(bc.value)
-
-    logger.info(
-        "No Neumann BC found in config; defaulting P0 = 1000.0 Pa"
-    )
-    return 1000.0
+        if bc.field == BCField.PRESSURE:
+            if bc.bc_type == BCType.DIRICHLET and (bc.region.lower() not in ("bottom", "base", "z0") or bc.value != 0):
+                raise ValueError("Only a zero-pressure drained base is supported")
+            if bc.bc_type == BCType.NEUMANN and bc.value != 0:
+                raise ValueError("Hydraulic flux loading is not implemented")
+    if any(w.flow_rate != 0 for w in config.geometry.wells):
+        raise ValueError("Well sources are not implemented")
+    return abs(loads[0].value)
 
 
 def consolidation_coefficient(material: Material) -> float:
@@ -72,8 +64,8 @@ def consolidation_coefficient(material: Material) -> float:
     mu = E / (2.0 * (1.0 + nu))
     M = material.biot_modulus
     alpha = material.biot_coefficient
-    m_v = 1.0 / M + alpha ** 2 / (lam + 2.0 * mu)
-    return material.k_perm / (WATER_VISCOSITY * m_v) if m_v > 0 else 1.0
+    m_v = 1.0 / M + alpha**2 / (lam + 2.0 * mu)
+    return material.k_perm / (WATER_VISCOSITY * m_v)
 
 
 class AnalyticalSolverAdapter(SolverPort):
@@ -100,39 +92,21 @@ class AnalyticalSolverAdapter(SolverPort):
         Yields:
             TimeStep for each completed step.
         """
-        mat = config.material
-        geo = config.geometry
-
-        c_v = consolidation_coefficient(mat)
-
-        H = geo.height
-        num_steps = max(1, int(round(config.t_end / config.dt)))
-        dt = config.t_end / num_steps
-
-        logger.info(
-            "Analytical Terzaghi solve: c_v=%.4e, H=%.3f, %d steps",
-            c_v, H, num_steps,
-        )
-
-        t = 0.0
-        for step_idx in range(num_steps):
-            t += dt
-
-            # Degree of consolidation U(t) ~ 1 - sum 8/((2n+1)^2 pi^2) exp(...)
-            T_v = c_v * t / (H ** 2) if H > 0 else 1.0
-            U = 0.0
-            for n in range(SERIES_TERMS):
-                factor = (2 * n + 1) ** 2 * math.pi ** 2
-                U += (8.0 / factor) * math.exp(-factor * T_v / 4.0)
-            U = 1.0 - U
-
+        extract_loading_pressure(config)
+        if any(w.flow_rate != 0 for w in config.geometry.wells):
+            raise ValueError("Well sources are not implemented by the analytical column model")
+        # This adapter streams metadata only; it has no assembled linear system.
+        # No equation residual or iteration count can be inferred from consolidation.
+        steps = math.ceil(config.t_end / config.dt)
+        for i in range(steps):
+            end = min((i + 1) * config.dt, config.t_end)
             yield TimeStep(
-                index=step_idx,
-                time=t,
-                dt=dt,
+                index=i,
+                time=end,
+                dt=end - i * config.dt,
                 converged=True,
-                iterations=1,
-                residual=abs(1.0 - U),  # approximate residual
+                iterations=0,
+                residual=None,
             )
 
     # ----- SolverPort.validate_mesh ----------------------------------------
@@ -196,17 +170,17 @@ class AnalyticalSolverAdapter(SolverPort):
         """
         mat = config.material
         H = config.geometry.height
-        p0 = extract_loading_pressure(config)
+        load = extract_loading_pressure(config)
+        Kv = mat.E * (1 - mat.nu) / ((1 + mat.nu) * (1 - 2 * mat.nu))
+        gamma = mat.biot_coefficient / (Kv / mat.biot_modulus + mat.biot_coefficient**2)
+        p0 = gamma * load
         c_v = consolidation_coefficient(mat)
-        T_v = c_v * time / (H ** 2) if H > 0 else 1.0
+        T_v = c_v * time / (H**2) if H > 0 else 1.0
 
         profile: list[dict[str, float]] = []
         for i in range(num_points):
             z = H * i / (num_points - 1) if num_points > 1 else 0.0
-            p = 0.0
-            for m in range(SERIES_TERMS):
-                M_m = math.pi * (2 * m + 1) / 2.0
-                p += (2.0 * p0 / M_m) * math.sin(M_m * z / H) * math.exp(-M_m ** 2 * T_v)
+            p = p0 * normalized(z / H, T_v)[0]
             profile.append({"z": z, "pressure": p})
 
         return profile

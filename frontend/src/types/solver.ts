@@ -64,6 +64,8 @@ export interface SolverResults {
       id: string;
       label: string;
       positions: number[];
+      x?: number;
+      y?: number;
       timesteps: Array<{
         time: number;
         step: number;

@@ -102,6 +102,7 @@ export async function GET(_request: Request, context: RouteContext) {
     );
   }
   if(simulation.solver_settings.solver_type?.startsWith("fenicsx")) return NextResponse.json({error:"FEM mesh results unavailable"},{status:404});
+  if(simulation.status !== "completed") return NextResponse.json({error:"Simulation has no completed result"},{status:409});
   try {
     const result=await analyticalSimulation(simulation);
     return NextResponse.json(result.mesh);

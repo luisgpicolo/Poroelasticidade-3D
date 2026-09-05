@@ -384,13 +384,15 @@ export function recipeFromSimulation(simId: string, raw: unknown): MeshRecipe | 
   // geometria errada com cara de certa, que é exatamente o defeito em conserto.
   if (length <= 0 || width <= 0 || height <= 0) return null;
 
+  const structure = narrowStructure(geo.structure);
+  if (geo.structure != null && !structure) return null;
   const solverType = typeof solver.solver_type === "string" ? solver.solver_type : "";
 
   return {
     simId,
     solverType,
     geometry: { length, width, height },
-    structure: narrowStructure(geo.structure),
+    structure,
     material: {
       young_modulus: asOptionalNumber(mat.young_modulus),
       poisson_ratio: asOptionalNumber(mat.poisson_ratio),
@@ -442,7 +444,7 @@ export function canReplay(recipe: MeshRecipe | null): boolean {
  * O solver entra por `import()` dinâmico: assim ele não pesa no pacote das
  * rotas que só leem malha do cache.
  */
-export async function replayMesh(recipe: MeshRecipe): Promise<MeshPayload> {
+export async function replayResult(recipe: MeshRecipe) {
   const config: TerzaghiConfig = {
     geometry: recipe.geometry,
     ...(recipe.structure ? { structure: recipe.structure } : {}),
@@ -453,7 +455,11 @@ export async function replayMesh(recipe: MeshRecipe): Promise<MeshPayload> {
   };
   const { computeTerzaghiAnalytical } = await import("@/lib/terzaghi-solver");
   const result = await computeTerzaghiAnalytical(config, { simId: recipe.simId });
-  return result.mesh;
+  return result;
+}
+
+export async function replayMesh(recipe: MeshRecipe): Promise<MeshPayload> {
+  return (await replayResult(recipe)).mesh;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -563,7 +569,7 @@ export async function resolveMesh(
   // A regeneração não veio. Uma malha legada AMOSTRADA desta simulação ainda é
   // geometria de verdade — melhor que o bloco genérico da rota. Ela só foi
   // preterida enquanto havia esperança de refazê-la inteira.
-  if (entry) {
+  if (entry && !replayable) {
     tried.push("regeneration failed; falling back to the legacy cache entry");
     return { mesh: entry.mesh, source: "cache" };
   }

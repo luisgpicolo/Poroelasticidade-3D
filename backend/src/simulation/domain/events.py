@@ -186,7 +186,7 @@ class SolverStepCompleted(DomainEvent):
     simulation_id: uuid.UUID = field(default_factory=uuid.uuid4)
     step: int = 0
     time: float = 0.0
-    residual_norm: float = 0.0
+    residual_norm: float | None = None
 
 
 # Backwards-compatible alias

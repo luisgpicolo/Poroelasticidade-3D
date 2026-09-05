@@ -203,7 +203,10 @@ describe("computeTerzaghiAnalytical — heightmap (real geometry) mode", () => {
     // Node lattice is mask-independent; the hole drops its cap faces but
     // emits side walls where neighbours are inactive, so total counts can
     // grow — the invariant is that the face set changes, not that it shrinks.
-    expect(holed.mesh.vertices).toEqual(full.mesh.vertices);
+    // Unused inactive nodes are removed so scalar ranges only include the reservoir.
+    expect(holed.mesh.vertices.length).toBeLessThan(full.mesh.vertices.length);
+    const used=new Set(holed.mesh.elements!.flat());
+    expect(used.size).toBe(holed.mesh.vertices.length/3);
     expect(holed.mesh.cells.length).not.toBe(full.mesh.cells.length);
     expect((holed.mesh.edges ?? []).length).not.toBe(
       (full.mesh.edges ?? []).length,

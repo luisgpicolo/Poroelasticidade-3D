@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from src.simulation.adapters.analytical_solver import (
     AnalyticalSolverAdapter,
     consolidation_coefficient,
@@ -38,7 +40,7 @@ def _neumann_config(p0: float = 1.0e6, **overrides):
     """Config with a Neumann pressure load on the bottom boundary."""
     bc = make_boundary_condition(
         bc_type=BCType.NEUMANN,
-        field=BCField.PRESSURE,
+        field=BCField.DISPLACEMENT,
         region="bottom",
         value=p0,
     )
@@ -85,8 +87,8 @@ class TestSolveTimeSteps:
         steps = _collect_steps(AnalyticalSolverAdapter(), config)
 
         residuals = [s.residual for s in steps]
-        assert residuals[0] > residuals[-1]
-        assert all(r >= 0 for r in residuals)
+        assert all(r is None for r in residuals)
+        assert all(s.iterations == 0 for s in steps)
 
 
 class TestPressureProfile:
@@ -132,7 +134,8 @@ class TestHelpers:
 
     def test_extract_loading_pressure_defaults_without_neumann(self):
         config = make_simulation_config()  # Dirichlet-only BCs
-        assert extract_loading_pressure(config) == 1000.0
+        with pytest.raises(ValueError, match="mechanical traction"):
+            extract_loading_pressure(config)
 
     def test_consolidation_coefficient_positive_for_berea(self):
         assert consolidation_coefficient(make_material()) > 0

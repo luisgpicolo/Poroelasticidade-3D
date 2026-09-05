@@ -48,7 +48,7 @@ class SolverFactory:
         backend = (solver_type or get_settings().solver_backend).lower()
 
         if backend == SOLVER_AUTO:
-            backend = SOLVER_FENICSX if is_fenicsx_available() else SOLVER_ANALYTICAL
+            backend = SOLVER_FENICSX
             logger.info("Solver backend 'auto' resolved to '%s'", backend)
 
         if backend == SOLVER_FENICSX:

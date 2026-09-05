@@ -48,6 +48,7 @@ class PoroelasticMaterial:
     rho_f: float = 1000.0
     K_f: float = 2.2e9
     K_s: float = 36.0e9
+    M_override: float | None = None
 
     # -------------------------------------------------------------------
     # Derived elastic constants
@@ -78,6 +79,10 @@ class PoroelasticMaterial:
 
         M = 1 / (phi / K_f + (alpha - phi) / K_s)
         """
+        if self.M_override is not None:
+            if self.M_override <= 0:
+                raise ValueError("Biot modulus must be positive")
+            return self.M_override
         return 1.0 / (self.phi / self.K_f + (self.alpha - self.phi) / self.K_s)
 
     @property

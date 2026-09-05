@@ -2,10 +2,10 @@ import type { Simulation } from "@/types/simulation";
 
 /**
  * In-memory store using globalThis to persist across warm serverless invocations.
- * All demo simulations are pre-seeded as "completed" so they always have viewable results.
+ * Analytical references are evaluated on request; they are not FEM runs.
  */
 
-const STORE_KEY = "__poroelastic_sim_store_v5__" as const;
+const STORE_KEY = "__poroelastic_sim_store_v6__" as const;
 
 const now = new Date().toISOString();
 
@@ -23,7 +23,7 @@ const CONSOLIDATION_DESCRIPTION =
   `• BOTTOM face (z=0): DRAINED (p=0, Dirichlet) — fluid can leave through the base.\n` +
   `• Other faces: IMPERMEABLE (dP/dn=0, Neumann) — sealed, with no fluid flow.\n\n` +
   `INITIAL CONDITION:\n` +
-  `• Uniform excess pore pressure p₀ = 1 MPa throughout the domain.\n\n` +
+  `• Initial excess pressure p₀ = γP₀, computed from fluid and skeleton compressibility.\n\n` +
   `TIME EVOLUTION:\n` +
   `Water can only leave through the base. Excess pore pressure gradually dissipates from the bottom ` +
   `upwards as fluid drains through the bottom face. The solid skeleton consolidates (settles) ` +
@@ -141,8 +141,6 @@ const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
     CONSOLIDATION_DESCRIPTION +
     `\n\nELEMENT: ${elem.fullName} (${elem.label}) — ${elem.nodes} nodes/element, order ${elem.order}.\n` +
     `${elem.description}\n` +
-    `MESH: ${elem.elements.toLocaleString("en-US")} elements (${elem.nodesPerSide}³ nodes per direction).\n` +
-    `ESTIMATED SIMULATION TIME: ${elem.expectedTime}.\n` +
     `ROCK: Berea Sandstone (E=14.4 GPa, ν=0.20, k=190 mD, α=0.79, φ=21%).`,
   status: "completed" as const,
   progress: 100,
@@ -156,18 +154,15 @@ const seed: Simulation[] = ELEMENT_CONFIGS.map((elem) => ({
     time_steps: 100,
     total_time: 10.0,
     convergence_tolerance: 1e-6,
-    solver_type: "direct",
-    mesh_elements: elem.elements,
+    solver_type: "analytical_terzaghi",
     element_type: elem.id,
   },
   created_at: now,
   updated_at: now,
-  started_at: now,
-  completed_at: now,
 }));
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   3 Benchmark demos: Terzaghi, Mandel, Cryer — fixed deterministic IDs
+   Verified analytical reference: confined Terzaghi — fixed deterministic IDs
    ───────────────────────────────────────────────────────────────────────────── */
 
 const benchmarkDemos: Simulation[] = [
@@ -176,7 +171,7 @@ const benchmarkDemos: Simulation[] = [
     name: "Terzaghi 1-D Consolidation (Benchmark)",
     description:
       "Classic Terzaghi problem: one-dimensional consolidation of a saturated soil column. " +
-      "Vertical load applied at the top, with drainage through the base. A known analytical solution for " +
+      "Compression applied at the drained base, with the top fixed. A known analytical solution for " +
       "numerical code validation.",
     status: "completed",
     progress: 100,
@@ -194,12 +189,12 @@ const benchmarkDemos: Simulation[] = [
     },
     boundary_conditions: {
       displacement: [
-        { type: "displacement", face: "bottom", value: [0, 0, 0] },
+        { type: "displacement", face: "top", value: [0, 0, 0] },
         { type: "roller", face: "left", value: 0 },
         { type: "roller", face: "right", value: 0 },
         { type: "roller", face: "front", value: 0 },
         { type: "roller", face: "back", value: 0 },
-        { type: "traction", face: "top", value: -1e6 },
+        { type: "traction", face: "bottom", value: -1e6 },
       ],
       pressure: [
         { type: "pressure", face: "bottom", value: 0 },
@@ -214,104 +209,12 @@ const benchmarkDemos: Simulation[] = [
       time_steps: 100,
       total_time: 10.0,
       convergence_tolerance: 1e-8,
-      solver_type: "direct",
-      mesh_elements: 1536,
+      solver_type: "analytical_terzaghi",
     },
     created_at: now,
     updated_at: now,
-    started_at: now,
-    completed_at: now,
   },
-  {
-    id: "demo-mandel-tet4",
-    name: "Mandel Problem (Benchmark)",
-    description:
-      "Mandel problem: a wide rectangular sample with lateral confinement and drainage through the " +
-      "side faces. Exhibits the Mandel–Cryer effect: a transient rise in pore pressure at the " +
-      "center before dissipation. A 2D analytical benchmark.",
-    status: "completed",
-    progress: 100,
-    current_step: 200,
-    total_steps: 200,
-    geometry_type: "cube",
-    geometry_parameters: { length: 10.0, width: 2.0, height: 1.0 },
-    material_properties: {
-      young_modulus: 24.0e9,       // Indiana Limestone
-      poisson_ratio: 0.25,
-      permeability: 50e-15,        // ~50 mD
-      biot_coefficient: 0.65,
-      porosity: 0.14,
-      fluid_viscosity: 1e-3,       // water
-    },
-    boundary_conditions: {
-      displacement: [
-        { type: "displacement", face: "bottom", value: [0, 0, 0] },
-        { type: "roller", face: "front", value: 0 },
-        { type: "roller", face: "back", value: 0 },
-        { type: "traction", face: "top", value: -2e6 },
-      ],
-      pressure: [
-        { type: "pressure", face: "left", value: 0 },
-        { type: "pressure", face: "right", value: 0 },
-        { type: "flux", face: "top", value: 0 },
-        { type: "flux", face: "bottom", value: 0 },
-        { type: "flux", face: "front", value: 0 },
-        { type: "flux", face: "back", value: 0 },
-      ],
-    },
-    solver_settings: {
-      time_steps: 200,
-      total_time: 50.0,
-      convergence_tolerance: 1e-7,
-      solver_type: "direct",
-      mesh_elements: 2000,
-    },
-    created_at: now,
-    updated_at: now,
-    started_at: now,
-    completed_at: now,
-  },
-  {
-    id: "demo-cryer-tet4",
-    name: "Cryer Sphere Consolidation (Benchmark)",
-    description:
-      "Cryer problem: a saturated poroelastic sphere under uniform hydrostatic pressure with " +
-      "drainage at the outer surface. Demonstrates the Mandel–Cryer effect: a peak in pore pressure " +
-      "at the center before full dissipation. A spherical 3D analytical benchmark.",
-    status: "completed",
-    progress: 100,
-    current_step: 150,
-    total_steps: 150,
-    geometry_type: "sphere",
-    geometry_parameters: { radius: 1.0 },
-    material_properties: {
-      young_modulus: 30.0e9,       // Castlegate Sandstone
-      poisson_ratio: 0.18,
-      permeability: 500e-15,       // ~500 mD (highly permeable)
-      biot_coefficient: 0.90,
-      porosity: 0.28,
-      fluid_viscosity: 1e-3,       // water
-    },
-    boundary_conditions: {
-      displacement: [
-        { type: "traction", face: "outer", value: -1e6 },
-      ],
-      pressure: [
-        { type: "pressure", face: "outer", value: 0 },
-      ],
-    },
-    solver_settings: {
-      time_steps: 150,
-      total_time: 20.0,
-      convergence_tolerance: 1e-7,
-      solver_type: "direct",
-      mesh_elements: 3000,
-    },
-    created_at: now,
-    updated_at: now,
-    started_at: now,
-    completed_at: now,
-  },
+
 ];
 
 // Every benchmark variant carries its own selected element type.

@@ -5,7 +5,7 @@ import type {
   SimulationUpdate,
 } from "@/types/simulation";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
-import { resolveMesh, type MeshPayload } from "@/lib/mesh-store";
+import { resolveMesh, readRecipe, canReplay, replayResult, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
@@ -328,6 +328,14 @@ export const apiClient = {
   },
 
   getSimulationProbes: async (id: string) => {
+    const recipe=readRecipe(id);
+    if(recipe && canReplay(recipe)) {
+      try {
+        const cached=JSON.parse(localStorage.getItem("poro3d_probes_"+id) ?? "null");
+        if(cached?._schema===MESH_CACHE_SCHEMA && cached.probe_lines?.length) return cached;
+      } catch { /* A damaged cache cannot replace a calculated result. */ }
+      return (await replayResult(recipe)).probes;
+    }
     const { data } = await http.get(`/simulations/${id}/probes`);
     return data;
   },

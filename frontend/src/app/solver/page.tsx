@@ -188,6 +188,8 @@ export default function SolverPage() {
           }, 1500);
         })
         .catch((err) => {
+          setStatus("error");
+          setErrorMsg("Computed results could not be retrieved");
           setLogLines((prev) => [
             ...prev,
             `[ERROR] Failed to fetch results: ${err}`,
@@ -439,21 +441,9 @@ export default function SolverPage() {
         signal: AbortSignal.timeout(10000),
       });
 
-      // Only a well-formed response from OUR API counts as "backend online".
-      // A dead ngrok tunnel returns an HTML 404; a gateway returns 502/503 —
-      // none carry a simulation_id, so we fall back to the analytical solver.
-      const data = res.ok ? await res.json().catch(() => null) : null;
-
-      if (!data || !data.simulation_id) {
-        const id = `fem-${Date.now()}`;
-        setSimId(id);
-        setLogLines((prev) => [
-          ...prev,
-          `[WARNING] The FEM API did not respond correctly (HTTP ${res.status}).`,
-        ]);
-        await runAnalyticalInBrowser(cfgToUse, id);
-        return;
-      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.simulation_id)
+        throw new Error(data?.detail ?? "FEM API returned HTTP " + res.status + ". Select Analytical explicitly to use the 1-D model.");
 
       setAnalyticalMode(false); // real FEniCSx backend is online
       const id = data.simulation_id;
@@ -466,17 +456,10 @@ export default function SolverPage() {
 
       startPolling(id);
     } catch (err) {
-      // Network error / timeout → the Docker API is unreachable. Solve the
-      // simulation analytically in the browser instead of failing.
-      const id = `fem-${Date.now()}`;
-      setSimId(id);
-      setLogLines((prev) => [
-        ...prev,
-        `[WARNING] Could not connect to the API: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      ]);
-      await runAnalyticalInBrowser(cfgToUse, id);
+      const message = err instanceof Error ? err.message : String(err);
+      setStatus("error");
+      setErrorMsg(message);
+      setLogLines(prev => [...prev, "[ERROR] " + message]);
     }
   }, [config, startPolling, runAnalyticalInBrowser]);
 

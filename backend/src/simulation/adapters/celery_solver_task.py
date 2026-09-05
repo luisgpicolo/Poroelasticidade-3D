@@ -102,8 +102,8 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
     try:
         from solver.biot_solver import BiotSolver
+        from solver.consolidation import constants, validate_fem_payload
         from solver.material import PoroelasticMaterial
-        from solver.consolidation import validate_fem_payload, constants
 
         divisions = validate_fem_payload(payload)
         K_f = mat_dict.get("fluid_bulk_modulus", 2.2e9)

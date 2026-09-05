@@ -803,3 +803,74 @@ body {
     transform: none;
   }
 }
+
+
+/* Give the reservoir, copy and provenance their own space after the intro. */
+.reservoir-hero-layout[data-ready="true"] {
+  display: grid;
+  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
+  grid-template-rows: minmax(430px, 1fr) auto;
+  min-height: 100%;
+  height: auto;
+}
+.reservoir-hero-layout[data-ready="true"] .reservoir-hero-scene {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 430px;
+}
+.reservoir-hero-layout[data-ready="true"] [data-testid="hero-overlays"] {
+  display: contents;
+}
+.reservoir-hero-layout[data-ready="true"] .reservoir-hero-copy {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  padding: 32px;
+  min-width: 0;
+}
+.reservoir-hero-layout[data-ready="true"] .reservoir-hero-copy h1 {
+  font-size: clamp(36px, 4vw, 64px) !important;
+  overflow-wrap: anywhere;
+}
+.reservoir-hero-layout[data-ready="true"] .reservoir-hero-readouts {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding: 24px 32px 36px;
+  min-width: 0;
+}
+.reservoir-hero-layout[data-ready="true"] [data-testid="next-field-arrow"] {
+  position: relative;
+  top: auto;
+  right: auto;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  justify-self: end;
+  margin-right: 16px;
+  transform: none;
+  z-index: 1;
+}
+@media (max-width: 1023px) {
+  .hero-introduction { height: auto; min-height: 100%; }
+  .reservoir-hero-layout { min-height: 640px; }
+  .reservoir-hero-layout[data-ready="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 340px auto;
+  }
+  .reservoir-hero-layout[data-ready="true"] .reservoir-hero-copy {
+    grid-column: 1; grid-row: 1;
+    padding: 24px; max-width: none;
+  }
+  .reservoir-hero-layout[data-ready="true"] .reservoir-hero-scene {
+    grid-column: 1; grid-row: 2; min-height: 340px;
+  }
+  .reservoir-hero-layout[data-ready="true"] .reservoir-hero-readouts {
+    grid-column: 1; grid-row: 3; padding: 24px;
+  }
+  .reservoir-hero-layout[data-ready="true"] [data-testid="next-field-arrow"] {
+    grid-column: 1; grid-row: 2;
+  }
+}

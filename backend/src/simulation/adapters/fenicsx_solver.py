@@ -4,9 +4,7 @@ This adapter wraps the real BiotSolver (backend.solver.biot_solver) to solve
 the fully coupled 3D Biot poroelasticity equations using a monolithic
 mixed finite element formulation via FEniCSx/DOLFINx.
 
-When FEniCSx is not installed, the adapter falls back to an analytical
-Terzaghi-style 1-D consolidation approximation so that the pipeline can
-still be exercised without a full FEM environment.
+When FEniCSx is not installed, FEM requests fail explicitly.
 
 Integration path:
     API -> SimulationService -> Celery task -> FEniCSxSolverAdapter -> BiotSolver -> results
@@ -44,7 +42,7 @@ except ImportError:
     _FENICSX_AVAILABLE = False
     logger.warning(
         "FEniCSx / DOLFINx not available — FEniCSxSolverAdapter will use "
-        "the analytical fallback."
+        "no FEM runs can start."
     )
 
 
@@ -87,6 +85,7 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
         # sensible default (water at ~20 C) or compute from k_perm and
         # hydraulic conductivity if they were provided.
         mu_f=1.0e-3,
+        M_override=mat.biot_modulus,
     )
 
     geometry = {
@@ -96,7 +95,7 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
     }
 
     mesh_cfg = {
-        "element_type": "tet4",
+        "element_type": "tet10",
         "n_elements": _mesh_elements_from_refinement(config.mesh_refinement),
     }
 
@@ -133,8 +132,7 @@ class FEniCSxSolverAdapter(SolverPort):
     This is the ``FEniCSxSolverAdapter`` cited in the research project:
     the hexagonal-architecture adapter that implements the SolverPort by
     delegating to the real ``BiotSolver`` (backend/solver/biot_solver.py).
-    When the FEniCSx stack is not importable the solver falls back to the
-    analytical Terzaghi adapter (AnalyticalSolverAdapter).
+    A missing FEniCSx stack is an error.
 
     Usage from the service layer::
 
@@ -156,8 +154,7 @@ class FEniCSxSolverAdapter(SolverPort):
         FEniCSx pipeline (mesh -> function spaces -> BCs -> assembly ->
         time-stepping), and yields a TimeStep for every completed step.
 
-        Falls back to analytical Terzaghi solution when FEniCSx is not
-        available.
+        Requires FEniCSx; missing dependencies fail explicitly.
 
         Args:
             config: Full simulation configuration.
@@ -239,9 +236,9 @@ class FEniCSxSolverAdapter(SolverPort):
                     index=step_idx,
                     time=result["time"],
                     dt=dt,
-                    converged=info.get("converged_reason", 1) > 0,
+                    converged=info.get("converged_reason", 0) > 0,
                     iterations=info.get("ksp_iterations", 1),
-                    residual=info.get("relative_residual"),  # LU direct solver — no iterative residual
+                    residual=info.get("relative_residual"),
                 )
                 yield ts
 

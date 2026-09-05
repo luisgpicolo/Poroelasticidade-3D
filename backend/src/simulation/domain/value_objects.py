@@ -114,4 +114,4 @@ class TimeStep(BaseModel, frozen=True):
     dt: float = Field(gt=0)
     converged: bool = True
     iterations: int = Field(ge=0, default=0)
-    residual: float = Field(ge=0, default=0.0)
+    residual: float | None = Field(ge=0, default=None)

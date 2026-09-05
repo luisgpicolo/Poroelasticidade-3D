@@ -12,7 +12,7 @@ import { useStageIntent } from "@/hooks/use-stage-intent";
 const WORKFLOW = [
   { step: "01", icon: Box, title: "Build the reservoir", copy: "Select a documented reservoir grid or define a new case.", detail: "Geometry · rock stiffness · permeability · porosity · pore fluid", href: "/solver", action: "Set up a case" },
   { step: "02", icon: Braces, title: "Define what happens to it", copy: "Specify how the reservoir is held, drained, loaded, and observed through time.", detail: "Boundary conditions · load · duration · requested time steps", href: "/solver", action: "Configure conditions" },
-  { step: "03", icon: Play, title: "Choose the calculation route", copy: "Run the available model with the current case definition.", detail: "FEniCSx coupled 3D FEM · or labelled Terzaghi 1D browser fallback", href: "/solver", action: "Run the model" },
+  { step: "03", icon: Play, title: "Choose the calculation route", copy: "Run the available model with the current case definition.", detail: "FEniCSx coupled 3D FEM · or explicit Terzaghi 1D browser model", href: "/solver", action: "Run the model" },
   { step: "04", icon: ScanSearch, title: "Read the coupled response", copy: "Inspect where fluid pressure, deformation, and stress develop over time.", detail: "Pressure p · displacement u · von Mises stress σ · result frames", href: "/simulations", action: "Inspect results" },
 ];
 
@@ -31,7 +31,7 @@ export default function GuidePage() {
 
   return (
     <main ref={scrollRef} className="pointer-events-auto h-full overflow-y-auto bg-base text-primary">
-      <section className="relative h-full min-h-[560px] w-full" aria-label="Poro3D field introduction">
+      <section className="hero-introduction relative h-full min-h-[560px] w-full" aria-label="Poro3D field introduction">
         <ReservoirHero scrollRef={scrollRef} />
       </section>
 
@@ -89,11 +89,11 @@ export default function GuidePage() {
           <div className="border-b border-subtle px-6 py-9 lg:border-b-0 lg:border-r lg:px-10">
             <MicroLabel>SOLVER PATHS</MicroLabel>
             <h2 id="solver-path-title" className="mt-3 max-w-[19ch] text-[length:var(--text-2xl)] font-semibold leading-tight tracking-tight text-primary">The interface tells you which model produced the result.</h2>
-            <p className="mt-4 max-w-[48ch] text-[length:var(--text-sm)] leading-relaxed text-secondary">A full solver and a browser fallback answer different questions. Poro3D keeps that distinction visible so a convenient result is never presented as a full 3D solve.</p>
+            <p className="mt-4 max-w-[48ch] text-[length:var(--text-sm)] leading-relaxed text-secondary">The 3D FEM solver and analytical column model answer different questions. Poro3D keeps that distinction visible so a convenient result is never presented as a full 3D solve.</p>
           </div>
           <div className="grid gap-px bg-subtle sm:grid-cols-2">
-            <article className="bg-surface px-6 py-9"><MicroLabel className="text-accent">WHEN AVAILABLE</MicroLabel><h3 className="mt-3 text-[length:var(--text-xl)] font-semibold text-primary">FEniCSx · coupled 3D FEM</h3><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">The solver service resolves the coupled Biot problem using the configured mesh, materials, boundary conditions, load, and requested time sequence.</p></article>
-            <article className="bg-elevated px-6 py-9"><MicroLabel className="text-[color:var(--accent-warm)]">BROWSER FALLBACK</MicroLabel><h3 className="mt-3 text-[length:var(--text-xl)] font-semibold text-primary">Terzaghi · analytical 1D</h3><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">When the full service is unavailable, the browser uses the analytical confined-consolidation solution. Its route remains labelled in the telemetry.</p></article>
+            <article className="bg-surface px-6 py-9"><MicroLabel className="text-accent">WHEN AVAILABLE</MicroLabel><h3 className="mt-3 text-[length:var(--text-xl)] font-semibold text-primary">FEniCSx · coupled 3D FEM</h3><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">The solver service resolves a confined Biot block using quadratic displacement and linear pressure (Tet10 or Hex27). Structural reservoir FEM meshing and other boundary conditions are not yet supported.</p></article>
+            <article className="bg-elevated px-6 py-9"><MicroLabel className="text-[color:var(--accent-warm)]">ANALYTICAL MODE</MicroLabel><h3 className="mt-3 text-[length:var(--text-xl)] font-semibold text-primary">Terzaghi · analytical 1D</h3><p className="mt-3 text-[length:var(--text-sm)] leading-relaxed text-secondary">Select Analytical to evaluate independent confined-consolidation columns in the browser. Its route remains labelled in the telemetry.</p></article>
           </div>
         </section>
 

@@ -6,7 +6,7 @@ import { interpolateTurbo } from 'd3-scale-chromatic';
 import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
-import { readMeshFromCache } from '@/lib/mesh-store';
+import { readMeshFromCache, readRecipe, canReplay, MESH_CACHE_SCHEMA } from '@/lib/mesh-store';
 import { frameGapNotice, type FrameGapReason } from '@/lib/frame-budget';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
@@ -230,6 +230,7 @@ export default function SimulationViewerPage() {
         const raw = localStorage.getItem(`poro3d_probes_${id}`);
         if (raw) {
           const parsed = JSON.parse(raw);
+          if (canReplay(readRecipe(id)) && parsed._schema !== MESH_CACHE_SCHEMA) return false;
           const probes = parsed.probe_lines ?? (Array.isArray(parsed) ? parsed : []);
           if (probes.length > 0) {
             setProbeData(probes);
