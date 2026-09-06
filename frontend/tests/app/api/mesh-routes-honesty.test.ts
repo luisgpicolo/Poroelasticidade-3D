@@ -69,7 +69,9 @@ describe("rotas de malha/sondas — nunca fabricam resultado", () => {
         id, status:"completed", geometry_type:"cube", geometry_parameters:{length:1,width:1,height:1},
         material_properties:{}, solver_settings:{time_steps:2,total_time:1,solver_type:"analytical_terzaghi",element_type:element},
       });
-      const mesh=await (await getMesh(req,ctx(id))).json();
+      const { hydrateAnalyticalFrames } = await import('@/lib/analytical-frames');
+      const mesh=hydrateAnalyticalFrames(await (await getMesh(req,ctx(id))).json());
+      expect(mesh.fields.pressure).toHaveLength(3);
       const probes=await (await getProbes(req,ctx(id))).json();
       expect(mesh.element_type).toBe(element);
       const node=mesh.vertices.findIndex((v:number,i:number)=>i%3===2 && v===0);

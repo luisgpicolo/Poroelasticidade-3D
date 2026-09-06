@@ -35,9 +35,10 @@ describe("finite element display topology",()=>{
       expect(result.probes.probe_lines[0].timesteps).toHaveLength(3);
     }
   });
-  it("retains all probe times when the animation samples fewer frames",async()=>{
+  it("retains every time in both the animation and probe history",async()=>{
     const result=await computeTerzaghiAnalytical({solver:{time_steps:120,total_time:12}});
-    expect(result.mesh.time_steps.length).toBeLessThan(121);
+    expect(result.mesh.time_steps).toHaveLength(121);
+    expect(result.mesh.time_steps).toEqual(result.probes.probe_lines[0].timesteps.map(t => t.time));
     expect(result.probes.probe_lines[0].timesteps).toHaveLength(121);
     expect(result.probes.probe_lines[0].timesteps.at(-1)?.time).toBe(12);
   });
