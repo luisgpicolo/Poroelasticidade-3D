@@ -70,6 +70,7 @@ export async function GET(_request: Request, context: RouteContext) {
         node_indices: mesh.node_indices,
         time_steps: mesh.time_steps || [],
         fields: mesh.fields || {},
+      analytical_frames: mesh.analytical_frames,
       });
     }
 

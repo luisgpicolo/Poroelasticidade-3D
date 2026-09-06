@@ -14,6 +14,9 @@ import { analyticalSimulation } from "@/lib/analytical-simulation";
 import { computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { sobolTerzaghi } from "@/lib/analytical-metrics";
+import { GET as getMesh } from '@/app/api/v1/simulations/[id]/mesh/route';
+import { GET as getSolverMesh } from '@/app/api/v1/solver/mesh/[id]/route';
+import { isUsableMeshPayload } from '@/lib/mesh-store';
 
 const material = { young_modulus: 1e9, poisson_ratio: 0.25, permeability: 1e-14,
   biot_coefficient: 1, porosity: 0.2, fluid_viscosity: 0.001 };
@@ -41,6 +44,14 @@ describe("scientific result integrity", () => {
     expect(store.get(sim.id)?.status).toBe("completed");
     for(const field of Object.values(result.mesh.fields) as number[][][])
       expect(field.flat().every(x=>x===0)).toBe(true);
+    for (const endpoint of [getMesh, getSolverMesh]) {
+      const mesh = await (await endpoint(request({}), ctx(sim.id))).json();
+      expect(isUsableMeshPayload(mesh)).toBe(true);
+      expect(mesh.time_steps).toHaveLength(5);
+      expect(mesh.fields.pressure).toHaveLength(5);
+      expect(mesh.fields.pressure[1].length).toBe(mesh.vertices.length / 3);
+      expect(mesh.fields.pressure[1].every((v: number) => v === 0)).toBe(true);
+    }
     const ts=await (await series(request({}),ctx(sim.id))).json();
     expect(ts.time_series_data.times).toEqual(result.probes.probe_lines[0].timesteps.map((s:{time:number})=>s.time));
     expect(ts.time_series_data.displacement.every((x:number)=>x===0)).toBe(true);

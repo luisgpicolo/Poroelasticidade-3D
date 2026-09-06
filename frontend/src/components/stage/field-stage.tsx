@@ -184,6 +184,9 @@ export function FieldStage() {
               meshData={meshData}
               activeField={activeField}
               currentStepIndex={timestep}
+              onFrameRendered={() => {
+                if (simulationId) useStageStore.getState().markFrameRendered(simulationId, timestep, field);
+              }}
               showBoundaryLabels={false}
               showWireframe={wireframe}
               showXray={SHOW_XRAY}

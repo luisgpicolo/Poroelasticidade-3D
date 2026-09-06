@@ -1,4 +1,5 @@
 import { confinedConstants, confinedPoint } from "./confined-consolidation";
+import { hydrateAnalyticalFrames } from "./analytical-frames";
 import { buildElementTopology, resolveElementType } from "./element-topology";
 import { sampleReservoirColumn } from "./reservoir-geometry";
 /**
@@ -371,21 +372,9 @@ export async function computeTerzaghiAnalytical(
     timeSteps.push(i === numSteps ? totalTime : i * dt);
   }
 
-  // Frame budget: the per-node field arrays are computed only at a bounded
-  // number of frames so a dense real-geometry mesh does not exhaust browser
-  // memory / the localStorage quota (which, if overflowed, drops the persist
-  // and falls back to the API route). 75k full-precision samples for cacheable
-  // meshes, 700k for dense source grids regenerated from recipes. Dense meshes
-  // trade animation frames for spatial density (floor of 6). Geometry and edges
-  // are always kept in full — only the animation cadence is throttled.
-  const vizFrames = Math.max(6, Math.min(60, Math.floor((hmActive ? 700_000 : 75_000) / (3 * Math.max(1, numPoints)))));
-  const fStride = Math.max(1, Math.ceil((numSteps + 1) / vizFrames));
-  const keepStep = (si: number) => si % fStride === 0 || si === numSteps;
+  // Every completed time step is available in 3D. Per-node arrays are
+  // evaluated on demand with a bounded cache, instead of dropping time steps.
   const vizTimeSteps: number[] = [];
-
-  const displacementSteps: number[][] = [];
-  const pressureSteps: number[][] = [];
-  const vonMisesSteps: number[][] = [];
 
   // Probe data — vertical line through the central column (crest for
   // structural presets), spanning that column's local base→top. With an
@@ -425,32 +414,9 @@ export async function computeTerzaghiAnalytical(
 
     const t = timeSteps[si];
 
-    // Compute the heavy per-node fields only on kept frames (memory budget).
-    if (keepStep(si)) {
-      vizTimeSteps.push(t);
+    vizTimeSteps.push(t);
 
-      // Per-node fields — evaluated per column (flat box: all columns equal).
-      const disp: number[] = [];
-      const pres: number[] = [];
-      const vm: number[] = [];
-
-
-      for (let pi = 0; pi < numPoints; pi++) {
-        const Hl = nodeH[pi];
-        const zNorm = Hl > 0 ? (vertices[pi * 3 + 2] - nodeBottom[pi]) / Hl : 0.0;
-        const r = confinedPoint(constants, P0, Hl, zNorm, t);
-        disp.push(r.uz);
-        pres.push(r.p);
-        vm.push(r.vm);
-      }
-
-      displacementSteps.push(disp);
-      pressureSteps.push(pres);
-      vonMisesSteps.push(vm);
-
-    }
-
-    { // Retain full time history independently of the 3D frame budget.
+    { // Retain every completed time in the probe history.
       // Probe line through the depth (central column / crest)
       const probeDisp: number[] = [];
       const probePres: number[] = [];
@@ -494,23 +460,23 @@ export async function computeTerzaghiAnalytical(
   // ── Final results ─────────────────────────────────────────────────────
   const elapsed = parseFloat(((Date.now() - tStart) / 1000).toFixed(2));
 
+  const mesh: SolverResults['mesh'] = {
+    vertices, cells, ...topology, time_steps: vizTimeSteps,
+    fields: { displacement: [], pressure: [], von_mises: [] },
+    ...(vizTimeSteps.length ? { analytical_frames: {
+      version: 1 as const, constants, load: P0, heights: nodeH,
+      normalizedZ: Array.from({ length: numPoints }, (_, i) =>
+        (vertices[i * 3 + 2] - nodeBottom[i]) / nodeH[i]),
+    } } : {}),
+  };
+  hydrateAnalyticalFrames(mesh);
   return {
     simulation_id: simId,
     solver_type: ANALYTICAL_SOLVER_TYPE,
     element_type: elementType,
     status: stopped ? "stopped" : "completed",
     elapsed_seconds: elapsed,
-    mesh: {
-      vertices,
-      cells,
-      ...topology,
-      time_steps: vizTimeSteps,
-      fields: {
-        displacement: displacementSteps,
-        pressure: pressureSteps,
-        von_mises: vonMisesSteps,
-      },
-    },
+    mesh,
     probes: {
       probe_lines: [
         {

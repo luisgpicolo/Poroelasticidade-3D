@@ -70,6 +70,8 @@ export interface StageState extends StageIntent {
   simulationId: string | null;
   field: StageField;
   timestep: number;
+  renderedFrame: { simulationId: string; step: number; field: StageField } | null;
+  markFrameRendered: (simulationId: string, step: number, field: StageField) => void;
   totalSteps: number;
   zExaggeration: number;
   /** 1 = campo em cena; 0.25 = ocioso. O palco nunca desmonta. */
@@ -111,11 +113,18 @@ export const useStageStore = create<StageState>((set) => ({
   overture: "platform",
   field: "displacement",
   timestep: 0,
+  renderedFrame: null,
+  markFrameRendered: (simulationId, step, field) => set((s) => {
+    if (s.simulationId !== simulationId || s.timestep !== step || s.field !== field ||
+        (s.renderedFrame?.simulationId === simulationId &&
+         s.renderedFrame.step === step && s.renderedFrame.field === field)) return s;
+    return { renderedFrame: { simulationId, step, field } };
+  }),
   totalSteps: 0,
   zExaggeration: 1,
   intensity: IDLE_INTENSITY,
 
-  setSimulation: (id) => set({ simulationId: id, timestep: 0 }),
+  setSimulation: (id) => set({ simulationId: id, timestep: 0, renderedFrame: null }),
 
   applyIntent: (intent) =>
     set({
@@ -128,10 +137,13 @@ export const useStageStore = create<StageState>((set) => ({
       intensity: intent.specimen === "none" ? IDLE_INTENSITY : 1,
     }),
 
-  setField: (field) => set({ field }),
+  setField: (field) => set((s) => s.field === field ? s : { field, renderedFrame: null }),
 
   setTimestep: (step) =>
-    set((s) => ({ timestep: clamp(Math.round(step), 0, s.totalSteps) })),
+    set((s) => {
+      const timestep = clamp(Math.round(step), 0, s.totalSteps);
+      return timestep === s.timestep ? s : { timestep, renderedFrame: null };
+    }),
 
   setTotalSteps: (n) =>
     set((s) => {

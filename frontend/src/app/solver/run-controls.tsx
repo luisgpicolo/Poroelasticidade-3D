@@ -351,7 +351,8 @@ export function persistResultsToLocalStorage(
     const srcFields = (resultsData.mesh?.fields ?? {}) as Record<string, number[][]>;
     const dsFields: Record<string, number[][]> = {};
     for (const name of Object.keys(srcFields)) {
-      dsFields[name] = keep.map((i) => srcFields[name][i]);
+      dsFields[name] = resultsData.mesh.analytical_frames
+        ? srcFields[name] : keep.map((i) => srcFields[name][i]);
     }
     const mesh = {
       vertices: resultsData.mesh?.vertices ?? [],
@@ -359,6 +360,10 @@ export function persistResultsToLocalStorage(
       edges: resultsData.mesh?.edges ?? [],
       time_steps: keep.map((i) => allSteps[i]),
       fields: dsFields,
+      analytical_frames: resultsData.mesh.analytical_frames,
+      element_type: resultsData.mesh.element_type,
+      elements: resultsData.mesh.elements,
+      node_indices: resultsData.mesh.node_indices,
       _savedAt: Date.now(),
       // Carimbo de esquema: separa esta entrada das que a poda de quadros
       // gravava amostradas. Sem ele, `resolveMesh` prefere refazer a malha.

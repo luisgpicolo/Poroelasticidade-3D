@@ -1,4 +1,5 @@
 "use client";
+import { meshFieldRange, type AnalyticalFrames } from '@/lib/analytical-frames';
 import { surfaceEdges } from "@/lib/element-topology";
 
 import { useEffect, useMemo, useRef } from "react";
@@ -37,6 +38,7 @@ export interface MeshData {
   element_type?: string;
   elements?: number[][];
   node_indices?: number[];
+  analytical_frames?: AnalyticalFrames;
   time_steps: number[];
   fields: {
     [fieldName: string]: number[][];
@@ -80,6 +82,7 @@ function SimulationMesh({
   meshData,
   activeField,
   currentStepIndex,
+  onFrameRendered,
   showWireframe,
   showXray,
   clippingPlanes,
@@ -87,12 +90,14 @@ function SimulationMesh({
   meshData: MeshData;
   activeField: string;
   currentStepIndex: number;
+  onFrameRendered?: () => void;
   showWireframe: boolean;
   showBoundaryLabels?: boolean;
   showXray: boolean;
   clippingPlanes: THREE.Plane[] | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const coloredFrame = useRef<{ step: number; field: string } | null>(null);
 
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
@@ -187,23 +192,7 @@ function SimulationMesh({
     };
   }, [geometry, wireframe]);
 
-  // Compute GLOBAL min/max across ALL timesteps for the active field (fixed color scale)
-  const globalRange = useMemo(() => {
-    // `fields` pode faltar inteiro numa malha truncada (payload velho no
-    // localStorage, resposta parcial da API). Indexar sem guarda lançava
-    // `TypeError` dentro do `<Canvas>` do layout raiz e derrubava o app todo.
-    const fieldSteps = meshData.fields?.[activeField];
-    if (!fieldSteps || fieldSteps.length === 0) return { min: 0, max: 1 };
-    let gMin = Infinity;
-    let gMax = -Infinity;
-    for (const stepData of fieldSteps) {
-      for (const v of stepData) {
-        if (v < gMin) gMin = v;
-        if (v > gMax) gMax = v;
-      }
-    }
-    return { min: gMin, max: gMax };
-  }, [meshData.fields, activeField]);
+  const globalRange = useMemo(() => meshFieldRange(meshData, activeField), [meshData, activeField]);
 
   // Apply scalar field colors using the GLOBAL range (scale stays fixed, colors change)
   useEffect(() => {
@@ -232,6 +221,7 @@ function SimulationMesh({
     }
 
     colorAttr.needsUpdate = true;
+    coloredFrame.current = { step: currentStepIndex, field: activeField };
   }, [geometry, meshData.fields, activeField, currentStepIndex, globalRange]);
 
   return (
@@ -240,7 +230,10 @@ function SimulationMesh({
           the internal element edges (hex boxes / tetrahedra) become visible.
           Off by default → solid surface. `key` forces a fresh material so the
           transparency change takes effect cleanly when toggling. */}
-      <mesh ref={meshRef} geometry={geometry}>
+      <mesh ref={meshRef} geometry={geometry} onAfterRender={() => {
+        if (coloredFrame.current?.step === currentStepIndex && coloredFrame.current.field === activeField)
+          onFrameRendered?.();
+      }}>
         <meshStandardMaterial
           key={`${showXray ? "xray" : "solid"}-${clippingPlanes ? "clip" : "noclip"}`}
           vertexColors
@@ -665,6 +658,7 @@ export interface VtkSceneProps {
   meshData: MeshData;
   activeField: string;
   currentStepIndex: number;
+  onFrameRendered?: () => void;
   showWireframe: boolean;
   showBoundaryLabels?: boolean;
   showXray: boolean;
@@ -689,6 +683,7 @@ export function VtkScene({
   meshData,
   activeField,
   currentStepIndex,
+  onFrameRendered,
   showWireframe,
   showXray,
   clippingPlanes,
@@ -708,6 +703,7 @@ export function VtkScene({
           meshData={meshData}
           activeField={activeField}
           currentStepIndex={currentStepIndex}
+          onFrameRendered={onFrameRendered}
           showWireframe={showWireframe}
           showXray={showXray}
           clippingPlanes={clippingPlanes}

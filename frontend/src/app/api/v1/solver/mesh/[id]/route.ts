@@ -41,10 +41,12 @@ export async function GET(
     const mesh = results.mesh || {};
 
     return NextResponse.json({
+      ...mesh,
       vertices: mesh.vertices || [],
       cells: mesh.cells || [],
       time_steps: mesh.time_steps || [],
       fields: mesh.fields || {},
+      analytical_frames: mesh.analytical_frames,
     });
   } catch {
     return NextResponse.json(

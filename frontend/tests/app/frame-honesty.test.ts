@@ -77,11 +77,12 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-describe("Volve: animacao amostrada e historico completo", () => {
+describe("Volve: todos os quadros e historico completo", () => {
   it(
-    "o solver amostra a animacao e preserva os tempos inicial e final",
+    "o solver preserva cada passo, incluindo os tempos inicial e final",
     async () => {
       const cfg = realReservoirConfig("volve", 50);
       const results = await solve(cfg, "fem-volve-50");
@@ -89,18 +90,13 @@ describe("Volve: animacao amostrada e historico completo", () => {
       const nodes = Math.floor(results.mesh.vertices.length / 3);
       const doSolver = results.mesh.time_steps.length;
 
-      // O que a tela mostra: `F 0/{doSolver - 1}` — o `6` do relato.
       expect(doSolver).toBeGreaterThan(2);
       expect(results.mesh.time_steps[0]).toBe(0);
       expect(results.mesh.time_steps.at(-1)).toBe(cfg.totalTime);
       expect(results.probes.probe_lines[0].timesteps).toHaveLength(cfg.timeSteps+1);
-      // Uma execução completa teria 51 quadros (50 passos + o instante t=0).
-      expect(doSolver).toBeLessThan(cfg.timeSteps + 1);
+      expect(results.mesh.time_steps).toEqual(Array.from({ length: 51 }, (_, i) => i * 2));
 
-      // A hipótese do enunciado era o registro podado. Medido: a poda de
-      // `run-controls` é INÓCUA aqui — o orçamento do próprio solver já cortou
-      // 51 para 7, e 7 está abaixo do piso de 12 quadros da poda.
-      expect(podaAntiga(doSolver, nodes)).toBe(doSolver);
+      expect(podaAntiga(doSolver, nodes)).toBeLessThan(doSolver);
     },
     120_000,
   );
@@ -116,10 +112,8 @@ describe("Volve: animacao amostrada e historico completo", () => {
       expect(recipe).not.toBeNull();
       const refeita = await replayMesh(recipe!);
 
-      // Mesma função, mesma entrada: a regeneração não recupera quadro nenhum,
-      // porque quem cortou foi o orçamento de amostras do solver.
       expect(refeita.time_steps).toEqual(results.mesh.time_steps);
-      expect(refeita.time_steps.length).toBeLessThan(cfg.timeSteps+1);
+      expect(refeita.time_steps).toHaveLength(cfg.timeSteps + 1);
     },
     180_000,
   );
@@ -129,24 +123,20 @@ describe("poda de quadros do cache", () => {
   it(
     "execução regenerável guarda TODOS os quadros que o solver produziu",
     async () => {
-      // Malha minúscula (54 nós, ~90 KB) com muitos passos: é o único regime em
-      // que a poda de `run-controls` realmente cortava — e é justamente onde
-      // não existe pressão de cota nenhuma. Ela derrubava 61 quadros para 31.
       const cfg: SimConfig = { ...BASE_CONFIG, timeSteps: 119 };
       const results = await solve(cfg, "fem-denso-em-tempo");
       const nodes = Math.floor(results.mesh.vertices.length / 3);
       const doSolver = results.mesh.time_steps.length;
 
-      // Tet10 includes midside nodes, unlike the old 54-corner display.
       expect(nodes).toBe(275);
-      expect(doSolver).toBe(61);
-      expect(podaAntiga(doSolver, nodes)).toBe(31); // o corte que existia
+      expect(doSolver).toBe(120);
+      expect(podaAntiga(doSolver, nodes)).toBe(61); // o corte que existia
 
       const outcome = persistResultsToLocalStorage("fem-denso-em-tempo", results, cfg);
 
       expect(outcome.replayable).toBe(true);
-      expect(outcome.frames.fromSolver).toBe(61);
-      expect(outcome.frames.stored).toBe(61);
+      expect(outcome.frames.fromSolver).toBe(120);
+      expect(outcome.frames.stored).toBe(120);
       expect(outcome.mesh.kind).toBe("stored");
     },
     120_000,
@@ -157,19 +147,22 @@ describe("poda de quadros do cache", () => {
     async () => {
       const cfg: SimConfig = { ...BASE_CONFIG, timeSteps: 119 };
       const analitico = await solve(cfg, "fem-fenicsx");
-      // Mesma malha, outro produtor: `fenicsx_biot` não é refeito no navegador,
-      // então o cache é a única cópia durável e a poda ainda vale a pena.
-      const results: SolverResults = { ...analitico, solver_type: "fenicsx_biot" };
+      const { analytical_frames: _source, ...mesh } = analitico.mesh;
+      const results: SolverResults = { ...analitico, solver_type: "fenicsx_biot", mesh: {
+        ...mesh, fields: {
+          displacement: Array.from(mesh.fields.displacement),
+          pressure: Array.from(mesh.fields.pressure),
+          von_mises: Array.from(mesh.fields.von_mises),
+        },
+      } };
 
       const outcome = persistResultsToLocalStorage("fem-fenicsx", results, cfg);
 
       expect(outcome.replayable).toBe(false);
-      expect(outcome.frames.fromSolver).toBe(61);
-      expect(outcome.frames.stored).toBe(31);
-      expect(outcome.warning).toContain("31");
+      expect(outcome.frames.fromSolver).toBe(120);
+      expect(outcome.frames.stored).toBe(61);
+      expect(outcome.warning).toContain("120");
       expect(outcome.warning).toContain("61");
-      // A malha FOI guardada — só que menor. O painel não pode dizer o
-      // contrário só porque existe um aviso.
       expect(outcome.mesh.kind).toBe("stored");
       expect(persistenceHeadline(outcome)).toBe(
         "Animation reduced to fit in browser storage.",
@@ -210,7 +203,6 @@ describe("poda de quadros do cache", () => {
   it(
     "os benchmarks (Terzaghi 100 passos, Mandel 200) continuam cabendo e íntegros",
     async () => {
-      // Geometria e contagem de passos dos presets de `lib/scenario-presets`.
       const casos: Array<[string, SimConfig]> = [
         ["terzaghi", { ...BASE_CONFIG, length: 1, width: 1, height: 10, timeSteps: 100 }],
         ["mandel", { ...BASE_CONFIG, length: 10, width: 2, height: 1, timeSteps: 200 }],
@@ -242,8 +234,6 @@ describe("poda de quadros do cache", () => {
         current_step: number;
         solver_settings: { time_steps: number };
       };
-      // `/simulations` rotula esse par como "passos". Escrever 7 ali era
-      // chamar quadro de passo — a mesma mentira, em outra tela.
       expect(sim.total_steps).toBe(50);
       expect(sim.current_step).toBe(50);
       expect(sim.solver_settings.time_steps).toBe(50);
@@ -264,7 +254,7 @@ function plantarCacheLegado(simId: string, results: SolverResults): number {
   const m = results.mesh;
   const nodes = Math.floor(m.vertices.length / 3);
   const MAX_VIZ_STEPS = Math.max(12, Math.min(60, Math.floor(220_000 / (3 * nodes))));
-  const stride = Math.max(1, Math.ceil(m.time_steps.length / MAX_VIZ_STEPS));
+  const stride = 4; // combined legacy solver and storage sampling
   const keep: number[] = [];
   for (let i = 0; i < m.time_steps.length; i += stride) keep.push(i);
   if (keep[keep.length - 1] !== m.time_steps.length - 1) keep.push(m.time_steps.length - 1);
@@ -306,8 +296,30 @@ function plantarReceita(simId: string, cfg: SimConfig, solverType: string): void
 }
 
 describe("cache podado pelo código antigo não pode vencer a regeneração", () => {
-  // 1×1×10 com hex8 dá 81 nós; 119 passos dão 61 quadros do solver, e a poda
-  // REMOVIDA guardava 31. É o cenário que a revisão executou.
+  it('recovers all 51 times from the schema-4 Gassum cache with 18 frames', async () => {
+    const cfg = { ...realReservoirConfig('gassum-atlas', 50), elementType: 'hex27' };
+    const id = 'fem-schema4-gassum';
+    const results = await solve(cfg, id);
+    persistResultsToLocalStorage(id, results, cfg);
+    const keep = Array.from({ length: 17 }, (_, i) => i * 3).concat(50);
+    const { analytical_frames: _source, ...mesh } = results.mesh;
+    const legacy = JSON.stringify({ ...mesh, _schema: 4,
+      time_steps: keep.map(i => mesh.time_steps[i]), fields: {
+        pressure: keep.map(i => mesh.fields.pressure[i]),
+        displacement: keep.map(i => mesh.fields.displacement[i]),
+        von_mises: keep.map(i => mesh.fields.von_mises[i]),
+      },
+    });
+    // Emulate an older browser with a larger storage quota than jsdom's 5 MB.
+    const read = localStorage.getItem.bind(localStorage);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(key =>
+      key === meshCacheKey(id) ? legacy : read(key));
+    forgetRecipes(); // same path as a full page reload
+    const resolved = await resolveMesh(id, async () => { throw new Error('offline'); });
+    expect(resolved.source).toBe('replay');
+    expect(resolved.mesh.time_steps).toEqual(Array.from({ length: 51 }, (_, i) => i * 2));
+    expect(resolved.mesh.fields.pressure[1]).toEqual(results.mesh.fields.pressure[1]);
+  }, 120000);
   const CFG_LEGADO: SimConfig = {
     ...BASE_CONFIG,
     elementType: "hex8",
@@ -322,7 +334,7 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
     async () => {
       const results = await solve(CFG_LEGADO, "fem-legado");
       expect(Math.floor(results.mesh.vertices.length / 3)).toBe(81);
-      expect(results.mesh.time_steps.length).toBe(61);
+      expect(results.mesh.time_steps.length).toBe(120);
 
       const guardados = plantarCacheLegado("fem-legado", results);
       expect(guardados).toBe(31); // o corte da poda morta, congelado no storage
@@ -333,7 +345,7 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
       });
 
       expect(resolvida.source).toBe("replay");
-      expect(resolvida.mesh.time_steps.length).toBe(61);
+      expect(resolvida.mesh.time_steps.length).toBe(120);
     },
     180_000,
   );
@@ -371,7 +383,7 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
         throw new Error("a rota não deveria ser chamada");
       });
       expect(resolvida.source).toBe("cache");
-      expect(resolvida.mesh.time_steps.length).toBe(61);
+      expect(resolvida.mesh.time_steps.length).toBe(120);
     },
     180_000,
   );
@@ -381,8 +393,6 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
     async () => {
       const results = await solve(CFG_LEGADO, "fem-legado-sem-replay");
       plantarCacheLegado("fem-legado-sem-replay", results);
-      // Receita sem as três dimensões: `recipeFromSimulation` devolve `null`,
-      // então não há regeneração possível.
       localStorage.setItem(
         recipeCacheKey("fem-legado-sem-replay"),
         JSON.stringify({ id: "fem-legado-sem-replay", solver_settings: {} }),

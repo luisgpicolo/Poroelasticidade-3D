@@ -1,6 +1,8 @@
 'use client';
+import { useFramePlayback } from '@/hooks/use-frame-playback';
+import { meshFieldRange, type AnalyticalFrames } from '@/lib/analytical-frames';
 
-import { useState, useEffect, useRef, useCallback, useMemo, Component, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, Component, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { interpolateTurbo } from 'd3-scale-chromatic';
 import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
@@ -83,6 +85,7 @@ interface MeshData {
   cells: number[];
   element_type?: string;
   elements?: number[][];
+  analytical_frames?: AnalyticalFrames;
   time_steps: number[];
   fields: { [fieldName: string]: number[][] };
 }
@@ -186,9 +189,6 @@ export default function SimulationViewerPage() {
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
 
-  /* O campo da chapa vem da store (barra de telemetria); esta rota não guarda
-   * mais um campo local só para a sonda. */
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* ---- Reset all visualization state when simulation ID changes ---- */
   useEffect(() => {
@@ -304,11 +304,7 @@ export default function SimulationViewerPage() {
     return () => { cancelled = true; };
   }, [id, simulation, setTimestepStore, setFieldStore]);
 
-  const globalFieldRange = useMemo(() => {
-    let min=Infinity, max=-Infinity;
-    for(const values of meshData?.fields?.[activeField] ?? []) for(const v of values) if(Number.isFinite(v)) { min=Math.min(min,v); max=Math.max(max,v); }
-    return {min,max};
-  }, [meshData,activeField]);
+  const globalFieldRange = useMemo(() => meshFieldRange(meshData, activeField), [meshData, activeField]);
 
   /* ---- Derived ---- */
   const timeSteps = meshData?.time_steps ?? [];
@@ -316,22 +312,11 @@ export default function SimulationViewerPage() {
   const maxStepIndex = Math.max(0, totalSteps - 1);
   const currentStepIndex = Math.min(timestep, maxStepIndex);
 
-  /**
-   * A lacuna entre os steps PEDIDOS e os quadros que existem.
-   *
-   * Rodar Volve com 50 steps abre com 7 quadros: o solver calcula os campos
-   * por nó só num orçamento de amostras, e uma malha de 46.965 nós o esgota em
-   * 7 instantes. A regeneração não desfaz isso (mesma função, mesma entrada),
-   * então a única saída honesta é DIZER — aqui e no trilho de tempo.
-   *
-   * A causa é atribuída pelo estado da execução, nunca chutada: só uma
-   * execução concluída pode culpar a densidade da malha.
-   */
   const avisoDeQuadros = useMemo(() => {
     if (!simulation) return null;
     const reason: FrameGapReason =
       simulation.status === 'completed'
-        ? 'densidade-da-malha'
+        ? 'desconhecida'
         : simulation.status === 'failed'
           ? 'execucao-interrompida'
           : 'execucao-em-andamento';
@@ -379,21 +364,7 @@ export default function SimulationViewerPage() {
     };
   }, [meshData, currentStepIndex]);
 
-  /* ---- Playback — avança o passo da STORE (única fonte de verdade,
-   *  compartilhada com o TimeRail global). Lê o estado fresco a cada tick via
-   *  `getState()` para não recriar o intervalo a cada passo. ---- */
-  useEffect(() => {
-    if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
-    if (!isPlaying || totalSteps <= 1) return;
-    const ms = 500 / playbackSpeed;
-    intervalRef.current = setInterval(() => {
-      const store = useStageStore.getState();
-      const next = store.timestep + 1;
-      if (next > maxStepIndex) { setIsPlaying(false); return; }
-      store.setTimestep(next);
-    }, ms);
-    return () => { if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; } };
-  }, [isPlaying, playbackSpeed, maxStepIndex, totalSteps]);
+  useFramePlayback(isPlaying, playbackSpeed, maxStepIndex, setIsPlaying);
 
   const handlePlayPause = useCallback(() => {
     if (!isPlaying && currentStepIndex >= maxStepIndex) setTimestepStore(0);
