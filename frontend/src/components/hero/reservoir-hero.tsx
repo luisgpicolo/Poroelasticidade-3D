@@ -1181,7 +1181,7 @@ export function ReservoirHero({ scrollRef }: ReservoirHeroProps = {}) {
   }, [reducedMotion, clearResume]);
 
   return (
-    <div className="reservoir-hero-layout relative h-full w-full overflow-hidden bg-black" data-ready={finalizado}>
+    <div className="reservoir-hero-layout relative w-full overflow-hidden bg-black" data-ready={finalizado}>
       {/* Cena */}
       <div
         className="reservoir-hero-scene absolute inset-0"

@@ -31,7 +31,7 @@ export default function GuidePage() {
 
   return (
     <main ref={scrollRef} className="pointer-events-auto h-full overflow-y-auto bg-base text-primary">
-      <section className="hero-introduction relative h-full min-h-[560px] w-full" aria-label="Poro3D field introduction">
+      <section className="hero-introduction relative w-full" aria-label="Poro3D field introduction">
         <ReservoirHero scrollRef={scrollRef} />
       </section>
 
