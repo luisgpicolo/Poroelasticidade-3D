@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle,
@@ -497,6 +498,7 @@ export function RunControls({
   onStop,
   onLog,
   onAnalyticalFallback,
+  errorMsg = null,
 }: {
   config: SimConfig;
   status: SimStatus;
@@ -506,15 +508,20 @@ export function RunControls({
   onStop: () => void;
   onLog: Dispatch<SetStateAction<string[]>>;
   onAnalyticalFallback: () => void;
+  errorMsg?: string | null;
 }) {
-  const { mode: deploymentMode } = useDeploymentMode();
+  const { mode: deploymentMode, backendUrl, detecting, probingMode } = useDeploymentMode();
   const [batchRuns, setBatchRuns] = useState<BatchRun[]>([]);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const running = status === "running";
-  const busy = running || isBatchRunning;
+  const checking = detecting || !!probingMode;
+  const busy = running || isBatchRunning || checking;
 
   /* ── Executa os 4 tipos de elemento em sequência ── */
   const handleRunAll = useCallback(async () => {
+    if (busy) return;
+    setBatchError(null);
     setIsBatchRunning(true);
     const elements = ["tet4", "tet10", "hex8", "hex27"];
     const initialBatch: BatchRun[] = elements.map((et) => ({
@@ -534,10 +541,10 @@ export function RunControls({
 
       onLog((prev) => [...prev, "", `━━━ Batch ${i + 1}/4: ${et} ━━━`]);
 
-      const base = solverClient.getBaseUrl();
+      const base = backendUrl;
       let backendOk = false;
 
-      if (base) {
+      if (deploymentMode !== "cloud" && base) {
         try {
           const res = await solverClient.fetch(`${base}/api/v1/solver/run`, {
             method: "POST",
@@ -584,6 +591,7 @@ export function RunControls({
                       );
                       if (resResults.ok) {
                         const resultsData: SolverResults = await resResults.json();
+                        persistResultsToLocalStorage(batchSimId, resultsData, cfgToUse);
                         setBatchRuns((prev) =>
                           prev.map((r, idx) =>
                             idx === i
@@ -625,11 +633,12 @@ export function RunControls({
       }
 
       // Backend offline → solve this element analytically in the browser.
-      if (base && !backendOk) {
+      if (deploymentMode !== "cloud" && !backendOk) {
         setBatchRuns(prev => prev.map((r,idx)=>idx===i?{...r,status:"error"}:r));
+        setBatchError("FEM request failed. Check the connection or select Analytical in the solver menu to run the 1D model.");
         onLog(prev=>[...prev,"[ERROR] FEM request failed; no analytical result was substituted."]);
       }
-      if (!base) {
+      if (deploymentMode === "cloud") {
         onAnalyticalFallback();
         const batchSimId = `fem-${Date.now()}-${et}`;
         setBatchRuns((prev) => prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r)));
@@ -648,7 +657,9 @@ export function RunControls({
                 : r,
             ),
           );
-        } catch {
+          persistResultsToLocalStorage(batchSimId, resultsData, cfgToUse);
+        } catch (error) {
+          setBatchError(error instanceof Error ? error.message : "Analytical calculation failed.");
           setBatchRuns((prev) => prev.map((r, idx) => (idx === i ? { ...r, status: "error" } : r)));
         }
       }
@@ -656,7 +667,7 @@ export function RunControls({
 
     setIsBatchRunning(false);
     onLog((prev) => [...prev, "", "[INFO] Batch complete — all 4 elements processed."]);
-  }, [config, onLog, onAnalyticalFallback]);
+  }, [config, busy, deploymentMode, backendUrl, onLog, onAnalyticalFallback]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -685,8 +696,20 @@ export function RunControls({
         )}
       >
         {running ? <Loader2 size={18} aria-hidden="true" className="animate-spin" /> : <Play size={18} aria-hidden="true" />}
-        <span>{running ? "Simulation running..." : "Run Simulation"}</span>
+        <span>{checking ? "Checking solver..." : running ? "Simulation running..." : "Run Simulation"}</span>
       </button>
+
+      {(errorMsg || batchError) && (
+        <div role="alert" className="rounded-lg border border-error bg-black p-3.5 text-[length:var(--text-sm)] text-error break-words">
+          <strong>Simulation could not start or finish.</strong> {errorMsg || batchError}
+        </div>
+      )}
+
+      {status === "completed" && simId && (
+        <Link href={`/simulations/${simId}`} className={cn(BUTTON_BASE, "border border-accent px-4 py-2.5 text-accent hover:bg-accent-subtle")}>
+          Open simulation results
+        </Link>
+      )}
 
       {running && simId && (
         <button
@@ -739,6 +762,11 @@ export function RunControls({
                   <span className="text-[length:var(--text-md)] text-error">!</span>
                 )}
               </span>
+              {run.status === "completed" && run.simId && (
+                <Link href={`/simulations/${run.simId}`} className="shrink-0 text-[length:var(--text-sm)] text-accent hover:underline">
+                  Open {run.elementType}
+                </Link>
+              )}
             </div>
           ))}
         </div>

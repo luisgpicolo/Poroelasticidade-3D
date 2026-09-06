@@ -6,6 +6,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Button } from "@/components/ui/button";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { RunControls } from "@/app/solver/run-controls";
+
+vi.mock("@/components/deployment-mode", () => ({
+  useDeploymentMode: () => ({ mode: "cloud", backendUrl: "", detecting: false, probingMode: null }),
+}));
 
 /** Reproduce the translator's DOM replacement, including inside safe spans. */
 function replaceTextAsTranslator(element: HTMLElement) {
@@ -80,8 +85,19 @@ describe("browser translation and loading controls", () => {
   });
 
   it("also protects native solver buttons beside changing icons", () => {
-    const controls = readFileSync(resolve(__dirname, "../../src/app/solver/run-controls.tsx"), "utf8");
-    expect(controls).toContain('<span>{running ? "Simulation running..." : "Run Simulation"}</span>');
-    expect(controls).toContain('<span>{isBatchRunning ? "Running batch..." : "Run All 4 Elements"}</span>');
+    const props = {
+      config: { length: 1, width: 1, height: 10, rockId: "berea-sandstone", fluidId: "pure-water", elementType: "tet10", timeSteps: 5, totalTime: 10, tolerance: 1e-8, elementSize: 0.5, loadMagnitude: 1e6 },
+      simId: "fem-translation", analyticalMode: true,
+      onRun: vi.fn(), onStop: vi.fn(), onLog: vi.fn(), onAnalyticalFallback: vi.fn(),
+    };
+    const { rerender } = render(<ErrorBoundary fallback={<p>DOM failure</p>}><RunControls {...props} status="idle" /></ErrorBoundary>);
+    const button = screen.getByRole("button", { name: "Run Simulation" });
+    replaceTextAsTranslator(button);
+    rerender(<ErrorBoundary fallback={<p>DOM failure</p>}><RunControls {...props} status="running" /></ErrorBoundary>);
+    expect(screen.getByRole("button", { name: "Simulation running..." })).toBe(button);
+    replaceTextAsTranslator(button);
+    rerender(<ErrorBoundary fallback={<p>DOM failure</p>}><RunControls {...props} status="idle" /></ErrorBoundary>);
+    expect(screen.getByRole("button", { name: "Run Simulation" })).toBe(button);
+    expect(screen.queryByText("DOM failure")).toBeNull();
   });
 });

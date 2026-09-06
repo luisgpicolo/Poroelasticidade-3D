@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useDeploymentMode } from "@/components/deployment-mode";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { useSimulationProgress } from "@/hooks/use-simulation-progress";
@@ -44,6 +46,8 @@ function persistenceLogLines(outcome: PersistOutcome): string[] {
 }
 
 export default function SolverPage() {
+  const router = useRouter();
+  const { mode: deploymentMode, backendUrl, detecting, probingMode } = useDeploymentMode();
   // `specimen: "none"`: medido a 1440x900, o vidro desta rota cobre 84% da
   // tela em rgba(6,6,8,0.62) com blur(24px), sobrando tiras de 16 a 62px nas
   // bordas. Declarar espectro 3D aqui carregava uma malha inteira e a
@@ -92,6 +96,9 @@ export default function SolverPage() {
   const analyticalStopRef = useRef(false);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
+  // Pin a run to the route selected at start, even if the header changes later.
+  const runBackendRef = useRef("");
+  const startingRef = useRef(false);
   // Ref para o config mais recente: callbacks de polling veem closures velhas.
   const configRef = useRef(config);
   configRef.current = config;
@@ -112,7 +119,7 @@ export default function SolverPage() {
   // ── WebSocket-based progress (preferred over polling) ──
   const { connectionState: wsConnectionState, isPolling: wsIsPolling } = useSimulationProgress({
     simulationId: simId,
-    enabled: status === "running",
+    enabled: status === "running" && !analyticalMode,
     onProgress: useCallback((data: ProgressPayload) => {
       // Update local state from WebSocket data — keeps UI in sync
       setProgress(data.progress);
@@ -161,13 +168,13 @@ export default function SolverPage() {
 
       // Try to get results: first from status endpoint (includes _results inline),
       // then fall back to separate results endpoint
-      solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${simId}`)
+      solverClient.fetch(`${runBackendRef.current}/api/v1/solver/status/${simId}`)
         .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
         .then((statusData) => {
           const resultsData: SolverResults | null = statusData._results ?? null;
           if (resultsData) return resultsData;
           // Fallback to results endpoint
-          return solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${simId}`)
+          return solverClient.fetch(`${runBackendRef.current}/api/v1/solver/results/${simId}`)
             .then((res) => (res.ok ? res.json() : Promise.reject(res.status)));
         })
         .then((resultsData: SolverResults) => {
@@ -181,11 +188,7 @@ export default function SolverPage() {
             ...persistenceLogLines(persisted),
             `[INFO] Redirecting to the visualization panel...`,
           ]);
-          setTimeout(() => {
-            if (typeof window !== "undefined") {
-              window.location.href = `/simulations/${simId}`;
-            }
-          }, 1500);
+          router.push(`/simulations/${simId}`);
         })
         .catch((err) => {
           setStatus("error");
@@ -195,7 +198,7 @@ export default function SolverPage() {
             `[ERROR] Failed to fetch results: ${err}`,
           ]);
         });
-    }, [simId, config]),
+    }, [simId, config, router]),
     onError: useCallback((message: string) => {
       setLogLines((prev) => [...prev, `[WS ERROR] ${message}`]);
     }, []),
@@ -207,7 +210,7 @@ export default function SolverPage() {
 
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/status/${id}`);
+        const res = await solverClient.fetch(`${runBackendRef.current}/api/v1/solver/status/${id}`);
         if (!res.ok) return;
         const data: StatusResponse = await res.json();
 
@@ -261,7 +264,7 @@ export default function SolverPage() {
           if (!resultsData) {
             try {
               setLogLines((prev) => [...prev, "[INFO] Downloading results from the server..."]);
-              const resResults = await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/results/${id}`);
+              const resResults = await solverClient.fetch(`${runBackendRef.current}/api/v1/solver/results/${id}`);
               if (resResults.ok) {
                 resultsData = await resResults.json();
               }
@@ -286,12 +289,10 @@ export default function SolverPage() {
               ...persistenceLogLines(persisted),
               `[INFO] Redirecting to the visualization panel...`,
             ]);
-            setTimeout(() => {
-              if (typeof window !== "undefined") {
-                window.location.href = `/simulations/${id}`;
-              }
-            }, 1500);
+            router.push(`/simulations/${id}`);
           } else {
+            setStatus("error");
+            setErrorMsg("Computed results could not be retrieved. Please retry.");
             setLogLines((prev) => [
               ...prev,
               `[ERROR] Failed to fetch results`,
@@ -324,7 +325,7 @@ export default function SolverPage() {
         // Network error, keep polling
       }
     }, 1000);
-  }, [solverType]);
+  }, [solverType, router]);
 
   /* ── In-browser analytical fallback (Docker/API offline) ── */
   const runAnalyticalInBrowser = useCallback(
@@ -336,8 +337,7 @@ export default function SolverPage() {
       setLogLines((prev) => [
         ...prev,
         "",
-        "[WARNING] FEM API unavailable — Docker services are stopped.",
-        "[WARNING] Solving this simulation ANALYTICALLY (Terzaghi 1D) in the browser.",
+        "[INFO] Analytical mode selected: solving Terzaghi 1D in the browser.",
         `[INFO] Solver: ${formatSolverType("analytical_terzaghi").label}`,
         "[INFO] Calculating...",
       ]);
@@ -382,22 +382,20 @@ export default function SolverPage() {
           ...persistenceLogLines(persisted),
           "[INFO] Redirecting to the visualization panel...",
         ]);
-        setTimeout(() => {
-          if (typeof window !== "undefined") {
-            window.location.href = `/simulations/${id}`;
-          }
-        }, 1500);
+        router.push(`/simulations/${id}`);
       } catch (err) {
         setStatus("error");
         setErrorMsg(err instanceof Error ? err.message : String(err));
         setLogLines((prev) => [...prev, `[ERROR] Analytical solver failed: ${err}`]);
       }
     },
-    [],
+    [router],
   );
 
   /* ── Run single simulation ── */
   const handleRun = useCallback(async () => {
+    if (startingRef.current || status === "running" || detecting || probingMode) return;
+    startingRef.current = true;
     const cfgToUse = config;
 
     setStatus("running");
@@ -409,31 +407,34 @@ export default function SolverPage() {
     setErrorMsg(null);
     setPersistence(null);
     setSolverType("");
+    setSimId(null);
+    setAnalyticalMode(deploymentMode === "cloud");
     setConvergenceHistory([]);
     startTimeRef.current = Date.now();
 
-    const apiConfig = buildApiConfig(cfgToUse);
-
-    setLogLines([
-      "# Poroelastic Solver v1.0",
-      `[INFO] Mesh: ${cfgToUse.elementType} | element_size=${cfgToUse.elementSize}`,
-      `[INFO] Rock: ${ROCK_TYPES.find((r) => r.id === cfgToUse.rockId)?.name ?? cfgToUse.rockId}`,
-      `[INFO] Fluid: ${FLUID_TYPES.find((f) => f.id === cfgToUse.fluidId)?.name ?? cfgToUse.fluidId}`,
-      `[INFO] Time steps: ${cfgToUse.timeSteps} | dt=${(cfgToUse.totalTime / cfgToUse.timeSteps).toFixed(4)}`,
-      "[INFO] Sending to the solver...",
-    ]);
-
-    const base = solverClient.getBaseUrl();
-
-    // No backend configured at all → solve in-browser immediately.
-    if (!base) {
-      const id = `fem-${Date.now()}`;
-      setSimId(id);
-      await runAnalyticalInBrowser(cfgToUse, id);
-      return;
-    }
-
     try {
+      const apiConfig = buildApiConfig(cfgToUse);
+      setLogLines([
+        "# Poroelastic Solver v1.0",
+        `[INFO] Mesh: ${cfgToUse.elementType} | element_size=${cfgToUse.elementSize}`,
+        `[INFO] Rock: ${ROCK_TYPES.find((r) => r.id === cfgToUse.rockId)?.name ?? cfgToUse.rockId}`,
+        `[INFO] Fluid: ${FLUID_TYPES.find((f) => f.id === cfgToUse.fluidId)?.name ?? cfgToUse.fluidId}`,
+        `[INFO] Time steps: ${cfgToUse.timeSteps} | dt=${(cfgToUse.totalTime / cfgToUse.timeSteps).toFixed(4)}`,
+        "[INFO] Sending to the solver...",
+      ]);
+
+      const base = backendUrl;
+      runBackendRef.current = base;
+
+      // The visible selection determines the solver, independently of saved URLs.
+      if (deploymentMode === "cloud") {
+        const id = `fem-${Date.now()}`;
+        setSimId(id);
+        await runAnalyticalInBrowser(cfgToUse, id);
+        return;
+      }
+
+      if (!base) throw new Error("No FEM backend is configured. Select Analytical in the solver menu to run the 1D model.");
       const res = await solverClient.fetch(`${base}/api/v1/solver/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -460,8 +461,10 @@ export default function SolverPage() {
       setStatus("error");
       setErrorMsg(message);
       setLogLines(prev => [...prev, "[ERROR] " + message]);
+    } finally {
+      startingRef.current = false;
     }
-  }, [config, startPolling, runAnalyticalInBrowser]);
+  }, [config, status, deploymentMode, backendUrl, detecting, probingMode, startPolling, runAnalyticalInBrowser]);
 
   /* ── Stop the running simulation ── */
   const handleStop = useCallback(async () => {
@@ -472,7 +475,7 @@ export default function SolverPage() {
       return;
     }
     try {
-      await solverClient.fetch(`${solverClient.getBaseUrl()}/api/v1/solver/stop`, {
+      await solverClient.fetch(`${runBackendRef.current}/api/v1/solver/stop`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ simulation_id: simId }),
@@ -513,6 +516,7 @@ export default function SolverPage() {
             onStop={handleStop}
             onLog={setLogLines}
             onAnalyticalFallback={markAnalytical}
+            errorMsg={errorMsg}
           />
         </div>
 

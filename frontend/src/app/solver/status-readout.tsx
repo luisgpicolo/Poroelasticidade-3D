@@ -14,7 +14,6 @@ import {
 } from "recharts";
 import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
 import { ConnectionStatus } from "@/components/connection-status";
-import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import type { ConnectionState } from "@/types/websocket";
 import type { SimStatus } from "@/types/solver";
 import { cn } from "@/lib/utils";
@@ -299,12 +298,6 @@ function ConvergencePlot({
    Leitura de status
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Uma falha de transporte merece o instrumento de 503; um solver que
- *  divergiu, não — a mensagem crua é o dado honesto. */
-function looksOffline(message: string): boolean {
-  return /fetch|network|conex|offline|503|timeout|abort/i.test(message);
-}
-
 export function StatusReadout({
   status,
   progress,
@@ -410,18 +403,14 @@ export function StatusReadout({
         </>
       )}
 
-      {status === "error" &&
-        (looksOffline(errorMsg ?? "") ? (
-          <OfflineInstrument
-            resource="Solver FEniCSx"
-            message={errorMsg ?? undefined}
-            alternative="analytical fallback (Terzaghi 1D) in the browser"
-          />
-        ) : (
+      {status === "error" && (
+        <>
           <div className="rounded-md border border-dashed border-default p-5 text-center text-[length:var(--text-base)] text-error">
             {errorMsg || "Simulation error. Check the logs above."}
           </div>
-        ))}
+          <LogConsole lines={logLines} running={false} />
+        </>
+      )}
     </Panel>
   );
 }
