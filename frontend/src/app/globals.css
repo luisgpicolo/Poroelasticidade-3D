@@ -806,11 +806,18 @@ body {
 
 
 /* Give the reservoir, copy and provenance their own space after the intro. */
+.hero-introduction {
+  min-height: 100%;
+}
+.reservoir-hero-layout {
+  /* Keep the opening scene full-height, but let the completed grid grow with
+     its copy and credits. Its parent must reserve that entire height. */
+  min-height: max(560px, 100svh);
+}
 .reservoir-hero-layout[data-ready="true"] {
   display: grid;
   grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
   grid-template-rows: minmax(430px, 1fr) auto;
-  min-height: 100%;
   height: auto;
 }
 .reservoir-hero-layout[data-ready="true"] .reservoir-hero-scene {
@@ -841,6 +848,9 @@ body {
   padding: 24px 32px 36px;
   min-width: 0;
 }
+.reservoir-hero-readouts > * {
+  min-width: 0;
+}
 .reservoir-hero-layout[data-ready="true"] [data-testid="next-field-arrow"] {
   position: relative;
   top: auto;
@@ -854,8 +864,6 @@ body {
   z-index: 1;
 }
 @media (max-width: 1023px) {
-  .hero-introduction { height: auto; min-height: 100%; }
-  .reservoir-hero-layout { min-height: 640px; }
   .reservoir-hero-layout[data-ready="true"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 340px auto;
