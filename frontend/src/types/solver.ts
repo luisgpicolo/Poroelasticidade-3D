@@ -1,3 +1,4 @@
+import type { AnalyticalFrames } from '@/lib/analytical-frames';
 export interface SimConfig {
   // Geometry
   length: number;
@@ -52,6 +53,7 @@ export interface SolverResults {
   element_type?: string;
   elements?: number[][];
   node_indices?: number[];
+      analytical_frames?: AnalyticalFrames;
     time_steps: number[];
     fields: {
       displacement: number[][];

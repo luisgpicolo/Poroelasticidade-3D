@@ -81,7 +81,7 @@ describe("computeTerzaghiAnalytical — flat box", () => {
 
     // Frames span t = 0 → total_time with strictly increasing times; the
     // exact frame count is an internal budget of the solver.
-    expect(mesh.time_steps.length).toBeGreaterThanOrEqual(2);
+    expect(mesh.time_steps).toHaveLength(21);
     expect(mesh.time_steps[0]).toBe(0);
     expect(mesh.time_steps[mesh.time_steps.length - 1]).toBeCloseTo(10.0, 6);
     for (let i = 1; i < mesh.time_steps.length; i++) {

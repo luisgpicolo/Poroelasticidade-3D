@@ -1,3 +1,5 @@
+import { hydrateAnalyticalFrames } from './analytical-frames';
+import type { AnalyticalFrames } from '@/lib/analytical-frames';
 import { resolveElementType } from "./element-topology";
 /**
  * Fonte de verdade da malha exibida — cache, receita e regeneração.
@@ -32,12 +34,8 @@ import { resolveElementType } from "./element-topology";
  * mapa de elevação do preset incluso) e já é gravada em `poro3d_sim_<id>`.
  * Guardar 10 MB de dado derivado para não recalcular 1,0 a 2,1 s de uma função
  * determinística é a troca errada quando esse dado simplesmente não cabe.
- * Regenerar preserva a geometria EXATA (mesma função, mesma entrada), devolve
- * os quadros de tempo que a poda de MAX_VIZ_STEPS descartava — mas NAO mais
- * do que o solver produz: no Volve (46.965 nos) o orcamento de visualizacao
- * do proprio terzaghi-solver (piso 6, stride 9) entrega 7 quadros de 51, e
- * a regeneracao devolve exatamente esses 7; a tela diz "7/51 quadros" e
- * custa zero de cota.
+ * Regenerar preserva a geometria e todos os instantes calculados. Os campos
+ * analíticos são avaliados sob demanda; só dois quadros ficam em memória.
  *
  * Ordem de resolução (`resolveMesh`):
  *   1. cache do `localStorage` — só existe quando a malha coube;
@@ -59,6 +57,7 @@ export interface MeshPayload {
   element_type?: string;
   elements?: number[][];
   node_indices?: number[];
+  analytical_frames?: AnalyticalFrames;
   time_steps: number[];
   fields: Record<string, number[][]>;
 }
@@ -88,7 +87,7 @@ export const meshCacheKey = (simId: string) => `poro3d_mesh_${simId}`;
  * ali o cache é a única cópia que existe, e recusá-la trocaria uma animação
  * curta por nenhuma.
  */
-export const MESH_CACHE_SCHEMA = 4;
+export const MESH_CACHE_SCHEMA = 5;
 /** Chave da receita (objeto `Simulation`) de uma execução. */
 export const recipeCacheKey = (simId: string) => `poro3d_sim_${simId}`;
 
@@ -167,6 +166,10 @@ export function isUsableMeshPayload(md: unknown): md is MeshPayload {
   if (!Array.isArray(m.vertices) || m.vertices.length === 0) return false;
   if (!Array.isArray(m.cells) || m.cells.length === 0) return false;
   if (!m.fields || typeof m.fields !== "object" || Array.isArray(m.fields)) return false;
+  if (m.analytical_frames) {
+    if ((m.analytical_frames as AnalyticalFrames).heights?.length !== m.vertices.length / 3) return false;
+    try { hydrateAnalyticalFrames(m as unknown as MeshPayload); } catch { return false; }
+  }
   // Pelo menos um campo com pelo menos um passo de tempo: é o que o viewer
   // indexa para colorir a superfície.
   return Object.values(m.fields as Record<string, unknown>).some(

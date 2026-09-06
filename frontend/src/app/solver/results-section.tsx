@@ -1,6 +1,7 @@
 "use client";
+import { useFramePlayback } from '@/hooks/use-frame-playback';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, BarChart3, Box } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -8,7 +9,6 @@ import TimelineScrubber from "@/components/timeline-scrubber";
 import { ChannelReadout, MicroLabel } from "@/components/ui/hud";
 import { useStageStore } from "@/lib/stores/stage";
 import { frameGapNotice } from "@/lib/frame-budget";
-import { ANALYTICAL_SOLVER_TYPE } from "@/lib/terzaghi-solver";
 import type { SpaceTimePlateProps } from "@/components/analysis/space-time-plate";
 import type { SimConfig, SimStatus, SolverResults } from "@/types/solver";
 import { Hint, Panel, SectionLabel } from "./config-panel";
@@ -103,23 +103,14 @@ export function ResultsSection({
   const lastStepIndex = Math.max(0, timeSteps.length - 1);
   const hasField = status === "completed" && !!results?.mesh && !!simId;
 
-  /*
-   * A causa é passada, não chutada. Este painel mostra o resultado que ACABOU
-   * de sair do solver, então ele sabe quem o produziu: só o analítico permite
-   * culpar o orçamento de amostras do navegador. Para um resultado vindo do
-   * backend, quem cortou os quadros é desconhecido daqui — e a frase diz isso,
-   * em vez de afirmar uma mecânica que não é a dele. Sem `meshLoading`: a malha
-   * já está em mãos quando este componente desenha.
-   */
+  // Incomplete historical/backend results must not be labelled as a mesh-density budget.
   const samplingNotice = useMemo(
     () =>
       frameGapNotice({
         requestedSteps: config.timeSteps,
         availableFrames: results?.mesh?.time_steps?.length ?? 0,
         reason:
-          results?.solver_type === ANALYTICAL_SOLVER_TYPE
-            ? "densidade-da-malha"
-            : "desconhecida",
+          results?.status === "stopped" ? "execucao-interrompida" : "desconhecida",
         nodeCount: Math.floor((results?.mesh?.vertices?.length ?? 0) / 3),
         meshLoading: false,
       }),
@@ -135,10 +126,6 @@ export function ResultsSection({
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const rafRef = useRef<number | null>(null);
-  const rafAccumRef = useRef<number>(0);
-  const rafLastRef = useRef<number>(0);
-
   useEffect(() => {
     if (hasField && simId) {
       setSimulation(simId);
@@ -157,38 +144,7 @@ export function ResultsSection({
     [setSimulation, setTotalSteps],
   );
 
-  // ── Reprodução (requestAnimationFrame, ~2 fps × velocidade) ──
-  useEffect(() => {
-    if (!isPlaying || lastStepIndex < 1) {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      return;
-    }
-    rafLastRef.current = 0;
-    rafAccumRef.current = 0;
-    const frameInterval = 500 / playbackSpeed;
-    const tick = (now: number) => {
-      if (rafLastRef.current === 0) rafLastRef.current = now;
-      rafAccumRef.current += now - rafLastRef.current;
-      rafLastRef.current = now;
-      if (rafAccumRef.current >= frameInterval) {
-        rafAccumRef.current = 0;
-        const current = useStageStore.getState().timestep;
-        if (current >= lastStepIndex) setIsPlaying(false);
-        else setTimestep(current + 1);
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [isPlaying, playbackSpeed, lastStepIndex, setTimestep]);
+  useFramePlayback(isPlaying, playbackSpeed, lastStepIndex, setIsPlaying);
 
   const handlePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
