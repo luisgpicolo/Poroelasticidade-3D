@@ -33,6 +33,20 @@ describe("WorkspaceGuide", () => {
     );
   });
 
+  it("provides a report walkthrough from overview to equations and references", async () => {
+    pathname.value = "/info";
+    const steps = getWorkspaceGuideSteps(pathname.value);
+    render(<><WorkspaceGuideReplay />{steps.map(step => <section key={step.target} data-guide={step.target}>{step.title}</section>)}<WorkspaceGuide /></>);
+    expect(await screen.findByRole("dialog", { name: "info guide" })).toBeInTheDocument();
+    expect(steps.map(step => step.target)).toEqual(["info-overview", "info-navigation", "info-explorer", "info-equations", "info-references"]);
+    for (let i = 0; i < steps.length - 1; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Next", exact: true }));
+    }
+    expect(screen.getByRole("heading", { name: "Read the original sources" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("opens once for a new workspace route and returns focus to replay after escape", async () => {
     render(
       <>

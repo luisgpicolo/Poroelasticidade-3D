@@ -12,6 +12,7 @@ import {
   LineChart,
   BarChart3,
   Settings,
+  Info,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Mark } from "@/components/ui/mark";
@@ -21,7 +22,7 @@ import { navigateWithTransition } from "@/lib/view-transition";
 /**
  * A espinha: coluna de navegação primária da Sala de Controle (spec §4.4).
  *
- * Sete modos + engrenagem no rodapé. Os sete espelham as seções "Operação" e
+ * Oito modos + engrenagem no rodapé. Os modos espelham as seções "Operação" e
  * "Análise" da sidebar anterior (`app-shell`/`sidebar.tsx`) — a seção
  * "ML & Otimização" (Experimentos, Otimização, Surrogate ML) migra para os
  * chips de modo da barra de comando (spec §4.4: "Campo · Sondas · Surrogate ·
@@ -34,6 +35,7 @@ interface ModeItem {
   href: string;
   icon: LucideIcon;
   accent?: boolean;
+  showLabel?: boolean;
 }
 
 const MODES: ModeItem[] = [
@@ -44,6 +46,7 @@ const MODES: ModeItem[] = [
   { label: "ML analytics", href: "/analytics", icon: BrainCircuit },
   { label: "Time series", href: "/timeseries", icon: LineChart },
   { label: "Sensitivity", href: "/sensitivity", icon: BarChart3 },
+  { label: "Info", href: "/info", icon: Info, showLabel: true },
 ];
 
 const SETTINGS: ModeItem = { label: "Settings", href: "/settings", icon: Settings };
@@ -125,6 +128,7 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
           }}
           className={cn(
             "relative flex h-11 w-full items-center justify-center no-underline transition-colors duration-150",
+            mode.showLabel && "flex-col gap-0.5",
             // Foco por `outline`: o item ativo já é `text-primary`, então mudar
             // só a cor do texto deixaria o foco de teclado invisível justo nele.
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent-primary)]",
@@ -156,6 +160,7 @@ function ModeButton({ mode, active }: { mode: ModeItem; active: boolean }) {
             />
           )}
           <Icon size={18} strokeWidth={active ? 2.25 : 1.75} className="shrink-0" />
+          {mode.showLabel && <span className="text-[10px] leading-none">{mode.label}</span>}
         </Link>
       </Tooltip.Trigger>
       <Tooltip.Portal>

@@ -25,6 +25,7 @@ import {
   Settings,
   RefreshCw,
   Copy,
+  Info,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSimulations } from '@/hooks/use-simulation';
@@ -65,7 +66,7 @@ interface CommandItem {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Navigation destinations (mesmos 11 itens da sidebar)
+   Navigation destinations (workspaces and project information)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 interface NavDestination {
@@ -76,17 +77,18 @@ interface NavDestination {
 }
 
 const NAV_DESTINATIONS: NavDestination[] = [
-  { label: 'Guia da Plataforma', href: '/', icon: BookOpen },
+  { label: 'Home', href: '/', icon: BookOpen },
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, shortcut: 'G D' },
   { label: 'Simulations', href: '/simulations', icon: FlaskConical, shortcut: 'G S' },
   { label: 'New Simulation', href: '/solver', icon: Plus },
-  { label: 'Analytics', href: '/analytics', icon: BrainCircuit, shortcut: 'G A' },
+  { label: 'ML analytics', href: '/analytics', icon: BrainCircuit, shortcut: 'G A' },
   { label: 'Time Series', href: '/timeseries', icon: LineChart },
-  { label: 'Sensibilidade', href: '/sensitivity', icon: BarChart3 },
-  { label: 'Experimentos', href: '/experiments', icon: Database },
+  { label: 'Sensitivity', href: '/sensitivity', icon: BarChart3 },
+  { label: 'Experiments', href: '/experiments', icon: Database },
   { label: 'Optimization', href: '/optimization', icon: Target },
   { label: 'Surrogate ML', href: '/surrogate', icon: BrainCircuit },
   { label: 'Settings', href: '/settings', icon: Settings },
+  { label: 'Info — project, physics and architecture', href: '/info', icon: Info },
 ];
 
 const CHORD_TARGETS: Record<string, string> = {

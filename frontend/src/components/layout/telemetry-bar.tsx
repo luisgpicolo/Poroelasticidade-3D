@@ -30,6 +30,7 @@ const WORKBENCH_LABELS: Record<string, string> = {
   "/optimization": "Optimization",
   "/surrogate": "Surrogate ML",
   "/settings": "Settings",
+  "/info": "Info",
 };
 
 const FIELD_LABELS: Record<StageField, string> = {

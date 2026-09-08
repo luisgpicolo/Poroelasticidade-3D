@@ -1,5 +1,13 @@
 # Project design record
 
+## 2026-09-08 — Info project report
+
+- Style retained for this existing product: scientific Data-Driven Dashboard / Sala de Controle.
+- Fonts and palette: Space Grotesk + JetBrains Mono; AMOLED black, teal controls and amber technical notes.
+- Techniques: sticky chapter navigation with scoped search, user-selected compute path, architecture flow and disclosures, expandable equations with SI definitions, source library and contextual guide.
+- Layout: an editorial reading column inside the existing full glass surface; service details sit in the Docker chapter instead of delaying the introduction. No added dependencies or WebGL contexts.
+- Evidence: report content checked against active hosted and external routes, domain ports/adapters, compose definitions and scientific code. Current implementation limits are explicit.
+
 ## 2026-09-04 — Poro3D local frontend revision
 
 - Style: Data-Driven / Dashboard Aesthetic, retaining the existing scientific control room.

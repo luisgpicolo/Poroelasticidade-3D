@@ -10,6 +10,13 @@ vi.mock("next/navigation", () => ({
 
 import { Spine } from "@/components/layout/spine";
 
+it("exposes the project report as a labelled Info destination", () => {
+  render(<Spine />);
+  const link = screen.getByRole("link", { name: "Info", exact: true });
+  expect(link).toHaveAttribute("href", "/info");
+  expect(link).toHaveTextContent("Info");
+});
+
 /**
  * Geometria medida da espinha, que é o que decide se o indicador do modo ativo
  * respeita o ícone (o CSS não é processado no vitest — `css: false` —, então a

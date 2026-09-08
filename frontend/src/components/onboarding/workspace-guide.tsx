@@ -23,6 +23,13 @@ export type WorkspaceGuideStep = {
 const EMPTY_GUIDE_STEPS: readonly WorkspaceGuideStep[] = [];
 
 const GUIDES: Record<string, readonly WorkspaceGuideStep[]> = {
+  "/info": [
+    { target: "info-overview", title: "Explore the project report", copy: "Info explains the science, software and data behind Poro3D. It describes the implemented methods and their assumptions; reading it does not start a calculation." },
+    { target: "info-navigation", title: "Choose a chapter or search a topic", copy: "Use the reading map to jump to physics, architecture, Docker services or model analysis. Search narrows the report to the topic you need." },
+    { target: "info-explorer", title: "Follow a calculation through the system", copy: "Switch between Hosted analytical and External FEM to see where each calculation runs, what it returns and which infrastructure it needs." },
+    { target: "info-equations", title: "Connect each equation to its meaning", copy: "Expand the formula explanations to read the symbols, physical units and assumptions. The hosted Terzaghi calculation is a one-dimensional model displayed on a three-dimensional geometry." },
+    { target: "info-references", title: "Read the original sources", copy: "References link to the underlying theory, numerical methods, architecture and open datasets. The report also gives source-file pointers for the implementation." },
+  ],
   "/dashboard": [
     { target: "dashboard-overview", title: "Read the operational overview", copy: "Use these cards for the current count, completion state, and typical run duration. They summarize saved simulations; they do not run a new calculation." },
     { target: "dashboard-recent", title: "Open a saved result", copy: "Recent simulations are the fastest path back to a result. Select one to inspect its fields, mesh, time frames, and configuration." },

@@ -95,6 +95,7 @@ Intenções em vigor:
 | `/simulations` | `none` | `minimal` | `glass-full` |
 | `/solver` | `none` | `minimal` | `glass-full` |
 | `/settings` | `none` | `none` | `glass-full` |
+| `/info` | `none` | `none` | `glass-full` |
 
 **`glass-full` e `specimen` não combinam.** Medido a 1440×900: o painel
 `glass-full` cobre **84% da tela** com `rgba(6,6,8,0.62)` e `blur(24px)`.
