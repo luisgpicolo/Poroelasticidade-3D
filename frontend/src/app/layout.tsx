@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "@/components/onboarding/guided-tour.css";
 import { Providers } from "./providers";
 import { ControlRoom } from "@/components/layout/control-room";
 import { ErrorBoundary } from "@/components/error-boundary";

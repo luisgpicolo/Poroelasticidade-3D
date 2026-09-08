@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -77,9 +77,16 @@ class BoundaryCondition(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     face: str = Field(..., description="Boundary face identifier (e.g. 'x_min', 'z_max')")
-    field: str = Field(..., description="Field name ('displacement', 'pressure')")
-    bc_type: str = Field(..., description="Type ('dirichlet', 'neumann')")
-    value: float | list[float] = Field(..., description="Prescribed value(s)")
+    field: Literal["displacement", "pressure"] = Field(
+        ..., description="Field name"
+    )
+    bc_type: Literal["dirichlet", "neumann"] = Field(
+        ..., description="Boundary-condition type"
+    )
+    # The current domain and both shipped solver adapters represent one scalar
+    # value per condition.  Rejecting a vector here turns an otherwise late
+    # mapping failure into FastAPI's normal 422 response.
+    value: float = Field(..., description="Prescribed scalar value")
 
 
 # ---------------------------------------------------------------------------

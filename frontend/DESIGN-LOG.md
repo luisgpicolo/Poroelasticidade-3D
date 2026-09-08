@@ -21,3 +21,11 @@
 - Glass: directional specular edges, localized highlights and deeper translucent surfaces; touch/reduced-motion fallbacks.
 - Guide: coupled pressure–deformation diagram, full configuration-to-results workflow, solver provenance comparison, and links to all advanced workbenches.
 - Cloud version preserved before integration: 2a3aa431c5d3e90f2f2da218d4050344e64a335e, full clone D:\Backups\Poro3D\cloud-20260904-191819-2a3aa431.
+
+## 2026-09-08 — First-visit guided tour
+
+- Style retained: Data-Driven / Dashboard Aesthetic, Space Grotesk + JetBrains Mono, AMOLED black with teal instrument focus and amber physical-load cues.
+- Entry: the tutorial is dormant through the opening hero. It begins automatically only when a first-time visitor scrolls past the hero and the explanatory introduction becomes visible.
+- Interaction: a real-DOM spotlight and directional callout follow the live page or solver controls. The callout has Back, Next, Skip, Escape, focusable dialog semantics, responsive positioning, and a visible Replay guide action on both routes.
+- Scope: the home sequence explains coupled rock/fluid response and the end-to-end workflow. Continuing opens `/solver`; the solver sequence covers documented reservoir context, 3D preview, materials, boundary conditions, deliberate run control, and result provenance. It never changes inputs or triggers a calculation.
+- Persistence: completion and skip are stored defensively in local storage; the one-time home-to-solver continuation uses guarded session storage. Missing DOM targets advance or close harmlessly instead of trapping the page.

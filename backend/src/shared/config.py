@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -146,14 +147,14 @@ class AppSettings(BaseSettings):
     # otherwise the analytical Terzaghi solver ("fenicsx" | "analytical" | "auto").
     solver_backend: str = "auto"
 
-    db: DatabaseSettings = DatabaseSettings()
-    redis: RedisSettings = RedisSettings()
-    minio: MinIOSettings = MinIOSettings()
-    auth: AuthSettings = AuthSettings()
-    keycloak: KeycloakSettings = KeycloakSettings()
-    otel: OTelSettings = OTelSettings()
+    db: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
+    minio: MinIOSettings = Field(default_factory=MinIOSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
+    keycloak: KeycloakSettings = Field(default_factory=KeycloakSettings)
+    otel: OTelSettings = Field(default_factory=OTelSettings)
 
 
 def get_settings() -> AppSettings:
-    """Factory that returns a cached AppSettings instance."""
+    """Read current environment settings, including nested configurations."""
     return AppSettings()

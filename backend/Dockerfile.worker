@@ -63,6 +63,13 @@ RUN groupadd -r appuser 2>/dev/null || true && \
 USER appuser
 
 ENV PYTHONPATH=/app
+ENV OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1 \
+    CELERY_WORKER_CONCURRENCY=1 \
+    CELERY_WORKER_POOL=prefork
 
-CMD ["celery", "-A", "src.simulation.adapters.celery_tasks:celery_app", "worker", \
-     "--loglevel=info", "--concurrency=2", "--pool=prefork"]
+COPY --chmod=755 scripts/worker-entrypoint.sh /usr/local/bin/worker-entrypoint
+
+CMD ["/usr/local/bin/worker-entrypoint"]

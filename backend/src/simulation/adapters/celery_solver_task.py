@@ -18,35 +18,77 @@ from src.simulation.adapters.celery_tasks import celery_app
 logger = logging.getLogger(__name__)
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+PROGRESS_WRITE_INTERVAL_SECONDS = 0.25
+PROGRESS_WRITE_MIN_PERCENT_DELTA = 1.0
+PROGRESS_HEARTBEAT_SECONDS = 1.0
+STOP_CHECK_INTERVAL_SECONDS = 0.25
 
 
 def _redis_client() -> redis.Redis:
     return redis.Redis.from_url(REDIS_URL, decode_responses=True)
 
 
-def _write_progress(sim_id: str, data: dict) -> None:
-    r = _redis_client()
-    r.set(f"solver:{sim_id}:progress", json.dumps(data, default=str), ex=3600)
-    r.close()
+def _write_progress(redis_client: redis.Redis, sim_id: str, data: dict) -> None:
+    redis_client.set(f"solver:{sim_id}:progress", json.dumps(data, default=str), ex=3600)
 
 
-def _write_results(sim_id: str, data: dict) -> None:
-    r = _redis_client()
-    r.set(f"solver:{sim_id}:results", json.dumps(data, default=str), ex=7200)
-    r.close()
+def _write_results(redis_client: redis.Redis, sim_id: str, data: dict) -> None:
+    redis_client.set(f"solver:{sim_id}:results", json.dumps(data, default=str), ex=7200)
 
 
-def _stop_requested(sim_id: str) -> bool:
-    r = _redis_client()
-    val = r.get(f"solver:{sim_id}:stop")
-    r.close()
+def _stop_requested(redis_client: redis.Redis, sim_id: str) -> bool:
+    val = redis_client.get(f"solver:{sim_id}:stop")
     return val is not None
 
 
-def _clear_stop(sim_id: str) -> None:
-    r = _redis_client()
-    r.delete(f"solver:{sim_id}:stop")
-    r.close()
+def _clear_stop(redis_client: redis.Redis, sim_id: str) -> None:
+    redis_client.delete(f"solver:{sim_id}:stop")
+
+
+class ProgressUpdateThrottle:
+    """Limit Redis progress writes without suppressing a terminal state."""
+
+    def __init__(
+        self,
+        min_interval_seconds: float = PROGRESS_WRITE_INTERVAL_SECONDS,
+        min_percent_delta: float = PROGRESS_WRITE_MIN_PERCENT_DELTA,
+    ) -> None:
+        self._min_interval_seconds = min_interval_seconds
+        self._min_percent_delta = min_percent_delta
+        self._last_write_at: float | None = None
+        self._last_progress: float | None = None
+
+    def should_write(self, *, progress: float, now: float, terminal: bool = False) -> bool:
+        if terminal or self._last_write_at is None:
+            self._last_write_at = now
+            self._last_progress = progress
+            return True
+
+        elapsed = now - self._last_write_at
+        progress_delta = progress - (self._last_progress or 0.0)
+        if elapsed < self._min_interval_seconds:
+            return False
+        # Long runs still report completed steps even before advancing 1%.
+        if progress_delta < self._min_percent_delta and elapsed < PROGRESS_HEARTBEAT_SECONDS:
+            return False
+
+        self._last_write_at = now
+        self._last_progress = progress
+        return True
+
+
+class StopCheckThrottle:
+    """Bounds Redis cancellation polling overhead to at most four checks per second."""
+
+    def __init__(self, min_interval_seconds: float = STOP_CHECK_INTERVAL_SECONDS) -> None:
+        self._min_interval_seconds = min_interval_seconds
+        self._last_check_at: float | None = None
+
+    def should_check(self, *, now: float) -> bool:
+        if self._last_check_at is None or now - self._last_check_at >= self._min_interval_seconds:
+            self._last_check_at = now
+            return True
+        return False
 
 
 class _StopRequested(Exception):
@@ -92,15 +134,18 @@ def run_fenicsx_task(self, payload: dict) -> dict:
     phi = mat_dict.get("porosity", 0.21)
     mu_f = mat_dict.get("fluid_viscosity", 1e-3)
 
-    _write_progress(sim_id, {
-        "status": "running", "step": 0, "total_steps": num_steps,
-        "progress": 0, "solver_type": "fenicsx_biot",
-        "element_type": element_type,
-    })
-
     last_step = {"step": 0, "time": 0.0}
+    progress_throttle = ProgressUpdateThrottle()
+    stop_check_throttle = StopCheckThrottle()
+    redis_client = _redis_client()
 
     try:
+        _write_progress(redis_client, sim_id, {
+            "status": "running", "step": 0, "total_steps": num_steps,
+            "progress": 0, "solver_type": "fenicsx_biot",
+            "element_type": element_type,
+        })
+        progress_throttle.should_write(progress=0, now=_time.monotonic())
         from solver.biot_solver import BiotSolver
         from solver.consolidation import constants, validate_fem_payload
         from solver.material import PoroelasticMaterial
@@ -135,17 +180,20 @@ def run_fenicsx_task(self, payload: dict) -> dict:
             elapsed = _time.time() - t_start
             last_step["step"] = step
             last_step["time"] = t
-            _write_progress(sim_id, {
-                "status": "running",
-                "step": step,
-                "total_steps": num_steps,
-                "time": t,
-                "progress": round((step / num_steps) * 100, 1),
-                "elapsed": round(elapsed, 2),
-                "solver_type": "fenicsx_biot",
-                "element_type": element_type,
-            })
-            if _stop_requested(sim_id):
+            now = _time.monotonic()
+            progress = round((step / num_steps) * 100, 1)
+            if step < num_steps and progress_throttle.should_write(progress=progress, now=now):
+                _write_progress(redis_client, sim_id, {
+                    "status": "running",
+                    "step": step,
+                    "total_steps": num_steps,
+                    "time": t,
+                    "progress": progress,
+                    "elapsed": round(elapsed, 2),
+                    "solver_type": "fenicsx_biot",
+                    "element_type": element_type,
+                })
+            if stop_check_throttle.should_check(now=now) and _stop_requested(redis_client, sim_id):
                 raise _StopRequested()
 
         results = biot.solve(callback=on_step)
@@ -166,25 +214,24 @@ def run_fenicsx_task(self, payload: dict) -> dict:
             },
         }
 
-        _write_progress(sim_id, {
+        _write_results(redis_client, sim_id, result_data)
+        _write_progress(redis_client, sim_id, {
             "status": "completed", "progress": 100,
             "step": num_steps, "total_steps": num_steps,
             "elapsed": elapsed,
             "solver_type": "fenicsx_biot", "element_type": element_type,
         })
-        _write_results(sim_id, result_data)
-
         logger.info("FEniCSx solver completed for %s in %.1fs", sim_id, elapsed)
         return {"simulation_id": sim_id, "status": "completed", "solver_type": "fenicsx_biot"}
 
     except _StopRequested:
-        _clear_stop(sim_id)
+        _clear_stop(redis_client, sim_id)
         elapsed = round(_time.time() - t_start, 2)
         logger.info(
             "FEniCSx solver stopped for %s at step %d/%d",
             sim_id, last_step["step"], num_steps,
         )
-        _write_progress(sim_id, {
+        _write_progress(redis_client, sim_id, {
             "status": "stopped",
             "step": last_step["step"], "total_steps": num_steps,
             "time": last_step["time"],
@@ -192,7 +239,7 @@ def run_fenicsx_task(self, payload: dict) -> dict:
             "elapsed": elapsed,
             "solver_type": "fenicsx_biot", "element_type": element_type,
         })
-        _write_results(sim_id, {
+        _write_results(redis_client, sim_id, {
             "simulation_id": sim_id,
             "solver_type": "fenicsx_biot",
             "element_type": element_type,
@@ -204,8 +251,10 @@ def run_fenicsx_task(self, payload: dict) -> dict:
 
     except Exception as exc:
         logger.exception("FEniCSx solver failed for %s: %s", sim_id, exc)
-        _write_progress(sim_id, {
+        _write_progress(redis_client, sim_id, {
             "status": "error", "message": str(exc),
             "solver_type": "fenicsx_biot", "element_type": element_type,
         })
         raise
+    finally:
+        redis_client.close()

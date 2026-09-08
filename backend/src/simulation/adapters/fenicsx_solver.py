@@ -96,7 +96,14 @@ def _config_to_biot_params(config: SimulationConfig) -> dict:
 
     mesh_cfg = {
         "element_type": "tet10",
-        "n_elements": _mesh_elements_from_refinement(config.mesh_refinement),
+        # Preserve per-axis divisions supplied through the public API.  Older
+        # persisted configurations predate this field and still use the
+        # coarse-to-fine refinement mapping below.
+        "n_elements": (
+            list(config.mesh_divisions)
+            if config.mesh_divisions is not None
+            else _mesh_elements_from_refinement(config.mesh_refinement)
+        ),
     }
 
     num_steps = max(1, int(round(config.t_end / config.dt)))

@@ -152,6 +152,19 @@ class SimulationConfig(BaseModel):
     dt: float = Field(gt=0, description="Time step size [s]")
     t_end: float = Field(gt=0, description="End time [s]")
     mesh_refinement: int = Field(ge=1, le=10, default=1)
+    mesh_divisions: tuple[int, int, int] | None = Field(
+        default=None,
+        description="Requested element counts in the x, y and z directions.",
+    )
+
+    @field_validator("mesh_divisions")
+    @classmethod
+    def mesh_divisions_must_be_positive(
+        cls, value: tuple[int, int, int] | None
+    ) -> tuple[int, int, int] | None:
+        if value is not None and any(count < 1 for count in value):
+            raise ValueError("mesh_divisions entries must all be positive")
+        return value
 
     @model_validator(mode="after")
     def validate_time_range(self) -> Self:

@@ -13,6 +13,7 @@ import { computeTerzaghiAnalytical, type TerzaghiProgress } from "@/lib/terzaghi
 import type { ProgressPayload } from "@/types/websocket";
 import type { SimConfig, SimStatus, StatusResponse, SolverResults } from "@/types/solver";
 import { ReservoirPreview } from "@/components/ui/reservoir-preview";
+import { GuidedTour, GuidedTourReplay } from "@/components/onboarding/guided-tour";
 import { ConfigPanel, ReservoirSelection } from "./config-panel";
 import { BcPanel } from "./bc-panel";
 import { StatusReadout, formatSolverType } from "./status-readout";
@@ -499,15 +500,16 @@ export default function SolverPage() {
   return (
     <ErrorBoundary name="Solver">
       <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex justify-end"><GuidedTourReplay /></div>
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <ReservoirSelection config={config} onChange={patchConfig} />
+        <div data-tour="solver-reservoir"><ReservoirSelection config={config} onChange={patchConfig} /></div>
         <ReservoirPreview config={config} />
       </div>
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
-          <ConfigPanel config={config} onChange={patchConfig} />
-          <BcPanel loadMagnitude={config.loadMagnitude} onChange={patchConfig} />
-          <RunControls
+          <div data-tour="solver-materials"><ConfigPanel config={config} onChange={patchConfig} /></div>
+          <div data-tour="solver-boundary"><BcPanel loadMagnitude={config.loadMagnitude} onChange={patchConfig} /></div>
+          <div data-tour="solver-run"><RunControls
             config={config}
             status={status}
             simId={simId}
@@ -517,11 +519,11 @@ export default function SolverPage() {
             onLog={setLogLines}
             onAnalyticalFallback={markAnalytical}
             errorMsg={errorMsg}
-          />
+          /></div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <StatusReadout
+          <div data-tour="solver-progress"><StatusReadout
             status={status}
             progress={progress}
             elapsed={elapsed}
@@ -534,7 +536,7 @@ export default function SolverPage() {
             connectionState={wsConnectionState}
             isPolling={wsIsPolling}
             errorMsg={errorMsg}
-          />
+          /></div>
           <ResultsSection
             status={status}
             results={results}
@@ -544,6 +546,7 @@ export default function SolverPage() {
           />
         </div>
       </div>
+      <GuidedTour mode="solver" />
       </div>
     </ErrorBoundary>
   );

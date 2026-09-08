@@ -7,6 +7,7 @@ import { ReservoirHero } from "@/components/hero/reservoir-hero";
 import { AuthorFooter } from "@/components/layout/author-footer";
 import { Mark } from "@/components/ui/mark";
 import { MicroLabel } from "@/components/ui/hud";
+import { GuidedTour, GuidedTourReplay } from "@/components/onboarding/guided-tour";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 
 const WORKFLOW = [
@@ -30,13 +31,13 @@ export default function GuidePage() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   return (
-    <main ref={scrollRef} className="pointer-events-auto h-full overflow-y-auto bg-base text-primary">
+    <main ref={scrollRef} data-tour-scroll-root="home" className="pointer-events-auto h-full overflow-y-auto bg-base text-primary">
       <section className="hero-introduction relative w-full" aria-label="Poro3D field introduction">
         <ReservoirHero scrollRef={scrollRef} />
       </section>
 
       <div className="relative z-10 mx-auto mt-8 w-full max-w-[1180px] px-5 pb-16 sm:px-8">
-        <section className="border border-default bg-surface px-6 py-9 shadow-[var(--shadow-lg)] sm:px-10 sm:py-12">
+        <section data-tour="home-introduction" className="border border-default bg-surface px-6 py-9 shadow-[var(--shadow-lg)] sm:px-10 sm:py-12">
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)] lg:items-end">
             <div>
               <div className="flex items-center gap-3"><Mark size={40} /><MicroLabel>PORO3D / COUPLED-FIELD WORKBENCH</MicroLabel></div>
@@ -47,11 +48,12 @@ export default function GuidePage() {
               <MicroLabel className="text-accent">AUTHORED BY</MicroLabel>
               <p className="mt-2 text-[length:var(--text-lg)] font-medium text-primary">Luís Gustavo Picolo</p>
               <p className="mt-2 max-w-[34ch] font-mono text-[length:var(--text-xs)] leading-relaxed text-tertiary">Ongoing MBA studies in Software Engineering and Data Science &amp; Analytics · USP/ESALQ</p>
+              <GuidedTourReplay className="mt-5" />
             </aside>
           </div>
         </section>
 
-        <section data-liquid="surface" className="grid border-x border-b border-subtle bg-elevated md:grid-cols-[0.78fr_1.22fr]" aria-labelledby="coupling-title">
+        <section data-tour="home-coupling" data-liquid="surface" className="grid border-x border-b border-subtle bg-elevated md:grid-cols-[0.78fr_1.22fr]" aria-labelledby="coupling-title">
           <div className="border-b border-subtle px-6 py-9 md:border-b-0 md:border-r md:px-10">
             <MicroLabel>THE COUPLING</MicroLabel>
             <h2 id="coupling-title" className="mt-3 max-w-[16ch] text-[length:var(--text-2xl)] font-semibold leading-tight tracking-tight text-primary">One physical loop. Three fields to read.</h2>
@@ -71,10 +73,10 @@ export default function GuidePage() {
           </div>
         </section>
 
-        <section className="border-x border-b border-subtle bg-elevated px-6 py-9 sm:px-10" aria-labelledby="workflow-title">
+        <section data-tour="home-workflow" className="border-x border-b border-subtle bg-elevated px-6 py-9 sm:px-10" aria-labelledby="workflow-title">
           <div className="flex flex-wrap items-end justify-between gap-5">
             <div><MicroLabel>FROM RESERVOIR TO DECISION</MicroLabel><h2 id="workflow-title" className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight text-primary">A complete simulation workflow, made legible.</h2></div>
-            <Link href="/solver" data-liquid="" className="inline-flex min-h-[44px] items-center gap-2 bg-accent px-5 text-[length:var(--text-md)] font-medium text-[color:var(--bg-base)] no-underline transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]">Start a simulation <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link href="/solver" data-tour="home-start-simulation" data-liquid="" className="inline-flex min-h-[44px] items-center gap-2 bg-accent px-5 text-[length:var(--text-md)] font-medium text-[color:var(--bg-base)] no-underline transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent-hover)]">Start a simulation <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
 
           <ol className="mt-8 grid gap-px border border-subtle bg-subtle md:grid-cols-2 xl:grid-cols-4">
@@ -103,6 +105,7 @@ export default function GuidePage() {
         </section>
         <AuthorFooter />
       </div>
+      <GuidedTour mode="home" />
     </main>
   );
 }

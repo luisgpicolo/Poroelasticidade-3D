@@ -1,8 +1,11 @@
 "use client";
 
-import { useMemo, useState, useId } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
+import dynamic from "next/dynamic";
 import { interpolateTurbo } from "d3-scale-chromatic";
-import { RotateCcw, RotateCw, Box } from "lucide-react";
+import { RotateCcw, RotateCw, Box, Pause, Play } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { buildPreviewGrid } from "@/lib/reservoir-preview-3d";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import {
   buildReservoirPreview,
@@ -10,6 +13,13 @@ import {
 } from "@/lib/reservoir-geometry";
 import type { SimConfig } from "@/types/solver";
 import { GlassPanel, MicroLabel } from "./hud";
+
+const PreviewScene = dynamic(() => import("./reservoir-preview-scene"), { ssr: false });
+
+function PreviewFailure({ onUnavailable }: { onUnavailable: () => void }) {
+  useEffect(onUnavailable, [onUnavailable]);
+  return null;
+}
 
 export function ReservoirPreview({
   config,
@@ -19,7 +29,41 @@ export function ReservoirPreview({
   const reservoir = RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId);
   const [angle, setAngle] = useState(-35);
   const [trueScale, setTrueScale] = useState(false);
+  const [rotating, setRotating] = useState(true);
+  const [resetKey, setResetKey] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [capable, setCapable] = useState<boolean | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [pageVisible, setPageVisible] = useState(true);
+  const viewport = useRef<HTMLDivElement>(null);
+  const onReady = useCallback(() => setReady(true), []);
+  const onUnavailable = useCallback(() => { setCapable(false); setReady(false); }, []);
+  const active = visible && pageVisible;
+  const spinning = rotating && !reducedMotion && capable === true;
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, "");
+
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const updateMotion = () => setReducedMotion(query?.matches ?? false);
+    const updateVisibility = () => setPageVisible(document.visibilityState !== "hidden");
+    updateMotion();
+    updateVisibility();
+    query?.addEventListener?.("change", updateMotion);
+    document.addEventListener("visibilitychange", updateVisibility);
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(
+      entries => setVisible(entries.some(entry => entry.isIntersecting)), { threshold: 0.05 });
+    if (observer && viewport.current) observer.observe(viewport.current);
+    else setVisible(true);
+    // Let the actual renderer report availability. A throwaway WebGL context
+    // can exhaust a constrained device's context budget before the scene mounts.
+    setCapable(true);
+    return () => {
+      observer?.disconnect();
+      query?.removeEventListener?.("change", updateMotion);
+      document.removeEventListener("visibilitychange", updateVisibility);
+    };
+  }, []);
   const geometry = useMemo(
     () => ({
       length: Math.max(0.1, config.length),
@@ -32,6 +76,7 @@ export function ReservoirPreview({
     () => buildReservoirPreview(geometry, reservoir?.structure),
     [geometry, reservoir],
   );
+  const grid = useMemo(() => buildPreviewGrid(geometry, reservoir?.structure), [geometry, reservoir]);
   const exaggeration = trueScale
     ? 1
     : Math.max(
@@ -42,16 +87,13 @@ export function ReservoirPreview({
             Math.max(1, model.max - model.base),
         ),
       );
-  const faces = useMemo(
-    () => projectReservoirPreview(model, geometry, angle, exaggeration),
-    [model, geometry, angle, exaggeration],
-  );
   const name =
     reservoir?.name.replace(/ \(real geometry.*\)/, "") ?? "Custom geometry";
   return (
     <GlassPanel
       as="section"
       aria-label="Reservoir preview"
+      data-tour="reservoir-preview"
       className="min-w-0 overflow-hidden rounded-xl"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle p-4">
@@ -70,41 +112,34 @@ export function ReservoirPreview({
               : "User-defined block"}
         </span>
       </div>
-      <svg
-        viewBox="0 0 900 440"
-        role="img"
-        aria-label={`${name}: top surface, thickness and active outline`}
-        className="block aspect-[900/440] w-full bg-base"
-      >
-        <defs>
-          <linearGradient id={gradient}>
-            {Array.from({ length: 17 }, (_, i) => (
-              <stop
-                key={i}
-                offset={`${(i / 16) * 100}%`}
-                stopColor={interpolateTurbo(i / 16)}
-              />
-            ))}
-          </linearGradient>
-        </defs>
-        {faces.map((f, i) => (
-          <polygon
-            key={i}
-            points={f.path}
-            fill={interpolateTurbo(
-              model.max === model.min
-                ? 0.5
-                : (f.elevation - model.min) / (model.max - model.min),
-            )}
-            stroke="var(--bg-base)"
-            strokeOpacity={0.13}
-            strokeWidth={0.45}
-            fillOpacity={f.side ? 0.64 : 1}
-          />
-        ))}
-      </svg>
+      <div ref={viewport} role="group" tabIndex={0}
+        aria-label={`${name}: interactive reservoir preview`}
+        aria-describedby={`${gradient}-interaction`}
+        className="relative h-[300px] w-full bg-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:h-[340px]"
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+          event.preventDefault();
+          setAngle(value => value + (event.key === "ArrowLeft" ? -30 : 30));
+        }}>
+        {!ready && <StaticPreview model={model} geometry={geometry} angle={angle} exaggeration={exaggeration} name={name} />}
+        {capable && <div className="absolute inset-0">
+          <ErrorBoundary name="Reservoir preview" fallback={<PreviewFailure onUnavailable={onUnavailable} />}>
+            <PreviewScene grid={grid} exaggeration={exaggeration} angle={angle} resetKey={resetKey}
+              active={active} spinning={spinning && active} onReady={onReady} onUnavailable={onUnavailable} />
+          </ErrorBoundary>
+        </div>}
+      </div>
+      <p id={`${gradient}-interaction`} className="border-t border-subtle bg-base px-4 py-2 text-[length:var(--text-xs)] text-secondary">
+        {capable === false ? "3D preview unavailable on this device. Structural view shown instead."
+          : reducedMotion ? "Drag to rotate, or use the arrow controls. Automatic rotation is off for reduced motion."
+          : "Drag to explore the solid. Use the arrow controls or arrow keys to rotate."}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-subtle px-4 py-2">
         <div className="flex items-center gap-1">
+          <button type="button" className="preview-control" aria-label={spinning ? "Pause rotation" : "Resume rotation"}
+            aria-pressed={spinning} disabled={!capable || reducedMotion} onClick={() => setRotating(value => !value)}>
+            {spinning ? <Pause size={16} /> : <Play size={16} />}
+          </button>
           <button
             type="button"
             className="preview-control"
@@ -127,6 +162,7 @@ export function ReservoirPreview({
             onClick={() => {
               setAngle(-35);
               setTrueScale(false);
+              setResetKey(value => value + 1);
             }}
           >
             Reset view
@@ -153,6 +189,8 @@ export function ReservoirPreview({
           aria-hidden="true"
           className="h-2 w-full rounded-full"
         >
+          <defs><linearGradient id={gradient}>{Array.from({ length: 17 }, (_, i) =>
+            <stop key={i} offset={`${i / 16 * 100}%`} stopColor={interpolateTurbo(i / 16)} />)}</linearGradient></defs>
           <rect width="900" height="8" fill={`url(#${gradient})`} />
         </svg>
         <dl className="grid grid-cols-2 gap-3 font-mono text-[length:var(--text-xs)] sm:grid-cols-3">
@@ -212,4 +250,17 @@ export function ReservoirPreview({
       </div>
     </GlassPanel>
   );
+}
+
+function StaticPreview({ model, geometry, angle, exaggeration, name }: {
+  model: ReturnType<typeof buildReservoirPreview>;
+  geometry: { length: number; width: number; height: number };
+  angle: number; exaggeration: number; name: string;
+}) {
+  const faces = useMemo(() => projectReservoirPreview(model, geometry, angle, exaggeration), [model, geometry, angle, exaggeration]);
+  return <svg viewBox="0 0 900 440" role="img" aria-label={`${name}: top surface, thickness and active outline`} className="absolute inset-0 h-full w-full">
+    {faces.map((face, i) => <polygon key={i} points={face.path}
+      fill={interpolateTurbo(model.max === model.min ? 0.5 : (face.elevation - model.min) / (model.max - model.min))}
+      stroke="var(--bg-base)" strokeOpacity={0.13} strokeWidth={0.45} fillOpacity={face.side ? 0.64 : 1} />)}
+  </svg>;
 }

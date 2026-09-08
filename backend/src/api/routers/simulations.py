@@ -70,34 +70,50 @@ class _SimulationCRUD:
 
     async def create(self, payload):
         from src.simulation.domain.entities import (
+            BCField,
+            BCType,
+            BoundaryCondition,
             Material,
             ReservoirGeometry,
             Simulation,
             SimulationConfig,
         )
-        mat_data = payload.material.model_dump() if hasattr(payload, 'material') else {}
-        geo_data = payload.mesh.model_dump() if hasattr(payload, 'mesh') else {}
-        time_data = payload.time.model_dump() if hasattr(payload, 'time') else {}
+        mat_data = payload.material.model_dump()
+        mesh_data = payload.mesh.model_dump()
+        time_data = payload.time.model_dump()
 
         material = Material(
             name=mat_data.get("name", "custom"),
-            E=mat_data.get("young_modulus", mat_data.get("E", 14.4e9)),
-            nu=mat_data.get("poisson_ratio", mat_data.get("nu", 0.2)),
-            k_perm=mat_data.get("permeability", mat_data.get("k_perm", 1.9e-13)),
-            porosity=mat_data.get("porosity", 0.2),
-            biot_coefficient=mat_data.get("biot_coefficient", 0.79),
-            biot_modulus=mat_data.get("biot_modulus", 12e9),
+            E=mat_data["youngs_modulus"],
+            nu=mat_data["poisson_ratio"],
+            k_perm=mat_data["permeability"],
+            porosity=mat_data["porosity"],
+            biot_coefficient=mat_data["biot_coefficient"],
+            # The public API does not expose Biot modulus yet; retain the
+            # domain default instead of substituting unrelated request data.
+            biot_modulus=12e9,
         )
         geometry = ReservoirGeometry(
-            length=geo_data.get("length", geo_data.get("lx", 1.0)),
-            width=geo_data.get("width", geo_data.get("ly", 1.0)),
-            height=geo_data.get("height", geo_data.get("lz", 1.0)),
+            length=mesh_data["dimensions"][0],
+            width=mesh_data["dimensions"][1],
+            height=mesh_data["dimensions"][2],
         )
+        boundary_conditions = [
+            BoundaryCondition(
+                bc_type=BCType(condition.bc_type.upper()),
+                field=BCField(condition.field.upper()),
+                region=condition.face,
+                value=condition.value,
+            )
+            for condition in payload.boundary_conditions
+        ]
         config = SimulationConfig(
-            geometry=geometry, material=material,
-            boundary_conditions=[],
-            dt=time_data.get("dt", time_data.get("total_time", 10.0) / max(time_data.get("time_steps", 100), 1)),
-            t_end=time_data.get("total_time", time_data.get("t_end", 10.0)),
+            geometry=geometry,
+            material=material,
+            boundary_conditions=boundary_conditions,
+            dt=time_data["time_step"],
+            t_end=time_data["total_time"],
+            mesh_divisions=tuple(mesh_data["divisions"]),
         )
         sim = Simulation.create(name=payload.name, config=config)
         await self._repo.save(sim)

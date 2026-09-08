@@ -1,0 +1,75 @@
+"""Contract tests for the public simulation-create payload."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from src.api.routers.simulations import _SimulationCRUD
+from src.api.schemas.simulation import (
+    BoundaryCondition,
+    MaterialProperties,
+    MeshConfig,
+    SimulationCreate,
+    TimeConfig,
+)
+
+
+class _RecordingRepository:
+    """Minimal repository double: creation only needs ``save``."""
+
+    async def save(self, simulation) -> None:
+        self.simulation = simulation
+
+
+@pytest.mark.asyncio
+async def test_create_preserves_the_public_simulation_configuration() -> None:
+    """The API contract must reach the domain model without silent defaults."""
+    payload = SimulationCreate(
+        name="Contract mapping",
+        material=MaterialProperties(
+            youngs_modulus=3.2e9,
+            poisson_ratio=0.25,
+            permeability=2.5e-13,
+            biot_coefficient=0.7,
+            porosity=0.21,
+        ),
+        mesh=MeshConfig(dimensions=[11.0, 22.0, 33.0], divisions=[4, 5, 6]),
+        time=TimeConfig(total_time=50.0, time_step=2.0),
+        boundary_conditions=[
+            BoundaryCondition(
+                face="z_min", field="pressure", bc_type="dirichlet", value=0.0
+            )
+        ],
+    )
+    repository = _RecordingRepository()
+    service = object.__new__(_SimulationCRUD)
+    service._repo = repository
+
+    simulation = await service.create(payload)
+
+    assert simulation.config.material.E == pytest.approx(3.2e9)
+    assert simulation.config.geometry.length == pytest.approx(11.0)
+    assert simulation.config.geometry.width == pytest.approx(22.0)
+    assert simulation.config.geometry.height == pytest.approx(33.0)
+    assert simulation.config.mesh_divisions == (4, 5, 6)
+    assert simulation.config.dt == pytest.approx(2.0)
+    assert simulation.config.t_end == pytest.approx(50.0)
+    assert len(simulation.config.boundary_conditions) == 1
+    assert simulation.config.boundary_conditions[0].region == "z_min"
+
+
+@pytest.mark.parametrize(
+    ("field", "bc_type", "value"),
+    [
+        ("temperature", "dirichlet", 0.0),
+        ("pressure", "robin", 0.0),
+        ("displacement", "dirichlet", [0.0, 0.0, 0.0]),
+    ],
+)
+def test_create_payload_rejects_boundary_conditions_not_supported_by_domain(
+    field: str, bc_type: str, value: float | list[float]
+) -> None:
+    """Unsupported BCs must return request validation, never a 500 from mapping."""
+    with pytest.raises(ValidationError):
+        BoundaryCondition(face="z_min", field=field, bc_type=bc_type, value=value)

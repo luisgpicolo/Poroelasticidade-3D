@@ -14,3 +14,15 @@
 - Style/fonts/palette retained: scientific Data-Driven Dashboard; Space Grotesk + JetBrains Mono; black/teal/amber/Turbo fields.
 - Techniques: movement-gated surface refraction and topology waves; angle-dependent diamond facets; 4x visual triangulation with labelled 1.8x relief; layered glass; explanatory coupled-field diagram and complete workflow.
 - User approved main publication after cloud backup. The verified backup precedes integration.
+
+## 2026-09-08 — Poro3D onboarding tour
+
+- Style retained deliberately for product continuity: Data-Driven / Dashboard Aesthetic; Space Grotesk + JetBrains Mono; AMOLED black, teal and amber.
+- Techniques: actual-control spotlight, directional annotation arrow, first-scroll intersection trigger, progressive home-to-solver handoff, keyboard dialog navigation, and explicit replay control.
+- Constraint preserved: guide explains current supported solver routes and never fabricates a run, changes a configuration, or implies structural-grid FEM support.
+
+## 2026-09-08 — Interactive reservoir selection preview
+
+- Style, fonts and palette retained for the same product: scientific Data-Driven Dashboard; Space Grotesk + JetBrains Mono; black/teal/amber and Turbo structural elevation.
+- Techniques: one lazy 3D canvas for the selected reservoir, faceted hero material, restrained orbit, interactive camera controls, visibility-based rendering and reduced-motion support.
+- Data boundary: all nine baked open-data maps retain their active footprint and thickness; visual exaggeration is labelled, with true-scale and reset controls. A structural SVG remains available when the renderer fails.
