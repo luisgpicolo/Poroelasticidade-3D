@@ -16,7 +16,9 @@ import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { solverClient } from "@/lib/api-client";
-import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import { ANALYTICAL_SOLVER_TYPE } from "@/lib/terzaghi-solver";
+import { runHostedAnalytical } from "@/lib/hosted-analytical-client";
+import { assertValidSimConfig, validateSimConfig } from "@/lib/simulation-validation";
 import {
   MESH_CACHE_SCHEMA,
   describeMeshCacheOutcome,
@@ -62,6 +64,7 @@ export function resolveMaterial(cfg: SimConfig) {
 }
 
 export function buildApiConfig(cfg: SimConfig) {
+  assertValidSimConfig(cfg);
   const m = resolveMaterial(cfg);
   const reservoir = cfg.reservoirId
     ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)
@@ -522,10 +525,15 @@ export function RunControls({
   const running = status === "running";
   const checking = detecting || !!probingMode;
   const busy = running || isBatchRunning || checking;
+  const validationErrors = validateSimConfig(config, {
+    enforceMeshBudget: deploymentMode !== "cloud" && !analyticalMode,
+  });
+  const validationMessage = Object.values(validationErrors)[0] ?? null;
+  const canStart = !busy && !validationMessage;
 
   /* ── Executa os 4 tipos de elemento em sequência ── */
   const handleRunAll = useCallback(async () => {
-    if (busy) return;
+    if (!canStart) return;
     setBatchError(null);
     setIsBatchRunning(true);
     const elements = ["tet4", "tet10", "hex8", "hex27"];
@@ -648,7 +656,7 @@ export function RunControls({
         const batchSimId = `fem-${Date.now()}-${et}`;
         setBatchRuns((prev) => prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r)));
         try {
-          const resultsData = await computeTerzaghiAnalytical(buildApiConfig(cfgToUse), {
+          const resultsData = await runHostedAnalytical(buildApiConfig(cfgToUse), {
             simId: batchSimId,
             onProgress: (p) =>
               setBatchRuns((prev) =>
@@ -672,7 +680,7 @@ export function RunControls({
 
     setIsBatchRunning(false);
     onLog((prev) => [...prev, "", "[INFO] Batch complete — all 4 elements processed."]);
-  }, [config, busy, deploymentMode, backendUrl, onLog, onAnalyticalFallback]);
+  }, [config, canStart, deploymentMode, backendUrl, onLog, onAnalyticalFallback]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -681,9 +689,9 @@ export function RunControls({
           <AlertTriangle size={18} aria-hidden="true" className="mt-px shrink-0 text-warning" />
           <p>
             <strong className="text-warning">Analytical mode selected.</strong>{" "}
-            Simulations will be solved <strong>analytically</strong> (Terzaghi 1D solution)
-            directly in your browser. Results are a 1D approximation; start Docker services for the
-            complete 3D FEM solver (FEniCSx).
+            The hosted analytical solver runs the <strong>Terzaghi 1D solution</strong> on the
+            application server. Results are a 1D approximation; the full 3D FEM solver requires
+            an optional external service configured in Settings.
           </p>
         </div>
       )}
@@ -691,22 +699,22 @@ export function RunControls({
       <button
         type="button"
         onClick={onRun}
-        disabled={busy}
+        disabled={!canStart}
         className={cn(
           BUTTON_BASE,
           "px-6 py-3.5 text-[length:var(--text-lg)]",
-          busy
+          !canStart
             ? "cursor-not-allowed border border-default bg-elevated text-tertiary"
             : "bg-accent text-[color:var(--bg-base)] hover:bg-accent-hover",
         )}
       >
         {running ? <Loader2 size={18} aria-hidden="true" className="animate-spin" /> : <Play size={18} aria-hidden="true" />}
-        <span>{checking ? "Checking solver..." : running ? "Simulation running..." : "Run Simulation"}</span>
+        <span>{checking ? "Checking solver..." : running ? "Simulation running..." : validationMessage ? "Review simulation inputs" : "Run Simulation"}</span>
       </button>
 
-      {(errorMsg || batchError) && (
+      {(errorMsg || batchError || validationMessage) && (
         <div role="alert" className="rounded-lg border border-error bg-black p-3.5 text-[length:var(--text-sm)] text-error break-words">
-          <strong>Simulation could not start or finish.</strong> {errorMsg || batchError}
+          <strong>Simulation needs attention.</strong> {validationMessage || errorMsg || batchError}
         </div>
       )}
 
@@ -730,7 +738,7 @@ export function RunControls({
       <button
         type="button"
         onClick={handleRunAll}
-        disabled={busy}
+        disabled={!canStart}
         className={cn(
           BUTTON_BASE,
           "border px-6 py-3 text-[length:var(--text-base)]",

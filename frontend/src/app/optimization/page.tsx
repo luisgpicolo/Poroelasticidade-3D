@@ -185,15 +185,9 @@ function ParetoDiamond({ cx, cy }: DiamondProps) {
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
 
-function Card({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+function Card({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
+    <div {...props} className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
       {children}
     </div>
   );
@@ -462,7 +456,7 @@ export default function OptimizationPage() {
     <ErrorBoundary name="Optimization">
       <div className="flex flex-col gap-5 p-5">
         {/* Header */}
-        <div>
+        <div data-guide="optimization-overview">
           <div className="flex items-center gap-2.5">
             <Target size={16} className="text-accent" />
             <h1 className="text-[14px] font-semibold text-primary">
@@ -523,7 +517,7 @@ export default function OptimizationPage() {
         </Drilldown>
 
         {/* Run Optimization */}
-        <Card>
+        <Card data-guide="optimization-run">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="mb-1 text-[14px] font-semibold text-primary">
@@ -596,7 +590,7 @@ export default function OptimizationPage() {
         {results && (
           <>
             {/* Row 1: Pareto Front + Convergence */}
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div data-guide="optimization-results" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {/* Pareto Front scatter */}
               <Card>
                 <CardTitle icon={Target}>Pareto front</CardTitle>
@@ -617,7 +611,7 @@ export default function OptimizationPage() {
                         domain={["dataMin", "dataMax"]}
                         {...axisProps}
                         label={{
-                          value: "Max. Displacement",
+                          value: "Max. displacement (m)",
                           position: "insideBottom",
                           offset: -10,
                           style: {
@@ -725,7 +719,7 @@ export default function OptimizationPage() {
                       <YAxis
                         {...axisProps}
                         label={{
-                          value: "Best Displacement",
+                          value: "Best displacement (m)",
                           angle: -90,
                           position: "insideLeft",
                           offset: 10,
@@ -789,8 +783,8 @@ export default function OptimizationPage() {
                       barCategoryGap="20%"
                     >
                       <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                      <XAxis type="number" domain={[0, 1]} {...axisProps} />
-                      <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                      <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                      <YAxis type="category" dataKey="name" width={110} {...axisProps} label={{ value: "Input parameter", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
                         dataKey="value"
@@ -815,8 +809,8 @@ export default function OptimizationPage() {
                       barCategoryGap="20%"
                     >
                       <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                      <XAxis type="number" domain={[0, 1]} {...axisProps} />
-                      <YAxis type="category" dataKey="name" width={110} {...axisProps} />
+                      <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                      <YAxis type="category" dataKey="name" width={110} {...axisProps} label={{ value: "Input parameter", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
                         dataKey="value"

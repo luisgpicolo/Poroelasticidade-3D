@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Box, ChevronDown, Info } from "lucide-react";
 import { MicroLabel } from "@/components/ui/hud";
 import { ReservoirGallery } from "@/components/ui/reservoir-gallery";
@@ -9,6 +9,13 @@ import { FLUID_TYPES } from "@/lib/fluids-database";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { ELEMENT_TYPES, type SimConfig } from "@/types/solver";
 import { cn } from "@/lib/utils";
+import {
+  formatSimulationNumber,
+  parseSimulationNumber,
+  SIMULATION_LIMITS,
+  suggestElementSizeForBudget,
+  validateSimConfig,
+} from "@/lib/simulation-validation";
 
 /* ── Átomos de formulário do modo solver ───────────────────────────────────
  * Ficam aqui porque o painel de configuração é quem os usa em quantidade; o
@@ -69,6 +76,8 @@ export function NumberField({
   onChange,
   step,
   min,
+  max,
+  error,
   className,
   children,
 }: {
@@ -77,10 +86,32 @@ export function NumberField({
   onChange: (value: number) => void;
   step?: string;
   min?: string;
+  max?: string;
+  error?: string;
   className?: string;
   children?: ReactNode;
 }) {
   const id = useId();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(() => formatSimulationNumber(value));
+  const [parseError, setParseError] = useState<string | null>(null);
+  const displayedValue = editing ? draft : formatSimulationNumber(value);
+
+  useEffect(() => {
+    if (!editing) setDraft(formatSimulationNumber(value));
+  }, [editing, value]);
+
+  const commit = () => {
+    const parsed = parseSimulationNumber(draft);
+    if (parsed === null) {
+      setParseError("Enter a valid number.");
+      return;
+    }
+    setParseError(null);
+    onChange(parsed);
+    setEditing(false);
+  };
+  const message = parseError ?? error;
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-[length:var(--text-sm)] text-secondary">
@@ -88,13 +119,34 @@ export function NumberField({
       </label>
       <input
         id={id}
-        type="number"
+        type="text"
+        inputMode="decimal"
         step={step}
         min={min}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className={cn(CONTROL_CLASS, "font-mono tabular-nums")}
+        max={max}
+        value={displayedValue}
+        aria-invalid={message ? true : undefined}
+        aria-describedby={message ? `${id}-error` : undefined}
+        onFocus={() => {
+          setEditing(true);
+          setDraft(String(value));
+        }}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const parsed = parseSimulationNumber(e.target.value);
+          if (parsed !== null) {
+            setParseError(null);
+            onChange(parsed);
+          } else {
+            // Propagate an invalid edit immediately so a run cannot silently
+            // reuse the prior value while the visible field says otherwise.
+            onChange(Number.NaN);
+          }
+        }}
+        onBlur={commit}
+        className={cn(CONTROL_CLASS, "font-mono tabular-nums", message && "border-error focus:border-error")}
       />
+      {message && <p id={`${id}-error`} className="mt-1 text-[length:var(--text-xs)] leading-normal text-error">{message}</p>}
       {children}
     </div>
   );
@@ -141,12 +193,13 @@ function SelectField({
  *  alargaria para índice de string e deixaria de casar com `Partial<SimConfig>`). */
 const DIMENSIONS: ReadonlyArray<{
   label: string;
+  error: (errors: ReturnType<typeof validateSimConfig>) => string | undefined;
   read: (c: SimConfig) => number;
   patch: (v: number) => Partial<SimConfig>;
 }> = [
-  { label: "Length (m)", read: (c) => c.length, patch: (v) => ({ length: v }) },
-  { label: "Width (m)", read: (c) => c.width, patch: (v) => ({ width: v }) },
-  { label: "Height (m)", read: (c) => c.height, patch: (v) => ({ height: v }) },
+  { label: "Length (m)", error: (errors) => errors.length, read: (c) => c.length, patch: (v) => ({ length: v }) },
+  { label: "Width (m)", error: (errors) => errors.width, read: (c) => c.width, patch: (v) => ({ width: v }) },
+  { label: "Height (m)", error: (errors) => errors.height, read: (c) => c.height, patch: (v) => ({ height: v }) },
 ];
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -165,6 +218,7 @@ export function ConfigPanel({
   const selectedReservoir = config.reservoirId
     ? RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId)
     : undefined;
+  const errors = validateSimConfig(config);
 
   return (
     <Panel title="Simulation Configuration" icon={<Box size={16} className="text-tertiary" />}>
@@ -177,7 +231,9 @@ export function ConfigPanel({
             value={dim.read(config)}
             step="0.1"
             min="0.1"
-            onChange={(v) => onChange(dim.patch(v || 0))}
+            max={String(SIMULATION_LIMITS.dimension.max)}
+            error={dim.error(errors)}
+            onChange={(v) => onChange(dim.patch(v))}
           />
         ))}
       </div>
@@ -247,7 +303,7 @@ export function ConfigPanel({
 
       <NumberField label="Fluid bulk modulus (Pa)"
         value={config.fluidBulkModulus ?? (selectedReservoir ? 2.2e9 : selectedFluid?.properties.bulk_modulus.value ?? 2.2e9)}
-        step="1000000" min="1" onChange={v=>onChange({fluidBulkModulus:v})}>
+        step="1000000" min="100000" max="1000000000000" error={errors.fluidBulkModulus} onChange={v=>onChange({fluidBulkModulus:v})}>
         <Hint>{selectedReservoir ? "Required modelling assumption: the default 2.2 GPa is water-like, not a measured value for this field. Enter the appropriate fluid modulus, especially for gas." : "Used in Biot storage and initial pore pressure. Values refer to the selected fluid's reference conditions."} Grain modulus is assumed to be 36 GPa.</Hint>
       </NumberField>
       <hr className="my-5 border-t border-subtle" />
@@ -296,20 +352,27 @@ export function ConfigPanel({
           label="Time steps"
           value={config.timeSteps}
           min="1"
-          onChange={(v) => onChange({ timeSteps: Math.trunc(v) || 1 })}
+          max="500"
+          error={errors.timeSteps}
+          onChange={(v) => onChange({ timeSteps: v })}
         />
         <NumberField
           label="Total time (s)"
           value={config.totalTime}
           step="1"
           min="0.1"
-          onChange={(v) => onChange({ totalTime: v || 1 })}
+          max="31536000"
+          error={errors.totalTime}
+          onChange={(v) => onChange({ totalTime: v })}
         />
         <NumberField
           label="Tolerance"
           value={config.tolerance}
           step="1e-9"
-          onChange={(v) => onChange({ tolerance: v || 1e-8 })}
+          min="0.000000000001"
+          max="0.001"
+          error={errors.tolerance}
+          onChange={(v) => onChange({ tolerance: v })}
         />
       </div>
 
@@ -319,18 +382,21 @@ export function ConfigPanel({
           value={config.elementSize}
           step="0.05"
           min="0.01"
-          onChange={(v) => onChange({ elementSize: v || 0.1 })}
+          max="1000000"
+          error={errors.elementSize}
+          onChange={(v) => onChange({ elementSize: v })}
         />
       </div>
       <Hint>
-        Smaller values generate finer meshes and longer computation times.
-        Suggested starting range: 0.25–1.0 m for geometries of 1–10 m.
+        Smaller values generate finer meshes and longer computation times. The interactive 3D FEM
+        service is limited to {SIMULATION_LIMITS.maxFemCells.toLocaleString("en-US")} structured cells;
+        this is an application resource budget, not a reservoir-property limit.
       </Hint>
 
       <div className="mt-5 flex items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_22%,transparent)] bg-accent-warm-subtle px-3.5 py-2.5">
         <Info size={14} aria-hidden="true" className="shrink-0 text-warning" />
         <span className="text-[length:var(--text-sm)] leading-normal text-warning">
-          Uses FEniCSx (when available) or the Terzaghi analytical fallback. Estimated time:{" "}
+          Estimated 3D FEM workload:{" "}
           {estimateTime(config)}
         </span>
       </div>
@@ -367,8 +433,14 @@ export function ReservoirSelection({ config, onChange }: { config: SimConfig; on
       length: r.geometry.length,
       width: r.geometry.width,
       height: r.geometry.height,
-      // tamanho de elemento sensato para campos de escala km (~10 células na espessura)
-      elementSize: Math.max(1, Math.round(r.geometry.height / 10)),
+      // Preserve the field scale while keeping a real 3D job inside the
+      // interactive FEM budget. Analytical display does not use this budget.
+      elementSize: Math.ceil(
+        Math.max(
+          r.geometry.height / 10,
+          suggestElementSizeForBudget(r.geometry.length, r.geometry.width, r.geometry.height),
+        ) * 100,
+      ) / 100,
     });
   };
 

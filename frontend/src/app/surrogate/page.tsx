@@ -147,18 +147,10 @@ function r2Color(score: number): string {
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
 
-function Card({
-  children,
-  className,
-  style,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-}) {
+function Card({ children, className, style, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-[10px] border border-subtle bg-surface p-5", className)}
+      {...props} className={cn("rounded-[10px] border border-subtle bg-surface p-5", className)}
       style={style}
     >
       {children}
@@ -458,7 +450,7 @@ export default function SurrogatePage() {
         {/* ── Header ── */}
         <div className="flex items-center gap-3">
           <BrainCircuit size={28} className="text-accent" />
-          <div>
+        <div data-guide="surrogate-overview">
             <h1 className="text-[22px] font-bold leading-tight tracking-[-0.02em]">
               Surrogate Model (Machine Learning)
             </h1>
@@ -514,7 +506,7 @@ export default function SurrogatePage() {
         </Drilldown>
 
         {/* ── Training controls ── */}
-        <Card>
+        <Card data-guide="surrogate-run">
           <div className="flex flex-wrap items-center gap-4">
             <Button variant="primary" size="lg" onClick={startTraining} disabled={training}>
               {training ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
@@ -573,7 +565,7 @@ export default function SurrogatePage() {
         {results && (
           <>
             {/* ── Two-column layout ── */}
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div data-guide="surrogate-results" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {/* ── LEFT: Model Comparison Table ── */}
               <div className="flex flex-col gap-5">
                 <Card>
@@ -800,7 +792,7 @@ export default function SurrogatePage() {
                           type="number"
                           name="Actual"
                           {...axisProps}
-                          label={{ value: "Actual", position: "bottom", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          label={{ value: `Actual ${TARGET_LABELS[activeTarget] ?? activeTarget}`, position: "bottom", fill: "var(--text-tertiary)", fontSize: 10 }}
                           tickFormatter={(v: number) => v.toExponential(1)}
                         />
                         <YAxis
@@ -808,7 +800,7 @@ export default function SurrogatePage() {
                           type="number"
                           name="Predicted"
                           {...axisProps}
-                          label={{ value: "Predicted", angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 11 }}
+                          label={{ value: `Predicted ${TARGET_LABELS[activeTarget] ?? activeTarget}`, angle: -90, position: "left", fill: "var(--text-tertiary)", fontSize: 10 }}
                           tickFormatter={(v: number) => v.toExponential(1)}
                         />
                         <Tooltip
@@ -866,8 +858,9 @@ export default function SurrogatePage() {
                           tick={{ ...axisProps.tick, fontSize: 9 }}
                           angle={-30}
                           textAnchor="end"
+                          label={{ value: `Residual ${TARGET_LABELS[activeTarget] ?? activeTarget}`, position: "insideBottom", offset: -10, fill: "var(--text-tertiary)", fontSize: 9 }}
                         />
-                        <YAxis {...axisProps} />
+                        <YAxis {...axisProps} label={{ value: "Samples (count)", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 9 }} />
                         <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                         {/* isAnimationActive=false: same fix as /analytics'
                             Desempenho chart — recharts' default height/y
@@ -892,7 +885,7 @@ export default function SurrogatePage() {
             </div>
 
             {/* ── Interactive Predictor ── */}
-            <Card>
+            <Card data-guide="surrogate-predictor">
               <CardTitle icon={Sliders} size={16}>Interactive Predictor</CardTitle>
 
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

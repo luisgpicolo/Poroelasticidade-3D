@@ -67,7 +67,7 @@ const HOME_STEPS: TourStep[] = [
     target: "home-start-simulation",
     eyebrow: "04 / READY TO TRY",
     title: "Continue in the simulation workspace.",
-    copy: "The guided setup will use a small, clearly labelled analytical example, run it in your browser, and then explain its 3D result view.",
+    copy: "The guided setup will use a small, clearly labelled analytical example, run it on the application server, and then explain its 3D result view.",
   },
 ];
 
@@ -76,7 +76,7 @@ const SOLVER_STEPS: TourStep[] = [
     target: "solver-reservoir",
     eyebrow: "01 / PREPARE AN EXAMPLE",
     title: "Load a small analytical learning case.",
-    copy: "Use example fills a 1 × 1 × 10 m Berea block with 12 time steps. It deliberately selects Terzaghi 1D in this browser; the result is shown in the same 3D viewer, but it is not a 3D FEM result.",
+    copy: "Use example fills a 1 × 1 × 10 m Berea block with 12 time steps. The hosted server solves the Terzaghi 1D model; the result is shown in the 3D viewer. Full 3D FEM is a separate compute mode.",
     action: "prepare",
   },
   {
@@ -101,7 +101,7 @@ const SOLVER_STEPS: TourStep[] = [
     target: "solver-run",
     eyebrow: "05 / RUN THE EXAMPLE",
     title: "Run your first analytical simulation.",
-    copy: "This starts the actual browser calculation using the example values shown above. You can stop it from the run controls while it is computing.",
+    copy: "This sends the example to the hosted solver. The run button is enabled only after the inputs and compute connection are ready. You can cancel the request while waiting for the server.",
     action: "run",
   },
   {
@@ -439,7 +439,7 @@ export function GuidedTour({
     if (step.action === "prepare") return "Use example";
     if (step.action === "run") return "Run my first simulation";
     if (step.action === "wait") {
-      if (solver?.running) return `Running ${Math.round(solver.progress)}%`;
+      if (solver?.running) return solver.progress > 0 ? `Running ${Math.round(solver.progress)}%` : 'Computing on server';
       if (solver?.error) return "Retry simulation";
       if (solver?.progress === 100) return "Opening results";
       return "Waiting for results";

@@ -456,8 +456,8 @@ export async function replayResult(recipe: MeshRecipe) {
     load_magnitude: recipe.loadMagnitude,
     element_type: recipe.elementType,
   };
-  const { computeTerzaghiAnalytical } = await import("@/lib/terzaghi-solver");
-  const result = await computeTerzaghiAnalytical(config, { simId: recipe.simId });
+  const { runHostedAnalytical } = await import("@/lib/hosted-analytical-client");
+  const result = await runHostedAnalytical(config, { simId: recipe.simId });
   return result;
 }
 

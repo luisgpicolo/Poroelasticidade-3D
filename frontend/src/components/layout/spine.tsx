@@ -37,11 +37,11 @@ interface ModeItem {
 }
 
 const MODES: ModeItem[] = [
-  { label: "Platform guide", href: "/", icon: BookOpen },
+  { label: "Home", href: "/", icon: BookOpen },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Simulations", href: "/simulations", icon: FlaskConical },
   { label: "New simulation", href: "/solver", icon: Plus, accent: true },
-  { label: "Analytics", href: "/analytics", icon: BrainCircuit },
+  { label: "ML analytics", href: "/analytics", icon: BrainCircuit },
   { label: "Time series", href: "/timeseries", icon: LineChart },
   { label: "Sensitivity", href: "/sensitivity", icon: BarChart3 },
 ];

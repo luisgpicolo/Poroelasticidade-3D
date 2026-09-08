@@ -35,6 +35,7 @@ function nadaResponde() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -65,9 +66,9 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
     // Ninguém fica preso: quem estava em nuvem continua em nuvem.
     expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
     const motivo = screen.getByTestId("refusal").textContent ?? "";
-    expect(motivo).toMatch(/Docker is not connected/i);
+    expect(motivo).toMatch(/external compute service/i);
     // A mensagem tem de dizer o conserto, não só que falhou.
-    expect(motivo).toMatch(/docker compose up/i);
+    expect(motivo).toMatch(/API URL in Settings/i);
     expect(screen.getByTestId("probing")).toHaveTextContent("—");
   });
 
@@ -79,7 +80,9 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
     );
     render(<DeploymentModeProvider><Sonda /></DeploymentModeProvider>);
 
-    // A própria detecção automática já encontra o local.
+    await waitFor(() => expect(screen.getByTestId("detecting")).toHaveTextContent("false"));
+    expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
+    fireEvent.click(screen.getByRole("button", { name: /ir para local/i }));
     await waitFor(() => expect(screen.getByTestId("mode")).toHaveTextContent("local"));
     expect(screen.getByTestId("latencia")).not.toHaveTextContent("—");
   });
@@ -97,7 +100,7 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
     fireEvent.click(screen.getByRole("button", { name: /ir para local/i }));
 
     await waitFor(() => expect(screen.getByTestId("refusal")).toHaveTextContent(/HTTP 503/));
-    expect(screen.getByTestId("refusal").textContent ?? "").toMatch(/logs/i);
+    expect(screen.getByTestId("refusal").textContent ?? "").toMatch(/API URL in Settings and service health/i);
     expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
   });
 
@@ -116,4 +119,15 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
     expect(fetchMock.mock.calls.length).toBe(chamadasAntes);
     expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
   });
+});
+
+it('uses the saved external API URL for probing and actionable failures', async () => {
+  localStorage.setItem('poro3d-settings', JSON.stringify({ apiUrl: 'https://fem.example.test' }));
+  nadaResponde();
+  render(<DeploymentModeProvider><Sonda /></DeploymentModeProvider>);
+  await waitFor(() => expect(screen.getByTestId('detecting')).toHaveTextContent('false'));
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('localhost:8000'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: /ir para local/i }));
+  await waitFor(() => expect(screen.getByTestId('refusal')).toHaveTextContent('fem.example.test'));
+  expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('https://fem.example.test/'))).toBe(true);
 });

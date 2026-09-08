@@ -188,6 +188,7 @@ export function FieldStage() {
                 if (simulationId) useStageStore.getState().markFrameRendered(simulationId, timestep, field);
               }}
               showBoundaryLabels={false}
+              showAxisLabels={false}
               showWireframe={wireframe}
               showXray={SHOW_XRAY}
               clippingPlanes={CLIPPING_PLANES}

@@ -41,7 +41,7 @@ export function formatSolverType(type: string): { label: string; tone: SolverTon
   if (type?.includes("fenicsx") || type?.includes("fem") || type?.includes("FEM")) {
     return { label: "FEM Real (FEniCSx)", tone: "success" };
   }
-  return { label: type || "Desconhecido", tone: "muted" };
+  return { label: type || "Unknown", tone: "muted" };
 }
 
 const BADGE_TONE: Record<SolverTone, string> = {
@@ -114,6 +114,24 @@ function SegmentedGauge({ progress, completed }: { progress: number; completed: 
           style={{ width: `${pct}%` }}
         />
       </div>
+    </div>
+  );
+}
+
+function HostedComputingGauge() {
+  return (
+    <div className="mb-4" role="status" aria-live="polite">
+      <div className="mb-1.5 flex items-center justify-between">
+        <MicroLabel>Hosted computation</MicroLabel>
+        <span className="font-mono text-[length:var(--text-sm)] text-running">Computing on server</span>
+      </div>
+      <div className={cn(TRACK_CLASS, "relative overflow-hidden")} aria-hidden="true">
+        <div className="absolute inset-y-0 w-1/3 bg-[linear-gradient(90deg,transparent,var(--status-running),transparent)] animate-[hosted-solver-sweep_1.4s_ease-in-out_infinite]" />
+      </div>
+      <p className="mt-1.5 text-[length:var(--text-xs)] text-tertiary">
+        Progress is returned when the server calculation completes.
+      </p>
+      <style>{`@keyframes hosted-solver-sweep { from { transform: translateX(-130%); } to { transform: translateX(430%); } }`}</style>
     </div>
   );
 }
@@ -230,7 +248,7 @@ function ConvergencePlot({
       </div>
       <div className="h-[120px] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 4, right: 12, bottom: 4, left: 8 }}>
+          <AreaChart data={data} margin={{ top: 4, right: 12, bottom: 16, left: 16 }}>
             <defs>
               <linearGradient id="conv-fill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity={0.25} />
@@ -238,7 +256,7 @@ function ConvergencePlot({
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
-            <XAxis dataKey="step" tick={axisTick} axisLine={axisLine} tickLine={axisLine} />
+            <XAxis dataKey="step" tick={axisTick} axisLine={axisLine} tickLine={axisLine} label={{ value: "Solver step (count)", position: "insideBottom", offset: -8, fill: "var(--text-tertiary)", fontSize: 9, fontFamily: "var(--font-mono)" }} />
             <YAxis
               scale="log"
               domain={["auto", "auto"]}
@@ -246,6 +264,7 @@ function ConvergencePlot({
               axisLine={axisLine}
               tickLine={axisLine}
               tickFormatter={(v: number) => (v != null && isFinite(v) && v > 0 ? v.toExponential(0) : "0")}
+              label={{ value: "Residual (dimensionless)", angle: -90, position: "insideLeft", offset: 3, fill: "var(--text-tertiary)", fontSize: 9, fontFamily: "var(--font-mono)" }}
             />
             {tolerance > 0 && (
               <ReferenceLine
@@ -327,6 +346,7 @@ export function StatusReadout({
 }) {
   const badge = formatSolverType(solverType);
   const live = status === "running" || status === "completed";
+  const hostedAnalyticalRunning = status === "running" && (solverType === "analytical_terzaghi" || solverType.includes("terzaghi") || solverType.includes("analytical"));
 
   return (
     <Panel title="Simulation Status" icon={<Activity size={16} className="text-tertiary" />}>
@@ -382,7 +402,7 @@ export function StatusReadout({
             </div>
           )}
 
-          <SegmentedGauge progress={progress} completed={status === "completed"} />
+          {hostedAnalyticalRunning ? <HostedComputingGauge /> : <SegmentedGauge progress={progress} completed={status === "completed"} />}
 
           <ReadoutRuler
             step={`${currentStep}/${totalSteps}`}

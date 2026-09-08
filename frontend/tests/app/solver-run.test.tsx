@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
+import { hostedFetch } from "../hosted-fetch";
 import SolverPage from "@/app/solver/page";
 import { solverClient, lsLoadSimulation } from "@/lib/api-client";
 import { forgetRecipes, readRecipe, resolveMesh } from "@/lib/mesh-store";
@@ -42,7 +43,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_BACKEND_URL", "https://old-tunnel.invalid");
   // A stale preference must not override the visible provider selection.
   localStorage.setItem("poro3d_deployment_mode", "tunnel");
-  fetchMock = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+  fetchMock = vi.fn(hostedFetch);
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -54,13 +55,13 @@ afterEach(() => {
 describe("Run Simulation — selected route through persisted results", () => {
   it("runs the guided example through real equations and hands off its persisted result", async () => {
     render(<SolverPage />);
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Height (m)", exact: true }), { target: { value: "22" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Height (m)", exact: true }), { target: { value: "22" } });
     fireEvent.click(screen.getByRole("button", { name: /replay guide/i }));
     await screen.findByRole("dialog");
-    expect(screen.getByRole("spinbutton", { name: "Height (m)", exact: true })).toHaveValue(22);
+    expect(screen.getByRole("textbox", { name: "Height (m)", exact: true })).toHaveValue("22");
     fireEvent.click(screen.getByRole("button", { name: /use example/i }));
-    expect(screen.getByRole("spinbutton", { name: "Height (m)", exact: true })).toHaveValue(10);
-    expect(screen.getByRole("spinbutton", { name: "Time steps", exact: true })).toHaveValue(12);
+    expect(screen.getByRole("textbox", { name: "Height (m)", exact: true })).toHaveValue("10");
+    expect(screen.getByRole("textbox", { name: "Time steps", exact: true })).toHaveValue("12");
     for (let index = 0; index < 3; index++) fireEvent.click(screen.getByRole("button", { name: /^next/i }));
     expect(state.push).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "ArrowRight" });
@@ -75,7 +76,7 @@ describe("Run Simulation — selected route through persisted results", () => {
     expect(mesh.time_steps).toHaveLength(13);
     expect(mesh.time_steps.at(-1)).toBe(100);
     expect(mesh.vertices.length).toBeGreaterThan(24);
-    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/v1/simulations/"))).toBe(true);
+    expect(fetchMock.mock.calls.every(([url]) => (String(url).startsWith("/api/v1/simulations/") || String(url) === "/api/v1/solver/analytical"))).toBe(true);
   });
 
   it.each([
@@ -99,7 +100,7 @@ describe("Run Simulation — selected route through persisted results", () => {
     const { mesh } = await resolveMesh(id, async () => { throw new Error("No server cache"); });
     expect(mesh.time_steps.at(-1)).toBe(100);
     expect(mesh.vertices.length).toBeGreaterThan(24);
-    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/v1/simulations/"))).toBe(true);
+    expect(fetchMock.mock.calls.every(([url]) => (String(url).startsWith("/api/v1/simulations/") || String(url) === "/api/v1/solver/analytical"))).toBe(true);
     expect(state.progress.mock.calls.every(([options]) => !(options as { enabled: boolean }).enabled)).toBe(true);
   });
 
@@ -115,11 +116,11 @@ describe("Run Simulation — selected route through persisted results", () => {
 
   it("rejects invalid inputs visibly and supports retrying after correction", async () => {
     render(<SolverPage />);
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Time steps", exact: true }), { target: { value: "-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Run Simulation", exact: true }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Invalid geometry"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Time steps", exact: true }), { target: { value: "-1" } });
+    expect(screen.getByRole("button", { name: "Review simulation inputs", exact: true })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Time steps must be between 1 and 500"));
     expect(state.push).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Time steps", exact: true }), { target: { value: "5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Time steps", exact: true }), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Run Simulation", exact: true }));
     await waitFor(() => expect(state.push).toHaveBeenCalledOnce(), { timeout: 10000 });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -135,14 +136,14 @@ describe("Run Simulation — selected route through persisted results", () => {
 
   it("saves all four analytical batch results and exposes their viewer links", async () => {
     render(<SolverPage />);
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Time steps", exact: true }), { target: { value: "5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Time steps", exact: true }), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Run All 4 Elements" }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Open hex27" })).toBeVisible(), { timeout: 15000 });
     for (const element of ["tet4", "tet10", "hex8", "hex27"]) {
       const path = screen.getByRole("link", { name: "Open " + element }).getAttribute("href")!;
       expect(lsLoadSimulation(path.split("/").at(-1)!)?.solver_settings.element_type).toBe(element);
     }
-    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/v1/simulations/"))).toBe(true);
+    expect(fetchMock.mock.calls.every(([url]) => (String(url).startsWith("/api/v1/simulations/") || String(url) === "/api/v1/solver/analytical"))).toBe(true);
   });
 });
 
@@ -160,4 +161,3 @@ describe("solverClient route selection", () => {
     expect(solverClient.getBaseUrl()).toBe("");
   });
 });
-

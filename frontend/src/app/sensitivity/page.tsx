@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api-client";
+import type { Simulation } from "@/types/simulation";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -47,6 +49,14 @@ interface SobolResults {
   sampling_method: string;
   most_influential: { name: string; S1: number };
   scatter_data: Record<string, Record<string, { x: number; y: number }[]>>;
+  analysis_scope?: {
+    id: string;
+    label: string;
+    model: string;
+    source: "reference" | "completed_simulation";
+    assumption: string;
+    constant_conditions: { drainage_height_m: number; applied_load_pa: number; fluid_viscosity_pa_s: number };
+  };
 }
 
 interface StatusResponse {
@@ -109,15 +119,9 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
 
-function Card({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+function Card({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
+    <div {...props} className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
       {children}
     </div>
   );
@@ -189,12 +193,12 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
 
-  const labelW = 116;
-  const valueW = 52;
+  const labelW = 150;
+  const valueW = 104;
   const rowH = 28;
   const rulerH = 22;
   const rightPad = 12;
-  const width = 480;
+  const width = 560;
   const trackX = labelW;
   const trackW = width - labelW - valueW - rightPad;
   const height = rulerH + data.length * rowH + 4;
@@ -316,7 +320,7 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
                   />
                 </>
               )}
-              {/* Valor S1 */}
+              {/* Valores persistentes: ST não fica escondido só no hover. */}
               <text
                 x={width - rightPad}
                 y={cy + 4}
@@ -324,7 +328,7 @@ function SobolTornado({ data }: { data: ParameterIndex[] }) {
                 fill="var(--text-primary)"
                 fontSize={11}
               >
-                {Number.isFinite(p.S1) ? p.S1.toFixed(3) : "—"}
+                {`S1 ${Number.isFinite(p.S1) ? p.S1.toFixed(3) : "—"} · ST ${Number.isFinite(p.ST) ? p.ST.toFixed(3) : "—"}`}
               </text>
             </g>
           );
@@ -400,12 +404,20 @@ export default function SensitivityPage() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [expandedParam, setExpandedParam] = useState<string | null>(null);
   const [expandedHelp, setExpandedHelp] = useState(false);
+  const [completedSimulations, setCompletedSimulations] = useState<Simulation[]>([]);
+  const [selectedCaseId, setSelectedCaseId] = useState("terzaghi-reference");
 
   // Cleanup polling on unmount
   useEffect(() => {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    apiClient.getSimulations()
+      .then((simulations) => setCompletedSimulations(simulations.filter((simulation) => simulation.status === "completed")))
+      .catch(() => setCompletedSimulations([]));
   }, []);
 
   // Try to load existing results on mount
@@ -465,8 +477,19 @@ export default function SensitivityPage() {
     setStatusMsg("Starting analysis...");
 
     try {
-      await fetchJson("/api/v1/sensitivity", { method: "POST" });
-      startPolling();
+      const simulation = completedSimulations.find((candidate) => candidate.id === selectedCaseId);
+      const data = await fetchJson<SobolResults>("/api/v1/sensitivity", {
+        method: "POST",
+        body: JSON.stringify(
+          selectedCaseId === "terzaghi-reference"
+            ? { case_id: selectedCaseId }
+            : { case_id: selectedCaseId, simulation },
+        ),
+      });
+      setResults(data);
+      setStatus("completed");
+      setProgress(100);
+      setStatusMsg(`Completed for ${data.analysis_scope?.label ?? "the selected case"}.`);
     } catch (err) {
       setStatus("error");
       setError(err instanceof Error ? err.message : "Failed to start analysis");
@@ -500,21 +523,21 @@ export default function SensitivityPage() {
     <ErrorBoundary name="Sensitivity Analysis">
       <div className="flex flex-col gap-5 p-5">
         {/* Header */}
-        <div>
+        <div data-guide="sensitivity-overview">
           <div className="flex items-center gap-2.5">
             <BarChart3 size={16} className="text-accent" />
             <h1 className="text-[14px] font-semibold text-primary">
-              Sensitivity Analysis (SALib)
+              Sensitivity Analysis
             </h1>
           </div>
           <p className="mt-1.5 max-w-[640px] text-[12px] text-tertiary">
-            Sobol indices quantify each parameter&apos;s contribution to variation in
-            the model outputs. S1 measures the direct effect, while ST includes
-            interactions with other parameters.
+            Compare the 1-D Terzaghi scalar model around a reference case or a
+            completed simulation. S1 measures direct effect; ST includes interactions.
           </p>
         </div>
 
         {/* Educational explainer */}
+        <div data-guide="sensitivity-help">
         <Drilldown
           expanded={expandedHelp}
           onToggle={() => setExpandedHelp(!expandedHelp)}
@@ -546,7 +569,7 @@ export default function SensitivityPage() {
             )}
           >
             <span className="text-[13px] text-secondary">
-              How sensitivity analysis works and how to read the charts
+              About this sensitivity model and how to read the charts
             </span>
             <span
               className={cn(
@@ -558,13 +581,14 @@ export default function SensitivityPage() {
             </span>
           </div>
         </Drilldown>
+        </div>
 
         {/* Run Analysis section */}
-        <Card>
+        <Card data-guide="sensitivity-run">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="mb-1 text-[14px] font-semibold text-primary">
-                Run Analysis
+                Run Terzaghi sensitivity analysis
               </div>
               <div className="text-[12px] text-tertiary">
                 {status === "running"
@@ -573,22 +597,25 @@ export default function SensitivityPage() {
                     ? "Analysis completed. Click to run again."
                     : status === "error"
                       ? error ?? "Analysis error."
-                      : "Click to start SALib Sobol sensitivity analysis."}
+                      : "Choose a reference or completed case, then calculate Sobol indices for the 1-D Terzaghi scalar model."}
               </div>
             </div>
-
-            <Button
-              variant="primary"
-              onClick={handleRunAnalysis}
-              disabled={status === "running"}
-            >
-              {status === "running" ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Play size={14} />
-              )}
-              {status === "running" ? "Running..." : "Run Analysis"}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <select
+                aria-label="Sensitivity case"
+                value={selectedCaseId}
+                onChange={(event) => setSelectedCaseId(event.target.value)}
+                disabled={status === "running"}
+                className="max-w-[250px] rounded-md border border-subtle bg-elevated px-2.5 py-2 text-[12px] text-secondary outline-none focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <option value="terzaghi-reference">Reference Terzaghi case</option>
+                {completedSimulations.map((simulation) => <option key={simulation.id} value={simulation.id}>{simulation.name} · {simulation.id.slice(-8)}</option>)}
+              </select>
+              <Button variant="primary" onClick={handleRunAnalysis} disabled={status === "running"}>
+                {status === "running" ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                {status === "running" ? "Running..." : "Run analysis"}
+              </Button>
+            </div>
           </div>
 
           {status === "running" && (
@@ -617,7 +644,15 @@ export default function SensitivityPage() {
         {results && (
           <>
             {/* Two-column layout */}
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div data-guide="sensitivity-results" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              {results.analysis_scope && (
+                <div className="xl:col-span-2 rounded-lg border border-accent-glow bg-accent-subtle px-4 py-3">
+                  <MicroLabel>Analysis scope</MicroLabel>
+                  <p className="mt-1 text-[13px] text-primary">{results.analysis_scope.label} · {results.analysis_scope.model} · {results.analysis_scope.id}</p>
+                  <p className="mt-1 text-[11px] leading-[1.5] text-secondary">{results.analysis_scope.assumption}</p>
+                  <p className="mt-1 font-mono text-[11px] text-tertiary">H = {results.analysis_scope.constant_conditions.drainage_height_m.toLocaleString()} m · p₀ = {results.analysis_scope.constant_conditions.applied_load_pa.toLocaleString()} Pa · μ = {results.analysis_scope.constant_conditions.fluid_viscosity_pa_s.toExponential(2)} Pa·s</p>
+                </div>
+              )}
               {/* ============ LEFT COLUMN ============ */}
               <div className="flex flex-col gap-5">
                 {/* Sobol S1 + ST chart */}
@@ -629,7 +664,7 @@ export default function SensitivityPage() {
                     Solid teal bars: S1 (first order). Translucent tracks: ST
                     (total order). Whiskers show confidence intervals.
                   </CardHint>
-                  <div className="chart-reveal">
+                  <div className="chart-reveal" aria-label="Sobol indices, dimensionless">
                     <SobolTornado data={s1Data} />
                   </div>
                 </Card>
@@ -768,8 +803,8 @@ export default function SensitivityPage() {
                           barCategoryGap="20%"
                         >
                           <CartesianGrid {...gridProps} />
-                          <XAxis dataKey="output" {...axisProps} />
-                          <YAxis domain={[0, 1]} {...axisProps} />
+                          <XAxis dataKey="output" {...axisProps} label={{ value: "Model output", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                          <YAxis domain={[0, 1]} {...axisProps} label={{ value: "Sobol S1 (dimensionless)", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                           <Tooltip
                             content={<InstrumentTooltip />}
                             cursor={barCursor}
@@ -854,8 +889,8 @@ export default function SensitivityPage() {
                                   left: 4,
                                 }}
                               >
-                                <XAxis type="number" dataKey="x" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} />
-                                <YAxis type="number" dataKey="y" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} />
+                                <XAxis type="number" dataKey="x" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} label={{ value: `${PARAM_LABELS[param] ?? param} (normalized)`, position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 8 }} />
+                                <YAxis type="number" dataKey="y" {...axisProps} tick={{ ...axisProps.tick, fontSize: 9 }} label={{ value: "Output (normalized)", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 8 }} />
                                 <Tooltip content={<ScatterTooltip />} />
                                 <Scatter
                                   data={points}

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   MESH_CACHE_BUDGET_BYTES,
   REPLAYABLE_SOLVER_TYPE,
@@ -20,6 +20,7 @@ import {
   type MeshRecipe,
 } from "@/lib/mesh-store";
 import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
+import { hostedFetch } from "../hosted-fetch";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 
 /* ── Fixtures ──────────────────────────────────────────────────────────── */
@@ -83,9 +84,12 @@ const acceptingWriter = (key: string, value: string) => {
 const rejectingWriter = () => false;
 
 beforeEach(() => {
+  vi.stubGlobal("fetch", hostedFetch);
   localStorage.clear();
   forgetRecipes();
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 /* ═══════════════════════════════════════════════════════════════════════════
    O contrato com o solver

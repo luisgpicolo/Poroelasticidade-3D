@@ -33,3 +33,10 @@
 - Preview: 360/440/480 px responsive viewport, centered rotation and a camera fit based on emitted geometry over the permitted orbit, with a 4% margin. Camera fitting is memoized; rendering still respects visibility and reduced motion.
 - Guide: directional spotlights across home, setup and results; explicit example preparation; actual analytical calculation and progress; exact-result continuation; user-controlled return home.
 - The learning case is labelled Terzaghi 1D. The guide changes configuration only on Use example and runs only on Run my first simulation. Source geometries and solver equations are unchanged.
+
+## 2026-09-08 — Review corrections and workspace-wide guidance
+
+- Preserved the scientific Data-Driven Dashboard style, Space Grotesk + JetBrains Mono, AMOLED black, teal/amber and Turbo field colours.
+- Techniques: contextual spotlights and directional annotations, progressive disclosure, route-aware replay, focus restoration, and explicit control-selection feedback.
+- Guides now cover all workspaces and distinguish physical simulation, analytical approximation and machine-learning analysis. Units and computed-case provenance remain visible.
+- Compute menu uses a body portal; validated settings feed actual external API routing. New analytical runs execute through the hosted API.

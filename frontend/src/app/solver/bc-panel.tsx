@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ArrowDown, Lock, Minus } from "lucide-react";
 import { BcDiagram } from "@/components/ui/bc-diagram";
 import type { SimConfig } from "@/types/solver";
+import { SIMULATION_LIMITS } from "@/lib/simulation-validation";
 import { Hint, NumberField, Panel } from "./config-panel";
 
 /** As três condições de contorno da coluna, na ordem base → topo → laterais. */
@@ -44,6 +45,11 @@ export function BcPanel({
   loadMagnitude: number;
   onChange: (patch: Partial<SimConfig>) => void;
 }) {
+  const loadError = !Number.isFinite(loadMagnitude)
+    ? "Load magnitude must be a finite number."
+    : loadMagnitude < SIMULATION_LIMITS.loadMagnitude.min || loadMagnitude > SIMULATION_LIMITS.loadMagnitude.max
+      ? "Load magnitude must be between 0 MPa and 100 MPa."
+      : undefined;
   return (
     <Panel title="Boundary Conditions" icon={<Lock size={16} className="text-tertiary" />}>
       <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -78,10 +84,12 @@ export function BcPanel({
           value={loadMagnitude}
           step="1e5"
           min="0"
-          onChange={(v) => onChange({ loadMagnitude: v || 0 })}
+          max={String(SIMULATION_LIMITS.loadMagnitude.max)}
+          error={loadError}
+          onChange={(v) => onChange({ loadMagnitude: v })}
         />
       </div>
-      <Hint>{(loadMagnitude / 1e6).toFixed(2)} MPa</Hint>
+      <Hint>{new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(loadMagnitude / 1e6)} MPa</Hint>
     </Panel>
   );
 }

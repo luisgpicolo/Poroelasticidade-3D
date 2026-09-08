@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Search } from "lucide-react";
 import { useCommandPalette } from "@/components/command-palette";
@@ -8,6 +9,7 @@ import { useDeploymentMode, type DeploymentMode } from "@/components/deployment-
 import { Mark } from "@/components/ui/mark";
 import { useStageStore, type StageField } from "@/lib/stores/stage";
 import { cn } from "@/lib/utils";
+import { WorkspaceGuideReplay } from "@/components/onboarding/workspace-guide";
 
 /**
  * Telemetria do topo (spec §4.4): sem caixa — wordmark, trilha de navegação
@@ -17,11 +19,11 @@ import { cn } from "@/lib/utils";
  */
 
 const WORKBENCH_LABELS: Record<string, string> = {
-  "/": "Platform guide",
+  "/": "Home",
   "/dashboard": "Dashboard",
   "/simulations": "Simulations",
   "/solver": "New simulation",
-  "/analytics": "Analytics",
+  "/analytics": "ML analytics",
   "/timeseries": "Time series",
   "/sensitivity": "Sensitivity",
   "/experiments": "Experiments",
@@ -54,6 +56,8 @@ export function TelemetryBar() {
       <Wordmark rotating={wordmarkReady && overture !== "opening"} />
       <CommandTrail />
       <div className="flex shrink-0 items-center">
+        <WorkspaceGuideReplay />
+        <TelemetryDivider />
         <SolverSegment />
         <div className="hidden items-center lg:flex"><TelemetryDivider /><LatencySegment /><TelemetryDivider /><ClockSegment /></div>
       </div>
@@ -123,15 +127,21 @@ function CommandTrail() {
 /* ── Segmento do solver: LED + popover de rota/modo (herdado da status-bar) ── */
 
 const MODE_OPTIONS: { value: DeploymentMode; label: string }[] = [
-  { value: "local", label: "FEniCSx · Docker local" },
-  { value: "tunnel", label: "FEniCSx · Docker via tunnel" },
-  { value: "cloud", label: "Analytical · Vercel" },
+  { value: "cloud", label: "Hosted analytical solver" },
+  { value: "local", label: "External FEM API" },
+  { value: "tunnel", label: "External FEM API via tunnel" },
 ];
 
 const BAR_LABELS: Record<DeploymentMode, string> = {
-  local: "FENICSX · DOCKER",
-  tunnel: "FENICSX · TUNNEL",
-  cloud: "ANALYTICAL · VERCEL",
+  local: "COMPUTE · EXTERNAL FEM",
+  tunnel: "COMPUTE · TUNNEL",
+  cloud: "COMPUTE · HOSTED",
+};
+
+const MODE_EXPLANATIONS: Record<DeploymentMode, string> = {
+  cloud: "Runs the analytical Terzaghi solver through the hosted Poro3D API. No local installation is required.",
+  local: "Sends full FEM requests to the external API configured in Settings.",
+  tunnel: "Sends full FEM requests through the external API tunnel configured for this installation.",
 };
 
 function SolverSegment() {
@@ -146,6 +156,14 @@ function SolverSegment() {
     detecting,
   } = useDeploymentMode();
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelPosition, setPanelPosition] = useState<{ top: number; right: number } | null>(null);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }, []);
 
   // Uma recusa tem de aparecer mesmo quando a troca foi pedida de fora daqui —
   // a paleta de comandos também chama `setMode` ("Alternar solver"). Sem isto a
@@ -153,6 +171,36 @@ function SolverSegment() {
   useEffect(() => {
     if (refusal) setOpen(true);
   }, [refusal]);
+
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPanelPosition({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) });
+    };
+    const outside = (event: MouseEvent | FocusEvent) => {
+      const target = event.target as Node | null;
+      if (target && (triggerRef.current?.contains(target) || panelRef.current?.contains(target))) return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); close(); }
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("focusin", outside);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("focusin", outside);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [close, open]);
 
   const ledColor = detecting
     ? "var(--status-queued)"
@@ -162,24 +210,17 @@ function SolverSegment() {
 
   // Enquanto a detecção corre, a barra não sabe qual é o solver — e não pode
   // afirmar um (DESIGN.md §5).
-  const barLabel = detecting ? "CHECKING ENVIRONMENT" : BAR_LABELS[mode];
+  const barLabel = detecting ? "CHECKING COMPUTE" : BAR_LABELS[mode];
 
   return (
-    <div
-      className="relative h-full"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setOpen(false);
-      }}
-    >
+    <div className="relative h-full">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={detecting ? "Checking the runtime environment" : `Active solver: ${solverLabel}`}
+        aria-label={detecting ? "Checking compute availability" : `Compute mode: ${MODE_OPTIONS.find((option) => option.value === mode)?.label ?? solverLabel}`}
         className="flex h-full cursor-pointer items-center gap-2 bg-transparent text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors hover:opacity-80 focus-visible:opacity-80"
         style={{ color: ledColor }}
       >
@@ -190,33 +231,16 @@ function SolverSegment() {
         <span className="hud">{barLabel}</span>
       </button>
 
-      {open && (
+      {open && panelPosition && createPortal(
         <div
+          ref={panelRef}
           role="dialog"
-          aria-label="Runtime mode"
-          className="absolute top-[calc(100%+8px)] right-0 z-50 w-[min(320px,calc(100vw-72px))] rounded-md border border-default bg-elevated p-3 shadow-lg"
+          aria-label="Compute mode"
+          className="fixed z-[100] w-[min(344px,calc(100vw-16px))] rounded-md border border-default bg-elevated p-3 shadow-lg"
+          style={{ top: panelPosition.top, right: panelPosition.right }}
         >
-          <div className="mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
-            Solver route
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {routeLabel.split(" -> ").map((hop, i, arr) => (
-              <Fragment key={`${hop}-${i}`}>
-                <span className="rounded-sm border border-subtle bg-base px-1.5 py-0.5 text-[10px] text-secondary">
-                  {hop}
-                </span>
-                {i < arr.length - 1 && (
-                  <span aria-hidden="true" className="text-tertiary">
-                    →
-                  </span>
-                )}
-              </Fragment>
-            ))}
-          </div>
-
-          <div className="mt-3 mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">
-            Change mode
-          </div>
+          <p className="mb-3 text-[length:var(--text-xs)] leading-relaxed text-secondary">{MODE_EXPLANATIONS[mode]}</p>
+          <div className="mb-1.5 text-[9px] font-semibold tracking-[0.08em] text-tertiary uppercase">Choose compute mode</div>
           {/* A escolha é um pedido, não uma ordem: o rádio segue amarrado ao
               `mode` real, então um modo recusado nunca aparece marcado. */}
           <div
@@ -273,7 +297,12 @@ function SolverSegment() {
               </button>
             </div>
           )}
-        </div>
+          <details className="mt-3 border-t border-subtle pt-2">
+            <summary className="cursor-pointer text-[length:var(--text-2xs)] text-tertiary">Technical route</summary>
+            <p className="mt-1 font-mono text-[length:var(--text-2xs)] leading-relaxed text-tertiary">{routeLabel}</p>
+          </details>
+        </div>,
+        document.body,
       )}
     </div>
   );

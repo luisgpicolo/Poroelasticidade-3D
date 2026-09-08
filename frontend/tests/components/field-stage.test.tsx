@@ -223,7 +223,7 @@ describe("FieldStage", () => {
     comSimulacao();
     render(<FieldStage />);
     const scene = await screen.findByTestId("vtk-scene");
-    expect(scene).toHaveAttribute("data-wireframe", "true");
+    expect(scene).toHaveAttribute("data-wireframe", "false");
     expect(scene).toHaveAttribute("data-xray", "false");
     expect(scene).toHaveAttribute("data-clip", "none");
   });

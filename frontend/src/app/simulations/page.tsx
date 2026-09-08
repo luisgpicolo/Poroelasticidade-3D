@@ -149,7 +149,7 @@ export default function SimulationsPage() {
 
   /* ---------- render ---------- */
   return (
-    <div className="flex flex-col">
+    <div data-guide="simulations-list" className="flex flex-col">
       {/* ---- Header ---- */}
       <div className="flex items-start justify-between">
         <div>
@@ -163,6 +163,7 @@ export default function SimulationsPage() {
 
         <Link
           href="/simulations/new"
+          data-guide="simulations-new"
           data-liquid=""
           className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-3.5 text-[length:var(--text-base)] font-medium text-[color:var(--bg-base)] no-underline transition-opacity hover:opacity-85 focus-visible:opacity-85"
         >

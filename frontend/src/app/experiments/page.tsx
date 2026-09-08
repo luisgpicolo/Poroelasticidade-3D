@@ -319,7 +319,7 @@ export default function ExperimentsPage() {
     <ErrorBoundary name="Experiments">
       <div className="flex flex-col gap-5 p-4 sm:p-5">
         {/* ── Header ── */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div data-guide="experiments-overview" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <Database size={22} className="shrink-0 text-accent" />
             <div>
@@ -404,7 +404,7 @@ export default function ExperimentsPage() {
 
         {/* ── Comparison controls ── */}
         {selectedIds.size >= 2 && (
-          <div className="flex items-center gap-3 rounded-lg border border-accent-glow bg-accent-subtle px-4 py-2.5">
+          <div data-guide="experiments-compare" className="flex items-center gap-3 rounded-lg border border-accent-glow bg-accent-subtle px-4 py-2.5">
             <span className="text-[13px] text-secondary">
               {selectedIds.size} selected experiments
             </span>
@@ -429,7 +429,7 @@ export default function ExperimentsPage() {
         {comparisonData && <ComparisonView data={comparisonData} />}
 
         {/* ── Experiment table ── */}
-        <GlassPanel className="overflow-auto p-0">
+        <GlassPanel data-guide="experiments-list" className="overflow-auto p-0">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>

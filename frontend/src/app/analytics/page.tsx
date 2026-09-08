@@ -32,6 +32,11 @@ import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
 
+interface TrainResponse {
+  status?: string;
+  message?: string;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
@@ -67,15 +72,9 @@ function errorMessage(error: unknown, fallback: string): string {
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
 
-function Card({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+function Card({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
+    <div {...props} className={cn("rounded-lg border border-subtle bg-surface p-5", className)}>
       {children}
     </div>
   );
@@ -166,6 +165,7 @@ export default function AnalyticsPage() {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const [explainerOpen, setExplainerOpen] = useState(false);
+  const [trainingNotice, setTrainingNotice] = useState<string | null>(null);
 
   const {
     data: models,
@@ -187,11 +187,21 @@ export default function AnalyticsPage() {
     enabled: !!selectedModel,
   });
 
-  const trainMutation = useMutation({
-    mutationFn: (config: {
+  const trainMutation = useMutation<TrainResponse, Error, {
       model_type: string;
       training_data_source: string;
-    }) => apiClient.trainSurrogateModel(config),
+    }>({
+    mutationFn: async (config) =>
+      (await apiClient.trainSurrogateModel(config)) as unknown as TrainResponse,
+    onSuccess: (response) => {
+      setTrainingNotice(
+        response.message ??
+          "The training request was accepted. Check the model list for the result."
+      );
+    },
+    onError: (trainError) => {
+      setTrainingNotice(errorMessage(trainError, "Could not start model training."));
+    },
   });
 
   /* derived stats */
@@ -225,13 +235,13 @@ export default function AnalyticsPage() {
     <ErrorBoundary name="Analytics">
       <div className="flex flex-col gap-5 p-5">
         {/* Header */}
-        <div>
+        <div data-guide="analytics-overview">
           <h1 className="text-[20px] font-semibold leading-tight text-primary">
-            Analytics
+            Machine Learning Models
           </h1>
           <p className="mt-1 text-[13px] text-tertiary">
-            Train surrogate models, inspect performance, and run
-            sensitivity analyses.
+            Review surrogate-model quality, prediction performance, and their
+            parameter sensitivity. This page does not summarize simulation runs.
           </p>
         </div>
 
@@ -261,7 +271,7 @@ export default function AnalyticsPage() {
           }
         >
           <p className="text-[13px] text-secondary">
-            Overview of machine-learning models and their metrics
+            About these machine-learning models and metrics
           </p>
         </Drilldown>
 
@@ -270,7 +280,7 @@ export default function AnalyticsPage() {
           {/* ============ LEFT COLUMN ============ */}
           <div className="flex flex-col gap-5">
             {/* Surrogate Models table card */}
-            <Card>
+            <Card data-guide="analytics-models">
               <CardTitle icon={BrainCircuit}>Surrogate Models</CardTitle>
 
               {modelsLoading && (
@@ -437,7 +447,7 @@ export default function AnalyticsPage() {
               {/* Train New Model button — separated from the table by a clear
                   divider + gap so it can never visually run into the last row,
                   regardless of row count or breakpoint. */}
-              <div className="mt-4 flex flex-col items-end gap-2 border-t border-subtle pt-4">
+              <div data-guide="analytics-train" className="mt-4 flex flex-col items-end gap-2 border-t border-subtle pt-4">
                 <Button
                   variant="primary"
                   size="lg"
@@ -457,11 +467,16 @@ export default function AnalyticsPage() {
                     {errorMessage(trainMutation.error, "Failed to train the model.")}
                   </p>
                 )}
+                {trainingNotice && (
+                  <p role="status" aria-live="polite" className="max-w-[420px] text-right text-[12px] text-secondary">
+                    {trainingNotice}
+                  </p>
+                )}
               </div>
             </Card>
 
             {/* Performance bar chart card */}
-            <Card>
+            <Card data-guide="analytics-performance">
               <CardTitle icon={Trophy}>Performance</CardTitle>
               {perfData.length > 0 ? (
                 <ErrorBoundary name="Performance Chart">
@@ -469,8 +484,8 @@ export default function AnalyticsPage() {
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={perfData} barCategoryGap="30%">
                         <CartesianGrid {...gridProps} />
-                        <XAxis dataKey="name" {...axisProps} />
-                        <YAxis domain={[0, 1]} {...axisProps} />
+                        <XAxis dataKey="name" {...axisProps} label={{ value: "Surrogate model", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                        <YAxis domain={[0, 1]} {...axisProps} label={{ value: "R² (dimensionless)", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                         <Tooltip
                           content={<InstrumentTooltip />}
                           cursor={barCursor}
@@ -514,7 +529,7 @@ export default function AnalyticsPage() {
           {/* ============ RIGHT COLUMN ============ */}
           <div className="flex flex-col gap-5">
             {/* Sensitivity Analysis card */}
-            <Card>
+            <Card data-guide="analytics-sensitivity">
               <Drilldown
                 expanded={expandedCard === "sensitivity"}
                 onToggle={() => setExpandedCard(expandedCard === "sensitivity" ? null : "sensitivity")}
@@ -562,12 +577,13 @@ export default function AnalyticsPage() {
                             barCategoryGap="24%"
                           >
                             <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                            <XAxis type="number" domain={[0, 1]} {...axisProps} />
+                            <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
                             <YAxis
                               type="category"
                               dataKey="name"
                               width={110}
                               {...axisProps}
+                              label={{ value: "Input parameter", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }}
                             />
                             <Tooltip
                               content={<InstrumentTooltip />}

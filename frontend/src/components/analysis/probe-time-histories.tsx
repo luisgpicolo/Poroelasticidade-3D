@@ -91,7 +91,7 @@ export function ProbeTimeHistories({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
                   data={histories[index]}
-                  margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
+                  margin={{ top: 4, right: 8, bottom: 14, left: 8 }}
                 >
                   <CartesianGrid {...gridProps} />
                   <XAxis
@@ -101,12 +101,14 @@ export function ProbeTimeHistories({
                     domain={["dataMin", "dataMax"]}
                     tickCount={3}
                     tickFormatter={formatCompactTick}
+                    label={{ value: "Time (s)", position: "insideBottom", offset: -5, fill: "var(--text-tertiary)", fontSize: 8 }}
                   />
                   <YAxis
                     {...axisProps}
                     width={61}
                     tickCount={3}
                     tickFormatter={formatSciTick}
+                    label={{ value: field.unit, angle: -90, position: "insideLeft", offset: 2, fill: "var(--text-tertiary)", fontSize: 8 }}
                   />
                   <Tooltip
                     formatter={(v) => Number(v).toExponential(3)}

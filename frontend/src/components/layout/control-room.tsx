@@ -13,6 +13,7 @@ import { ModeSurface } from "./mode-surface";
 import { HudLayer } from "./hud-layer";
 import { MicroLabel } from "@/components/ui/hud";
 import { LiquidPointer } from "@/components/ui/liquid-glass";
+import { WorkspaceGuide } from "@/components/onboarding/workspace-guide";
 import { cn } from "@/lib/utils";
 
 /**
@@ -219,6 +220,7 @@ export function ControlRoom({ children }: { children: ReactNode }) {
           </div>
         </div>
       </div>
+      <WorkspaceGuide />
     </CommandPalette>
   );
 }

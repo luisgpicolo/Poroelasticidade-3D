@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { defaultAppSettings, readAppSettings, SETTINGS_EVENT } from '@/lib/app-settings';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
 
@@ -51,7 +52,7 @@ const Ctx = createContext<DeploymentModeCtx>({
   dismissRefusal: () => {},
   detecting: true,
   backendUrl: "",
-  solverLabel: "Detectando...",
+  solverLabel: "Checking compute service...",
   routeLabel: "",
   healthLatencyMs: null,
 });
@@ -64,7 +65,6 @@ const LS_KEY = "poro3d_deployment_mode";
 
 /* ── Sonda de saúde ─────────────────────────────────────────────────── */
 
-const LOCAL_URL = "http://localhost:8000";
 const HEALTH_PATH = "/api/v1/health";
 
 /** Orçamento por modo: o local é laço de volta, o túnel atravessa a internet. */
@@ -105,43 +105,12 @@ function hostOf(url: string): string {
  */
 function unreachableReason(mode: DeploymentMode, url: string, ms: number, timedOut: boolean): string {
   const prazo = timedOut ? `did not respond within ${ms / 1000} s` : "could not be reached";
-  if (mode === "local") {
-    return (
-      `Docker is not connected: ${LOCAL_URL} ${prazo}. ` +
-      "Start the backend with `docker compose up -d`, then confirm port 8000 is published " +
-      "e tente de novo."
-    );
-  }
-  if (mode === "tunnel") {
-    return (
-      `The tunnel ${hostOf(url)} ${prazo}. ` +
-      "Restart ngrok and update NEXT_PUBLIC_BACKEND_URL with the new URL — it changes after every restart."
-    );
-  }
-  return (
-    `As rotas de API do Next ${prazo} em ${HEALTH_PATH}. ` +
-    "Reload the page; if the issue persists, the deployment is offline."
-  );
+  if (mode !== 'cloud') return `The external compute service at ${hostOf(url)} ${prazo}. Check the API URL in Settings and that the service is running. If you have repository access, clone it and follow its Docker Compose setup instructions. Hosted analytical mode needs no local installation.`;
+  return `The hosted compute service ${prazo}. Retry shortly; if this persists, contact the application administrator.`;
 }
 
 function unhealthyReason(mode: DeploymentMode, url: string, status: number): string {
-  if (mode === "local") {
-    return (
-      `The local backend returned HTTP ${status} at ${HEALTH_PATH}: the container is running, ` +
-      "but the service is unhealthy. Check `docker compose logs -f` before retrying."
-    );
-  }
-  if (mode === "tunnel") {
-    return (
-      `The ${hostOf(url)} tunnel returned HTTP ${status}. ` +
-      "With 404, ngrok is running but Docker behind it is not; with 502, ngrok cannot reach port 8000. " +
-      "Check the container before retrying."
-    );
-  }
-  return (
-    `As rotas de API do Next responderam HTTP ${status} em ${HEALTH_PATH}. ` +
-    "Reload the page; if the issue persists, the deployment is offline."
-  );
+  return `${mode === 'cloud' ? 'The hosted compute service' : `The external service at ${hostOf(url)}`} returned HTTP ${status}. ${mode === 'cloud' ? 'Retry shortly or contact the administrator.' : 'Check its API URL in Settings and service health before retrying.'}`;
 }
 
 /**
@@ -149,7 +118,7 @@ function unhealthyReason(mode: DeploymentMode, url: string, status: number): str
  * automática e a troca manual chamam esta mesma função, para que o clique
  * manual não possa contornar a checagem que a detecção faz.
  */
-async function probeMode(mode: DeploymentMode, tunnelUrl: string): Promise<ProbeResult> {
+async function probeMode(mode: DeploymentMode, tunnelUrl: string, externalUrl: string): Promise<ProbeResult> {
   if (mode === "tunnel" && !tunnelUrl) {
     return {
       ok: false,
@@ -159,7 +128,7 @@ async function probeMode(mode: DeploymentMode, tunnelUrl: string): Promise<Probe
     };
   }
 
-  const base = mode === "local" ? LOCAL_URL : mode === "tunnel" ? tunnelUrl : "";
+  const base = mode === "local" ? externalUrl : mode === "tunnel" ? tunnelUrl : "";
   const url = `${base}${HEALTH_PATH}`;
   const budget = PROBE_TIMEOUT_MS[mode];
 
@@ -179,6 +148,8 @@ async function probeMode(mode: DeploymentMode, tunnelUrl: string): Promise<Probe
 /* ── Provider ───────────────────────────────────────────────────────── */
 
 export function DeploymentModeProvider({ children }: { children: ReactNode }) {
+  const [externalUrl, setExternalUrl] = useState(defaultAppSettings().apiUrl);
+  const [settingsReady, setSettingsReady] = useState(false);
   const [mode, setModeState] = useState<DeploymentMode>("cloud");
   const [detecting, setDetecting] = useState(true);
   const [probingMode, setProbingMode] = useState<DeploymentMode | null>(null);
@@ -191,6 +162,13 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   const probeTokenRef = useRef(0);
 
   const tunnelUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
+
+  useEffect(() => {
+    const refresh = () => { setExternalUrl(readAppSettings().apiUrl.replace(/\/+$/, '')); setSettingsReady(true); };
+    refresh();
+    window.addEventListener(SETTINGS_EVENT, refresh);
+    return () => window.removeEventListener(SETTINGS_EVENT, refresh);
+  }, []);
 
   const apply = useCallback((m: DeploymentMode, ms: number | null) => {
     if (ms !== null) measuredRef.current = { mode: m, ms };
@@ -208,12 +186,17 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   // (que é o fallback declarado — por isso entra sem latência medida, e a
   // barra mostra "—" em vez de inventar um número).
   useEffect(() => {
+    if (!settingsReady) return;
     aliveRef.current = true;
     const token = ++probeTokenRef.current;
 
     async function detect() {
-      for (const candidate of ["local", "tunnel"] as const) {
-        const result = await probeMode(candidate, tunnelUrl);
+      let saved: string | null = null;
+      try { saved = localStorage.getItem(LS_KEY); } catch { /* Optional preference. */ }
+      // Public users start on the hosted service. Only probe an external service
+      // when the user previously selected it; never silently prefer localhost.
+      for (const candidate of (saved === 'local' || saved === 'tunnel' ? [saved, 'cloud'] : ['cloud']) as DeploymentMode[]) {
+        const result = await probeMode(candidate, tunnelUrl, externalUrl);
         if (!aliveRef.current || probeTokenRef.current !== token) return;
         if (result.ok) {
           apply(candidate, result.ms);
@@ -230,7 +213,7 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
     return () => {
       aliveRef.current = false;
     };
-  }, [tunnelUrl, apply]);
+  }, [tunnelUrl, externalUrl, settingsReady, apply]);
 
   /**
    * Troca de modo **verificada**. Antes, `setMode` aplicava o modo pedido
@@ -245,7 +228,7 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
       setProbingMode(m);
       setRefusal(null);
 
-      void probeMode(m, tunnelUrl).then((result) => {
+      void probeMode(m, tunnelUrl, externalUrl).then((result) => {
         if (!aliveRef.current || probeTokenRef.current !== token) return;
         setProbingMode(null);
         setDetecting(false);
@@ -253,25 +236,25 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
         else setRefusal({ mode: m, reason: result.reason });
       });
     },
-    [tunnelUrl, apply],
+    [tunnelUrl, externalUrl, apply],
   );
 
   const dismissRefusal = useCallback(() => setRefusal(null), []);
 
   const backendUrl =
-    mode === "local" ? LOCAL_URL :
+    mode === "local" ? externalUrl :
     mode === "tunnel" ? tunnelUrl :
     "";
 
   const solverLabel =
-    mode === "local" ? "FEniCSx (Docker Local)" :
-    mode === "tunnel" ? "FEniCSx (Docker via Tunnel)" :
-    "Analytical (Terzaghi)";
+    mode === "local" ? "External FEM API" :
+    mode === "tunnel" ? "Configured FEM service" :
+    "Hosted analytical solver";
 
   const routeLabel =
-    mode === "local" ? "Browser -> localhost:8000 -> Celery -> Worker (DOLFINx)" :
+    mode === "local" ? `Application -> ${externalUrl} -> FEM worker` :
     mode === "tunnel" ? `Browser -> Vercel -> ${tunnelUrl.replace("https://", "")} -> Docker -> Worker (DOLFINx)` :
-    "Browser -> Vercel API Routes -> Terzaghi TypeScript";
+    "Application -> Hosted server -> Terzaghi analytical solver";
 
   return (
     <Ctx.Provider

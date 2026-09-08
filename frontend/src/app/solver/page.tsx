@@ -9,12 +9,15 @@ import { useSimulationProgress } from "@/hooks/use-simulation-progress";
 import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
 import { solverClient } from "@/lib/api-client";
-import { computeTerzaghiAnalytical, type TerzaghiProgress } from "@/lib/terzaghi-solver";
+import { runHostedAnalytical } from "@/lib/hosted-analytical-client";
+import type { TerzaghiProgress } from "@/lib/terzaghi-solver";
 import type { ProgressPayload } from "@/types/websocket";
 import type { SimConfig, SimStatus, StatusResponse, SolverResults } from "@/types/solver";
 import { ReservoirPreview } from "@/components/ui/reservoir-preview";
 import { GuidedTour, GuidedTourReplay } from "@/components/onboarding/guided-tour";
 import { clearResultTour, createTutorialConfig, requestResultTour } from "@/lib/tutorial-simulation";
+import { readAppSettings } from '@/lib/app-settings';
+import { assertValidSimConfig } from '@/lib/simulation-validation';
 import { ConfigPanel, ReservoirSelection } from "./config-panel";
 import { BcPanel } from "./bc-panel";
 import { StatusReadout, formatSolverType } from "./status-readout";
@@ -72,6 +75,10 @@ export default function SolverPage() {
   });
 
   const [status, setStatus] = useState<SimStatus>("idle");
+  useEffect(() => {
+    const defaults = readAppSettings();
+    setConfig(current => ({ ...current, timeSteps: defaults.defaultTimeSteps, tolerance: Number(defaults.defaultTolerance) }));
+  }, []);
   const [progress, setProgress] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [currentStep, setCurrentStep] = useState(0);
@@ -97,6 +104,7 @@ export default function SolverPage() {
   const [analyticalMode, setAnalyticalMode] = useState(false);
   const [tutorialPrepared, setTutorialPrepared] = useState(false);
   const analyticalStopRef = useRef(false);
+  const hostedAbortRef = useRef<AbortController | null>(null);
   const analyticalActiveRef = useRef(false);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -120,6 +128,7 @@ export default function SolverPage() {
       if (pollingRef.current) clearInterval(pollingRef.current);
       if (analyticalActiveRef.current) {
         analyticalStopRef.current = true;
+        hostedAbortRef.current?.abort();
         if (tutorialRunRef.current) clearResultTour();
       }
     };
@@ -336,26 +345,27 @@ export default function SolverPage() {
     }, 1000);
   }, [solverType, router]);
 
-  /* ── In-browser analytical fallback (Docker/API offline) ── */
-  const runAnalyticalInBrowser = useCallback(
+  /* ── Hosted analytical calculation ── */
+  const runHostedCalculation = useCallback(
     async (cfgToUse: SimConfig, id: string) => {
       analyticalActiveRef.current = true;
       setAnalyticalMode(true);
       analyticalStopRef.current = false;
+      hostedAbortRef.current = new AbortController();
       setStatus("running");
       setSolverType("analytical_terzaghi");
       setLogLines((prev) => [
         ...prev,
         "",
-        "[INFO] Analytical mode selected: solving Terzaghi 1D in the browser.",
+        "[INFO] Hosted analytical mode: the application server solves Terzaghi 1D.",
         `[INFO] Solver: ${formatSolverType("analytical_terzaghi").label}`,
         "[INFO] Calculating...",
       ]);
 
       try {
-        const resultsData = await computeTerzaghiAnalytical(buildApiConfig(cfgToUse), {
+        const resultsData = await runHostedAnalytical(buildApiConfig(cfgToUse), {
           simId: id,
-          shouldStop: () => analyticalStopRef.current,
+          signal: hostedAbortRef.current.signal,
           onProgress: (p: TerzaghiProgress) => {
             setProgress(p.progress);
             setCurrentStep(p.step);
@@ -402,9 +412,14 @@ export default function SolverPage() {
         analyticalActiveRef.current = false;
         if (tutorialRunRef.current) clearResultTour();
         tutorialRunRef.current = false;
-        setStatus("error");
-        setErrorMsg(err instanceof Error ? err.message : String(err));
-        setLogLines((prev) => [...prev, `[ERROR] Analytical solver failed: ${err}`]);
+        setStatus(analyticalStopRef.current ? "idle" : "error");
+        if (analyticalStopRef.current) { setProgress(0); setSimId(null); }
+        setErrorMsg(analyticalStopRef.current
+          ? "The request was cancelled. You can start another run when ready."
+          : err instanceof Error ? err.message : String(err));
+        setLogLines((prev) => [...prev, analyticalStopRef.current
+          ? '[INFO] Hosted request cancelled. Ready for another run.'
+          : `[ERROR] Hosted solver failed: ${err}`]);
       }
     },
     [router],
@@ -432,6 +447,7 @@ export default function SolverPage() {
     startTimeRef.current = Date.now();
 
     try {
+      assertValidSimConfig(cfgToUse, { enforceMeshBudget: deploymentMode !== 'cloud' });
       const apiConfig = buildApiConfig(cfgToUse);
       setLogLines([
         "# Poroelastic Solver v1.0",
@@ -450,11 +466,11 @@ export default function SolverPage() {
         const id = `fem-${Date.now()}`;
         if (fromTutorial) requestResultTour(id);
         setSimId(id);
-        await runAnalyticalInBrowser(cfgToUse, id);
+        await runHostedCalculation(cfgToUse, id);
         return;
       }
 
-      if (!base) throw new Error("No FEM backend is configured. Select Analytical in the solver menu to run the 1D model.");
+      if (!base) throw new Error("No FEM API is configured. Select Hosted analytical in Compute mode to run the 1D model.");
       const res = await solverClient.fetch(`${base}/api/v1/solver/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -464,7 +480,7 @@ export default function SolverPage() {
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.simulation_id)
-        throw new Error(data?.detail ?? "FEM API returned HTTP " + res.status + ". Select Analytical explicitly to use the 1-D model.");
+        throw new Error(data?.detail ?? "FEM API returned HTTP " + res.status + ". Select Hosted analytical in Compute mode to use the 1D model.");
 
       setAnalyticalMode(false); // real FEniCSx backend is online
       const id = data.simulation_id;
@@ -487,7 +503,7 @@ export default function SolverPage() {
     } finally {
       startingRef.current = false;
     }
-  }, [config, status, deploymentMode, backendUrl, detecting, probingMode, startPolling, runAnalyticalInBrowser]);
+  }, [config, status, deploymentMode, backendUrl, detecting, probingMode, startPolling, runHostedCalculation]);
 
   const handleRun = useCallback(() => {
     void startRun(false);
@@ -508,9 +524,10 @@ export default function SolverPage() {
 
   /* ── Stop the running simulation ── */
   const handleStop = useCallback(async () => {
-    // Analytical (in-browser) run → just flip the cancel flag.
+    // Cancel the hosted request and discard any late response.
     if (analyticalMode) {
       analyticalStopRef.current = true;
+      hostedAbortRef.current?.abort();
       if (tutorialRunRef.current) clearResultTour();
       tutorialRunRef.current = false;
       setLogLines((prev) => [...prev, "[INFO] Stopping analytical solver..."]);

@@ -2,7 +2,7 @@
 import { useFramePlayback } from '@/hooks/use-frame-playback';
 import { meshFieldRange, type AnalyticalFrames } from '@/lib/analytical-frames';
 
-import { useState, useEffect, useCallback, useMemo, Component, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Component, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { interpolateTurbo } from 'd3-scale-chromatic';
 import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
@@ -22,6 +22,7 @@ import { GuidedTour } from '@/components/onboarding/guided-tour';
 import { ProbeTimeHistories } from '@/components/analysis/probe-time-histories';
 import { ProbeWorkbench } from '@/components/analysis/probe-workbench';
 import { cn } from '@/lib/utils';
+import { readAppSettings } from '@/lib/app-settings';
 import type { Simulation, SimulationStatus } from '@/types/simulation';
 
 /* ------------------------------------------------------------------ */
@@ -61,6 +62,12 @@ const STAGE_FIELD_MAP: Record<string, StageField> = {
   displacement: 'displacement',
   pressure: 'pressure',
   von_mises: 'vonMises',
+};
+
+const SETTINGS_FIELD_MAP: Record<"displacement" | "pressure" | "von_mises", StageField> = {
+  displacement: "displacement",
+  pressure: "pressure",
+  von_mises: "vonMises",
 };
 
 const STATUS_LABELS: Record<SimulationStatus, string> = {
@@ -189,6 +196,8 @@ export default function SimulationViewerPage() {
   const [meshLoading, setMeshLoading] = useState(true);
   const [probeData, setProbeData] = useState<ProbeLineData[] | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
+  const [fitNotice, setFitNotice] = useState<string | null>(null);
+  const fitNoticeTimer = useRef<number | null>(null);
 
 
   /* ---- Reset all visualization state when simulation ID changes ---- */
@@ -199,9 +208,21 @@ export default function SimulationViewerPage() {
     setProbeData(null);
 
     setIsPlaying(false);
-    setFieldStore('displacement');
+    const display = readAppSettings();
+    setFieldStore(SETTINGS_FIELD_MAP[display.defaultField]);
+    setWireframe(display.wireframeDefault);
     setSimulationStore(id ?? null);
-  }, [id, setSimulationStore, setFieldStore]);
+    return () => {
+      if (fitNoticeTimer.current !== null) window.clearTimeout(fitNoticeTimer.current);
+    };
+  }, [id, setSimulationStore, setFieldStore, setWireframe]);
+
+  const handleFitCamera = useCallback(() => {
+    fitCamera();
+    setFitNotice("Camera fitted to the full model.");
+    if (fitNoticeTimer.current !== null) window.clearTimeout(fitNoticeTimer.current);
+    fitNoticeTimer.current = window.setTimeout(() => setFitNotice(null), 1800);
+  }, [fitCamera]);
 
   /* ---- Load mesh + probe data (sequential: seed server → fetch mesh → fetch probes) ---- */
   useEffect(() => {
@@ -469,12 +490,17 @@ export default function SimulationViewerPage() {
       <div className={cn("simulation-workspace", !inspectorOpen && "inspector-hidden", !analysisOpen && "analysis-hidden")}>
         <div className="simulation-toolbar pointer-events-auto flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {timeSteps.length} available frames{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
-          <div data-tour="result-fields" className="flex flex-wrap items-center gap-2">
-            <select aria-label="3D field" value={activeField} onChange={e => setActiveField(e.target.value)} className="analysis-select"><option value="displacement">Displacement (m)</option><option value="pressure">Pressure (Pa)</option><option value="von_mises">Von Mises (Pa)</option></select>
-            <button type="button" className="preview-control px-3" onClick={fitCamera}>Fit model</button>
-            <button type="button" className="preview-control px-3" aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>Mesh edges</button>
-            <button type="button" className="preview-control px-3" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(v => !v)}>Details & profiles</button>
-            <button type="button" className="preview-control px-3" aria-expanded={analysisOpen} onClick={() => setAnalysisOpen(v => !v)}>Time histories</button>
+          <div data-tour="result-fields" data-guide="simulation-field" className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="3D field" className="flex flex-wrap items-center gap-1">
+              {[{ value: "displacement", label: "Displacement" }, { value: "pressure", label: "Pressure" }, { value: "von_mises", label: "Von Mises" }].map((field) => (
+                <button key={field.value} type="button" className="preview-control px-3" aria-pressed={activeField === field.value} onClick={() => setActiveField(field.value)}>{field.label}</button>
+              ))}
+            </div>
+            <button data-guide="simulation-fit" type="button" className="preview-control px-3" aria-label="Fit model" title="Reset the camera to show the full model" onClick={handleFitCamera}>{fitNotice ? "View reset" : "Fit model"}</button>
+            <button data-guide="simulation-mesh" type="button" className="preview-control px-3" aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>Mesh edges</button>
+            <button data-guide="simulation-inspector" type="button" className="preview-control px-3" aria-pressed={inspectorOpen} aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(v => !v)}>Details & profiles</button>
+            <button type="button" className="preview-control px-3" aria-pressed={analysisOpen} aria-expanded={analysisOpen} onClick={() => setAnalysisOpen(v => !v)}>Time histories</button>
+            <span aria-live="polite" className="sr-only">{fitNotice}</span>
           </div>
           {variantsForBar && <div className="w-full"><ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} /></div>}
           <div aria-label="3D color scale" className="flex w-full min-w-0 flex-wrap items-center gap-3 font-mono text-[length:var(--text-2xs)] text-secondary">
@@ -485,7 +511,7 @@ export default function SimulationViewerPage() {
           </div>
         </div>
         <StageWindow />
-        {inspectorOpen && <GlassPanel as="aside" aria-label="Simulation inspector" className="simulation-inspector pointer-events-auto min-w-0 overflow-auto rounded-lg">
+        {inspectorOpen && <GlassPanel as="aside" data-guide="simulation-profiles" aria-label="Simulation inspector" className="simulation-inspector pointer-events-auto min-w-0 overflow-auto rounded-lg">
           <Tabs.Root defaultValue="analysis">
             <Tabs.List aria-label="Inspector views" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-subtle bg-base p-2">
               <Tabs.Trigger value="analysis" className="workbench-tab">Profiles</Tabs.Trigger>

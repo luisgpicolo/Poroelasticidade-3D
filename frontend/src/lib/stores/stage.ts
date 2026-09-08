@@ -102,7 +102,9 @@ const IDLE_INTENSITY = 0.25;
 export const useStageStore = create<StageState>((set) => ({
   viewport: null,
   setViewport: (viewport) => set({ viewport }),
-  wireframe: true,
+  // A field should open legibly before its element edges are requested. The
+  // result viewer applies the validated display preference for each new visit.
+  wireframe: false,
   setWireframe: (wireframe) => set({ wireframe }),
   fitKey: 0,
   fitCamera: () => set((s) => ({ fitKey: s.fitKey + 1 })),

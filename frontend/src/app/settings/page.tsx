@@ -1,295 +1,71 @@
 "use client";
 
-import { useState } from "react";
-import { Globe, Cpu, Eye, Info, ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useStageIntent } from "@/hooks/use-stage-intent";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from 'react';
+import { Globe, Cpu, Eye } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useStageIntent } from '@/hooks/use-stage-intent';
+import { defaultAppSettings, readAppSettings, saveAppSettings, validateAppSettings, type AppSettings } from '@/lib/app-settings';
 
-/* ── Types ── */
-
-interface SettingsForm {
-  apiUrl: string;
-  wsUrl: string;
-  defaultTimeSteps: number;
-  defaultTolerance: string;
-  defaultSolver: string;
-  meshElements: number;
-  defaultColorMap: string;
-  defaultField: string;
-  wireframeDefault: boolean;
-}
-
-/* ── Shared field classes (tokens via Tailwind + :focus-visible, sem JS) ── */
-
-const fieldClass = cn(
-  "w-full rounded-md border border-default bg-elevated px-3 py-2",
-  "font-mono text-[13px] text-primary outline-none",
-  "transition-[border-color,box-shadow] duration-[var(--transition-fast)]",
-  "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
-);
-const selectFieldClass = cn(fieldClass, "cursor-pointer appearance-none pr-9");
-const labelClass = "mb-1.5 block text-[12px] text-secondary";
-const sectionTitleClass = "m-0 flex items-center gap-2 text-[15px] font-semibold text-primary";
-const sectionIconClass = "h-4 w-4 shrink-0 text-tertiary";
-
-/* ── Component ── */
+const fieldClass = 'w-full rounded-md border border-default bg-elevated px-3 py-2 font-mono text-[13px] text-primary outline-none focus-visible:border-focus';
+const labelClass = 'mb-1.5 block text-[12px] text-secondary';
 
 export default function SettingsPage() {
-  useStageIntent({ specimen: "none", hud: "none", surface: "glass-full" });
-
-  const [settings, setSettings] = useState<SettingsForm>(() => {
-    const defaults: SettingsForm = {
-      apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000",
-      wsUrl: process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000",
-      defaultTimeSteps: 100,
-      defaultTolerance: "1e-6",
-      defaultSolver: "direct",
-      meshElements: 1000,
-      defaultColorMap: "viridis",
-      defaultField: "displacement",
-      wireframeDefault: false,
-    };
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem("poro3d-settings");
-        if (stored) return { ...defaults, ...JSON.parse(stored) };
-      } catch {
-        /* ignore */
-      }
-    }
-    return defaults;
-  });
-
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    localStorage.setItem("poro3d-settings", JSON.stringify(settings));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  useStageIntent({ specimen: 'none', hud: 'none', surface: 'glass-full' });
+  const [settings, setSettings] = useState<AppSettings>(defaultAppSettings);
+  const [notice, setNotice] = useState('');
+  useEffect(() => setSettings(readAppSettings()), []);
+  const errors = validateAppSettings(settings);
+  const invalid = Object.keys(errors).length > 0;
+  const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+    setNotice(''); setSettings(current => ({ ...current, [key]: value }));
   };
-
-  const update = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) => {
-    setSettings((prev) => ({ ...prev, [key]: value }));
+  const error = (key: keyof AppSettings) => errors[key] ? <p id={`${key}-error`} className="mt-1 text-xs text-error" role="alert">{errors[key]}</p> : null;
+  const save = () => {
+    try { saveAppSettings(settings); setNotice('Settings saved. New simulations use these defaults; existing runs keep their original inputs.'); }
+    catch (cause) { setNotice(cause instanceof Error ? cause.message : 'Settings could not be saved. Check browser storage permissions.'); }
   };
-
-  return (
-    <div className="mx-auto flex max-w-[640px] flex-col pb-8">
-      {/* Header */}
-      <h1 className="hud m-0 text-[20px] font-semibold leading-tight text-primary">Settings</h1>
-
-      {/* ── Connection ── */}
-      <section className="mt-6 rounded-lg border border-subtle bg-surface p-6">
-        <h2 className={sectionTitleClass}>
-          <Globe className={sectionIconClass} />
-          Connection
-        </h2>
-        <hr className="my-5 border-t border-subtle" />
-
-        <div>
-          <label htmlFor="apiUrl" className={labelClass}>API URL</label>
-          <input
-            id="apiUrl"
-            type="url"
-            value={settings.apiUrl}
-            onChange={(e) => update("apiUrl", e.target.value)}
-            className={fieldClass}
-          />
-        </div>
-
-        <div className="mt-4">
-          <label htmlFor="wsUrl" className={labelClass}>WebSocket URL</label>
-          <input
-            id="wsUrl"
-            type="url"
-            value={settings.wsUrl}
-            onChange={(e) => update("wsUrl", e.target.value)}
-            className={fieldClass}
-          />
-        </div>
-      </section>
-
-      {/* ── Solver Defaults ── */}
-      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
-        <h2 className={sectionTitleClass}>
-          <Cpu className={sectionIconClass} />
-          Solver Defaults
-        </h2>
-        <hr className="my-5 border-t border-subtle" />
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="defaultTimeSteps" className={labelClass}>Time Steps</label>
-            <input
-              id="defaultTimeSteps"
-              type="number"
-              min={1}
-              value={settings.defaultTimeSteps}
-              onChange={(e) => update("defaultTimeSteps", parseInt(e.target.value, 10) || 1)}
-              className={cn(fieldClass, "tabular-nums")}
-            />
-          </div>
-          <div>
-            <label htmlFor="defaultTolerance" className={labelClass}>Tolerance</label>
-            <input
-              id="defaultTolerance"
-              type="text"
-              value={settings.defaultTolerance}
-              onChange={(e) => update("defaultTolerance", e.target.value)}
-              className={fieldClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="defaultSolver" className={labelClass}>Solver Type</label>
-            <div className="relative">
-              <select
-                id="defaultSolver"
-                value={settings.defaultSolver}
-                onChange={(e) => update("defaultSolver", e.target.value)}
-                className={selectFieldClass}
-              >
-                <option value="direct">Direct (LU)</option>
-                <option value="iterative">Iterative (CG)</option>
-                <option value="multigrid">Multigrid</option>
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="meshElements" className={labelClass}>Mesh Elements</label>
-            <input
-              id="meshElements"
-              type="number"
-              min={1}
-              value={settings.meshElements}
-              onChange={(e) => update("meshElements", parseInt(e.target.value, 10) || 1000)}
-              className={cn(fieldClass, "tabular-nums")}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ── Visualization ── */}
-      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
-        <h2 className={sectionTitleClass}>
-          <Eye className={sectionIconClass} />
-          Visualization
-        </h2>
-        <hr className="my-5 border-t border-subtle" />
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="defaultColorMap" className={labelClass}>Color Map</label>
-            <div className="relative">
-              <select
-                id="defaultColorMap"
-                value={settings.defaultColorMap}
-                onChange={(e) => update("defaultColorMap", e.target.value)}
-                className={selectFieldClass}
-              >
-                <option value="viridis">Viridis</option>
-                <option value="plasma">Plasma</option>
-                <option value="coolwarm">Coolwarm</option>
-                <option value="turbo">Turbo</option>
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-tertiary"
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="defaultField" className={labelClass}>Default Field</label>
-            <input
-              id="defaultField"
-              type="text"
-              value={settings.defaultField}
-              onChange={(e) => update("defaultField", e.target.value)}
-              className={fieldClass}
-            />
-          </div>
-        </div>
-
-        <div className="mt-5 flex items-center justify-between">
-          <span id="wireframe-label" className="text-[12px] text-secondary">
-            Wireframe
-          </span>
-          <label className="relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-labelledby="wireframe-label"
-              checked={settings.wireframeDefault}
-              onChange={(e) => update("wireframeDefault", e.target.checked)}
-              className="peer sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none absolute h-5 w-9 rounded-full border transition-colors duration-150",
-                "border-default bg-elevated",
-                "peer-checked:border-accent peer-checked:bg-accent",
-                "peer-focus-visible:shadow-[0_0_0_3px_var(--accent-glow)]",
-              )}
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-150 peer-checked:translate-x-[15px]"
-            />
-          </label>
-        </div>
-      </section>
-
-      {/* ── About ── */}
-      <section className="mt-4 rounded-lg border border-subtle bg-surface p-6">
-        <h2 className={sectionTitleClass}>
-          <Info className={sectionIconClass} />
-          About
-        </h2>
-        <hr className="my-5 border-t border-subtle" />
-
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Version</span>
-            <span className="font-mono text-[13px] text-primary">0.1.0</span>
-          </div>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Build</span>
-            <span className="font-mono text-[13px] text-primary">2026.03.21-dev</span>
-          </div>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Documentation</span>
-            <a
-              href="https://github.com/luisgpicolo/Poroelasticidade-3D"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
-            >
-              View documentation
-            </a>
-          </div>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-secondary">Source code</span>
-            <a
-              href="https://github.com/luisgpicolo/Poroelasticidade-3D"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[13px] text-accent no-underline transition-colors hover:text-accent-hover focus-visible:underline"
-            >
-              GitHub repository
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Save ── */}
-      <div className="mt-6 flex items-center justify-end gap-3">
-        {saved && <span className="text-[13px] text-success">Settings saved.</span>}
-        <Button onClick={handleSave}>Save Changes</Button>
-      </div>
+  return <div className="mx-auto flex max-w-[720px] flex-col pb-8">
+    <h1 className="hud text-xl font-semibold text-primary">Settings</h1>
+    <p className="mt-2 text-sm leading-relaxed text-secondary">Choose connection details and defaults for future work. The hosted analytical solver needs no local installation.</p>
+    <section data-guide="settings-connection" className="mt-6 rounded-lg border border-subtle bg-surface p-6">
+      <h2 className="flex items-center gap-2 font-semibold text-primary"><Globe size={16}/> Optional external FEM service</h2>
+      <p className="my-4 text-sm leading-relaxed text-secondary">API URL is the address of your external Python service for full 3D FEM. It is used when you select External FEM API in Compute mode. Hosted calculations always use this application&apos;s server.</p>
+      <label htmlFor="apiUrl" className={labelClass}>External FEM API URL</label>
+      <input id="apiUrl" type="url" value={settings.apiUrl} onChange={event => update('apiUrl', event.target.value)} className={fieldClass} aria-invalid={!!errors.apiUrl} aria-describedby={errors.apiUrl ? 'apiUrl-error' : undefined}/>{error('apiUrl')}
+      <label htmlFor="wsUrl" className={`${labelClass} mt-4`}>WebSocket URL (optional)</label>
+      <input id="wsUrl" type="text" value={settings.wsUrl} onChange={event => update('wsUrl', event.target.value)} placeholder="Derived from API URL when blank" className={fieldClass} aria-invalid={!!errors.wsUrl} aria-describedby={errors.wsUrl ? 'wsUrl-error' : undefined}/>{error('wsUrl')}
+      <p className="mt-2 text-xs leading-relaxed text-secondary">WebSocket provides live FEM progress. Leave it blank to derive the address from the API URL. Hosted mode does not use this connection.</p>
+      <details className="mt-4 rounded border border-subtle p-3 text-sm text-secondary"><summary className="cursor-pointer font-semibold text-primary">How to connect an external service</summary>
+        <p className="mt-3 leading-relaxed">If you have repository access, clone the project and follow its backend instructions to start Docker Compose. Then save the published service URL here and select External FEM API in Compute mode. A deployed Python service can be used instead of a local installation.</p>
+        <a className="mt-2 inline-block text-accent underline" href="https://github.com/luisgpicolo/Poroelasticidade-3D" target="_blank" rel="noopener noreferrer">Repository and setup instructions</a>
+      </details>
+    </section>
+    <section data-guide="settings-solver" className="mt-4 rounded-lg border border-subtle bg-surface p-6">
+      <h2 className="mb-4 flex items-center gap-2 font-semibold text-primary"><Cpu size={16}/> New simulation defaults</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><div>
+        <label htmlFor="defaultTimeSteps" className={labelClass}>Time steps (1–500)</label>
+        <input id="defaultTimeSteps" type="number" min={1} max={500} step={1} value={Number.isNaN(settings.defaultTimeSteps) ? '' : settings.defaultTimeSteps} onChange={event => update('defaultTimeSteps', event.target.value === '' ? NaN : Number(event.target.value))} className={fieldClass} aria-invalid={!!errors.defaultTimeSteps} aria-describedby={errors.defaultTimeSteps ? 'defaultTimeSteps-error' : undefined}/>{error('defaultTimeSteps')}
+      </div><div>
+        <label htmlFor="defaultTolerance" className={labelClass}>FEM convergence tolerance (dimensionless)</label>
+        <input id="defaultTolerance" type="text" value={settings.defaultTolerance} onChange={event => update('defaultTolerance', event.target.value)} className={fieldClass} aria-invalid={!!errors.defaultTolerance} aria-describedby={errors.defaultTolerance ? 'defaultTolerance-error' : undefined}/>{error('defaultTolerance')}
+      </div></div>
+      <p className="mt-3 text-xs leading-relaxed text-secondary">Tolerance applies to the FEM engine (1e-12–1e-3). Analytical calculations use the closed-form solution. Mesh size is set and checked in New simulation; the engine selects its supported solver method.</p>
+    </section>
+    <section data-guide="settings-display" className="mt-4 rounded-lg border border-subtle bg-surface p-6">
+      <h2 className="mb-4 flex items-center gap-2 font-semibold text-primary"><Eye size={16}/> Result display defaults</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><div>
+        <label htmlFor="defaultField" className={labelClass}>Default field</label>
+        <select id="defaultField" value={settings.defaultField} onChange={event => update('defaultField', event.target.value as AppSettings['defaultField'])} className={fieldClass}><option value="displacement">Displacement (m)</option><option value="pressure">Pore pressure (Pa)</option><option value="von_mises">Von Mises stress (Pa)</option></select>
+      </div><div>
+        <label htmlFor="defaultColorMap" className={labelClass}>Colour map</label>
+        <select id="defaultColorMap" value="turbo" disabled className={fieldClass}><option value="turbo">Turbo — consistent across result views</option></select>
+      </div></div>
+      <label className="mt-5 flex cursor-pointer items-center gap-3 text-sm text-secondary"><input type="checkbox" checked={settings.wireframeDefault} onChange={event => update('wireframeDefault', event.target.checked)} className="accent-[var(--accent-primary)]"/>Show mesh edges when opening a result</label>
+    </section>
+    <div data-guide="settings-save" className="mt-6 flex flex-wrap items-center justify-end gap-3">
+      {notice && <p role="status" className="text-sm text-secondary">{notice}</p>}
+      {invalid && <p className="text-sm text-error">Correct the highlighted fields before saving.</p>}
+      <Button onClick={save} disabled={invalid}>Save changes</Button>
     </div>
-  );
+  </div>;
 }

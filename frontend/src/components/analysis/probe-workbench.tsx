@@ -222,11 +222,13 @@ export function ProbeWorkbench({
                       type="number"
                       domain={["dataMin", "dataMax"]}
                       tickFormatter={formatCompactTick}
+                      label={{ value: "Z (m)", position: "insideBottom", offset: -2, fill: "var(--text-tertiary)", fontSize: 10 }}
                     />
                     <YAxis
                       {...axisProps}
                       width={68}
                       tickFormatter={formatSciTick}
+                      label={{ value: meta.unit, angle: -90, position: "insideLeft", offset: 4, fill: "var(--text-tertiary)", fontSize: 10 }}
                     />
                     <Tooltip
                       contentStyle={{
@@ -269,11 +271,13 @@ export function ProbeWorkbench({
                       type="number"
                       domain={["dataMin", "dataMax"]}
                       tickFormatter={formatCompactTick}
+                      label={{ value: "Time (s)", position: "insideBottom", offset: -2, fill: "var(--text-tertiary)", fontSize: 10 }}
                     />
                     <YAxis
                       {...axisProps}
                       width={68}
                       tickFormatter={formatSciTick}
+                      label={{ value: `${meta.unit}/s`, angle: -90, position: "insideLeft", offset: 4, fill: "var(--text-tertiary)", fontSize: 10 }}
                     />
                     <Tooltip
                       contentStyle={{

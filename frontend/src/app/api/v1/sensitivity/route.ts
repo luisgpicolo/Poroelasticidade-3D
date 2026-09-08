@@ -1,131 +1,72 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../solver/_backend-proxy";
-import {
-  sobolTerzaghi,
-  PARAM_NAMES,
-  OUTPUT_NAMES,
-  type ParamName,
-} from "@/lib/analytical-metrics";
+import { makeCaseParameterBounds, PARAM_NAMES, OUTPUT_NAMES, sobolTerzaghi, type AnalyticalContext, type ParamName } from "@/lib/analytical-metrics";
 
-/**
- * GET/POST /api/v1/sensitivity — global Sobol sensitivity.
- *
- * With a backend, proxies SALib results. Otherwise computes a REAL, deterministic
- * Sobol analysis in-browser/in-route: a seeded Saltelli design over the analytical
- * Terzaghi physics (frontend/src/lib/analytical-metrics.ts), with first-order (S1)
- * and total-order (ST) indices. No Math.random, no fabricated numbers — every
- * index, CI and scatter point is a real variance decomposition of the physics.
- */
+const LABELS: Record<ParamName, string> = { permeability: "Permeability", young_modulus: "Young’s modulus", biot_coefficient: "Biot coefficient", porosity: "Porosity", poisson_ratio: "Poisson’s ratio" };
+const REFERENCE: Record<ParamName, number> = { permeability: 1e-13, young_modulus: 10e9, biot_coefficient: .8, porosity: .2, poisson_ratio: .3 };
+type CaseSimulation = { id?: unknown; name?: unknown; status?: unknown; geometry_parameters?: Record<string, unknown>; material_properties?: Record<string, unknown>; solver_settings?: { load_magnitude?: unknown }; boundary_conditions?: { displacement?: Array<{ type?: unknown; value?: unknown }>; traction?: Array<{ value?: unknown }> } };
+type Scope = { id: string; label: string; model: "Terzaghi 1D scalar model"; source: "reference" | "completed_simulation"; parameter_bounds: Record<ParamName, { min: number; max: number; log?: boolean }>; constant_conditions: { drainage_height_m: number; applied_load_pa: number; fluid_viscosity_pa_s: number; fluid_bulk_modulus_pa?: number; grain_bulk_modulus_pa?: number }; assumption: string };
 
-const PARAM_LABELS: Record<ParamName, string> = {
-  permeability: "Permeability",
-  young_modulus: "Young’s modulus",
-  biot_coefficient: "Biot coefficient",
-  porosity: "Porosity",
-  poisson_ratio: "Poisson’s ratio",
-};
-
-/** Build the SobolResults shape the /sensitivity page consumes, from real indices. */
-function realSobolResults() {
-  const sob = sobolTerzaghi(256);
-  const parameters = PARAM_NAMES.map((nm) => ({
-    name: nm,
-    label: PARAM_LABELS[nm],
-    S1: parseFloat(sob.avg[nm].S1.toFixed(4)),
-    S1_conf: parseFloat(sob.avg[nm].conf.toFixed(4)),
-    ST: parseFloat(sob.avg[nm].ST.toFixed(4)),
-    ST_conf: sob.avg[nm].ST_conf,
-  }));
-  const output_influence = OUTPUT_NAMES.map((output) => ({
-    output,
-    parameters: Object.fromEntries(
-      PARAM_NAMES.map((nm) => [nm, parseFloat(sob.perOutput[output].S1[nm].toFixed(4))]),
-    ),
-  }));
+function number(value: unknown): number | null { return typeof value === "number" && Number.isFinite(value) ? value : null; }
+function positive(value: unknown, max: number, name: string): number { const n = number(value); if (n === null || n <= 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
+function nonNegative(value: unknown, max: number, name: string): number { const n = number(value); if (n === null || n < 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
+function baseline(material?: Record<string, unknown>): Record<ParamName, number> {
+  if (!material) throw new Error("The selected simulation has no material properties.");
+  const values = {} as Record<ParamName, number>;
+  values.permeability = positive(material.permeability, 1, LABELS.permeability);
+  values.young_modulus = positive(material.young_modulus, 1e12, LABELS.young_modulus);
+  values.biot_coefficient = nonNegative(material.biot_coefficient, 1, LABELS.biot_coefficient);
+  values.porosity = nonNegative(material.porosity, .999999, LABELS.porosity);
+  const nu = number(material.poisson_ratio);
+  if (nu === null || nu <= -.999999 || nu >= .499) throw new Error("Poisson’s ratio must be between -0.999999 and 0.499.");
+  values.poisson_ratio = nu;
+  if (values.biot_coefficient > 1 || values.porosity >= 1 || values.poisson_ratio >= .499) throw new Error("The selected simulation has material values outside the analytical model domain.");
+  return values;
+}
+function result(context: AnalyticalContext, analysis_scope: Scope) {
+  if (context.load === 0) throw new Error("Sensitivity cannot be calculated for zero applied load because pressure and displacement variance are zero.");
+  const sob = sobolTerzaghi(256, 0x9e3779b9, context);
+  const parameters = PARAM_NAMES.map((name) => ({ name, label: LABELS[name], S1: Number(sob.avg[name].S1.toFixed(4)), S1_conf: Number(sob.avg[name].conf.toFixed(4)), ST: Number(sob.avg[name].ST.toFixed(4)), ST_conf: Number(sob.avg[name].ST_conf.toFixed(4)) }));
+  const output_influence = OUTPUT_NAMES.map((output) => ({ output, parameters: Object.fromEntries(PARAM_NAMES.map((name) => [name, Number(sob.perOutput[output].S1[name].toFixed(4))])) }));
   const sorted = [...parameters].sort((a, b) => b.S1 - a.S1);
-  return {
-    status: "ok",
-    analysis_type: "sensitivity",
-    completed: true,
-    parameters,
-    output_influence,
-    num_simulations: sob.nEvals,
-    sampling_method: "Saltelli/Jansen estimators · seeded uniform sampling · 128 paired bootstrap replicates (95% normal intervals)",
-    most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null,
-    scatter_data: sob.scatter,
-  };
+  return { status: "completed", analysis_type: "sobol_terzaghi_1d", analysis_scope, parameters, output_influence, num_simulations: sob.nEvals, sampling_method: "Saltelli/Jansen estimators · seeded independent uniform sampling · 128 paired bootstrap replicates (95% normal intervals)", most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null, scatter_data: sob.scatter };
+}
+function reference() {
+  const parameter_bounds = makeCaseParameterBounds(REFERENCE);
+  const context: AnalyticalContext = { height: 1, load: 1e6, parameterBounds: parameter_bounds };
+  const scope: Scope = { id: "terzaghi-reference", label: "Reference Terzaghi case", model: "Terzaghi 1D scalar model", source: "reference", parameter_bounds, constant_conditions: { drainage_height_m: 1, applied_load_pa: 1e6, fluid_viscosity_pa_s: 1e-3 }, assumption: "Each material input varies independently by ±20% around the reference baseline." };
+  return { context, scope };
+}
+function simulationCase(simulation: CaseSimulation) {
+  if (simulation.status !== "completed") throw new Error("Select a completed simulation for case-specific sensitivity.");
+  if (typeof simulation.id !== "string" || !simulation.id) throw new Error("The selected simulation has no stable identifier.");
+  const material = baseline(simulation.material_properties);
+  const parameter_bounds = makeCaseParameterBounds(material);
+  const geometry = simulation.geometry_parameters;
+  const height = positive(geometry?.height ?? geometry?.depth ?? geometry?.z, 1e4, "Drainage height");
+  const savedLoad = number(simulation.solver_settings?.load_magnitude);
+  const tractionEntries = [
+    ...(simulation.boundary_conditions?.traction ?? []),
+    ...(simulation.boundary_conditions?.displacement ?? []).filter((entry) => entry.type === "traction"),
+  ];
+  const fallbackLoad = tractionEntries
+    .map((entry) => number(entry.value))
+    .find((entry): entry is number => entry !== null);
+  const load = nonNegative(savedLoad ?? (fallbackLoad === undefined ? undefined : Math.abs(fallbackLoad)), 1e10, "Applied load");
+  const fluidViscosity = positive(simulation.material_properties?.fluid_viscosity, 1e6, "Fluid viscosity");
+  const fluidBulkModulus = number(simulation.material_properties?.fluid_bulk_modulus) ?? undefined;
+  const grainBulkModulus = number(simulation.material_properties?.grain_bulk_modulus) ?? undefined;
+  const label = typeof simulation.name === "string" && simulation.name.trim() ? simulation.name : simulation.id;
+  const context: AnalyticalContext = { height, load, fluidViscosity, fluidBulkModulus, grainBulkModulus, parameterBounds: parameter_bounds };
+  const scope: Scope = { id: simulation.id, label, model: "Terzaghi 1D scalar model", source: "completed_simulation", parameter_bounds, constant_conditions: { drainage_height_m: height, applied_load_pa: load, fluid_viscosity_pa_s: fluidViscosity, fluid_bulk_modulus_pa: fluidBulkModulus, grain_bulk_modulus_pa: grainBulkModulus }, assumption: "Each material input varies independently by ±20% around this simulation’s material baseline; the response is the 1-D Terzaghi scalar approximation, not a FEM field sensitivity." };
+  return { context, scope };
 }
 
-// ── GET ─────────────────────────────────────────────────────────────────────
-export async function GET() {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const raw = (await proxyJson("/api/v1/analytics/sensitivity/results")) as any;
-  if (raw) {
-    const backendData = raw.data || raw;
-    if (backendData?.outputs && backendData?.parameters) {
-      const paramNames: string[] = backendData.parameters;
-      const outputNames = Object.keys(backendData.outputs);
-      const parameters = paramNames.map((name: string, idx: number) => {
-        let s1Sum = 0, stSum = 0, count = 0;
-        for (const oName of outputNames) {
-          const o = backendData.outputs[oName];
-          s1Sum += o.S1?.[idx] ?? 0;
-          stSum += o.ST?.[idx] ?? 0;
-          count++;
-        }
-        return {
-          name, S1: s1Sum / count, ST: stSum / count,
-          S1_conf: null, ST_conf: null, // Cross-output covariance is unavailable.
-        };
-      });
-      const output_influence = outputNames.map((output: string) => {
-        const o = backendData.outputs[output];
-        return {
-          output,
-          parameters: Object.fromEntries(
-            paramNames.map((name: string, idx: number) => [name, o.S1?.[idx] ?? 0]),
-          ),
-        };
-      });
-      const scatter_data: Record<string, Record<string, { x: number; y: number }[]>> = {};
-      if (backendData.raw_data?.parameter_sets) {
-        const sets = backendData.raw_data.parameter_sets;
-        const targets: Record<string, number[]> = {
-          max_displacement: backendData.raw_data.max_displacement || [],
-          max_pressure: backendData.raw_data.max_pressure || [],
-          consolidation_time: backendData.raw_data.consolidation_time || [],
-        };
-        for (let pi = 0; pi < paramNames.length; pi++) {
-          scatter_data[paramNames[pi]] = {};
-          for (const oName of Object.keys(targets)) {
-            scatter_data[paramNames[pi]][oName] = sets.slice(0, 100).map((s: number[], i: number) => ({
-              x: s[pi], y: targets[oName]?.[i] ?? 0,
-            }));
-          }
-        }
-      }
-      const sorted = [...parameters].sort((a, b) => b.S1 - a.S1);
-      return NextResponse.json({
-        status: "ok", parameters, output_influence,
-        num_simulations: backendData.n_evaluations ?? 0,
-        sampling_method: "Saltelli (Sobol)",
-        most_influential: sorted[0] ? { name: sorted[0].name, S1: sorted[0].S1 } : null,
-        scatter_data,
-      });
-    }
-    return NextResponse.json(raw);
-  }
-
-  // No backend (or unreachable / non-JSON): real, deterministic Sobol.
-  return NextResponse.json(realSobolResults());
-}
-
-// ── POST: real Sobol is deterministic + fast → compute and return completed ──
-export async function POST(_request: NextRequest) {
-  const data = await proxyJson("/api/v1/analytics/sensitivity/run?n_samples=64", {
-    method: "POST",
-    body: "{}",
-  });
-  if (data) return NextResponse.json(data);
-  return NextResponse.json({ ...realSobolResults(), status: "completed" });
+export async function GET() { const selected = reference(); return NextResponse.json(result(selected.context, selected.scope)); }
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({})) as { case_id?: unknown; simulation?: CaseSimulation };
+    if (body.case_id !== undefined && body.case_id !== "terzaghi-reference" && body.case_id !== body.simulation?.id) throw new Error("The case identifier does not match the submitted simulation.");
+    const selected = body.case_id === undefined || body.case_id === "terzaghi-reference" ? reference() : simulationCase(body.simulation ?? {});
+    return NextResponse.json(result(selected.context, selected.scope));
+  } catch (error) { return NextResponse.json({ detail: error instanceof Error ? error.message : "Could not validate the selected sensitivity case." }, { status: 422 }); }
 }

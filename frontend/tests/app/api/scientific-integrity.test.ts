@@ -24,6 +24,13 @@ const config = { name:"Integrity test", geometry_type:"cube",
   geometry_parameters:{length:1,width:1,height:1}, material_properties:material,
   solver_settings:{solver_type:"analytical_terzaghi",element_type:"hex27",
     time_steps:4,total_time:0.5,load_magnitude:0} };
+const boundedFemConfig = {
+  geometry: { length: 1, width: 1, height: 1 },
+  material: { ...material, fluid_bulk_modulus: 2.2e9 },
+  element_type: "hex27",
+  solver: { time_steps: 4, total_time: 1, tolerance: 1e-8, element_size: 0.5 },
+  load_magnitude: 0,
+};
 const request = (body:unknown) => new NextRequest("http://localhost/api", {
   method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"application/json"},
 });
@@ -63,7 +70,7 @@ describe("scientific result integrity", () => {
     expect((await run(request({}),ctx(sim.id))).status).toBe(422);
     expect(store.get(sim.id)?.status).toBe("failed");
     expect(solverStore.getResults(sim.id)).toBeNull();
-    expect((await runFem(request({}))).status).toBe(503);
+    expect((await runFem(request(boundedFemConfig))).status).toBe(503);
   });
   it("rejects a different drainage problem instead of returning Terzaghi data",async()=>{
     const sim=store.get("demo-terzaghi-tet4")!;

@@ -383,7 +383,7 @@ function CompressionArrow({
 }
 
 /** Visual overlay showing boundary conditions on the mesh faces */
-function BoundaryConditionOverlay({ meshData, showLabels = true }: { meshData: MeshData; showLabels?: boolean }) {
+function BoundaryConditionOverlay({ meshData, showLabels = true, showAxisLabels = true }: { meshData: MeshData; showLabels?: boolean; showAxisLabels?: boolean }) {
   const { xMin, xMax, yMin, yMax, zMin, zMax } = useMemo(() => {
     let xMin = Infinity,
       xMax = -Infinity;
@@ -522,10 +522,14 @@ function BoundaryConditionOverlay({ meshData, showLabels = true }: { meshData: M
         borderColor="#e5484d"
       />}
 
-      {/* ---- Axis labels ---- */}
-      <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color={AXIS_TRIAD[0]} />
-      <AxisLabel position={[0, axisLen + 0.15, 0]} label="Y" color={AXIS_TRIAD[1]} />
-      <AxisLabel position={[0, 0, axisLen + 0.15]} label="Z" color={AXIS_TRIAD[2]} />
+      {/* The orientation widget already labels X/Y/Z in the lower-right
+          corner. Route viewers keep the model unobstructed; standalone scene
+          consumers can still request these labels explicitly. */}
+      {showAxisLabels && <>
+        <AxisLabel position={[axisLen + 0.15, 0, 0]} label="X" color={AXIS_TRIAD[0]} />
+        <AxisLabel position={[0, axisLen + 0.15, 0]} label="Y" color={AXIS_TRIAD[1]} />
+        <AxisLabel position={[0, 0, axisLen + 0.15]} label="Z" color={AXIS_TRIAD[2]} />
+      </>}
     </group>
   );
 }
@@ -661,6 +665,7 @@ export interface VtkSceneProps {
   onFrameRendered?: () => void;
   showWireframe: boolean;
   showBoundaryLabels?: boolean;
+  showAxisLabels?: boolean;
   showXray: boolean;
   clippingPlanes: THREE.Plane[] | null;
   zScale: number;
@@ -680,6 +685,7 @@ export interface VtkSceneProps {
  */
 export function VtkScene({
   showBoundaryLabels = true,
+  showAxisLabels = true,
   meshData,
   activeField,
   currentStepIndex,
@@ -708,7 +714,7 @@ export function VtkScene({
           showXray={showXray}
           clippingPlanes={clippingPlanes}
         />
-        <BoundaryConditionOverlay meshData={meshData} showLabels={showBoundaryLabels} />
+        <BoundaryConditionOverlay meshData={meshData} showLabels={showBoundaryLabels} showAxisLabels={showAxisLabels} />
       </group>
       <CameraRig bounds={scaledBounds} fitKey={fitKey} />
       <OrbitControls makeDefault enableDamping dampingFactor={0.1} />

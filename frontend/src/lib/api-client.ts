@@ -6,6 +6,7 @@ import type {
 } from "@/types/simulation";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 import { resolveMesh, readRecipe, canReplay, replayResult, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
+import { readAppSettings } from './app-settings';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
@@ -160,6 +161,16 @@ export { lsLoadSimulation, lsLoadAllSimulations, lsRemoveSimulation };
  * with no backend), so callers can gracefully skip WebSocket connections.
  */
 export function getWsUrl(): string | null {
+  if (typeof window !== 'undefined') {
+    let mode: string | null = null;
+    try { mode = localStorage.getItem('poro3d_deployment_mode'); } catch { return null; }
+    if (mode === 'cloud' || mode === null) return null;
+    if (mode === 'local') {
+      const settings = readAppSettings();
+      return (settings.wsUrl || settings.apiUrl.replace(/^http/, 'ws')).replace(/\/+$/, '');
+    }
+    if (mode === 'tunnel') return WS_URL || (process.env.NEXT_PUBLIC_BACKEND_URL || '').replace(/^http/, 'ws') || null;
+  }
   if (WS_URL) return WS_URL;
 
   // Derive from API URL — only if explicitly configured
@@ -194,7 +205,7 @@ function createAxiosClient(): AxiosInstance {
         const solverPaths = ["/solver/", "/health"];
         const isSolverRoute = solverPaths.some((p) => config.url!.includes(p));
         if (isSolverRoute) {
-          config.baseURL = "http://localhost:8000/api/v1";
+          config.baseURL = `${readAppSettings().apiUrl.replace(/\/+$/, '')}/api/v1`;
         }
       }
     }
@@ -361,8 +372,8 @@ export const apiClient = {
   trainSurrogateModel: async (config: {
     model_type: string;
     training_data_source: string;
-  }): Promise<SurrogateModel> => {
-    const { data } = await http.post<SurrogateModel>(
+  }): Promise<{ status?: string; message?: string; id?: string }> => {
+    const { data } = await http.post<{ status?: string; message?: string; id?: string }>(
       "/surrogate-models/train",
       config
     );
@@ -387,9 +398,9 @@ export const solverClient = {
     if (typeof window === "undefined") return "";
     let mode: string | null = null;
     try { mode = localStorage.getItem("poro3d_deployment_mode"); } catch { /* Storage is optional. */ }
-    if (mode === "local") return "http://localhost:8000";
+    if (mode === "local") return readAppSettings().apiUrl.replace(/\/+$/, '');
     if (mode === "tunnel") return process.env.NEXT_PUBLIC_BACKEND_URL || "";
-    // Cloud means the explicitly labelled in-browser analytical solver. An
+    // Cloud means the same-origin hosted analytical solver. An
     // environment URL may be stale or offline; it must never override this mode.
     return "";
   },

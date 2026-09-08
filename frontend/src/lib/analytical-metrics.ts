@@ -35,6 +35,18 @@ export interface Bound {
   log?: boolean;
 }
 
+/** Constants belonging to a specific simulation case. The scalar model remains
+ * the documented 1-D Terzaghi approximation; this context does not turn it
+ * into a FEM sensitivity calculation. */
+export interface AnalyticalContext {
+  height?: number;
+  load?: number;
+  fluidViscosity?: number;
+  fluidBulkModulus?: number;
+  grainBulkModulus?: number;
+  parameterBounds?: Record<ParamName, Bound>;
+}
+
 /** Physical sampling ranges (params.yaml training_data.parameter_ranges). */
 export const PARAM_BOUNDS: Record<ParamName, Bound> = {
   permeability: { min: 1e-15, max: 1e-12, log: true },
@@ -52,6 +64,40 @@ const MU_F = 1e-3; // fluid viscosity (Pa·s)
 const K_F = 2.2e9; // water bulk modulus (Pa)
 const K_S = 36e9; // grain bulk modulus (Pa)
 
+/** Independent ±20% ranges around a selected case, clipped to the model's
+ * physical domain. They make the uncertainty assumption explicit instead of
+ * silently reusing the application-wide training range. */
+export function makeCaseParameterBounds(
+  baseline: Record<ParamName, number>,
+): Record<ParamName, Bound> {
+  const physical: Record<ParamName, Bound> = {
+    permeability: { min: Number.MIN_VALUE, max: Number.MAX_VALUE, log: true },
+    young_modulus: { min: Number.MIN_VALUE, max: Number.MAX_VALUE },
+    biot_coefficient: { min: 0, max: 1 },
+    porosity: { min: 0, max: 0.999999 },
+    poisson_ratio: { min: -0.999999, max: 0.498999 },
+  };
+  return Object.fromEntries(PARAM_NAMES.map((name) => {
+    const value = baseline[name];
+    const strictlyPositive = name === "permeability" || name === "young_modulus";
+    if (!Number.isFinite(value) ||
+      (strictlyPositive ? value <= physical[name].min : value < physical[name].min) ||
+      value > physical[name].max) {
+      throw new Error(`Invalid baseline for ${name}`);
+    }
+    const relativeLow = Math.min(value * 0.8, value * 1.2);
+    const relativeHigh = Math.max(value * 0.8, value * 1.2);
+    // At zero, a relative interval collapses and Sobol cannot estimate a
+    // contribution. Use 20% of the valid physical interval instead.
+    const zeroWidth = (physical[name].max - physical[name].min) * 0.2;
+    return [name, {
+      min: Math.max(physical[name].min, value === 0 ? 0 : relativeLow),
+      max: Math.min(physical[name].max, value === 0 ? zeroWidth : relativeHigh),
+      ...(physical[name].log ? { log: true } : {}),
+    }];
+  })) as Record<ParamName, Bound>;
+}
+
 /**
  * Closed-form confined (uniaxial-strain) Terzaghi scalar outputs for one set of
  * material parameters — identical constants to terzaghi-solver.ts:
@@ -59,15 +105,24 @@ const K_S = 36e9; // grain bulk modulus (Pa)
  *   max_pressure      = initial excess pore pressure     gamma·P0
  *   consolidation_time= time to 90% dissipation          0.848·H² / cv
  */
-export function analyticalScalars(p: Record<ParamName, number>): Record<OutputName, number> {
+export function analyticalScalars(
+  p: Record<ParamName, number>,
+  context: AnalyticalContext = {},
+): Record<OutputName, number> {
+  const height = context.height ?? H;
+  const load = context.load ?? P0;
+  if (!(height > 0) || !(load > 0)) throw new Error("Height and load must be positive");
   const { Kv: K_v, cv, gamma } = confinedConstants({
-    ...p, fluid_viscosity: MU_F, fluid_bulk_modulus: K_F, grain_bulk_modulus: K_S,
+    ...p,
+    fluid_viscosity: context.fluidViscosity ?? MU_F,
+    fluid_bulk_modulus: context.fluidBulkModulus ?? K_F,
+    grain_bulk_modulus: context.grainBulkModulus ?? K_S,
   });
 
   return {
-    max_displacement: (P0 * H) / K_v,
-    max_pressure: gamma * P0,
-    consolidation_time: (0.848 * H * H) / cv,
+    max_displacement: (load * height) / K_v,
+    max_pressure: gamma * load,
+    consolidation_time: (0.848 * height * height) / cv,
   };
 }
 
@@ -83,8 +138,8 @@ export function mulberry32(seed: number): () => number {
 }
 
 /** Scale a unit value u∈[0,1] to a parameter's physical range. */
-export function scaleParam(name: ParamName, u: number): number {
-  const b = PARAM_BOUNDS[name];
+export function scaleParam(name: ParamName, u: number, bounds = PARAM_BOUNDS): number {
+  const b = bounds[name];
   if (b.log) {
     const lo = Math.log10(b.min);
     const hi = Math.log10(b.max);
@@ -93,10 +148,10 @@ export function scaleParam(name: ParamName, u: number): number {
   return b.min + u * (b.max - b.min);
 }
 
-function rowToParams(row: number[]): Record<ParamName, number> {
+function rowToParams(row: number[], bounds = PARAM_BOUNDS): Record<ParamName, number> {
   const p = {} as Record<ParamName, number>;
   PARAM_NAMES.forEach((nm, j) => {
-    p[nm] = scaleParam(nm, row[j]);
+    p[nm] = scaleParam(nm, row[j], bounds);
   });
   return p;
 }
@@ -116,7 +171,11 @@ export interface SobolResult {
  * Real Sobol sensitivity (Saltelli 2010 for S1, Jansen for ST) of the analytical
  * scalar outputs w.r.t. the 5 parameters, using a seeded sample design.
  */
-export function sobolTerzaghi(N = 256, seed = 0x9e3779b9): SobolResult {
+export function sobolTerzaghi(
+  N = 256,
+  seed = 0x9e3779b9,
+  context: AnalyticalContext = {},
+): SobolResult {
   if (!Number.isInteger(N) || N < 16 || N > 8192) throw new Error("Sobol base sample must be 16–8192");
   const d = PARAM_NAMES.length;
   const rng = mulberry32(seed);
@@ -132,7 +191,8 @@ export function sobolTerzaghi(N = 256, seed = 0x9e3779b9): SobolResult {
     A.push(ra);
     B.push(rb);
   }
-  const evalRow = (row: number[]) => analyticalScalars(rowToParams(row));
+  const bounds = context.parameterBounds ?? PARAM_BOUNDS;
+  const evalRow = (row: number[]) => analyticalScalars(rowToParams(row, bounds), context);
   const YA = A.map(evalRow);
   const YB = B.map(evalRow);
 

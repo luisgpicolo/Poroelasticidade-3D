@@ -13,7 +13,7 @@ import { useStageIntent } from "@/hooks/use-stage-intent";
 const WORKFLOW = [
   { step: "01", icon: Box, title: "Build the reservoir", copy: "Select a documented reservoir grid or define a new case.", detail: "Geometry · rock stiffness · permeability · porosity · pore fluid", href: "/solver", action: "Set up a case" },
   { step: "02", icon: Braces, title: "Define what happens to it", copy: "Specify how the reservoir is held, drained, loaded, and observed through time.", detail: "Boundary conditions · load · duration · requested time steps", href: "/solver", action: "Configure conditions" },
-  { step: "03", icon: Play, title: "Choose the calculation route", copy: "Run the available model with the current case definition.", detail: "FEniCSx coupled 3D FEM · or explicit Terzaghi 1D browser model", href: "/solver", action: "Run the model" },
+  { step: "03", icon: Play, title: "Choose the calculation route", copy: "Run the available model with the current case definition.", detail: "External FEniCSx coupled 3D FEM · or hosted Terzaghi 1D model", href: "/solver", action: "Run the model" },
   { step: "04", icon: ScanSearch, title: "Read the coupled response", copy: "Inspect where fluid pressure, deformation, and stress develop over time.", detail: "Pressure p · displacement u · von Mises stress σ · result frames", href: "/simulations", action: "Inspect results" },
 ];
 

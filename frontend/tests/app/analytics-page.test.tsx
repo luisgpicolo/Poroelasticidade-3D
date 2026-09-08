@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, waitFor, cleanup } from "@testing-library/react";
+import { render, waitFor, cleanup, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
@@ -151,6 +151,10 @@ describe("AnalyticsPage — Desempenho bar chart", () => {
 
     const chartSvg = container.querySelector("svg.recharts-surface");
     expect(chartSvg).toBeTruthy();
+    // The guide must be able to attach to the rendered cards, not just JSX props.
+    for (const target of ['analytics-models', 'analytics-performance', 'analytics-sensitivity']) {
+      expect(container.querySelector(`[data-guide="${target}"]`)).toBeInTheDocument();
+    }
 
     // The axes ARE expected to render regardless of the bug — assert them
     // as a control so a failure below can't be blamed on "nothing rendered".
@@ -171,5 +175,19 @@ describe("AnalyticsPage — Desempenho bar chart", () => {
       const height = Number(path.getAttribute("height"));
       expect(height).toBeGreaterThan(0);
     });
+  });
+
+  it("reports the backend training response to the person who starts training", async () => {
+    vi.mocked(apiClient.trainSurrogateModel).mockResolvedValue({
+      status: "completed",
+      message: "Pre-trained surrogate models have measured results available. Training new models requires the Python backend.",
+    } as never);
+    renderWithClient(<AnalyticsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Train New Model" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Training new models requires the Python backend."
+    );
   });
 });

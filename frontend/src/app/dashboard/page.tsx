@@ -20,7 +20,10 @@ function formatDate(date: Date): string {
 }
 
 export default function DashboardPage() {
-  useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
+  // Dashboard is an operational summary, not a 3D result view. Clearing the
+  // specimen prevents the last simulation mesh from remaining behind the dock
+  // until a second navigation happens.
+  useStageIntent({ specimen: "none", hud: "minimal", surface: "glass-dock" });
 
   const router = useRouter();
   const [expandedInfo, setExpandedInfo] = useState<string | null>(null);
@@ -96,16 +99,16 @@ export default function DashboardPage() {
       </div>
 
       {/* Cards de métrica */}
-      <div className="animate-[slide-up_400ms_ease_both] [animation-delay:60ms]">
+      <div data-guide="dashboard-overview" className="animate-[slide-up_400ms_ease_both] [animation-delay:60ms]">
         <DashboardCards />
       </div>
 
       {/* Grade de conteúdo — responsiva, sem coluna fixa */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="animate-[slide-up_400ms_ease_both] [animation-delay:120ms] xl:col-span-2">
+        <div data-guide="dashboard-recent" className="animate-[slide-up_400ms_ease_both] [animation-delay:120ms] xl:col-span-2">
           <RecentSimulations />
         </div>
-        <div className="animate-[slide-up_400ms_ease_both] [animation-delay:180ms]">
+        <div data-guide="dashboard-system" className="animate-[slide-up_400ms_ease_both] [animation-delay:180ms]">
           <SystemStatus />
         </div>
       </div>

@@ -543,7 +543,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
           <YAxis
             {...axisProps}
             label={{
-              value: "ln(p)",
+              value: "ln(p / 1 Pa) (dimensionless)",
               angle: -90,
               position: "insideLeft",
               fontSize: 10,
@@ -640,7 +640,7 @@ export default function TimeSeriesPage() {
     <ErrorBoundary name="Time Series">
       <div className="flex flex-col gap-5 p-4 text-primary sm:p-5">
         {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div data-guide="timeseries-overview" className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="hud m-0 text-[15px] font-semibold text-primary">
               Time Series Analysis
@@ -650,7 +650,7 @@ export default function TimeSeriesPage() {
               and log-linear regression on probe data from poroelastic simulations.
             </p>
           </div>
-          <div className="sm:w-72">
+          <div data-guide="timeseries-select" className="sm:w-72">
             <SimulationSelector
               value={selectedId}
               onChange={handleSelect}
@@ -794,7 +794,7 @@ export default function TimeSeriesPage() {
             </div>
 
             {/* Charts in responsive grid */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div data-guide="timeseries-results" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <Drilldown
                 expanded={expandedChart === "pressure-arima"}
                 onToggle={() => setExpandedChart(expandedChart === "pressure-arima" ? null : "pressure-arima")}
