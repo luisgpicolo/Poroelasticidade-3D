@@ -29,6 +29,7 @@ export function StageWindow() {
     <div
       ref={ref}
       data-testid="stage-window"
+      data-tour="result-view"
       className="simulation-stage-window min-w-0"
       aria-label="3D simulation viewport"
     />

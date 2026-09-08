@@ -26,3 +26,10 @@
 - Style, fonts and palette retained for the same product: scientific Data-Driven Dashboard; Space Grotesk + JetBrains Mono; black/teal/amber and Turbo structural elevation.
 - Techniques: one lazy 3D canvas for the selected reservoir, faceted hero material, restrained orbit, interactive camera controls, visibility-based rendering and reduced-motion support.
 - Data boundary: all nine baked open-data maps retain their active footprint and thickness; visual exaggeration is labelled, with true-scale and reset controls. A structural SVG remains available when the renderer fails.
+
+## 2026-09-08 — Larger preview and first simulation walkthrough
+
+- Existing scientific Data-Driven Dashboard retained: Space Grotesk + JetBrains Mono; AMOLED black, teal, amber and Turbo fields.
+- Preview: 360/440/480 px responsive viewport, centered rotation and a camera fit based on emitted geometry over the permitted orbit, with a 4% margin. Camera fitting is memoized; rendering still respects visibility and reduced motion.
+- Guide: directional spotlights across home, setup and results; explicit example preparation; actual analytical calculation and progress; exact-result continuation; user-controlled return home.
+- The learning case is labelled Terzaghi 1D. The guide changes configuration only on Use example and runs only on Run my first simulation. Source geometries and solver equations are unchanged.

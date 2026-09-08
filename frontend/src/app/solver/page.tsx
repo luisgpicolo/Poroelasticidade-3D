@@ -14,6 +14,7 @@ import type { ProgressPayload } from "@/types/websocket";
 import type { SimConfig, SimStatus, StatusResponse, SolverResults } from "@/types/solver";
 import { ReservoirPreview } from "@/components/ui/reservoir-preview";
 import { GuidedTour, GuidedTourReplay } from "@/components/onboarding/guided-tour";
+import { clearResultTour, createTutorialConfig, requestResultTour } from "@/lib/tutorial-simulation";
 import { ConfigPanel, ReservoirSelection } from "./config-panel";
 import { BcPanel } from "./bc-panel";
 import { StatusReadout, formatSolverType } from "./status-readout";
@@ -48,7 +49,7 @@ function persistenceLogLines(outcome: PersistOutcome): string[] {
 
 export default function SolverPage() {
   const router = useRouter();
-  const { mode: deploymentMode, backendUrl, detecting, probingMode } = useDeploymentMode();
+  const { mode: deploymentMode, backendUrl, detecting, probingMode, setMode } = useDeploymentMode();
   // `specimen: "none"`: medido a 1440x900, o vidro desta rota cobre 84% da
   // tela em rgba(6,6,8,0.62) com blur(24px), sobrando tiras de 16 a 62px nas
   // bordas. Declarar espectro 3D aqui carregava uma malha inteira e a
@@ -94,12 +95,15 @@ export default function SolverPage() {
   // Fallback analítico — quando a API Docker/FEniCSx está offline, a simulação
   // é resolvida no navegador (Terzaghi 1D) em vez de estourar "Failed to fetch".
   const [analyticalMode, setAnalyticalMode] = useState(false);
+  const [tutorialPrepared, setTutorialPrepared] = useState(false);
   const analyticalStopRef = useRef(false);
+  const analyticalActiveRef = useRef(false);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
   // Pin a run to the route selected at start, even if the header changes later.
   const runBackendRef = useRef("");
   const startingRef = useRef(false);
+  const tutorialRunRef = useRef(false);
   // Ref para o config mais recente: callbacks de polling veem closures velhas.
   const configRef = useRef(config);
   configRef.current = config;
@@ -114,6 +118,10 @@ export default function SolverPage() {
   useEffect(() => {
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);
+      if (analyticalActiveRef.current) {
+        analyticalStopRef.current = true;
+        if (tutorialRunRef.current) clearResultTour();
+      }
     };
   }, []);
 
@@ -331,6 +339,7 @@ export default function SolverPage() {
   /* ── In-browser analytical fallback (Docker/API offline) ── */
   const runAnalyticalInBrowser = useCallback(
     async (cfgToUse: SimConfig, id: string) => {
+      analyticalActiveRef.current = true;
       setAnalyticalMode(true);
       analyticalStopRef.current = false;
       setStatus("running");
@@ -357,9 +366,13 @@ export default function SolverPage() {
 
         // User aborted mid-run via the Stop button.
         if (analyticalStopRef.current) {
+          analyticalActiveRef.current = false;
+          if (tutorialRunRef.current) clearResultTour();
+          tutorialRunRef.current = false;
           setStatus("idle");
           setProgress(0);
           setSimId(null);
+          setErrorMsg("The simulation was stopped. Run it again when you are ready.");
           setLogLines((prev) => [
             ...prev,
             "[INFO] Analytical simulation aborted by user.",
@@ -383,8 +396,12 @@ export default function SolverPage() {
           ...persistenceLogLines(persisted),
           "[INFO] Redirecting to the visualization panel...",
         ]);
+        analyticalActiveRef.current = false;
         router.push(`/simulations/${id}`);
       } catch (err) {
+        analyticalActiveRef.current = false;
+        if (tutorialRunRef.current) clearResultTour();
+        tutorialRunRef.current = false;
         setStatus("error");
         setErrorMsg(err instanceof Error ? err.message : String(err));
         setLogLines((prev) => [...prev, `[ERROR] Analytical solver failed: ${err}`]);
@@ -394,9 +411,10 @@ export default function SolverPage() {
   );
 
   /* ── Run single simulation ── */
-  const handleRun = useCallback(async () => {
+  const startRun = useCallback(async (fromTutorial = false) => {
     if (startingRef.current || status === "running" || detecting || probingMode) return;
     startingRef.current = true;
+    tutorialRunRef.current = fromTutorial;
     const cfgToUse = config;
 
     setStatus("running");
@@ -430,6 +448,7 @@ export default function SolverPage() {
       // The visible selection determines the solver, independently of saved URLs.
       if (deploymentMode === "cloud") {
         const id = `fem-${Date.now()}`;
+        if (fromTutorial) requestResultTour(id);
         setSimId(id);
         await runAnalyticalInBrowser(cfgToUse, id);
         return;
@@ -449,6 +468,7 @@ export default function SolverPage() {
 
       setAnalyticalMode(false); // real FEniCSx backend is online
       const id = data.simulation_id;
+      if (fromTutorial) requestResultTour(id);
       setSimId(id);
       setLogLines((prev) => [
         ...prev,
@@ -458,6 +478,8 @@ export default function SolverPage() {
 
       startPolling(id);
     } catch (err) {
+      if (tutorialRunRef.current) clearResultTour();
+      tutorialRunRef.current = false;
       const message = err instanceof Error ? err.message : String(err);
       setStatus("error");
       setErrorMsg(message);
@@ -467,11 +489,30 @@ export default function SolverPage() {
     }
   }, [config, status, deploymentMode, backendUrl, detecting, probingMode, startPolling, runAnalyticalInBrowser]);
 
+  const handleRun = useCallback(() => {
+    void startRun(false);
+  }, [startRun]);
+
+  const prepareTutorialExample = useCallback(() => {
+    if (status === "running" || detecting || probingMode) return false;
+    setConfig(createTutorialConfig());
+    setTutorialPrepared(true);
+    if (deploymentMode !== "cloud") setMode("cloud");
+    return true;
+  }, [status, detecting, probingMode, deploymentMode, setMode]);
+
+  const runTutorialExample = useCallback(() => {
+    if (!tutorialPrepared || deploymentMode !== "cloud" || detecting || probingMode || status === "running") return;
+    void startRun(true);
+  }, [tutorialPrepared, deploymentMode, detecting, probingMode, status, startRun]);
+
   /* ── Stop the running simulation ── */
   const handleStop = useCallback(async () => {
     // Analytical (in-browser) run → just flip the cancel flag.
     if (analyticalMode) {
       analyticalStopRef.current = true;
+      if (tutorialRunRef.current) clearResultTour();
+      tutorialRunRef.current = false;
       setLogLines((prev) => [...prev, "[INFO] Stopping analytical solver..."]);
       return;
     }
@@ -488,8 +529,11 @@ export default function SolverPage() {
       setTimeout(() => {
         setStatus("idle");
         setProgress(0);
-        setSimId(null);
+      setSimId(null);
+      if (tutorialRunRef.current) clearResultTour();
+      tutorialRunRef.current = false;
         setResults(null);
+        setErrorMsg("The tutorial simulation was stopped. Run it again when you are ready.");
         setLogLines((prev) => [...prev, "[INFO] Simulation aborted. Ready for a new configuration."]);
       }, 2000);
     } catch {
@@ -546,7 +590,19 @@ export default function SolverPage() {
           />
         </div>
       </div>
-      <GuidedTour mode="solver" />
+      <GuidedTour
+        mode="solver"
+        solver={{
+          canPrepare: status !== "running" && !detecting && !probingMode,
+          canRun: tutorialPrepared && deploymentMode === "cloud" && status !== "running" && !detecting && !probingMode,
+          running: status === "running",
+          error: errorMsg,
+          progress,
+          prepare: prepareTutorialExample,
+          run: runTutorialExample,
+          stop: handleStop,
+        }}
+      />
       </div>
     </ErrorBoundary>
   );

@@ -4,19 +4,20 @@ import React from "react";
 import SolverPage from "@/app/solver/page";
 import { solverClient, lsLoadSimulation } from "@/lib/api-client";
 import { forgetRecipes, readRecipe, resolveMesh } from "@/lib/mesh-store";
+import { clearResultTour, hasResultTour } from "@/lib/tutorial-simulation";
 
 const state = vi.hoisted(() => ({
   route: { mode: "cloud", backendUrl: "", detecting: false, probingMode: null as string | null },
   push: vi.fn(),
   progress: vi.fn((_options: unknown) => ({ connectionState: "disconnected", isPolling: false })),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }) }));
-vi.mock("@/components/deployment-mode", () => ({ useDeploymentMode: () => state.route }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }), usePathname: () => "/solver" }));
+vi.mock("@/components/deployment-mode", () => ({ useDeploymentMode: () => ({ ...state.route, setMode: vi.fn() }) }));
 vi.mock("@/hooks/use-stage-intent", () => ({ useStageIntent: () => {} }));
 vi.mock("@/hooks/use-simulation-progress", () => ({ useSimulationProgress: (options: unknown) => state.progress(options) }));
 // Only visual WebGL/chart components are excluded. The form, run handlers,
 // analytical equations, serialization and mesh recovery below are real.
-vi.mock("@/components/ui/reservoir-preview", () => ({ ReservoirPreview: () => null }));
+vi.mock("@/components/ui/reservoir-preview", () => ({ ReservoirPreview: () => <div data-tour="reservoir-preview" /> }));
 vi.mock("@/app/solver/config-panel", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/app/solver/config-panel")>(),
   ReservoirSelection: () => null,
@@ -31,6 +32,9 @@ let fetchMock: ReturnType<typeof vi.fn>;
 vi.setConfig({ testTimeout: 30000 });
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearResultTour();
+  Element.prototype.scrollIntoView = vi.fn();
   forgetRecipes();
   state.push.mockReset();
   state.progress.mockClear();
@@ -48,6 +52,32 @@ afterEach(() => {
 });
 
 describe("Run Simulation — selected route through persisted results", () => {
+  it("runs the guided example through real equations and hands off its persisted result", async () => {
+    render(<SolverPage />);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Height (m)", exact: true }), { target: { value: "22" } });
+    fireEvent.click(screen.getByRole("button", { name: /replay guide/i }));
+    await screen.findByRole("dialog");
+    expect(screen.getByRole("spinbutton", { name: "Height (m)", exact: true })).toHaveValue(22);
+    fireEvent.click(screen.getByRole("button", { name: /use example/i }));
+    expect(screen.getByRole("spinbutton", { name: "Height (m)", exact: true })).toHaveValue(10);
+    expect(screen.getByRole("spinbutton", { name: "Time steps", exact: true })).toHaveValue(12);
+    for (let index = 0; index < 3; index++) fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+    expect(state.push).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(state.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /run my first simulation/i }));
+    await waitFor(() => expect(state.push).toHaveBeenCalledOnce(), { timeout: 10000 });
+    const id = (state.push.mock.calls[0][0] as string).split("/").at(-1)!;
+    expect(hasResultTour(id)).toBe(true);
+    expect(hasResultTour("unrelated-result")).toBe(false);
+    expect(lsLoadSimulation(id)?.solver_settings.solver_type).toBe("analytical_terzaghi");
+    const { mesh } = await resolveMesh(id, async () => { throw new Error("No server"); });
+    expect(mesh.time_steps).toHaveLength(13);
+    expect(mesh.time_steps.at(-1)).toBe(100);
+    expect(mesh.vertices.length).toBeGreaterThan(24);
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/v1/simulations/"))).toBe(true);
+  });
+
   it.each([
     ["tet4", "Tet4 (P1)"],
     ["tet10", "Tet10 (P2)"],

@@ -13,6 +13,7 @@ import {
   writeTourStatus,
   type TourPosition,
 } from "@/lib/onboarding-tour";
+import { clearResultTour, hasResultTour } from "@/lib/tutorial-simulation";
 
 const REPLAY_EVENT = "poro3d:replay-guided-tour";
 
@@ -22,13 +23,25 @@ const REPLAY_EVENT = "poro3d:replay-guided-tour";
 let memoryTourStatus: "completed" | "skipped" | null = null;
 let memorySolverContinuation = false;
 
-type TourMode = "home" | "solver";
+type TourMode = "home" | "solver" | "results";
+
+export type SolverTutorialControls = {
+  canPrepare: boolean;
+  canRun: boolean;
+  running: boolean;
+  error: string | null;
+  progress: number;
+  prepare: () => boolean;
+  run: () => void;
+  stop: () => void;
+};
 
 type TourStep = {
   target: string;
   eyebrow: string;
   title: string;
   copy: string;
+  action?: "prepare" | "run" | "wait";
 };
 
 const HOME_STEPS: TourStep[] = [
@@ -54,16 +67,17 @@ const HOME_STEPS: TourStep[] = [
     target: "home-start-simulation",
     eyebrow: "04 / READY TO TRY",
     title: "Continue in the simulation workspace.",
-    copy: "The guided setup will point out the reservoir selector, the 3D preview, model inputs, and where a run begins. It never changes values or starts a simulation for you.",
+    copy: "The guided setup will use a small, clearly labelled analytical example, run it in your browser, and then explain its 3D result view.",
   },
 ];
 
 const SOLVER_STEPS: TourStep[] = [
   {
     target: "solver-reservoir",
-    eyebrow: "01 / CHOOSE THE CASE",
-    title: "Start from a documented field or a custom block.",
-    copy: "Open-data choices provide geometry context and a preview. Coupled 3D FEM currently supports a confined block; the analytical route is a separate, explicitly labelled model.",
+    eyebrow: "01 / PREPARE AN EXAMPLE",
+    title: "Load a small analytical learning case.",
+    copy: "Use example fills a 1 × 1 × 10 m Berea block with 12 time steps. It deliberately selects Terzaghi 1D in this browser; the result is shown in the same 3D viewer, but it is not a 3D FEM result.",
+    action: "prepare",
   },
   {
     target: "reservoir-preview",
@@ -85,20 +99,50 @@ const SOLVER_STEPS: TourStep[] = [
   },
   {
     target: "solver-run",
-    eyebrow: "05 / RUN DELIBERATELY",
-    title: "Start only when the case is ready.",
-    copy: "Run Simulation uses the values already on screen. The guide never triggers it; you stay in control of when a calculation begins.",
+    eyebrow: "05 / RUN THE EXAMPLE",
+    title: "Run your first analytical simulation.",
+    copy: "This starts the actual browser calculation using the example values shown above. You can stop it from the run controls while it is computing.",
+    action: "run",
   },
   {
     target: "solver-progress",
-    eyebrow: "06 / CHECK THE RESPONSE",
-    title: "Read progress, provenance, and results.",
-    copy: "The status panel makes the calculation route and progress visible. When it finishes, inspect pressure, displacement, stress, and available result frames.",
+    eyebrow: "06 / FOLLOW THE CALCULATION",
+    title: "Watch the actual calculation finish.",
+    copy: "The status panel shows progress and provenance. When it completes, the guide will open this exact result and continue in its 3D viewer.",
+    action: "wait",
+  },
+];
+
+const RESULT_STEPS: TourStep[] = [
+  {
+    target: "result-view",
+    eyebrow: "01 / RESULT VIEW",
+    title: "Inspect the result in three dimensions.",
+    copy: "Orbit, zoom, and fit this viewer to inspect the analytical response over the displayed block. This scene visualizes the first-run result, not a new calculation.",
+  },
+  {
+    target: "result-fields",
+    eyebrow: "02 / CHANGE THE FIELD",
+    title: "Compare pressure, displacement, and stress.",
+    copy: "Use this selector to change the field encoded by colour. The scale beside it gives the displayed range and unit.",
+  },
+  {
+    target: "result-timeline",
+    eyebrow: "03 / MOVE THROUGH TIME",
+    title: "Read the response frame by frame.",
+    copy: "The timeline moves through the saved time instants. Play controls let you observe consolidation as a sequence instead of a single image.",
+  },
+  {
+    target: "result-summary",
+    eyebrow: "04 / PROVENANCE",
+    title: "Keep the model assumptions in view.",
+    copy: "This first run uses the analytical Terzaghi 1D route. Return home when you are ready to configure a documented reservoir or a full FEM case.",
   },
 ];
 
 function stepsFor(mode: TourMode) {
-  return mode === "home" ? HOME_STEPS : SOLVER_STEPS;
+  if (mode === "home") return HOME_STEPS;
+  return mode === "solver" ? SOLVER_STEPS : RESULT_STEPS;
 }
 
 function getTarget(name: string): HTMLElement | null {
@@ -146,7 +190,17 @@ export function GuidedTourReplay({ className = "" }: { className?: string }) {
   );
 }
 
-export function GuidedTour({ mode }: { mode: TourMode }) {
+export function GuidedTour({
+  mode,
+  solver,
+  resultId,
+  resultReady = false,
+}: {
+  mode: TourMode;
+  solver?: SolverTutorialControls;
+  resultId?: string;
+  resultReady?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [active, setActive] = useState(false);
@@ -171,6 +225,8 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
       memoryTourStatus = status;
       writeTourStatus(status);
     }
+    if (status && (mode === "results" || mode === "solver")) clearResultTour();
+    if (status && mode === "solver") clearContinueRequest();
     window.requestAnimationFrame(() => {
       const returnTarget = returnFocusRef.current;
       const replay = document.querySelector<HTMLElement>("[data-tour-replay]");
@@ -179,7 +235,7 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
         : replay;
       usefulReturnTarget?.focus();
     });
-  }, []);
+  }, [mode]);
 
   const start = useCallback((startAt = 0) => {
     returnFocusRef.current = document.activeElement instanceof HTMLElement
@@ -223,10 +279,13 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
   }, [dialogMounted, stepIndex]);
 
   useEffect(() => {
-    const onReplay = () => start(0);
+    const onReplay = () => {
+      if (mode === "solver" && solver?.running) return;
+      start(0);
+    };
     window.addEventListener(REPLAY_EVENT, onReplay);
     return () => window.removeEventListener(REPLAY_EVENT, onReplay);
-  }, [start]);
+  }, [mode, solver?.running, start]);
 
   useEffect(() => {
     if (mode !== "home") return;
@@ -259,15 +318,26 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
 
   useEffect(() => {
     if (mode !== "solver" || pathname !== "/solver" || !readContinueRequest()) return;
-    clearContinueRequest();
+    // Keep the handoff until the user acts. Route transitions can mount this
+    // component more than once before its dialog becomes usable.
     start(0);
   }, [mode, pathname, start]);
+
+  useEffect(() => {
+    if (mode !== "results" || active || !resultId || !resultReady || !hasResultTour(resultId)) return;
+    start(0);
+  }, [active, mode, resultId, resultReady, start]);
 
   useEffect(() => {
     if (!active) return;
     const frame = window.requestAnimationFrame(() => {
       const target = getTarget(step.target);
       if (!target) {
+        if (step.action) {
+          // Never skip a real action merely because the matching UI unmounted.
+          close("skipped");
+          return;
+        }
         const next = getNextTourStep(stepIndex, steps.length);
         if (next === null) close();
         else setStepIndex(next);
@@ -283,7 +353,7 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
       dialogRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [active, close, step.target, stepIndex, steps.length, updatePosition]);
+  }, [active, close, step.action, step.target, stepIndex, steps.length, updatePosition]);
 
   useEffect(() => {
     if (active) updatePosition();
@@ -314,8 +384,10 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
           }
         }
       }
-      if (event.key === "ArrowLeft" && stepIndex > 0) setStepIndex((current) => current - 1);
-      if (event.key === "ArrowRight") {
+      if (event.key === "ArrowLeft" && stepIndex > 0 && !solver?.running) setStepIndex((current) => current - 1);
+      // Keyboard navigation is intentionally descriptive only. It must not
+      // load an example, submit a calculation, or skip its live progress.
+      if (event.key === "ArrowRight" && !step.action) {
         const next = getNextTourStep(stepIndex, steps.length);
         if (next !== null) setStepIndex(next);
       }
@@ -328,9 +400,22 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
       window.removeEventListener("scroll", handleViewportChange, true);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [active, close, stepIndex, steps.length, updatePosition]);
+  }, [active, close, solver?.running, step.action, stepIndex, steps.length, updatePosition]);
 
   const next = () => {
+    if (step.action === "prepare") {
+      if (!solver?.canPrepare || !solver.prepare()) return;
+      clearContinueRequest();
+      setStepIndex((current) => current + 1);
+      return;
+    }
+    if (step.action === "run") {
+      if (!solver?.canRun) return;
+      solver.run();
+      setStepIndex((current) => current + 1);
+      return;
+    }
+    if (step.action === "wait") return;
     const nextStep = getNextTourStep(stepIndex, steps.length);
     if (nextStep !== null) {
       setStepIndex(nextStep);
@@ -342,8 +427,42 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
       router.push("/solver");
       return;
     }
+    if (mode === "results") {
+      close("completed");
+      router.push("/");
+      return;
+    }
     close("completed");
   };
+
+  const nextLabel = (() => {
+    if (step.action === "prepare") return "Use example";
+    if (step.action === "run") return "Run my first simulation";
+    if (step.action === "wait") {
+      if (solver?.running) return `Running ${Math.round(solver.progress)}%`;
+      if (solver?.error) return "Retry simulation";
+      if (solver?.progress === 100) return "Opening results";
+      return "Waiting for results";
+    }
+    if (stepIndex === steps.length - 1) {
+      if (mode === "home") return "Continue setup";
+      return mode === "results" ? "Finish and return home" : "Finish guide";
+    }
+    return "Next";
+  })();
+
+  const nextDisabled =
+    (step.action === "prepare" && !solver?.canPrepare) ||
+    (step.action === "run" && !solver?.canRun) ||
+    (step.action === "wait" && (!solver?.error || !solver.canRun));
+
+  const retry = step.action === "wait" && !!solver?.error;
+  const handleNext = retry
+    ? () => {
+      if (!solver?.canRun) return;
+      solver.run();
+    }
+    : next;
 
   if (!active || !position || !portalReady) return null;
   const target = getTarget(step.target);
@@ -383,12 +502,22 @@ export function GuidedTour({ mode }: { mode: TourMode }) {
         </button>
         <h2 id="guided-tour-title">{step.title}</h2>
         <p id="guided-tour-copy">{step.copy}</p>
+        {step.action === "wait" && solver?.error ? (
+          <p role="alert" className="mt-2 text-[length:var(--text-xs)] leading-relaxed text-error">
+            {solver.error}
+          </p>
+        ) : null}
         <div className="tour-callout__actions">
-          <button type="button" className="tour-back" onClick={() => setStepIndex((current) => Math.max(0, current - 1))} disabled={stepIndex === 0}>
+          <button type="button" className="tour-back" onClick={() => setStepIndex((current) => Math.max(0, current - 1))} disabled={stepIndex === 0 || !!solver?.running}>
             <ArrowLeft size={15} aria-hidden="true" /> Back
           </button>
-          <button type="button" className="tour-next" onClick={next}>
-            {stepIndex === steps.length - 1 ? (mode === "home" ? "Continue setup" : "Finish guide") : "Next"}
+          {step.action === "wait" && solver?.running ? (
+            <button type="button" className="tour-back" onClick={solver.stop}>
+              Stop simulation
+            </button>
+          ) : null}
+          <button type="button" className="tour-next" onClick={handleNext} disabled={nextDisabled}>
+            {nextLabel}
             <ArrowRight size={15} aria-hidden="true" />
           </button>
         </div>

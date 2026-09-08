@@ -18,6 +18,7 @@ import { GlassPanel, MicroLabel } from '@/components/ui/hud';
 import { OfflineInstrument } from '@/components/ui/offline-instrument';
 import * as Tabs from '@radix-ui/react-tabs';
 import { StageWindow } from '@/components/stage/stage-window';
+import { GuidedTour } from '@/components/onboarding/guided-tour';
 import { ProbeTimeHistories } from '@/components/analysis/probe-time-histories';
 import { ProbeWorkbench } from '@/components/analysis/probe-workbench';
 import { cn } from '@/lib/utils';
@@ -467,8 +468,8 @@ export default function SimulationViewerPage() {
     <ErrorBoundary name="Simulation Viewer">
       <div className={cn("simulation-workspace", !inspectorOpen && "inspector-hidden", !analysisOpen && "analysis-hidden")}>
         <div className="simulation-toolbar pointer-events-auto flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {timeSteps.length} available frames</p></div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {timeSteps.length} available frames{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
+          <div data-tour="result-fields" className="flex flex-wrap items-center gap-2">
             <select aria-label="3D field" value={activeField} onChange={e => setActiveField(e.target.value)} className="analysis-select"><option value="displacement">Displacement (m)</option><option value="pressure">Pressure (Pa)</option><option value="von_mises">Von Mises (Pa)</option></select>
             <button type="button" className="preview-control px-3" onClick={fitCamera}>Fit model</button>
             <button type="button" className="preview-control px-3" aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>Mesh edges</button>
@@ -549,10 +550,11 @@ export default function SimulationViewerPage() {
             <Tabs.Content value="log"><LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => {}}/></Tabs.Content>
           </Tabs.Root>
         </GlassPanel>}
-        <div className="simulation-timeline pointer-events-auto min-w-0 overflow-hidden rounded-lg border border-subtle">
+        <div data-tour="result-timeline" className="simulation-timeline pointer-events-auto min-w-0 overflow-hidden rounded-lg border border-subtle">
           <TimelineScrubber timeSteps={timeSteps} currentStepIndex={currentStepIndex} isPlaying={isPlaying} playbackSpeed={playbackSpeed} solverSteps={simulation.solver_settings?.time_steps} samplingNotice={avisoDeQuadros} totalTime={simulation.solver_settings?.total_time} onStepChange={handleStepChange} onPlayPause={handlePlayPause} onStepForward={handleStepForward} onStepBackward={handleStepBackward} onSpeedChange={handleSpeedChange}/>
         </div>
         {analysisOpen && <GlassPanel as="aside" aria-label="Time histories" className="simulation-history pointer-events-auto rounded-lg"><SafeBoundary name="Time histories"><ProbeTimeHistories probes={probeData} time={timeSteps[currentStepIndex] ?? 0}/></SafeBoundary></GlassPanel>}
+        <GuidedTour mode="results" resultId={id} resultReady={!meshLoading && !!meshData && timeSteps.length > 0} />
       </div>
     </ErrorBoundary>
   );

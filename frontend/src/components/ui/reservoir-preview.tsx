@@ -115,7 +115,7 @@ export function ReservoirPreview({
       <div ref={viewport} role="group" tabIndex={0}
         aria-label={`${name}: interactive reservoir preview`}
         aria-describedby={`${gradient}-interaction`}
-        className="relative h-[300px] w-full bg-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:h-[340px]"
+        className="relative h-[360px] w-full bg-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:h-[440px] xl:h-[480px]"
         onKeyDown={event => {
           if (event.target !== event.currentTarget || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
           event.preventDefault();
