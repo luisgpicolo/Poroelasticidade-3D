@@ -210,8 +210,12 @@ def figura(prs, titulo, caminho, legenda=None, fonte=None, altura_max=None):
     # o inicio do conteudo e desce o fim: e o que separa um grafico que ocupa
     # metade da tela de um que ocupa dois tercos.
     topo = TOPO_CONTEUDO - 0.18
-    fundo = FUNDO_CONTEUDO + 0.10
-    reservado = 0.40 if legenda else 0.0
+    # Quando ha linha de fonte, a area da figura tem de parar ACIMA dela: a
+    # linha e desenhada em FUNDO_CONTEUDO + 0,02, e deixar a figura descer ate
+    # FUNDO_CONTEUDO + 0,10 empurrava legenda e fonte para a mesma faixa, com
+    # cinco pontos entre uma e outra.
+    fundo = (FUNDO_CONTEUDO - 0.06) if fonte else (FUNDO_CONTEUDO + 0.10)
+    reservado = 0.46 if legenda else 0.0
     disponivel = (fundo - topo) - reservado
     if altura_max:
         disponivel = min(disponivel, altura_max)
@@ -224,14 +228,17 @@ def figura(prs, titulo, caminho, legenda=None, fonte=None, altura_max=None):
     if alt > disponivel:
         alt = disponivel
         larg = alt / proporcao
-    # Centro do SLIDE, nao da coluna de texto. Centrar na coluna deixava a
-    # figura 0,2" a esquerda do eixo da tela, e a assimetria aparece.
-    x = (13.333 - larg) / 2
+    # Centro da COLUNA DE TEXTO, nao do slide. Tudo no deck vive nessa coluna
+    # — titulo, corpo, tabelas, fios de tabela, linha de fonte —, inclusive a
+    # legenda logo abaixo. Centrar a figura no eixo do slide a deslocava 15 pt
+    # a direita da propria legenda, e o desalinhamento aparecia mais do que a
+    # assimetria de 0,2" que ele pretendia corrigir.
+    x = MARGEM_X + (LARGURA - larg) / 2
     y = topo + (disponivel - alt) / 2
     s.shapes.add_picture(caminho, Inches(x), Inches(y), Inches(larg), Inches(alt))
 
     if legenda:
-        cx, tf = _texto(s, MARGEM_X, topo + disponivel + 0.06, LARGURA, 0.34,
+        cx, tf = _texto(s, MARGEM_X, topo + disponivel + 0.14, LARGURA, 0.32,
                         align=PP_ALIGN.CENTER)
         _run(tf.paragraphs[0], legenda, 12, cor=MUDO)
     if fonte:
@@ -300,7 +307,7 @@ def _figura_larga_com_texto(prs, titulo, caminho, itens, fonte, proporcao):
     if alt > limite:
         alt = limite
         larg = alt / proporcao
-    x = (13.333 - larg) / 2
+    x = MARGEM_X + (LARGURA - larg) / 2  # mesmo eixo do texto, ver figura()
     s.shapes.add_picture(caminho, Inches(x), Inches(topo), Inches(larg), Inches(alt))
 
     y_txt = topo + alt + 0.22

@@ -61,7 +61,7 @@ def montar():
         prs,
         "Objetivo e critérios mensuráveis",
         [
-            ("Objetivo", "projetar, implementar e avaliar a arquitetura hexagonal da "
+            ("Objetivo.", "Projetar, implementar e avaliar a arquitetura hexagonal da "
              "plataforma Poro3D, demonstrando que a mesma porta de domínio alterna o "
              "backend de resolução sem modificar o núcleo."),
             ("1", "ao menos quatro contextos delimitados funcionais"),
@@ -178,14 +178,14 @@ def montar():
 
     S.figura_com_texto(
         prs,
-        "O efeito Mandel-Cryer, capturado",
+        "O efeito Mandel-Cryer, capturado no problema de Cryer",
         os.path.join(R, "cryer_pico_mandel_cryer_fem_analitico.png"),
         [
             ("Por que importa.", "A pressão de poro sobe acima do valor inicial antes de "
              "dissipar. Reproduzir isso exige o acoplamento monolítico completo entre "
              "mecânica e fluxo."),
-            ("Mandel.", "pico analítico 1,034; solver 1,033."),
-            ("Cryer.", "pico analítico 1,122; solver 1,134, com convergência monotônica "
+            ("Mandel.", "Pico analítico 1,034; solver 1,033."),
+            ("Cryer.", "Pico analítico 1,122; solver 1,134, com convergência monotônica "
              "1,178 → 1,151 → 1,134 no refinamento."),
             ("A leitura arquitetural.", "É justamente o cenário caro que justifica a "
              "coexistência de backends."),
@@ -246,8 +246,8 @@ def montar():
         "Três modos de execução, uma só decisão de configuração",
         [
             ("Local.", "API em localhost:8000, com o worker FEniCSx em Docker."),
-            ("Túnel.", "a mesma pilha exposta por ngrok ao frontend hospedado."),
-            ("Nuvem.", "as rotas do próprio Next.js respondem e o solver analítico é "
+            ("Túnel.", "A mesma pilha exposta por ngrok ao frontend hospedado."),
+            ("Nuvem.", "As rotas do próprio Next.js respondem e o solver analítico é "
              "avaliado no servidor de aplicação, na mesma origem."),
             ("A assimetria é deliberada.", "O cliente parte do modo nuvem e só sonda um "
              "serviço externo quando o usuário já o escolheu: uma instalação pública não "
