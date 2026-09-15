@@ -34,9 +34,14 @@ TCC = os.path.dirname(os.path.abspath(__file__))
 # Teto do "Manual de Instrucoes e Normas para TCC" dos MBA USP/Esalq,
 # contando apendices e anexos. O de Data Science usa o teto de 50 concedido
 # aos trabalhos com implementacao de algoritmos de aprendizado de maquina.
+# As apresentacoes nao tem teto normativo — o None desliga a verificacao —, mas
+# ganham PDF porque num dia de defesa a maquina do projetor pode nao ter
+# PowerPoint, e um PDF abre em qualquer lugar.
 DOCS = {
-    "es": ("TCC_Engenharia_de_Software", 30),
-    "ds": ("TCC_Data_Science", 50),
+    "es": ("TCC_Engenharia_de_Software", 30, ".docx"),
+    "ds": ("TCC_Data_Science", 50, ".docx"),
+    "slides-es": ("Apresentacao_TCC_Engenharia_de_Software", None, ".pptx"),
+    "slides-ds": ("Apresentacao_TCC_Data_Science", None, ".pptx"),
 }
 
 # Nesta maquina o LibreOffice fica em D:, nao em C: — o Windows esta
@@ -97,8 +102,8 @@ def main(alvos):
 
     estourou = False
     for chave in alvos:
-        nome, teto = DOCS[chave]
-        entrada = os.path.join(TCC, nome + ".docx")
+        nome, teto, ext = DOCS[chave]
+        entrada = os.path.join(TCC, nome + ext)
         if not os.path.exists(entrada):
             raise SystemExit("nao encontrei " + entrada + " — rode o build antes")
         proc = converter(soffice, entrada, TCC)
@@ -108,8 +113,11 @@ def main(alvos):
             print(proc.stderr)
             raise SystemExit("conversao falhou para " + nome)
         n = paginas(saida)
+        if teto is None:
+            print("%-46s %2d paginas" % (nome + ".pdf", n))
+            continue
         marca = "OK" if n <= teto else "ESTOUROU O TETO"
-        print("%-32s %2d paginas (teto %d)  %s" % (nome + ".pdf", n, teto, marca))
+        print("%-46s %2d paginas (teto %d)  %s" % (nome + ".pdf", n, teto, marca))
         if n > teto:
             estourou = True
 
