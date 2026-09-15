@@ -1,86 +1,123 @@
 # -*- coding: utf-8 -*-
-"""Exporta os dois TCCs de .docx para .pdf usando o Microsoft Word.
+"""Exporta os dois TCCs de .docx para .pdf e confere o teto de paginas.
 
-Ate a entrega de agosto/2026 este passo era MANUAL (abrir no Word, "Salvar
-como PDF"), e por isso nao havia garantia de que o PDF entregue correspondia
-ao .docx gerado pelos scripts de build. Este script fecha essa lacuna: roda
-logo depois de build_es.py e build_ds.py e produz os PDFs a partir dos .docx
-recem-gerados.
+Ate a entrega de agosto/2026 este passo era MANUAL, e por isso nao havia
+garantia de que o PDF entregue correspondia ao .docx gerado pelos scripts de
+build. Este script fecha a lacuna: roda depois de build_es.py e build_ds.py,
+produz os PDFs a partir dos .docx recem-gerados e FALHA se algum passar do
+limite normativo.
 
-Por que Word e nao uma biblioteca: os documentos usam recursos do template
-oficial USP/Esalq (cabecalho, numeracao de paginas, quebras de secao,
-equacoes OMML). Conversores livres desalinham a paginacao, e a paginacao
-importa — o regulamento impoe teto de 30 paginas no TCC de Engenharia de
-Software e 50 no de Data Science.
+Conversor: LibreOffice, nao Word. A escolha nao e de conveniencia. Os PDFs
+entregues em 01/08/2026 tem assinatura de LibreOffice (cabecalho `%PDF-1.7`
+seguido de `%äüöß`, sem objeto /Producer), e foi com essa paginacao que os
+documentos couberam em 29 e 49 paginas. Word pagina de forma um pouco
+diferente e pode mover uma ou duas paginas — o que, no TCC de Engenharia de
+Software, significaria estourar o teto de 30. Trocar de conversor sem
+reconferir o limite e um erro silencioso.
+
+Se o LibreOffice nao estiver instalado o script diz isso e para, em vez de
+cair no Word e entregar um PDF com paginacao diferente sem avisar.
 
 Uso:
-    python tcc/export_pdf.py            # converte os dois
+    python tcc/export_pdf.py            # converte os dois e confere
     python tcc/export_pdf.py es         # so o de Engenharia de Software
     python tcc/export_pdf.py ds         # so o de Data Science
 """
 import os
+import shutil
+import subprocess
 import sys
-
-# O pywin32 instalado nesta maquina nao registrou seus modulos de apoio no
-# caminho padrao: 'import win32com' quebra em 'ModuleNotFoundError:
-# pywintypes' porque a DLL esta em pywin32_system32/ e o modulo Python em
-# win32/lib/, nenhum dos dois no sys.path. Em vez de exigir reinstalacao com
-# privilegio de administrador, o script localiza as duas pastas dentro do
-# proprio site-packages e as registra antes do import.
-def _preparar_pywin32():
-    import site
-
-    bases = list(site.getsitepackages()) if hasattr(site, "getsitepackages") else []
-    bases.append(os.path.dirname(os.path.dirname(os.__file__)))
-    bases.extend(p for p in sys.path if p.endswith("site-packages"))
-    for base in bases:
-        dll = os.path.join(base, "pywin32_system32")
-        lib = os.path.join(base, "win32", "lib")
-        if os.path.isdir(dll) and os.path.isdir(lib):
-            os.add_dll_directory(dll)
-            sys.path.insert(0, lib)
-            sys.path.insert(0, os.path.join(base, "win32"))
-            return True
-    return False
-
+import tempfile
 
 TCC = os.path.dirname(os.path.abspath(__file__))
+
+# Teto do "Manual de Instrucoes e Normas para TCC" dos MBA USP/Esalq,
+# contando apendices e anexos. O de Data Science usa o teto de 50 concedido
+# aos trabalhos com implementacao de algoritmos de aprendizado de maquina.
 DOCS = {
-    "es": "TCC_Engenharia_de_Software",
-    "ds": "TCC_Data_Science",
+    "es": ("TCC_Engenharia_de_Software", 30),
+    "ds": ("TCC_Data_Science", 50),
 }
-WD_EXPORT_PDF = 17
+
+# Nesta maquina o LibreOffice fica em D:, nao em C: — o Windows esta
+# configurado para instalar programas no disco D. Por isso o caminho de D vem
+# primeiro, e a busca no PATH fecha a lista para outras maquinas.
+CANDIDATOS_SOFFICE = [
+    r"D:\Program Files\LibreOffice\program\soffice.exe",
+    r"C:\Program Files\LibreOffice\program\soffice.exe",
+    r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+    "/usr/bin/soffice",
+    "/usr/bin/libreoffice",
+]
 
 
-def exportar(nomes):
-    _preparar_pywin32()
-    import win32com.client
+def achar_soffice():
+    for c in CANDIDATOS_SOFFICE:
+        if os.path.isfile(c):
+            return c
+    achado = shutil.which("soffice") or shutil.which("libreoffice")
+    return achado
 
-    # DispatchEx abre uma instancia NOVA e privada do Word. Dispatch comum se
-    # anexaria a uma janela que o usuario ja tivesse aberta, e o Quit() no
-    # final fecharia os documentos dele junto.
-    word = win32com.client.DispatchEx("Word.Application")
-    word.Visible = False
-    word.DisplayAlerts = False
-    try:
-        for nome in nomes:
-            entrada = os.path.join(TCC, nome + ".docx")
-            saida = os.path.join(TCC, nome + ".pdf")
-            if not os.path.exists(entrada):
-                raise SystemExit("nao encontrei " + entrada)
-            doc = word.Documents.Open(entrada, ReadOnly=True)
-            try:
-                # Repagina antes de exportar: campos de numero de pagina e
-                # referencias cruzadas sao calculados na abertura, e exportar
-                # sem isso ja produziu PDF com a contagem de paginas errada.
-                doc.Repaginate()
-                paginas = doc.ComputeStatistics(2)  # wdStatisticPages
-                doc.ExportAsFixedFormat(saida, WD_EXPORT_PDF)
-            finally:
-                doc.Close(False)
-            print(nome + ".pdf: " + str(paginas) + " paginas")
-    finally:
-        word.Quit()
+
+def converter(soffice, entrada, saida_dir):
+    # Perfil descartavel: sem isto, a conversao falha em silencio quando ja ha
+    # uma janela do LibreOffice aberta na sessao do usuario.
+    with tempfile.TemporaryDirectory() as perfil:
+        url_perfil = "file:///" + perfil.replace("\\", "/").lstrip("/")
+        cmd = [
+            soffice,
+            "-env:UserInstallation=" + url_perfil,
+            "--headless",
+            "--norestore",
+            "--convert-to",
+            "pdf:writer_pdf_Export",
+            "--outdir",
+            saida_dir,
+            entrada,
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    return proc
+
+
+def paginas(pdf):
+    import pypdf
+
+    return len(pypdf.PdfReader(pdf).pages)
+
+
+def main(alvos):
+    soffice = achar_soffice()
+    if not soffice:
+        raise SystemExit(
+            "LibreOffice nao encontrado. Instale-o (winget install "
+            "TheDocumentFoundation.LibreOffice) e rode de novo. O script NAO "
+            "usa o Word como alternativa: a paginacao mudaria sem aviso."
+        )
+    print("conversor: " + soffice)
+
+    estourou = False
+    for chave in alvos:
+        nome, teto = DOCS[chave]
+        entrada = os.path.join(TCC, nome + ".docx")
+        if not os.path.exists(entrada):
+            raise SystemExit("nao encontrei " + entrada + " — rode o build antes")
+        proc = converter(soffice, entrada, TCC)
+        saida = os.path.join(TCC, nome + ".pdf")
+        if proc.returncode != 0 or not os.path.exists(saida):
+            print(proc.stdout)
+            print(proc.stderr)
+            raise SystemExit("conversao falhou para " + nome)
+        n = paginas(saida)
+        marca = "OK" if n <= teto else "ESTOUROU O TETO"
+        print("%-32s %2d paginas (teto %d)  %s" % (nome + ".pdf", n, teto, marca))
+        if n > teto:
+            estourou = True
+
+    if estourou:
+        raise SystemExit(
+            "Um dos documentos passou do teto normativo. Corrija o texto no "
+            "script de build correspondente e regere antes de entregar."
+        )
 
 
 if __name__ == "__main__":
@@ -88,4 +125,4 @@ if __name__ == "__main__":
     desconhecidos = [p for p in pedidos if p not in DOCS]
     if desconhecidos:
         raise SystemExit("alvo desconhecido: " + ", ".join(desconhecidos))
-    exportar([DOCS[p] for p in pedidos])
+    main(pedidos)
