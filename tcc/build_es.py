@@ -20,7 +20,9 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-TEMPLATE = r"D:\Downloads\DOCS TCC FINAL\Template TCC_PT (251, 252).docx"
+TEMPLATE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "templates", "Template_TCC_PT.docx"
+)
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "tcc", "TCC_Engenharia_de_Software.docx")
 ASSETS = os.path.join(REPO, "tcc-assets")
@@ -135,9 +137,9 @@ ps[10].add_run("Resumo").bold = True
 
 RESUMO = (
     "A resolução numérica das equações da poroelasticidade pelo método dos "
-    "elementos finitos exige infraestrutura computacional significativa, "
+    "elementos finitos exigiu infraestrutura computacional significativa, "
     "enquanto soluções analíticas e modelos substitutos de aprendizado de "
-    "máquina respondem em tempo real — coexistência que impõe o desafio de "
+    "máquina responderam em tempo real — coexistência que impôs o desafio de "
     "suportar múltiplos backends de resolução sem acoplar o domínio à "
     "tecnologia. Este trabalho projetou, implementou e avaliou a arquitetura "
     "hexagonal da plataforma Poro3D, um simulador web de poroelasticidade "
@@ -565,9 +567,8 @@ code([
     "    def create(solver_type: str | None = None) -> SolverPort:",
     "        # argumento explícito prevalece sobre a variável de ambiente",
     "        backend = (solver_type or get_settings().solver_backend).lower()",
-    "        if backend == SOLVER_AUTO:  # detecta a pilha FEniCSx instalada",
-    "            backend = (SOLVER_FENICSX if is_fenicsx_available()",
-    "                       else SOLVER_ANALYTICAL)",
+    "        if backend == SOLVER_AUTO:  # auto NAO degrada para o analitico",
+    "            backend = SOLVER_FENICSX",
     "        if backend == SOLVER_FENICSX:",
     "            if not is_fenicsx_available():",
     "                raise RuntimeError(\"...FEniCSx/DOLFINx não instalado\")",
@@ -577,10 +578,15 @@ code([
     "        raise ValueError(f\"Unknown solver backend: {backend!r}\")",
 ])
 body(
-    "No valor auto, a fábrica detecta a disponibilidade da pilha FEniCSx no "
-    "ambiente e escolhe o backend correspondente. O domínio e a camada de "
-    "aplicação permaneceram, assim, agnósticos ao backend de resolução: a "
-    "decisão é uma preocupação exclusivamente de configuração da implantação."
+    "No valor auto a fábrica resolve para o backend de elementos finitos e, se "
+    "a pilha FEniCSx não estiver instalada, interrompe a criação com "
+    "RuntimeError, em vez de devolver o adaptador analítico: a degradação "
+    "silenciosa fazia um resultado analítico ocupar o lugar de um resultado de "
+    "elementos finitos sem que quem o pediu soubesse. O adaptador analítico "
+    "segue intercambiável sob a mesma porta, porém só por seleção declarada. O "
+    "domínio e a camada de aplicação permaneceram agnósticos ao backend: a "
+    "decisão é de configuração, e a indisponibilidade do backend escolhido é "
+    "erro explícito, nunca substituição tácita."
 )
 
 subheading("Comunicação por eventos e contratos publicados")
@@ -716,7 +722,7 @@ subheading("Frontend: rotas, contrato de dados e modos de execução")
 body(
     "O frontend foi desenvolvido em Next.js 15 com React 19 e TypeScript, com "
     "renderização tridimensional em Three.js para os campos de pressão, "
-    "deslocamento e tensão de von Mises. A interface foi organizada em 13 "
+    "deslocamento e tensão de von Mises. A interface foi organizada em 14 "
     "rotas, relacionadas na Tabela 2 com o propósito e a origem dos dados de "
     "cada uma."
 )
@@ -724,8 +730,10 @@ table(
     "Rotas do frontend, propósito e origem dos dados",
     ["Rota", "Propósito", "Origem dos dados"],
     [
-        ["/", "Guia da plataforma: fluxo de uso em seis passos e glossário",
-         "Estado local do navegador"],
+        ["/", "Abertura: campo de reservatório real em WebGL, apresentação do "
+         "projeto e tour guiado", "Malha do campo servida com a aplicação"],
+        ["/info", "Dossiê técnico: capítulos, explorador dos caminhos de "
+         "cálculo e referências", "Conteúdo versionado com a aplicação"],
         ["/dashboard", "Visão geral: totais, simulações recentes e status",
          "GET /simulations e /health"],
         ["/simulations", "Listagem e status das simulações",
@@ -772,20 +780,20 @@ code([
     "}",
 ])
 body(
-    "Três modos de execução foram implementados, alternáveis pela interface e "
-    "detectados automaticamente na inicialização por um mecanismo de fallback "
-    "em cascata: o cliente tenta o health check da API local "
-    "(http://localhost:8000, tempo-limite de dois segundos, modo local, com o "
-    "worker FEniCSx em Docker); em caso de falha, tenta a URL de túnel "
-    "Hypertext Transfer Protocol [HTTP] do ngrok "
-    "definida em variável de ambiente (três segundos, modo túnel, mesma pilha "
-    "exposta ao frontend hospedado em nuvem); persistindo a indisponibilidade, "
-    "assume o modo nuvem, no qual as rotas de API do próprio Next.js respondem "
-    "com armazenamentos em memória e o solver analítico de Terzaghi, "
-    "reimplementado em TypeScript, executa no navegador — materializando, na "
-    "camada de apresentação, a intercambiabilidade de backends projetada no "
-    "domínio. A latência do health check bem-sucedido e o rótulo do solver "
-    "ativo são exibidos na barra de status."
+    "Três modos de execução foram implementados, alternáveis pela interface: o "
+    "modo local, que consome a API em http://localhost:8000 com o worker "
+    "FEniCSx em Docker e tempo-limite de dois segundos no health check; o modo "
+    "túnel, que consome a URL Hypertext Transfer Protocol [HTTP] do ngrok "
+    "definida em variável de ambiente, com três segundos; e o modo nuvem, no "
+    "qual as rotas de API do próprio Next.js respondem e o solver analítico de "
+    "Terzaghi, reimplementado em TypeScript, é avaliado no servidor de "
+    "aplicação, em manipulador de rota Node.js da mesma origem, cabendo ao "
+    "navegador apenas pedir o cálculo e desenhar os campos devolvidos. A "
+    "seleção no arranque é deliberadamente assimétrica: o cliente parte do "
+    "modo nuvem e só sonda um serviço externo quando o usuário já o havia "
+    "escolhido, porque uma instalação pública não deve, em silêncio, preferir "
+    "o localhost de quem a acessa. A latência do health check bem-sucedido e o "
+    "rótulo do solver ativo são exibidos na barra de status."
 )
 body(
     "O visualizador tridimensional foi construído sobre o React Three Fiber, "
@@ -835,7 +843,7 @@ table(
     font_pt=9,)
 body(
     "O pipeline de integração e entrega contínuas [CI/CD] no GitHub Actions "
-    "compreendeu nove verificações independentes, relacionadas na Tabela 4, "
+    "compreendeu dez verificações independentes, relacionadas na Tabela 4, "
     "cobrindo qualidade de código, testes, segurança e conformidade de "
     "licenças."
 )
@@ -858,6 +866,8 @@ table(
          "Análise estática de segurança do código"],
         ["License Compliance", "pip-licenses e license-checker",
          "Conformidade de licenças das dependências"],
+        ["Scientific Verification", "DOLFINx v0.9.0 em contêiner",
+         "Correção física do solver: convergência, resíduo e sinal dos campos"],
     ],
     widths_cm=[4.6, 4.6, 6.8],
     aligns=["l", "l", "l"],
@@ -907,7 +917,8 @@ body(
     "Mandel e Cryer verificou-se, adicionalmente, a captura do efeito "
     "Mandel-Cryer — a elevação não monotônica da pressão de poro acima do valor "
     "inicial (Cryer, 1963). Na dimensão arquitetural foram executadas cinco "
-    "verificações: execução da suíte completa de testes em container "
+    "verificações, todas sobre o estado do repositório em 9 de julho de 2026: "
+    "execução da suíte completa de testes em container "
     "python:3.12-slim sem FEniCSx, PostgreSQL, Redis ou MinIO, com medição de "
     "cobertura por módulo; teste automatizado da seleção de backend "
     "exclusivamente pela variável APP_SOLVER_BACKEND; varredura de importações "
@@ -964,7 +975,8 @@ table(
     nota=("Nota: erros agregados como média sobre os tempos-alvo de cada caso; "
           "critério de aceitação avaliado na malha mais fina (material: arenito "
           "de Berea); tempos de parede medidos em máquina única, incluindo "
-          "todos os passos de tempo de cada execução"),
+          "todos os passos de tempo de cada execução; artefatos produzidos em 9 "
+          "de julho de 2026 — ver a procedência nas limitações"),
 )
 body(
     "A Figura 5 apresenta os perfis de pressão de poro normalizada do benchmark "
@@ -1035,9 +1047,10 @@ body(
     "A troca de backend sem modificação de código foi demonstrada por teste "
     "automatizado dedicado à seleção por ambiente. Com APP_SOLVER_BACKEND igual "
     "a analytical, a SolverFactory devolve um AnalyticalSolverAdapter; com o "
-    "valor auto, devolve o adaptador MEF quando a pilha FEniCSx está instalada e "
-    "o analítico em caso contrário; valores desconhecidos produzem erro "
-    "explícito; um argumento explícito prevalece sobre o ambiente; e duas "
+    "valor auto, devolve o adaptador MEF quando a pilha FEniCSx está instalada "
+    "e levanta RuntimeError quando não está, sem substituí-lo pelo analítico; "
+    "valores desconhecidos produzem erro explícito; um argumento explícito "
+    "prevalece sobre o ambiente; e duas "
     "chamadas consecutivas com valores distintos da variável devolvem "
     "adaptadores distintos — exatamente a troca em tempo de execução exigida "
     "pelo critério do projeto. Em todas as variações, o objeto devolvido "
@@ -1112,24 +1125,37 @@ body(
     "O pipeline de integração contínua foi exercitado nas execuções "
     "29035060868 e 29062760974 do GitHub Actions, ambas concluídas com "
     "sucesso e registradas em resultados/arquitetura/evidencia-ci.txt: sete "
-    "das nove verificações da Tabela 4 executaram — lint, tipagem estática, "
+    "das nove verificações então existentes na Tabela 4 executaram — lint, "
+    "tipagem estática, "
     "testes em duas versões de Python, testes de frontend, varreduras Trivy e "
     "Snyk e conformidade de licenças —, enquanto a publicação de cobertura na "
     "revisão e a análise CodeQL foram ignoradas por condição de gatilho, por "
     "executarem, respectivamente, apenas em pull requests e em repositório "
     "público. A "
-    "infraestrutura declarativa também foi validada. O chart Helm passou pelo "
-    "helm lint (Helm 3.16.2) sem falhas com os valores padrão e com os valores "
-    "de produção, e foi renderizado integralmente pelo helm template. O "
-    "kubeconform validou os 47 recursos declarados em 23 arquivos de manifests "
-    "em duas passadas: na primeira, com o catálogo de schemas padrão, 44 "
-    "recursos válidos e três recursos ServiceMonitor sem schema disponível; na "
-    "segunda, com o catálogo adicional de definições de recursos customizados, "
-    "os 47 recursos válidos e nenhum inválido. O terraform validate (Terraform "
-    "1.9.8) confirmou a validade dos módulos de nuvem com o provedor da Amazon "
-    "Web Services [AWS] 5.100.0 e o módulo de VPC 5.21.0. Essas evidências "
-    "indicam que o caminho de produção — imagem, orquestração e provisionamento "
-    "— é verificável de ponta a ponta sem um cluster ativo."
+    "infraestrutura declarativa também foi validada, e sem cluster ativo: o "
+    "helm lint (Helm 3.16.2) passou com os valores padrão e os de produção, e "
+    "o chart foi renderizado por inteiro pelo helm template; o kubeconform "
+    "validou os 47 recursos declarados em 23 arquivos de manifests, dos quais "
+    "três ServiceMonitor só foram reconhecidos na passada com o catálogo de "
+    "definições de recursos customizados; e o terraform validate (Terraform "
+    "1.9.8) confirmou os módulos de nuvem com o provedor da Amazon Web "
+    "Services [AWS] 5.100.0 e o módulo de VPC 5.21.0. O caminho de produção — "
+    "imagem, orquestração e provisionamento — é, portanto, verificável de "
+    "ponta a ponta."
+)
+body(
+    "Em setembro de 2026 o pipeline recebeu uma décima verificação, dedicada à "
+    "correção física. O fluxo Scientific verification executa o solver dentro "
+    "do contêiner oficial dolfinx/dolfinx:v0.9.0, a cada requisição de "
+    "integração e a cada publicação na ramificação principal, e exige, em "
+    "quatro casos — tet10 e hex27, com 12 e com 24 divisões verticais, em 100 "
+    "e em 400 passos —, resíduo relativo inferior a 10⁻⁸, erro L2 relativo "
+    "inferior a 1,5% frente à solução em série nas três variáveis de saída, "
+    "redução monotônica sob refinamento e, o critério decisivo, poropressão "
+    "positiva sob compressão sem casamento de sinal — defeito que a validação "
+    "anterior mascarava ao inverter o sinal antes de calcular o erro. Na "
+    "execução 34251780818, de 8 de setembro de 2026, os quatro casos passaram, "
+    "com erros entre 0,015% e 0,087% e resíduos da ordem de 10⁻¹⁴."
 )
 
 subheading("Observabilidade e segurança")
@@ -1196,10 +1222,18 @@ table(
 
 subheading("Plataforma em operação")
 body(
-    "O fluxo completo de uso foi exercitado pela interface. A configuração de "
-    "uma simulação (Figura 13) parte de reservatórios reais pré-configurados — "
-    "Groningen, Ekofisk e Lula —, com material e fluido parametrizados a partir "
-    "do reservatório escolhido e quatro tipos de elemento finito disponíveis "
+    "O fluxo completo de uso foi exercitado pela interface; as Figuras 13 a 17 "
+    "registram a plataforma na versão de julho de 2026, sobre a qual foram "
+    "colhidas as evidências desta seção. A configuração de "
+    "uma simulação (Figura 13) parte de um catálogo de catorze modelos "
+    "pré-configurados, cada um com procedência e licença declaradas no próprio "
+    "artefato: dez reservatórios, cinco deles — Groningen, Norne, Volve, "
+    "Namorado (UNISIM-I) e Johansen — com geometria estrutural real "
+    "reconstruída de conjuntos de dados abertos, e quatro formações regionais "
+    "do atlas de armazenamento de dióxido de carbono do NPD/SODIR, de "
+    "geometria regional igualmente real, que não equivalem a modelos completos "
+    "de campo produtor. O material e o fluido são parametrizados a partir do "
+    "modelo escolhido, e há quatro tipos de elemento finito disponíveis "
     "(Tet4, Tet10, Hex8 e Hex27)."
 )
 figure(os.path.join(ASSETS, "se-03-solver-configurado.png"), 13.2,
@@ -1241,16 +1275,20 @@ figure(os.path.join(ASSETS, "ds-08-dagster-assets.png"), 14.0,
        "validação e análise")
 body(
     "A Figura 17 registra a plataforma em produção na Vercel: com os serviços "
-    "Docker desligados, o mesmo fluxo de configuração de simulação detecta a "
-    "indisponibilidade da API, avisa explicitamente o usuário e executa o "
-    "solver analítico de Terzaghi no navegador — evidência, na entrega final ao "
-    "usuário, da intercambiabilidade de backends projetada no domínio e "
-    "replicada na camada de apresentação pelos três modos de execução."
+    "Docker desligados, o cliente opera no modo nuvem e resolve a consolidação "
+    "confinada pela rota analítica hospedada, rotulada como tal na barra de "
+    "status. As duas camadas seguem políticas opostas e deliberadas: no "
+    "backend não há substituição alguma — elementos finitos indisponíveis "
+    "devolvem erro e o método analítico só executa por seleção declarada; no "
+    "frontend, o modo é escolha do usuário, e o modo nuvem oferece um modelo "
+    "unidimensional identificado, em vez de simular um resultado de elementos "
+    "finitos. É essa honestidade de rótulo que evidencia, na entrega final, a "
+    "intercambiabilidade projetada no domínio."
 )
 figure(os.path.join(ASSETS, "vercel-02-solver-analitico.png"), 14.0,
-       "Plataforma em produção na Vercel: com a API FEniCSx indisponível, o "
-       "mesmo fluxo executa o solver analítico de Terzaghi no navegador, com "
-       "aviso explícito do modo de execução")
+       "Plataforma em produção na Vercel: sem a API de elementos finitos, o "
+       "mesmo fluxo resolve a consolidação confinada pela rota analítica "
+       "hospedada, com o modo de execução rotulado na barra de status")
 
 subheading("Discussão")
 body(
@@ -1298,7 +1336,14 @@ body(
     "da fila de tarefas, sem spans HTTP da API; a cobertura global de testes "
     "permanece concentrada no núcleo; e o contexto User Management adotou "
     "arquitetura simplificada, adequada ao seu caráter genérico, mas não "
-    "representativa do padrão hexagonal completo."
+    "representativa do padrão hexagonal completo. Cabe registrar, ainda, a "
+    "procedência dos artefatos numéricos: as três baterias de benchmark foram "
+    "produzidas em 9 de julho de 2026 e não foram reexecutadas após a correção "
+    "do sinal da tração de Neumann, de setembro de 2026. A correção não altera "
+    "os erros aqui reportados — os casos de Mandel e de Cryer definem o próprio "
+    "termo de Neumann e não empregam o da classe base, e no caso de Terzaghi a "
+    "linearidade do problema cancela a inversão simultânea do campo calculado e "
+    "da comparação —, mas a reexecução sob o código corrigido não foi feita."
 )
 body(
     "Duas divergências em relação ao projeto de pesquisa devem ser "
@@ -1332,7 +1377,7 @@ body(
     "2%, capturando o efeito Mandel-Cryer."
 )
 body(
-    "Adicionalmente, o pipeline de integração contínua com nove verificações, a "
+    "Adicionalmente, o pipeline de integração contínua com dez verificações, a "
     "observabilidade com rastreamento distribuído da API ao worker, o controle de "
     "acesso baseado em papéis confirmado com tokens reais e a operação da "
     "plataforma em produção evidenciaram a viabilidade operacional do projeto. "
@@ -1359,7 +1404,7 @@ REFS = [
     "Journal of Applied Physics 12(2): 155-164.",
 
     "Conselho Nacional de Saúde. 2016. Resolução nº 510, de 7 de abril de "
-    "2016. Diário Oficial da União, Brasília, 24 maio 2016. Seção 1, p. 44-46.",
+    "2016. Diário Oficial da União, Brasília, DF, 24 maio 2016. Seção 1, p. 44-46.",
 
     "Cryer, C.W. 1963. A comparison of the three-dimensional consolidation "
     "theories of Biot and Terzaghi. The Quarterly Journal of Mechanics and "
@@ -1384,7 +1429,7 @@ REFS = [
     "Mandel, J. 1953. Consolidation des sols (étude mathématique). "
     "Géotechnique 3(7): 287-299.",
 
-    "Terzaghi, K. 1943. Theoretical Soil Mechanics. John Wiley & Sons, Nova "
+    "Terzaghi, K. 1943. Theoretical Soil Mechanics. John Wiley & Sons, New "
     "York, NY, EUA.",
 
     "Vernon, V. 2013. Implementing Domain-Driven Design. Addison-Wesley, Upper "

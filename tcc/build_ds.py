@@ -24,9 +24,8 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 import re
 
-REPO = Path(r"D:\Projetos\Poroelasticidade-3D")
-TPL = Path(r"D:\Downloads\DOCS TCC FINAL") / (
-    "Template TCC - Implementação de Algoritmo(s) de Machine Learning (251, 252).docx")
+REPO = Path(__file__).resolve().parent.parent
+TPL = Path(__file__).resolve().parent / "templates" / "Template_TCC_ML.docx"
 OUT = REPO / "tcc" / "TCC_Data_Science.docx"
 ASSETS = REPO / "tcc-assets"
 RENDERS = ASSETS / "renders"
@@ -388,9 +387,10 @@ def main():
          keep_next=True)
     blank(doc, 1.0)
     resumo = (
-        "Simulações de poroelasticidade baseadas nas equações de Biot são essenciais em "
-        "geotecnia e em engenharia de reservatórios, mas o custo do Método dos Elementos "
-        "Finitos restringe estudos paramétricos e aplicações interativas. Este trabalho "
+        "Simulações de poroelasticidade baseadas nas equações de Biot mostraram-se "
+        "essenciais em geotecnia e em engenharia de reservatórios, mas o custo do Método "
+        "dos Elementos Finitos restringiu estudos paramétricos e aplicações "
+        "interativas. Este trabalho "
         "treinou, comparou e validou cinco modelos substitutos de "
         "aprendizado de máquina — Operador Neural de Fourier, rede neural informada pela "
         "física, processo gaussiano, perceptron multicamadas e floresta aleatória — para a "
@@ -540,7 +540,16 @@ def main():
          "pressão normalizada de 1,122 foi capturado pelo MEF com 1,134 na malha mais fina, "
          "convergindo com o refinamento. Essa validação estabeleceu a rastreabilidade da "
          "fonte de dados: todos os campos aprendidos pelos modelos derivam de um gerador "
-         "numérico com erro conhecido e controlado.")
+         "numérico com erro conhecido e controlado. Desde setembro de 2026 essa "
+         "rastreabilidade é mantida automaticamente: um fluxo de integração contínua "
+         "executa o solver dentro do contêiner oficial dolfinx/dolfinx:v0.9.0 a cada "
+         "alteração do repositório e reprova a mudança que degrade a física, exigindo "
+         "resíduo relativo do sistema linear inferior a 10⁻⁸, erro L2 relativo inferior "
+         "a 1,5% frente à solução em série nas três variáveis de saída, redução "
+         "monotônica do erro sob refinamento e pressão de poro positiva sob compressão, "
+         "verificada sem casamento de sinal. Na execução de 8 de setembro de 2026 os "
+         "erros medidos ficaram entre 0,015% e 0,087% para os elementos tet10 e "
+         "hex27.")
     figure(doc, RENDERS / "terzaghi_perfis_pressao_fem_analitico.png", 11.5,
            "Figura 2. Perfis de pressão de poro normalizada do problema de Terzaghi em "
            "quatro tempos adimensionais: MEF contra a solução analítica em série",
@@ -1238,7 +1247,7 @@ model.compile(
          "estreitas do que as incertezas usuais de caracterização de materiais "
          "geotécnicos.")
     para(doc,
-         "A distribuição do erro entre as amostras completa o quadro do desempenho médio. "
+         "A distribuição do erro entre as amostras completa a leitura do desempenho médio. "
          "A Tabela 8 apresenta, para cada modelo e variável, a média e o máximo do erro "
          "L2 relativo por amostra no teste: o pior caso do GP foi de 3,73% e o da "
          "PINN, de 3,81%, ambos na pressão — ou seja, os dois modelos mais "
@@ -1864,10 +1873,15 @@ model.compile(
          "de estágios (geração do conjunto de dados, conversão para Zarr, treinamentos, "
          "avaliação e sensibilidade), do qual o Código 6 mostrou um estágio, reportou "
          "estado íntegro (\"data and pipelines are up "
-         "to date\") e sincronizado com o remoto S3 (\"cache and remote are in sync\"). No "
-         "Dagster (Figura 29), os ativos de dados e modelos do pipeline de \"analytics\" foram "
-         "materializados com sucesso, explicitando a linhagem entre atributos, alvos e "
-         "modelos treinados; no MinIO (Figura 30), os \"buckets\" versionados armazenam "
+         "to date\") e sincronizado com o remoto S3 (\"cache and remote are in sync\") — "
+         "estado que atesta a integridade das somas de verificação e a sincronia com o "
+         "remoto, e não uma reexecução, pois os estágios pesados permanecem congelados "
+         "após terem sido executados nos contêineres correspondentes. No "
+         "Dagster (Figura 29), a materialização cobriu os ativos do pipeline analítico "
+         "legado — atributos de duzentas amostras por hipercubo latino, alvos de Terzaghi "
+         "e os três modelos clássicos —, demonstrando a linhagem entre atributos, alvos e "
+         "modelos treinados; a orquestração do pipeline de elementos finitos deste "
+         "trabalho, do qual saíram os cinco substitutos, coube ao DVC; no MinIO (Figura 30), os \"buckets\" versionados armazenam "
          "dados e artefatos endereçáveis por conteúdo. Os experimentos nomeados no "
          "rastreador — \"classical_fem\", \"fno_fem\", \"fem-pinn-deepxde\", \"uq_fem\" e "
          "\"fem_sobol_sensitivity\", entre outros — guardam os identificadores de execução "
@@ -1895,7 +1909,8 @@ model.compile(
          "R² de teste, número de amostras de treino e análise de sensibilidade —, tanto no "
          "ambiente local completo quanto na publicação na nuvem, convertendo a comparação "
          "desta seção em ferramenta interativa de apoio à decisão para exploração "
-         "paramétrica em tempo quase real.")
+         "paramétrica em tempo quase real. As duas figuras registram a plataforma na "
+         "versão de julho de 2026, contemporânea das métricas aqui relatadas.")
     figure(doc, ASSETS / "ds-02-analytics.png", 15.5,
            "Figura 31. Página de \"analytics\" da plataforma Poro3D exibindo a comparação "
            "dos modelos substitutos treinados a partir dos resultados reais desta pesquisa",
@@ -1918,7 +1933,7 @@ model.compile(
          "(Tabela 8), incerteza calibrada (Tabela 11) e custo de inferência — não por "
          "acaso, mas porque a estrutura do problema coincide com as hipóteses do método.")
     para(doc,
-         "O quadro inverte-se nos regimes para os quais os operadores neurais foram "
+         "O cenário inverte-se nos regimes para os quais os operadores neurais foram "
          "concebidos. Li et al. (2021) reportaram as acelerações emblemáticas do FNO em "
          "famílias de soluções com conteúdo espectral rico — turbulência bidimensional, "
          "milhares de amostras de treinamento — nas quais não existe representação de "
@@ -1970,7 +1985,7 @@ model.compile(
 
     subheading(doc, "Limitações e perspectivas")
     para(doc,
-         "Cinco limitações delimitam o alcance dos resultados. Primeira: os substitutos "
+         "Seis limitações delimitam o alcance dos resultados. Primeira: os substitutos "
          "foram treinados em uma única geometria (coluna de consolidação lateralmente "
          "confinada) e em uma linha de sondagem — geometrias arbitrárias e campos "
          "volumétricos completos exigem novo conjunto de dados, e é nesse regime, de "
@@ -1988,7 +2003,13 @@ model.compile(
          "qualidade fora do domínio foi avaliada apenas de forma indireta; e todas as "
          "simulações usam carga única de 1 MPa no topo — na poroelasticidade linear a "
          "carga apenas reescala a resposta, mas essa invariância não foi verificada "
-         "empiricamente com o conjunto atual.")
+         "empiricamente com o conjunto atual. Sexta: o conjunto de 500 amostras e os "
+         "cinco substitutos foram gerados e treinados com o solver no estado anterior à "
+         "correção de física de setembro de 2026, que inverteu o sinal da tração de "
+         "Neumann, e não foram regerados nem retreinados depois dela — as métricas "
+         "relativas aqui reportadas não mudam, porque referência e predição provêm do "
+         "mesmo conjunto, mas a convenção de sinal do deslocamento registrada nos "
+         "metadados do arquivo deixou de corresponder à que o solver produz hoje.")
     para(doc,
          "Como perspectivas, o mesmo pipeline — validado, versionado e orquestrado — "
          "permite escalar o número de amostras e de geometrias sem alteração estrutural, "
@@ -2054,7 +2075,8 @@ model.compile(
         "Kadeethum, T.; Jørgensen, T.M.; Nick, H.M. 2021. Physics-informed neural "
         "networks for solving nonlinear diffusivity and Biot's equations. PLoS ONE 16(5): "
         "1-26.",
-        "Li, Z.; Kovachki, N.; Azizzadenesheli, K.; Liu, B.; Bhatt, K.; Stuart, A.; "
+        "Li, Z.; Kovachki, N.; Azizzadenesheli, K.; Liu, B.; Bhattacharya, K.; "
+        "Stuart, A.; "
         "Anandkumar, A. 2021. Fourier neural operator for parametric partial differential "
         "equations. International Conference on Learning Representations. Disponível em: "
         "<https://openreview.net/forum?id=c8P9NQVtmnO>. Acesso em: 12 mar. 2026.",
