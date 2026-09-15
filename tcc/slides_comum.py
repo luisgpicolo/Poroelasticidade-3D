@@ -291,8 +291,11 @@ def _figura_larga_com_texto(prs, titulo, caminho, itens, fonte, proporcao):
     topo = TOPO_CONTEUDO - 0.18
     larg = LARGURA
     alt = larg * proporcao
-    # Reserva para a linha de leitura: duas linhas de texto mais folga.
-    reserva = 1.30
+    # Reserva para a linha de leitura. Sobe para 1,45" porque a 1,30" a coluna
+    # mais longa descia ate encostar na linha de fonte: sem sobreposicao, por
+    # estarem em faixas horizontais diferentes, mas de longe as duas linhas
+    # pareciam uma so.
+    reserva = 1.45
     limite = (FUNDO_CONTEUDO - topo) - reserva
     if alt > limite:
         alt = limite

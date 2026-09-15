@@ -66,12 +66,12 @@ def montar():
             ("Objetivo", "treinar, comparar e validar modelos substitutos de aprendizado "
              "de máquina para as equações de Biot em três dimensões, com dados gerados no "
              "FEniCSx."),
-            ("i", "treinar e comparar ao menos cinco abordagens — FNO, PINN, GP, MLP e RF "
+            ("1", "treinar e comparar ao menos cinco abordagens — FNO, PINN, GP, MLP e RF "
                   "— por R², erro L2 relativo, MAE, RMSE e tempo de inferência"),
-            ("ii", "validar os modelos contra as soluções de Terzaghi, Mandel e Cryer"),
-            ("iii", "quantificar a influência dos parâmetros com índices de Sobol"),
-            ("iv", "garantir a reprodutibilidade integral do pipeline, da geração do dado "
-                   "ao rastreamento de experimentos"),
+            ("2", "validar os modelos contra as soluções de Terzaghi, Mandel e Cryer"),
+            ("3", "quantificar a influência dos parâmetros com índices de Sobol"),
+            ("4", "garantir a reprodutibilidade integral do pipeline, da geração do dado "
+                  "ao rastreamento de experimentos"),
         ],
         tam=15,
     )
@@ -170,15 +170,15 @@ def montar():
     S.tabela(
         prs,
         "Os cinco aprovados, e a distância entre eles",
-        ["Modelo", "R² agregado", "L2 agregado (%)", "Tempo (ms)", "Aceleração", "Aprovado"],
+        ["Modelo", "R² agregado", "L2 agregado (%)", "Tempo (ms)", "Aceleração"],
         [
-            ["GP", "0,9999", "0,21", "2,6", "4.559 ×", "✓ Sim"],
-            ["MLP", "0,9996", "1,22", "2,7", "4.494 ×", "✓ Sim"],
-            ["PINN", "0,9991", "1,69", "9,5", "1.260 ×", "✓ Sim"],
-            ["FNO", "0,9901", "5,69", "220,8", "54 ×", "✓ Sim"],
-            ["RF", "0,9897", "6,21", "567,3", "21 ×", "✓ Sim"],
+            ["GP", "0,9999", "0,21", "2,6", "4.559 ×"],
+            ["MLP", "0,9996", "1,22", "2,7", "4.494 ×"],
+            ["PINN", "0,9991", "1,69", "9,5", "1.260 ×"],
+            ["FNO", "0,9901", "5,69", "220,8", "54 ×"],
+            ["RF", "0,9897", "6,21", "567,3", "21 ×"],
         ],
-        larguras=[1.6, 2.0, 2.4, 1.8, 2.0, 1.6],
+        larguras=[2.0, 2.4, 2.8, 2.2, 2.4],
         alinhar_direita=(1, 2, 3, 4),
         tam=14,
         fonte="Critérios definidos antes da avaliação: R² ≥ 0,90 e erro L2 relativo ≤ 10% por "
@@ -224,8 +224,8 @@ def montar():
         prs,
         "A incerteza do processo gaussiano acompanha os perfis",
         os.path.join(R, "ml_uq_perfis_bandas_gp.png"),
-        legenda="Perfis previstos com bandas de ±2 desvios-padrão contra a referência de elementos finitos",
-        fonte=FONTE_REPO,
+        fonte="Perfis previstos com bandas de ±2 desvios-padrão contra a referência de "
+              "elementos finitos. " + FONTE_REPO,
     )
 
     S.figura_com_texto(
