@@ -1,11 +1,30 @@
 import { analyticalSimulation } from "@/lib/analytical-simulation";
 import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
+import { rememberVisitorRun } from "../../_visitor-runs";
 import { solverStore } from "@/app/api/v1/solver/_solver-store";
 import type { Simulation } from "@/types/simulation";
+import { proxyJson } from "@/app/api/v1/_api-helpers";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
+}
+
+/**
+ * Malha servida pelo backend FastAPI (Redis e, depois, MinIO).
+ *
+ * BE-R-03: a execução FEM guarda a geometria no servidor, mas o frontend só
+ * sabia procurá-la no cache do navegador que a calculou — abrir a mesma
+ * execução noutro lugar dava 404. `null` quando não há backend configurado,
+ * ele está fora do ar, responde não-OK, ou devolve um bloco sem vértices.
+ */
+async function backendMesh(id: string): Promise<Record<string, unknown> | null> {
+  const data = await proxyJson(
+    `/api/v1/visualizations/simulations/${encodeURIComponent(id)}/mesh`,
+  );
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const mesh = data as Record<string, unknown>;
+  return Array.isArray(mesh.vertices) && mesh.vertices.length > 0 ? mesh : null;
 }
 
 /**
@@ -26,10 +45,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ ok: true });
     }
 
-    // Mode 2: Simulation params → generate mesh with user's actual parameters
+    // Mode 2: Simulation params → generate mesh with user's actual parameters.
+    // A execução fica num cache efêmero do servidor: responde por id (link
+    // compartilhado), mas nunca entra na listagem pública nem substitui um
+    // exemplo de referência. Ver `../../_visitor-runs.ts`.
     if (body && body.simulation) {
       const sim = body.simulation as Simulation;
-      store.set(id, sim);
+      if (!rememberVisitorRun(id, sim)) {
+        return NextResponse.json(
+          { error: "This identifier belongs to a built-in reference example and cannot be overwritten." },
+          { status: 409 },
+        );
+      }
       return NextResponse.json({ ok: true, use_get: true });
     }
 
@@ -82,9 +109,12 @@ export async function GET(_request: Request, context: RouteContext) {
     // e dizer a verdade: 404 com o motivo. O cliente (`resolveMesh`) ja
     // tenta cache e regeneracao pela receita ANTES de chegar aqui, entao
     // nada que existia deixa de funcionar — so deixa de aparecer dado inventado.
+    const fromBackend = await backendMesh(id);
+    if (fromBackend) return NextResponse.json(fromBackend);
+
     return NextResponse.json(
       {
-        error: "Simulacao nao encontrada nesta instancia",
+        error: "This simulation is not registered on this server instance",
         reason: "not_found_on_this_instance",
       hint: "Regenerate the mesh in the browser from the saved run configuration (recipe).",
       },
@@ -98,11 +128,24 @@ export async function GET(_request: Request, context: RouteContext) {
   // falta de dado de entrada e 422, nao um resultado.
   if (!simulation.geometry_parameters) {
     return NextResponse.json(
-      { error: "Simulacao sem geometria registrada", reason: "missing_geometry" },
+      { error: "This simulation has no geometry on record", reason: "missing_geometry" },
       { status: 422 },
     );
   }
-  if(simulation.solver_settings.solver_type?.startsWith("fenicsx")) return NextResponse.json({error:"FEM mesh results unavailable"},{status:404});
+  if (simulation.solver_settings.solver_type?.startsWith("fenicsx")) {
+    // A FEM run is not reproducible in the browser, but the backend keeps the
+    // geometry it computed (Redis, then MinIO). Ask it before giving up.
+    const fromBackend = await backendMesh(id);
+    if (fromBackend) return NextResponse.json(fromBackend);
+    return NextResponse.json(
+      {
+        error:
+          "FEM mesh results are not available on this instance. Start the FEniCSx backend, or re-run this case with the analytical solver.",
+        reason: "fem_mesh_unavailable",
+      },
+      { status: 404 },
+    );
+  }
   if(simulation.status !== "completed") return NextResponse.json({error:"Simulation has no completed result"},{status:409});
   try {
     const result=await analyticalSimulation(simulation);

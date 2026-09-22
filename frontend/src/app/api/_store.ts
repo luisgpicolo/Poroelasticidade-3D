@@ -233,3 +233,14 @@ function getOrCreateStore(): Map<string, Simulation> {
 }
 
 export const store = getOrCreateStore();
+
+/**
+ * Ids das simulações de referência que nascem com o servidor.
+ *
+ * Elas são as ÚNICAS que podem aparecer na listagem pública: tudo o mais que
+ * entra neste mapa veio do navegador de alguém (o visualizador envia a
+ * configuração da execução para que a malha possa ser regenerada do lado do
+ * servidor) e pertence só àquele visitante. Ver
+ * `app/api/v1/simulations/route.ts`.
+ */
+export const SEED_IDS: ReadonlySet<string> = new Set(allSeed.map((s) => s.id));

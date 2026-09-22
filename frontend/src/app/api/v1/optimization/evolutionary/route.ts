@@ -1,32 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../../solver/_backend-proxy";
+import { NextResponse } from "next/server";
 
 /**
  * /api/v1/optimization/evolutionary — NSGA-II evolutionary optimization.
  *
- * Requires the Python backend (pymoo/DEAP). With no backend we do NOT fabricate
- * a Pareto front; we return an honest "requires backend" state. (The deployed UI
- * uses the deterministic optimizer at /api/v1/optimization instead.)
+ * Not reachable from this project. The route used to proxy
+ * `/api/v1/analytics/optimization/evolutionary`, a path the FastAPI backend
+ * does not expose, so the call could only 404 before falling through to the
+ * message below. We do NOT fabricate a Pareto front.
  */
 
-const REQUIRES_BACKEND = {
-  status: "requires_backend",
+const NOT_HERE = {
+  status: "not_implemented",
   message:
-    "Evolutionary optimization (NSGA-II) requires the Python backend, which is unavailable in this deployment. Use deterministic optimization at /api/v1/optimization.",
+    "There is no NSGA-II endpoint in this project. Use /api/v1/optimization, which returns a Pareto front from the deterministic optimizer, or from the backend when one is configured.",
 };
 
-export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({}));
-  const data = await proxyJson("/api/v1/analytics/optimization/evolutionary", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-  if (data) return NextResponse.json(data);
-  return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
+export async function POST() {
+  return NextResponse.json(NOT_HERE, { status: 501 });
 }
 
 export async function GET() {
-  const data = await proxyJson("/api/v1/analytics/optimization/evolutionary");
-  if (data) return NextResponse.json(data);
-  return NextResponse.json(REQUIRES_BACKEND, { status: 503 });
+  return NextResponse.json(NOT_HERE, { status: 501 });
 }

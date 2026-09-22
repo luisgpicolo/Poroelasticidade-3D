@@ -1,72 +1,47 @@
 /**
- * Sobe um `next dev` ISOLADO para a verificacao visual.
+ * Sobe um `next dev` ISOLADO para a verificacao visual — ou, com `build`, roda
+ * um `next build` no mesmo diretorio isolado.
  *
  * Existe porque um segundo `next dev` (ou um `next build`) sobre o mesmo
  * `.next` corrompe o cache webpack do outro. O `next.config.ts` le
- * `PORO_BUILD_DIR`; aqui a variavel e definida antes de subir o servidor, de
+ * `PORO_BUILD_DIR`; aqui a variavel e definida antes de subir o processo, de
  * forma portatil — sem `cross-env`, sem dependencia nova, sem sintaxe de shell
  * que so vale num sistema operacional.
  *
+ * Uso:
+ *   node scripts/dev-verify.mjs [porta]   # next dev isolado (padrao 3300)
+ *   node scripts/dev-verify.mjs build     # next build isolado
+ *
  * Porta 3300 de proposito: a 3100 e do dono do projeto.
+ *
+ * Qualquer execucao com `PORO_BUILD_DIR` REESCREVE `next-env.d.ts` e
+ * `tsconfig.json`, que sao versionados; por isso tudo aqui passa por
+ * `preserve-generated.mjs`, que guarda os dois e os devolve na saida. Rodar
+ * `next build` com a variavel NA MAO, fora deste script, continua sujando a
+ * arvore — use este caminho.
  */
-import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { healFromHead, preserveGenerated } from "./preserve-generated.mjs";
 
-const port = process.argv[2] ?? "3300";
-/* O `next dev` REESCREVE dois arquivos VERSIONADOS com o distDir em uso:
-   `next-env.d.ts` (a referencia para `<distDir>/types/routes.d.ts`) e
-   `tsconfig.json` (reformata e injeta os tipos gerados sob o distDir no
-   campo `include`).
-   Como aqui o distDir e outro, os dois passam a apontar para `.next-verify/`,
-   que nao existe na maquina de mais ninguem. Guarda os dois e devolve na
-   saida, para que a verificacao nao suje o repositorio.
+const FRONTEND_DIR = new URL("../", import.meta.url);
+const BUILD_DIR = ".next-verify";
 
-   A primeira versao deste script guardava so o `next-env.d.ts`; o
-   `tsconfig.json` ficou sujo na arvore e foi encontrado por outro agente. */
-const ALVOS = ["../next-env.d.ts", "../tsconfig.json"].map(
-  (rel) => new URL(rel, import.meta.url),
-);
+const arg = process.argv[2];
+const isBuild = arg === "build";
+const port = isBuild ? null : (arg ?? "3300");
 
-/* Cura o estrago de uma execucao anterior morta a forca (SIGKILL nao da chance
-   de restaurar): se algum dos dois arquivos difere do HEAD ao INICIAR, volta
-   ao HEAD antes de subir. Aconteceu duas vezes nesta onda; um revisor teve
-   de restaurar a mao. So mexe nos dois alvos, nunca em outro caminho. */
-for (const u of ALVOS) {
-  const rel = fileURLToPath(u).replace(/\\/g, "/").split("/frontend/").pop();
-  const r = spawnSync("git", ["diff", "--quiet", "--", `frontend/${rel}`], {
-    cwd: new URL("../..", import.meta.url), stdio: "ignore",
-  });
-  if (r.status === 1) {
-    spawnSync("git", ["checkout", "--", `frontend/${rel}`], {
-      cwd: new URL("../..", import.meta.url), stdio: "ignore",
-    });
-    console.error(`[dev-verify] ${rel} estava sujo de uma execucao anterior; restaurado do HEAD.`);
-  }
-}
+healFromHead(FRONTEND_DIR);
+const { restore } = preserveGenerated(FRONTEND_DIR);
 
-const originais = new Map(
-  ALVOS.filter((u) => existsSync(u)).map((u) => [u, readFileSync(u, "utf8")]),
-);
-
-const restaurar = () => {
-  for (const [url, conteudo] of originais) {
-    try {
-      if (readFileSync(url, "utf8") !== conteudo) writeFileSync(url, conteudo);
-    } catch {
-      /* arquivo sumiu entre a leitura e a escrita: nada a restaurar */
-    }
-  }
-};
-
-const filho = spawn("npx", ["next", "dev", "-p", port], {
+const args = isBuild ? ["next", "build"] : ["next", "dev", "-p", port];
+const filho = spawn("npx", args, {
   stdio: "inherit",
   shell: true,
-  env: { ...process.env, PORO_BUILD_DIR: ".next-verify" },
+  env: { ...process.env, PORO_BUILD_DIR: BUILD_DIR },
 });
 
 for (const sinal of ["SIGINT", "SIGTERM"]) {
-  process.on(sinal, () => { restaurar(); filho.kill(sinal); process.exit(0); });
+  process.on(sinal, () => { restore(); filho.kill(sinal); process.exit(0); });
 }
-process.on("exit", restaurar);
-filho.on("exit", (code) => { restaurar(); process.exit(code ?? 0); });
+process.on("exit", restore);
+filho.on("exit", (code) => { restore(); process.exit(code ?? 0); });

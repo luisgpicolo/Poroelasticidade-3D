@@ -87,3 +87,26 @@ export async function proxyJson(
     return null;
   }
 }
+
+/**
+ * Proxy a GET and return the backend's JSON **only when it is a real answer**.
+ *
+ * The solver endpoints of the FastAPI backend now answer 404 for a run Redis
+ * does not know, but older builds answered HTTP 200 with
+ * `{"status": "not_found"}` — so `resp.ok` alone is not enough to decide that
+ * the backend owns the run, and both shapes are treated as "no answer".
+ * Forwarding the 200 placeholder let a configured-but-ignorant backend win over
+ * the Next.js in-memory store, which is where browser-side runs actually live.
+ * Returning `null` here (no backend, unreachable, non-OK, non-JSON, or
+ * `not_found`) makes the caller fall back to its own store instead.
+ */
+export async function proxyRunJson(
+  path: string,
+  options: { method?: string; body?: string | null; headers?: Record<string, string> } = {},
+): Promise<Record<string, unknown> | null> {
+  const data = await proxyJson(path, options);
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const record = data as Record<string, unknown>;
+  if (record.status === "not_found") return null;
+  return record;
+}

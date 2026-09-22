@@ -21,12 +21,12 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Try backend proxy first ───────────────────────────────────────────
+    // O backend expõe a parada do solver em `/api/v1/solver/stop?sim_id=`.
+    // Este proxy apontava para `/simulations/{id}/cancel`, que exige um UUID e
+    // devolvia 422 para os ids `fem-<ts>` que o solver de fato usa.
     const backendResp = await proxyToBackend(
-      `/api/v1/simulations/${simulation_id}/cancel`,
-      {
-        method: "POST",
-        body: JSON.stringify({ simulation_id }),
-      },
+      `/api/v1/solver/stop?sim_id=${encodeURIComponent(String(simulation_id))}`,
+      { method: "POST" },
     );
 
     if (backendResp) {

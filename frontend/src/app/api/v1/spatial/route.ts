@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../solver/_backend-proxy";
 
 /**
  * POST /api/v1/spatial
- *   Runs spatial analysis (variograms + kriging) on provided field data.
- *   When BACKEND_URL is set, proxies to FastAPI.
- *   Otherwise returns a simulated result.
+ *   Runs spatial analysis (variograms + kriging) on the provided field data,
+ *   here in the route: FastAPI exposes no `/api/v1/spatial` endpoint (grep for
+ *   `variogram` or `kriging` in `backend/src` returns nothing), so the proxy
+ *   this route used to attempt could only 404 before landing on this same
+ *   computation.
  *
  * GET /api/v1/spatial?run_id=spatial-123
  *   Returns spatial analysis results for a given run.
@@ -56,14 +57,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Try backend proxy first ───────────────────────────────────────────
-    const proxied = await proxyJson("/api/v1/spatial", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-    if (proxied) return NextResponse.json(proxied);
-
-    // ── No backend — generate a simple analytical variogram ───────────────
+    // ── Empirical variogram computed here ─────────────────────────────────
     const coords = body.coordinates as number[][];
     const fieldValues = (body.pressure || body.displacement) as number[];
     const nPoints = Math.min(coords.length, fieldValues.length);
@@ -131,14 +125,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const runId = searchParams.get("run_id");
 
-  // ── Try backend proxy first ─────────────────────────────────────────────
-  const proxyPath = runId
-    ? `/api/v1/spatial?run_id=${runId}`
-    : "/api/v1/spatial";
-  const proxied = await proxyJson(proxyPath);
-  if (proxied) return NextResponse.json(proxied);
-
-  // ── No backend — read from in-memory store ──────────────────────────────
+  // ── Read from the in-memory store ───────────────────────────────────────
   const store = getStore();
 
   if (runId) {

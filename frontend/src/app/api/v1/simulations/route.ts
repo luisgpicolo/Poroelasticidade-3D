@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { store } from "@/app/api/_store";
-import type { Simulation } from "@/types/simulation";
+import { publicCatalogue, rememberVisitorRun } from "./_visitor-runs";
+import { normalizeSimulationStatus, type Simulation } from "@/types/simulation";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +16,14 @@ export async function GET() {
       });
       if (resp.ok) {
         const data = await resp.json();
+        // The CRUD endpoints serialise the DOMAIN enum (`PENDING`, `MESHING`,
+        // `CANCELLED`), not the API one. Lowercasing alone produced words the
+        // UI has no label, colour or filter for — a status dot with no meaning.
+        // `normalizeSimulationStatus` maps every spelling onto the one the
+        // interface renders.
         const backendItems = (data.items || []).map((s: Record<string, unknown>) => ({
           ...s,
-          status: (s.status as string || "").toLowerCase(),
+          status: normalizeSimulationStatus(s.status),
         }));
 
         // Also get completed FEniCSx solver runs from Redis
@@ -35,10 +40,10 @@ export async function GET() {
           }
         } catch { /* solver list not available */ }
 
-        // Merge with local store (demo sims as fallback)
-        const localSims = Array.from(store.values());
+        // Merge with the public catalogue (reference examples as fallback).
+        // Execuções de visitantes NÃO entram: ver `_visitor-runs.ts`.
         const allIds = new Set(backendItems.map((s: Record<string, unknown>) => s.id));
-        for (const local of localSims) {
+        for (const local of publicCatalogue()) {
           if (!allIds.has(local.id)) backendItems.push(local);
         }
 
@@ -51,8 +56,10 @@ export async function GET() {
     } catch { /* fall through */ }
   }
 
-  // Fallback to in-memory store
-  const simulations = Array.from(store.values()).sort(
+  // Fallback: the public catalogue only. A resposta é a mesma em qualquer
+  // instância serverless — o que torna a contagem do Dashboard estável — e
+  // nunca expõe a execução de outro visitante.
+  const simulations = publicCatalogue().sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
   return NextResponse.json(simulations);
@@ -79,6 +86,6 @@ export async function POST(request: NextRequest) {
     solver_settings: body.solver_settings,
     created_at: now, updated_at: now,
   };
-  store.set(simulation.id, simulation);
+  rememberVisitorRun(simulation.id, simulation);
   return NextResponse.json(simulation, { status: 201 });
 }

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../../solver/_backend-proxy";
 import { analyticalSimulation } from "@/lib/analytical-simulation";
 import { solverStore } from "../../solver/_solver-store";
 import { store } from "@/app/api/_store";
@@ -23,7 +22,13 @@ interface Params {
 
 async function computeTimeSeries(sim: NonNullable<ReturnType<typeof store.get>>, id: string) {
   if (sim.status !== "completed") throw new Error("No completed result for this simulation");
-  const results = solverStore.getResults(id) ?? await analyticalSimulation(sim);
+  // O store guarda o que a página do solver mandou, e ela manda a MALHA sozinha
+  // (`POST /simulations/{id}/mesh`, modo 1). Aceitar esse registro parcial aqui
+  // fazia a análise de uma execução do navegador morrer em "No computed probe
+  // history available" — havia história de sondas, só não naquele registro. Só
+  // vale o que realmente traz a linha de sondas; o resto recalcula.
+  const stored = solverStore.getResults(id);
+  const results = stored?.probes?.probe_lines?.length ? stored : await analyticalSimulation(sim);
   const line = results.probes?.probe_lines?.[0];
   if (!line?.positions?.length || !line.timesteps?.length) throw new Error("No computed probe history available");
   const index = Math.floor(line.positions.length / 2);
@@ -89,9 +94,15 @@ async function computeTimeSeries(sim: NonNullable<ReturnType<typeof store.get>>,
       fitted_values: [],
       forecast: [],
       forecast_times: [],
-      error: "ARIMA/SARIMAX requer o backend Python (statsmodels).",
+      error:
+        "ARIMA/SARIMAX requires the Python backend (statsmodels) and did not run for this simulation.",
     },
-    change_points: { pressure: [], displacement: [] },
+    change_points: {
+      pressure: [],
+      displacement: [],
+      error:
+        "Change-point detection (PELT/ruptures) requires the Python backend and did not run for this simulation.",
+    },
     exponential_fit: {
       p0: p0Fit,
       tau: tau,
@@ -114,16 +125,63 @@ export async function GET(_request: NextRequest, { params }: Params) {
     return NextResponse.json({ detail: "Missing simulation id" }, { status: 400 });
   }
 
-  // Backend proxy (real FEM/statsmodels time-series) when available.
-  const data = await proxyJson(`/api/v1/timeseries/${id}`);
-  if (data) return NextResponse.json(data);
+  // No backend proxy: FastAPI publishes no `/api/v1/timeseries/{id}` route
+  // (grep for `timeseries` in `backend/src/api` returns nothing), so the call
+  // this route used to make could only 404 before reaching the analytical
+  // series below — which is the real answer, computed from this simulation's
+  // own material and geometry.
 
   // No backend: compute the real analytical time-series from the simulation's
   // own material/geometry. Requires the simulation record to exist.
   const sim = store.get(id);
   if (!sim) {
     return NextResponse.json(
-      { detail: `Simulation not found: ${id}. Time-series analysis requires the simulation’s physical parameters.` },
+      {
+        detail:
+          `Simulation not found on the server: ${id}. This run exists only in your browser — ` +
+          `reopen /timeseries and pick it from the selector so its physical parameters are sent with the request.`,
+      },
+      { status: 404 },
+    );
+  }
+  try { return NextResponse.json(await computeTimeSeries(sim, id)); }
+  catch (error) { return NextResponse.json({ detail: error instanceof Error ? error.message : "Time series unavailable" }, { status: 422 }); }
+}
+
+/**
+ * POST /api/v1/timeseries/[id]  body: { simulation }
+ *
+ * Em nuvem cada invocação serverless tem um store vazio, então a simulação que
+ * o usuário acabou de rodar só existe no navegador (`localStorage`). O mesmo
+ * recurso que /api/v1/sensitivity já oferece: o cliente envia o registro
+ * completo e a análise roda sobre os parâmetros físicos DELE — nada é
+ * adivinhado nem substituído por um caso de referência.
+ */
+export async function POST(request: NextRequest, { params }: Params) {
+  const { id } = await params;
+  if (!id || typeof id !== "string") {
+    return NextResponse.json({ detail: "Missing simulation id" }, { status: 400 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    simulation?: NonNullable<ReturnType<typeof store.get>>;
+  };
+
+  const submitted = body.simulation;
+  if (submitted && submitted.id !== id) {
+    return NextResponse.json(
+      { detail: "The submitted simulation does not match the requested id." },
+      { status: 422 },
+    );
+  }
+  const sim = store.get(id) ?? submitted;
+  if (!sim) {
+    return NextResponse.json(
+      {
+        detail:
+          `Simulation not found: ${id}. Send the simulation record in the request body ` +
+          `({ "simulation": … }); time-series analysis needs its physical parameters.`,
+      },
       { status: 404 },
     );
   }

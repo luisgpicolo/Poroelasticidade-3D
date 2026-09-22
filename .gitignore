@@ -45,7 +45,8 @@ env/
 # =========================
 node_modules/
 .next/
-.next-verify/
+# Qualquer distDir isolado (PORO_BUILD_DIR): .next-verify, .next-audit, ...
+.next-*/
 out/
 .nuxt/
 .cache/

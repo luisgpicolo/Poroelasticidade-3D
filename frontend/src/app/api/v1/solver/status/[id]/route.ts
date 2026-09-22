@@ -1,22 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyToBackend } from "../../_backend-proxy";
+import { proxyRunJson } from "../../_backend-proxy";
 import { solverStore } from "../../_solver-store";
 import { store } from "@/app/api/_store";
 import type { Simulation } from "@/types/simulation";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: simId } = await params;
 
   // ── Try backend proxy first ─────────────────────────────────────────────
-  const backendResp = await proxyToBackend(`/api/v1/simulations/${simId}`);
+  // The solver run ids are `fem-<epoch-ms>`, which is what the FastAPI solver
+  // router keys its Redis records by. This used to proxy to
+  // `/api/v1/simulations/{id}`, whose path parameter is a UUID: every poll came
+  // back 422 `uuid_parsing` and that 422 was forwarded to the browser, hiding
+  // the run that the in-memory store actually had.
+  // Repassa o bearer do navegador: com Keycloak ligado estes endpoints
+  // exigem `get_current_user`, e sem o cabecalho o backend responde 401.
+  const authorization = request.headers.get("authorization");
+  const backendData = await proxyRunJson(
+    `/api/v1/solver/status/${encodeURIComponent(simId)}`,
+    authorization ? { headers: { Authorization: authorization } } : {},
+  );
 
-  if (backendResp) {
-    const data = await backendResp.json();
-    return NextResponse.json(data, { status: backendResp.status });
-  }
+  if (backendData) return NextResponse.json(backendData);
 
   // ── No backend — use in-memory store ────────────────────────────────────
 

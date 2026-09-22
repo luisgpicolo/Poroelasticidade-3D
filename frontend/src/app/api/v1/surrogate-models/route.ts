@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { proxyToBackend } from "../solver/_backend-proxy";
+import { getBackendUrl, proxyToBackend } from "../solver/_backend-proxy";
 import { modelsStore } from "./_models-store";
 
 // Force dynamic (never cache this route)
@@ -7,9 +7,11 @@ export const dynamic = "force-dynamic";
 
 /** GET /api/v1/surrogate-models -- list surrogate models from backend or fallback */
 export async function GET() {
-  // Try backend directly (bypass proxyToBackend to ensure it works)
-  // In Docker: BACKEND_URL=http://backend:8000; fallback to HOSTNAME-based detection
-  const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://backend:8000";
+  // Read the configured backend, with no invented host: the previous
+  // `|| "http://backend:8000"` default is a Compose service name that only
+  // resolves inside the Compose network, so on Vercel every request first paid
+  // a DNS failure before reaching the local store below.
+  const backendUrl = getBackendUrl();
   if (backendUrl) {
     try {
       const backendResp = await fetch(`${backendUrl}/api/v1/analytics/surrogates`, {

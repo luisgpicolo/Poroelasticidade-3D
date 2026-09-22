@@ -19,7 +19,14 @@ const nextConfig: NextConfig = {
      mesma fonte, mesmo minuto, so mudando o diretorio: `.next` = EXIT 1,
      isolado = EXIT 0. E um `distDir` FIXO nao resolve, porque o proprio dev
      server passa a adotar o diretorio novo; so a forma condicional separa os
-     dois. Usado por `npm run dev:verify`. */
+     dois. Usado por `npm run dev:verify`.
+
+     ATENCAO: qualquer execucao com `PORO_BUILD_DIR` REESCREVE dois arquivos
+     VERSIONADOS — `next-env.d.ts` (a referencia `<distDir>/types/routes.d.ts`,
+     que o Next grava sempre; nao ha opcao que a desligue) e o `tsconfig.json`.
+     Por isso nao defina a variavel a mao: use `node scripts/dev-verify.mjs`
+     (dev) ou `node scripts/dev-verify.mjs build`, que passam pela guarda de
+     `scripts/preserve-generated.mjs` e devolvem os dois arquivos na saida. */
   distDir: process.env.PORO_BUILD_DIR ?? '.next',
   output: 'standalone',
   eslint: {

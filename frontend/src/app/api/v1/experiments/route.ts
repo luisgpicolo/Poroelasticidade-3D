@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../solver/_backend-proxy";
 import { experimentStore } from "./_experiment-store";
 
 /**
@@ -15,12 +14,9 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const experimentId = searchParams.get("id");
 
-  // ── Try backend proxy first ─────────────────────────────────────────────
-  const proxyPath = experimentId
-    ? `/api/v1/experiments?id=${experimentId}`
-    : "/api/v1/experiments";
-  const proxied = await proxyJson(proxyPath);
-  if (proxied) return NextResponse.json(proxied);
+  // No backend proxy: FastAPI exposes no `/api/v1/experiments` route (MLflow
+  // lives in `src/analytics/adapters` and is never published over HTTP), so the
+  // former proxy call could only 404 before reaching the index below.
 
   // Single experiment detail
   if (experimentId) {
@@ -105,12 +101,6 @@ export async function GET(req: NextRequest) {
 // ── POST: re-index experiments in memory ─────────────────────────────────────
 export async function POST() {
   try {
-    const proxied = await proxyJson("/api/v1/experiments", {
-      method: "POST",
-      body: "{}",
-    });
-    if (proxied) return NextResponse.json(proxied);
-
     // No backend: report the REAL index state honestly — do not claim a sync
     // that did not happen. Experiment tracking (MLflow) requires the backend.
     const experiments = experimentStore.getIndex();

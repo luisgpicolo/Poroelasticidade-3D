@@ -1,5 +1,54 @@
-/** Status of a simulation run */
-export type SimulationStatus = "pending" | "running" | "completed" | "failed";
+/**
+ * Status of a simulation run — the single vocabulary the UI renders.
+ *
+ * Three different spellings reach the frontend and all of them must land here:
+ *   - the Next.js routes and the browser runs, which already write these words;
+ *   - the FastAPI response schema (`SimulationStatus` in
+ *     `backend/src/api/schemas/simulation.py`): draft | queued | running |
+ *     completed | failed | cancelled;
+ *   - the uppercase domain entity spelling
+ *     (`backend/src/simulation/domain/entities.py`): PENDING | MESHING |
+ *     RUNNING | COMPLETED | FAILED | CANCELLED, which the CRUD routes used to
+ *     serialise verbatim and that persisted runs may still carry.
+ * `normalizeSimulationStatus` below is the one place that maps them; nothing
+ * else should lowercase a status by hand.
+ */
+export type SimulationStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+/**
+ * Map any status a server may report onto {@link SimulationStatus}.
+ *
+ * `draft` and `queued` (API) and `PENDING` (domain) are all "waiting to start"
+ * — the UI calls that *pending*. `MESHING` is work already under way, so it is
+ * *running*. A cancelled run keeps its own word: showing it as failed would
+ * claim an error that never happened. Anything unrecognised stays *pending*
+ * rather than being invented into a terminal state.
+ */
+export function normalizeSimulationStatus(raw: unknown): SimulationStatus {
+  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  switch (value) {
+    case "running":
+    case "meshing":
+      return "running";
+    case "completed":
+      return "completed";
+    case "failed":
+    case "error":
+      return "failed";
+    case "cancelled":
+    case "canceled":
+    case "stopped":
+      return "cancelled";
+    default:
+      // draft | queued | pending | anything unknown
+      return "pending";
+  }
+}
 
 /** Material properties for the poroelastic model */
 export interface MaterialProperties {
@@ -64,7 +113,18 @@ export interface Simulation {
   completed_at?: string;
 }
 
-/** Payload for creating a new simulation */
+/**
+ * Payload for creating a new simulation.
+ *
+ * This is the contract of the Next.js route `POST /api/v1/simulations`, which
+ * is where the browser posts. It is deliberately NOT the FastAPI
+ * `SimulationCreate` (`material.youngs_modulus`, `mesh.dimensions/divisions`,
+ * `time.total_time/time_step`): that schema belongs to the Postgres-backed CRUD
+ * pipeline, while the fields below are what the run form fills in and what the
+ * viewer reads back. Posting this body straight at FastAPI answers 422, so the
+ * browser bundle must keep its API base empty and go through the Next routes —
+ * see the frontend service in `docker-compose.yml`.
+ */
 export interface SimulationCreate {
   name: string;
   description?: string;

@@ -1,20 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../../../solver/_backend-proxy";
+import { NextResponse } from "next/server";
 
 /**
- * GET /api/v1/timeseries/lstm/status — requires the Python backend.
- * No backend → honest "requires backend" state (no fabricated progress).
+ * GET /api/v1/timeseries/lstm/status — not available in this project.
+ * No fabricated progress, and no proxy to `/api/v1/timeseries/lstm/status`,
+ * which does not exist on the FastAPI backend.
  */
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id") ?? "";
-  const data = await proxyJson(`/api/v1/timeseries/lstm/status?id=${id}`);
-  if (data) return NextResponse.json(data);
+export async function GET() {
   return NextResponse.json(
     {
-      status: "requires_backend",
-      message: "LSTM forecasting requires the Python backend (PyTorch).",
+      status: "not_implemented",
+      message:
+        "LSTM forecasting is not implemented in this project, so there is no training run to report. Use the analytical forecast at /api/v1/timeseries/{id}.",
     },
-    { status: 503 },
+    { status: 501 },
   );
 }

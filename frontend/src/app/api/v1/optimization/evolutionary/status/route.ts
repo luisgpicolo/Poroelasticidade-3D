@@ -1,24 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { proxyJson } from "../../../solver/_backend-proxy";
 
 /**
- * GET /api/v1/optimization/evolutionary/status — requires the Python backend.
- * No backend → honest "requires backend" state (no fabricated progress).
+ * GET /api/v1/optimization/evolutionary/status — not reachable in this project.
+ * No fabricated progress, and no proxy to
+ * `/api/v1/optimization/evolutionary/status`, which the FastAPI backend does
+ * not expose.
  */
-
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const runId = searchParams.get("run_id") || "evo";
 
-  const data = await proxyJson(`/api/v1/optimization/evolutionary/status?run_id=${runId}`);
-  if (data) return NextResponse.json(data);
-
   return NextResponse.json(
     {
-      status: "requires_backend",
+      status: "not_implemented",
       run_id: runId,
-      message: "Evolutionary optimization (NSGA-II) requires the Python backend.",
+      message:
+        "There is no NSGA-II run to report in this project. Poll /api/v1/optimization/status for the optimizer that this deployment actually runs.",
     },
-    { status: 503 },
+    { status: 501 },
   );
 }
