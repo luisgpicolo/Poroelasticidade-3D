@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
+import { ScrollableTable } from "@/components/analysis/scrollable-table";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -91,6 +92,24 @@ const MODEL_LABELS: Record<string, string> = {
   random_forest: "Random Forest",
 };
 
+/** Chaves que são de fato modelos surrogate treinados (o resto não é). */
+const SURROGATE_MODEL_KEYS = new Set(Object.keys(MODEL_LABELS));
+
+/**
+ * Rótulos para fontes de predição que NÃO são um surrogate. Sem isto a
+ * interface mostrava a chave crua "analytical_terzaghi" como se fosse o nome de
+ * um modelo treinado.
+ */
+const PREDICTION_SOURCE_LABELS: Record<string, string> = {
+  ...MODEL_LABELS,
+  analytical_terzaghi: "Analytical Terzaghi (closed form)",
+};
+
+const PREDICTION_SOURCE_NOTES: Record<string, string> = {
+  analytical_terzaghi:
+    "Computed from the closed-form Terzaghi solution the surrogates were trained against. Surrogate inference (scikit-learn) requires the Python backend, so no trained model produced this value.",
+};
+
 /** Cor por modelo — estável por nome (não por posição no objeto vindo do
  * backend) para que o mesmo modelo tenha sempre a mesma cor na tabela, no
  * scatter e nas barras. Sempre a partir de SERIES/seriesColor (tema
@@ -107,12 +126,27 @@ const TARGET_LABELS: Record<string, string> = {
   consolidation_time: "Consolidation Time (s)",
 };
 
+/**
+ * Nome curto por alvo. `TARGET_LABELS[t].split(" ")[0]` produzia "Max." para
+ * DOIS alvos diferentes — dois botões idênticos e duas métricas "R2 - MAX." na
+ * mesma linha expandida. O que distingue os alvos é a grandeza, não o prefixo.
+ */
+const TARGET_SHORT_LABELS: Record<string, string> = {
+  max_displacement: "Displacement",
+  max_pressure: "Pressure",
+  consolidation_time: "Consolidation",
+};
+
+function targetShort(target: string): string {
+  return TARGET_SHORT_LABELS[target] ?? target;
+}
+
 const PARAM_CONFIG = [
   { key: "k", label: "Permeability (k)", min: 1e-16, max: 1e-12, default: 1e-14, log: true, unit: "m2" },
-  { key: "E", label: "Mod. Young (E)", min: 1e8, max: 50e9, default: 14.4e9, log: true, unit: "Pa" },
-  { key: "alpha", label: "Coef. Biot (alpha)", min: 0.3, max: 1.0, default: 0.79, log: false, unit: "" },
+  { key: "E", label: "Young's modulus (E)", min: 1e8, max: 50e9, default: 14.4e9, log: true, unit: "Pa" },
+  { key: "alpha", label: "Biot coefficient (alpha)", min: 0.3, max: 1.0, default: 0.79, log: false, unit: "" },
   { key: "phi", label: "Porosity (phi)", min: 0.05, max: 0.45, default: 0.21, log: false, unit: "" },
-  { key: "nu", label: "Coef. Poisson (nu)", min: 0.1, max: 0.35, default: 0.25, log: false, unit: "" },
+  { key: "nu", label: "Poisson's ratio (nu)", min: 0.1, max: 0.35, default: 0.25, log: false, unit: "" },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -262,6 +296,8 @@ export default function SurrogatePage() {
   const [progress, setProgress] = useState(0);
   const [progressMsg, setProgressMsg] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [trainingNotice, setTrainingNotice] = useState<string | null>(null);
+  const [predictError, setPredictError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Prediction state
@@ -320,17 +356,39 @@ export default function SurrogatePage() {
   }, [fetchResults]);
 
   // ── Train ──
+  /**
+   * Sem o backend Python a rota responde 200 com `status: "completed"` e uma
+   * mensagem explicando que os modelos já vêm treinados. A versão anterior
+   * ignorava esse corpo quando `res.ok`, acendia a barra de progresso e
+   * terminava com o selo "Training completed" — encenando um treinamento que
+   * nunca aconteceu. Agora a resposta é lida sempre, e só há polling quando a
+   * rota realmente declara um treino em andamento.
+   */
   const startTraining = async () => {
     setTraining(true);
     setProgress(0);
     setProgressMsg("Starting training...");
     setError(null);
+    setTrainingNotice(null);
 
     try {
       const res = await fetch("/api/v1/surrogate", { method: "POST" });
+      const data = await res.json().catch(() => ({} as { status?: string; message?: string }));
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Failed to start training");
+        throw new Error(data.message || `Failed to start training (HTTP ${res.status}).`);
+      }
+      const state = typeof data.status === "string" ? data.status.toLowerCase() : "";
+      const startedARun = state === "running" || state === "started" || state === "pending";
+      if (!startedARun && (state || data.message)) {
+        setTraining(false);
+        setProgress(0);
+        setProgressMsg("");
+        setTrainingNotice(
+          data.message ||
+            `No new training run was started (the endpoint reported "${data.status}"); the results below are the pre-computed ones.`,
+        );
+        fetchResults();
+        return;
       }
 
       // Poll progress
@@ -370,6 +428,12 @@ export default function SurrogatePage() {
   }, []);
 
   // ── Predict ──
+  /**
+   * Uma predição rejeitada deixava o resultado anterior na tela sem uma palavra:
+   * o usuário movia um slider para um valor impossível e via o número antigo
+   * como se fosse a resposta nova. Agora a falha é dita e o resultado obsoleto
+   * sai da tela.
+   */
   const predict = useCallback(async (p: Record<string, number>) => {
     setPredicting(true);
     try {
@@ -378,12 +442,25 @@ export default function SurrogatePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(p),
       });
-      if (res.ok) {
-        const data: PredictionResult = await res.json();
-        setPrediction(data);
+      const data = (await res.json().catch(() => null)) as
+        | (PredictionResult & { message?: string })
+        | null;
+      if (!res.ok || !data || data.status === "error") {
+        setPrediction(null);
+        setPredictError(
+          data?.message ?? `Prediction failed (HTTP ${res.status}).`,
+        );
+        return;
       }
-    } catch {
-      // ignore
+      setPredictError(null);
+      setPrediction(data);
+    } catch (e) {
+      setPrediction(null);
+      setPredictError(
+        e instanceof Error
+          ? `Could not reach the prediction service: ${e.message}`
+          : "Could not reach the prediction service.",
+      );
     } finally {
       setPredicting(false);
     }
@@ -434,6 +511,24 @@ export default function SurrogatePage() {
     return bins;
   };
 
+  /* A predição veio de um surrogate treinado, ou de outra fonte (ex.: a
+     solução analítica fechada quando o backend Python não existe)? */
+  const predictionFromSurrogate = Object.keys(prediction?.predictions ?? {}).some(
+    (key) => SURROGATE_MODEL_KEYS.has(key),
+  );
+
+  /* Tempo de FEM por amostra IMPLÍCITO nos dados medidos: inferência × speedup.
+     Nada de constante literal — se algum dos dois faltar, o card não aparece. */
+  const bestMetrics = results?.models?.[results?.best_model ?? ""];
+  const femBaselineSeconds =
+    bestMetrics &&
+    Number.isFinite(bestMetrics.inference_time_ms) &&
+    Number.isFinite(bestMetrics.speedup_vs_fem) &&
+    bestMetrics.inference_time_ms > 0 &&
+    bestMetrics.speedup_vs_fem > 0
+      ? (bestMetrics.inference_time_ms / 1000) * bestMetrics.speedup_vs_fem
+      : null;
+
   const targetIdx = results?.target_names?.indexOf(activeTarget) ?? 0;
   // Calculado uma vez por render e reusado tanto pelo `data=` do BarChart
   // quanto pelas <Cell> de cor — antes o histograma inteiro era recalculado
@@ -472,9 +567,9 @@ export default function SurrogatePage() {
                   A complete FEM simulation can take minutes to hours. Surrogate models are fast approximations trained on FEM results. After seeing 100 input-to-output examples, a model can predict new cases almost instantly. Speedup can exceed 10,000×.
                 </p>
               </DrilldownSection>
-              <DrilldownSection title="The Five Models" accentColor="var(--accent-primary, #2dd4bf)">
+              <DrilldownSection title="The Models Compared Here" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  GP (Gaussian Process): a probabilistic model that provides uncertainty with predictions, ideal for small datasets. MLP (Multi-Layer Perceptron): a classic neural network for fast prediction. RF (Random Forest): a decision-tree ensemble robust to outliers. FNO (Fourier Neural Operator): a neural network that learns operators between functions in Fourier space. PINN (Physics-Informed Neural Network): a neural network constrained by physical equations during training.
+                  This page compares three scalar surrogates: GP (Gaussian Process), a probabilistic model that reports uncertainty with each prediction; MLP (Multi-Layer Perceptron), a classic neural network; and RF (Random Forest), a decision-tree ensemble robust to outliers. Two further models from the same project — FNO (Fourier Neural Operator) and PINN (Physics-Informed Neural Network) — predict whole fields rather than these three scalars, so they appear only in the Analytics model inventory, with metrics measured on that field task. The two pages therefore report different numbers for the same model name on purpose.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="How to Evaluate" accentColor="var(--accent-primary, #2dd4bf)">
@@ -531,12 +626,17 @@ export default function SurrogatePage() {
             {results && !training && (
               <Badge color="var(--status-success, #34d399)">
                 <Trophy size={12} />
-                Training completed
+                Pretrained results loaded
               </Badge>
             )}
           </div>
+          {trainingNotice && (
+            <p role="status" aria-live="polite" className="mt-2 max-w-[640px] text-[13px] text-secondary">
+              {trainingNotice}
+            </p>
+          )}
           {error && (
-            <p className="mt-2 text-[13px] text-error">{error}</p>
+            <p role="alert" className="mt-2 text-[13px] text-error">{error}</p>
           )}
         </Card>
 
@@ -570,7 +670,7 @@ export default function SurrogatePage() {
               <div className="flex flex-col gap-5">
                 <Card>
                   <CardTitle icon={Activity}>Model Comparison</CardTitle>
-                  <div className="overflow-x-auto rounded-md border border-subtle">
+                  <ScrollableTable label="Model comparison" className="rounded-md border border-subtle">
                     <table className="w-full min-w-[420px] border-collapse font-mono">
                       <thead>
                         <tr className="border-b border-subtle">
@@ -658,7 +758,7 @@ export default function SurrogatePage() {
                                           {Object.entries(m.r2 ?? {}).map(([target, val]) => (
                                             <MetricBox
                                               key={`r2-${target}`}
-                                              label={`R2 - ${TARGET_LABELS[target]?.split(" ")[0] || target}`}
+                                              label={`R² — ${targetShort(target)}`}
                                               value={(val ?? 0).toFixed(4)}
                                               valueClassName="!text-[16px]"
                                             />
@@ -689,7 +789,7 @@ export default function SurrogatePage() {
                         })}
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollableTable>
                 </Card>
 
                 {/* ── Speedup Card ── */}
@@ -776,7 +876,7 @@ export default function SurrogatePage() {
                               : "border-subtle bg-transparent font-normal text-tertiary hover:text-secondary"
                           )}
                         >
-                          {TARGET_LABELS[t]?.split(" ")[0] || t}
+                          {targetShort(t)}
                         </button>
                       ))}
                     </div>
@@ -785,7 +885,9 @@ export default function SurrogatePage() {
                   {/* Scatter plot */}
                   <div className="chart-reveal h-[320px]">
                     <ResponsiveContainer width="100%" height="100%">
-                      <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 20 }}>
+                      {/* bottom=44: a legenda ocupa a faixa de baixo do gráfico
+                          e antes era desenhada POR CIMA do rótulo do eixo X. */}
+                      <ScatterChart margin={{ top: 28, right: 20, bottom: 44, left: 20 }}>
                         <CartesianGrid {...gridProps} />
                         <XAxis
                           dataKey="actual"
@@ -833,6 +935,9 @@ export default function SurrogatePage() {
                           />
                         ))}
                         <Legend
+                          verticalAlign="top"
+                          align="center"
+                          height={24}
                           wrapperStyle={{ fontSize: 11, color: "var(--text-secondary)" }}
                         />
                       </ScatterChart>
@@ -945,6 +1050,14 @@ export default function SurrogatePage() {
 
                 {/* Prediction results */}
                 <div>
+                  {predictError && (
+                    <p
+                      role="alert"
+                      className="mb-3 rounded-md border border-[color:var(--status-error)] bg-[rgba(248,113,113,0.06)] px-3 py-2 text-[12px] leading-[1.5] text-[color:var(--status-error)]"
+                    >
+                      {predictError}
+                    </p>
+                  )}
                   {prediction && prediction.predictions ? (
                     <div className="flex flex-col gap-3">
                       {Object.entries(prediction.predictions ?? {}).map(([modelName, pred]) => {
@@ -967,10 +1080,16 @@ export default function SurrogatePage() {
                                 style={{ background: MODEL_COLORS[modelName] || "var(--text-tertiary)" }}
                               />
                               <span className="text-[13px] font-semibold">
-                                {MODEL_LABELS[modelName] || modelName}
+                                {PREDICTION_SOURCE_LABELS[modelName] || modelName}
                               </span>
                               {isBest && <Badge color="var(--status-success, #34d399)">Best</Badge>}
                             </div>
+
+                            {PREDICTION_SOURCE_NOTES[modelName] && (
+                              <p className="mb-2.5 text-[11px] leading-[1.5] text-tertiary">
+                                {PREDICTION_SOURCE_NOTES[modelName]}
+                              </p>
+                            )}
 
                             <div className="flex flex-col gap-1.5">
                               {Object.entries(pred.values ?? {}).map(([k, v]) => (
@@ -989,7 +1108,7 @@ export default function SurrogatePage() {
                                   {Object.entries(pred.uncertainty ?? {}).map(([k, v]) => (
                                     <div key={k} className="flex justify-between text-[11px]">
                                       <span className="text-tertiary">
-                                        {TARGET_LABELS[k]?.split(" ")[0] || k}
+                                        {targetShort(k)}
                                       </span>
                                       <span className="font-mono text-warning">+/- {fmt(v)}</span>
                                     </div>
@@ -1001,30 +1120,43 @@ export default function SurrogatePage() {
                         );
                       })}
 
-                      {/* Speedup comparison */}
-                      <div className="rounded-lg border border-subtle bg-elevated p-3.5 text-center">
-                        <div className="mb-1.5 text-[12px] text-tertiary">Time Comparison</div>
-                        <div className="flex items-baseline justify-center gap-6">
-                          <div>
-                            <div className="text-[11px] text-tertiary">Surrogate</div>
-                            <div className="font-mono text-[20px] font-bold text-success">
-                              {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
+                      {/* Time comparison — só quando a predição veio mesmo de um
+                          surrogate e os dois tempos são medidos. O "FEM 10s"
+                          literal era inventado; o tempo de FEM agora é derivado
+                          do próprio par (inferência medida × speedup medido) e
+                          o card some quando a fonte não é um surrogate. */}
+                      {predictionFromSurrogate && femBaselineSeconds != null && (
+                        <div className="rounded-lg border border-subtle bg-elevated p-3.5 text-center">
+                          <div className="mb-1.5 text-[12px] text-tertiary">Time Comparison</div>
+                          <div className="flex items-baseline justify-center gap-6">
+                            <div>
+                              <div className="text-[11px] text-tertiary">Surrogate</div>
+                              <div className="font-mono text-[20px] font-bold text-success">
+                                {(results.models?.[results.best_model]?.inference_time_ms ?? 0).toFixed(1)}ms
+                              </div>
+                            </div>
+                            <div className="text-[16px] text-tertiary">vs</div>
+                            <div>
+                              <div className="text-[11px] text-tertiary">FEM</div>
+                              <div className="font-mono text-[20px] font-bold text-error">
+                                {femBaselineSeconds.toFixed(2)}s
+                              </div>
+                            </div>
+                            <div className="text-[16px] text-tertiary">|</div>
+                            <div>
+                              <div className="text-[11px] text-tertiary">Speedup</div>
+                              <div className="font-mono text-[20px] font-bold text-accent">
+                                {fmtSpeedupX(results.models?.[results.best_model]?.speedup_vs_fem)}
+                              </div>
                             </div>
                           </div>
-                          <div className="text-[16px] text-tertiary">vs</div>
-                          <div>
-                            <div className="text-[11px] text-tertiary">FEM</div>
-                            <div className="font-mono text-[20px] font-bold text-error">10s</div>
-                          </div>
-                          <div className="text-[16px] text-tertiary">|</div>
-                          <div>
-                            <div className="text-[11px] text-tertiary">Speedup</div>
-                            <div className="font-mono text-[20px] font-bold text-accent">
-                              {fmtSpeedupX(results.models?.[results.best_model]?.speedup_vs_fem)}
-                            </div>
-                          </div>
+                          <p className="mt-2 text-[11px] leading-[1.5] text-tertiary">
+                            Both times are measured on the evaluation run of{" "}
+                            {MODEL_LABELS[results.best_model] ?? results.best_model}; the FEM
+                            figure is the per-sample solver baseline behind the reported speedup.
+                          </p>
                         </div>
-                      </div>
+                      )}
                     </div>
                   ) : (
                     <div className="flex h-full min-h-[160px] items-center justify-center px-8 text-center text-[13px] text-tertiary">

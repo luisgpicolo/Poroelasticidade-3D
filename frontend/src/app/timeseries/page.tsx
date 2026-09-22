@@ -33,6 +33,9 @@ import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import { GlassPanel, MicroLabel, ChannelReadout } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api-client";
+import { formatSimulationLabel } from "@/components/analysis/simulation-label";
+import type { Simulation } from "@/types/simulation";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -53,6 +56,7 @@ interface TimeSeriesResult {
   change_points: {
     pressure: number[];
     displacement: number[];
+    error?: string;
   };
   exponential_fit: {
     p0: number | null;
@@ -221,7 +225,7 @@ function SimulationSelector({
 }: {
   value: string;
   onChange: (id: string) => void;
-  simulations: { id: string; name?: string }[];
+  simulations: Simulation[];
 }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -240,7 +244,7 @@ function SimulationSelector({
         <option value="">-- Select a simulation --</option>
         {simulations.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name ?? s.id}
+            {formatSimulationLabel(s)}
           </option>
         ))}
       </select>
@@ -252,7 +256,18 @@ function SimulationSelector({
 /*  Chart builders                                                     */
 /* ------------------------------------------------------------------ */
 
+/** O canal ARIMA só "rodou" quando a rota devolve uma ordem ajustada. */
+function arimaRan(data: TimeSeriesResult | null): boolean {
+  return Boolean(data?.arima?.order && data.arima.order.length > 0);
+}
+
+/** Idem para a detecção de pontos de mudança: sem erro declarado, ela rodou. */
+function changePointsRan(data: TimeSeriesResult | null): boolean {
+  return Boolean(data) && !data!.change_points?.error;
+}
+
 function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
+  const ran = arimaRan(data);
   const times = data?.time_series_data?.times ?? [];
   const pressure = data?.time_series_data?.pressure ?? [];
   const fitted_values = data?.arima?.fitted_values ?? [];
@@ -286,7 +301,9 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={Activity}>
-        Pressure at Midpoint &mdash; ARIMA Forecast
+        {ran
+          ? "Pressure at Midpoint — ARIMA Forecast"
+          : "Pressure at Midpoint — measured p(t)"}
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <LineChart data={chartData}>
@@ -325,15 +342,17 @@ function PressureArimaChart({ data }: { data: TimeSeriesResult }) {
             dot={false}
             name="measured p(t)"
           />
-          <Line
-            type="monotone"
-            dataKey="fitted"
-            stroke={COLORS.fit}
-            strokeWidth={1.5}
-            strokeDasharray="4 3"
-            dot={false}
-            name="ARIMA fit"
-          />
+          {ran && fitted_values.length > 0 && (
+            <Line
+              type="monotone"
+              dataKey="fitted"
+              stroke={COLORS.fit}
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              dot={false}
+              name="ARIMA fit"
+            />
+          )}
           {forecast.length > 0 && (
             <Line
               type="monotone"
@@ -364,7 +383,9 @@ function DisplacementChangePointChart({ data }: { data: TimeSeriesResult }) {
   return (
     <Card>
       <CardTitle icon={TrendingDown}>
-        Base Displacement u_z(t) &mdash; Change Points
+        {changePointsRan(data)
+          ? "Base Displacement u_z(t) — Change Points"
+          : "Base Displacement u_z(t)"}
       </CardTitle>
       <ResponsiveContainer width="100%" height={260} className="chart-reveal">
         <LineChart data={chartData}>
@@ -581,9 +602,7 @@ function LogLinearRegressionChart({ data }: { data: TimeSeriesResult }) {
 export default function TimeSeriesPage() {
   useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
 
-  const [simulations, setSimulations] = useState<
-    { id: string; name?: string }[]
-  >([]);
+  const [simulations, setSimulations] = useState<Simulation[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [result, setResult] = useState<TimeSeriesResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -591,49 +610,61 @@ export default function TimeSeriesPage() {
   const [expandedChart, setExpandedChart] = useState<string | null>(null);
   const [explainerOpen, setExplainerOpen] = useState(false);
 
-  // Fetch simulation list
+  // Fetch simulation list. `apiClient.getSimulations` merges the server list
+  // with the runs saved in this browser — on Vercel each serverless instance
+  // has an empty store, so a simulation the user just ran exists ONLY here.
   useEffect(() => {
-    fetch("/api/v1/simulations")
-      .then((r) => r.json())
-      .then((data) => {
-        const completed = (Array.isArray(data) ? data : []).filter(
-          (s: { status: string }) => s.status === "completed"
-        );
-        setSimulations(
-          completed.map((s: { id: string; name?: string }) => ({
-            id: s.id,
-            name: s.name,
-          }))
-        );
-      })
-      .catch(() => {
-        /* ignore – user can type ID manually */
-      });
+    apiClient
+      .getSimulations()
+      .then((all) => setSimulations(all.filter((s) => s.status === "completed")))
+      .catch(() => setSimulations([]));
   }, []);
 
-  const runAnalysis = useCallback(async (id: string) => {
-    if (!id) return;
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    try {
-      const res = await fetch(`/api/v1/timeseries/${encodeURIComponent(id)}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail ?? `HTTP ${res.status}`);
+  /**
+   * A análise roda por POST levando o registro da simulação no corpo — mesmo
+   * contrato de /api/v1/sensitivity. Sem isso, um run que só existe no
+   * navegador volta 404 ("Simulation not found") e a página fica inútil
+   * justamente para a simulação que o usuário acabou de rodar.
+   */
+  const runAnalysis = useCallback(
+    async (id: string, simulation?: Simulation) => {
+      if (!id) return;
+      setLoading(true);
+      setError(null);
+      setResult(null);
+      try {
+        const res = await fetch(`/api/v1/timeseries/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(simulation ? { simulation } : {}),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.detail ?? `HTTP ${res.status}`);
+        }
+        const data: TimeSeriesResult = await res.json();
+        setResult(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
       }
-      const data: TimeSeriesResult = await res.json();
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   const handleSelect = (id: string) => {
     setSelectedId(id);
-    if (id) runAnalysis(id);
+    if (!id) {
+      // Limpar a seleção tem de limpar a leitura: manter os gráficos do caso
+      // anterior com o seletor vazio afirma um resultado que não corresponde
+      // mais a nada selecionado.
+      setResult(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    runAnalysis(id, simulations.find((s) => s.id === id));
   };
 
   return (
@@ -646,8 +677,10 @@ export default function TimeSeriesPage() {
               Time Series Analysis
             </h1>
             <p className="mt-1 text-[12px] leading-[var(--leading-normal)] text-secondary">
-              ARIMA forecasting, change-point detection, exponential-decay fitting,
-              and log-linear regression on probe data from poroelastic simulations.
+              Exponential-decay fitting and log-linear regression on probe data
+              from a completed poroelastic simulation. ARIMA forecasting and
+              change-point detection require the Python backend and do not run in
+              this deployment.
             </p>
           </div>
           <div data-guide="timeseries-select" className="sm:w-72">
@@ -673,12 +706,12 @@ export default function TimeSeriesPage() {
               </DrilldownSection>
               <DrilldownSection title="Models Used">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  This deployment runs ARIMA (statistical forecasting), change-point detection, exponential-decay fitting, and log-linear regression on probe data. Neural models such as LSTM and SARIMAX require the Python backend and appear below as unavailable channels.
+                  This deployment runs two deterministic fits on the probe history: an exponential-decay fit p(t) = p0 · exp(−t/tau) and a log-linear least-squares regression of ln(p) against t. ARIMA/SARIMAX (statsmodels), change-point detection (ruptures) and LSTM forecasting (PyTorch) need the Python backend; their panels state that they did not run instead of showing an empty result as if it were one.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="How to Interpret It">
                 <p className="m-0 text-[13px] leading-[1.6] text-secondary">
-                  The solid line is the observed or historical data. The dashed line is the forecast. The shaded area is the confidence interval: a narrower interval indicates greater model confidence. If forecasts frequently fall outside the interval, the model should be retrained.
+                  The solid line is the measured probe history. Dashed lines are fitted curves, never measurements: the exponential fit and the regression line are drawn from the parameters reported beside each chart. Read R² together with the curve — a high R² with a visibly poor overlap means the fit window, not the model, is wrong. No confidence band is drawn, because none is computed here.
                 </p>
               </DrilldownSection>
             </>
@@ -689,17 +722,19 @@ export default function TimeSeriesPage() {
           </p>
         </Drilldown>
 
-        {/* Canais neurais que requerem backend Python */}
+        {/* Canais neurais que requerem backend Python. A alternativa apontada
+            é a que SEMPRE roda aqui (os dois ajustes determinísticos) — apontar
+            para o ARIMA era falso nesta implantação, onde ele também não roda. */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <OfflineInstrument
             resource="LSTM Forecasting (PyTorch)"
             message="LSTM forecasting requires the Python backend (PyTorch) and is unavailable in this deployment."
-            alternative="ARIMA forecasting (on this page)"
+            alternative="exponential-decay fit and log-linear regression (on this page)"
           />
           <OfflineInstrument
             resource="SARIMAX Analysis (statsmodels)"
             message="SARIMAX analysis requires the Python backend (statsmodels) and is unavailable in this deployment."
-            alternative="ARIMA forecasting (on this page)"
+            alternative="exponential-decay fit and log-linear regression (on this page)"
           />
         </div>
 
@@ -754,15 +789,17 @@ export default function TimeSeriesPage() {
                 }
                 icon={Timer}
               />
-              <MetricTile
-                label="AIC"
-                value={
-                  result?.arima?.aic != null
-                    ? result.arima.aic.toFixed(1)
-                    : "—"
-                }
-                icon={BarChart3}
-              />
+              {arimaRan(result) && (
+                <MetricTile
+                  label="AIC"
+                  value={
+                    result?.arima?.aic != null
+                      ? result.arima.aic.toFixed(1)
+                      : "—"
+                  }
+                  icon={BarChart3}
+                />
+              )}
               <ScoreTile
                 label={"R² (regression)"}
                 value={
@@ -774,7 +811,7 @@ export default function TimeSeriesPage() {
                 score={result?.regression?.r_squared}
               />
               <MetricTile
-                label="cv ajustado"
+                label="Fitted cv"
                 value={
                   result?.exponential_fit?.cv_fitted != null
                     ? result.exponential_fit.cv_fitted.toExponential(2)
@@ -782,15 +819,13 @@ export default function TimeSeriesPage() {
                 }
                 icon={Gauge}
               />
-              <MetricTile
-                label="ARIMA order"
-                value={
-                  result?.arima?.order
-                    ? `(${result.arima.order.join(",")})`
-                    : "—"
-                }
-                icon={Activity}
-              />
+              {arimaRan(result) && (
+                <MetricTile
+                  label="ARIMA order"
+                  value={`(${result!.arima.order!.join(",")})`}
+                  icon={Activity}
+                />
+              )}
             </div>
 
             {/* Charts in responsive grid */}
@@ -801,30 +836,37 @@ export default function TimeSeriesPage() {
                 accentColor="var(--accent-primary)"
                 detail={
                   <DrilldownSection title="Forecast Details">
-                    <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Model" value="ARIMA" />
-                      <DetailKV
-                        label="Order"
-                        value={result?.arima?.order ? `(${result.arima.order.join(",")})` : "—"}
+                    {arimaRan(result) ? (
+                      <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
+                        <DetailKV label="Model" value="ARIMA" />
+                        <DetailKV
+                          label="Order"
+                          value={`(${result!.arima.order!.join(",")})`}
+                        />
+                        <DetailKV
+                          label="AIC"
+                          value={result?.arima?.aic != null ? result.arima.aic.toFixed(2) : "—"}
+                        />
+                        <DetailKV
+                          label="BIC"
+                          value={result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "—"}
+                        />
+                        <DetailKV
+                          label="Forecast points"
+                          value={result?.arima?.forecast?.length ?? 0}
+                        />
+                      </div>
+                    ) : (
+                      /* Nada de "Model: ARIMA / 95% CI" para um modelo que não
+                         rodou: o card diz o que aconteceu de fato. */
+                      <OfflineInstrument
+                        resource="ARIMA forecast"
+                        message={
+                          result?.arima?.error ??
+                          "ARIMA forecasting requires the Python backend (statsmodels) and did not run for this simulation."
+                        }
+                        alternative="the measured p(t) curve above and the exponential-decay fit below"
                       />
-                      <DetailKV
-                        label="AIC"
-                        value={result?.arima?.aic != null ? result.arima.aic.toFixed(2) : "—"}
-                      />
-                      <DetailKV
-                        label="BIC"
-                        value={result?.arima?.bic != null ? result.arima.bic.toFixed(2) : "—"}
-                      />
-                      <DetailKV
-                        label="Forecast points"
-                        value={result?.arima?.forecast?.length ?? 0}
-                      />
-                      <DetailKV label="Confidence" value="95% CI (standard)" />
-                    </div>
-                    {result?.arima?.error && (
-                      <p className="mt-2 text-[12px] text-[color:var(--status-error)]">
-                        Error: {result.arima.error}
-                      </p>
                     )}
                   </DrilldownSection>
                 }
@@ -838,21 +880,42 @@ export default function TimeSeriesPage() {
                 accentColor="var(--accent-primary)"
                 detail={
                   <DrilldownSection title="Change-Point Analysis">
-                    <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                      <DetailKV label="Model" value="PELT / Ruptures" />
-                      <DetailKV
-                        label="Pressure CPs"
-                        value={result?.change_points?.pressure?.length ?? 0}
-                      />
-                      <DetailKV
-                        label="Displacement CPs"
-                        value={result?.change_points?.displacement?.length ?? 0}
-                      />
-                      <DetailKV
-                        label="Time steps"
-                        value={result?.time_series_data?.times?.length ?? 0}
-                      />
-                    </div>
+                    {changePointsRan(result) ? (
+                      <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
+                        <DetailKV label="Model" value="PELT / Ruptures" />
+                        <DetailKV
+                          label="Pressure CPs"
+                          value={result?.change_points?.pressure?.length ?? 0}
+                        />
+                        <DetailKV
+                          label="Displacement CPs"
+                          value={result?.change_points?.displacement?.length ?? 0}
+                        />
+                        <DetailKV
+                          label="Time steps"
+                          value={result?.time_series_data?.times?.length ?? 0}
+                        />
+                      </div>
+                    ) : (
+                      /* "Pressure CPs: 0" é um resultado; um detector que não
+                         rodou não tem resultado nenhum. */
+                      <>
+                        <OfflineInstrument
+                          resource="Change-point detection"
+                          message={
+                            result?.change_points?.error ??
+                            "Change-point detection (PELT/ruptures) requires the Python backend and did not run for this simulation."
+                          }
+                          alternative="the measured u_z(t) curve above"
+                        />
+                        <div className="mt-3 grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
+                          <DetailKV
+                            label="Time steps"
+                            value={result?.time_series_data?.times?.length ?? 0}
+                          />
+                        </div>
+                      </>
+                    )}
                   </DrilldownSection>
                 }
               >
@@ -918,7 +981,7 @@ export default function TimeSeriesPage() {
                         value={result?.regression?.slope != null ? result.regression.slope.toExponential(4) : "—"}
                       />
                       <DetailKV
-                        label="Intercepto"
+                        label="Intercept"
                         value={result?.regression?.intercept != null ? result.regression.intercept.toFixed(4) : "—"}
                       />
                     </div>

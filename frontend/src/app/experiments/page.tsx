@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import { GlassPanel, MicroLabel } from "@/components/ui/hud";
+import { ScrollableTable } from "@/components/analysis/scrollable-table";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
 
@@ -141,6 +142,7 @@ export default function ExperimentsPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   // Sorting
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
@@ -184,14 +186,20 @@ export default function ExperimentsPage() {
 
   /* ── Sync (POST) ── */
 
+  // O clique em "Sync Results" não devolvia nada: a rota responde 200 com
+  // {status:"ok", message:"No experiments to sync — …"}, e essa mensagem era
+  // descartada. Um botão que responde com silêncio é indistinguível de um
+  // botão quebrado; agora o resultado da sincronização é sempre dito.
   const handleSync = async () => {
     setSyncing(true);
     setError(null);
+    setSyncNotice(null);
     try {
       const res = await fetch("/api/v1/experiments", { method: "POST" });
       const data = await res.json();
       if (data.status === "ok") {
         await fetchExperiments();
+        setSyncNotice(data.message || "Experiment index synced.");
       } else {
         setError(data.message || "Sync failed");
       }
@@ -372,6 +380,12 @@ export default function ExperimentsPage() {
           </div>
         )}
 
+        {syncNotice && (
+          <p role="status" className="rounded-lg border border-subtle bg-surface px-4 py-2.5 text-[13px] text-secondary">
+            {syncNotice}
+          </p>
+        )}
+
         {/* ── Summary tiles ── */}
         {summary && (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -429,7 +443,8 @@ export default function ExperimentsPage() {
         {comparisonData && <ComparisonView data={comparisonData} />}
 
         {/* ── Experiment table ── */}
-        <GlassPanel data-guide="experiments-list" className="overflow-auto p-0">
+        <GlassPanel data-guide="experiments-list" className="overflow-hidden p-0">
+          <ScrollableTable label="Tracked experiments" tone="elevated">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
@@ -641,6 +656,7 @@ export default function ExperimentsPage() {
               })}
             </tbody>
           </table>
+          </ScrollableTable>
         </GlassPanel>
       </div>
     </ErrorBoundary>
@@ -658,7 +674,7 @@ function ComparisonView({ data }: { data: ComparisonData }) {
   const tdClass = "whitespace-nowrap border-b border-subtle px-3.5 py-2 text-[13px] text-secondary";
 
   return (
-    <GlassPanel className="overflow-auto p-0">
+    <GlassPanel className="overflow-hidden p-0">
       <h3 className="m-0 border-b border-subtle px-4 py-3 text-[14px] font-semibold text-primary">
         Experiment Comparison
       </h3>
@@ -669,6 +685,7 @@ function ComparisonView({ data }: { data: ComparisonData }) {
           <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
             Parameters
           </div>
+          <ScrollableTable label="Parameter comparison" tone="elevated">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
@@ -704,6 +721,7 @@ function ComparisonView({ data }: { data: ComparisonData }) {
               })}
             </tbody>
           </table>
+          </ScrollableTable>
         </>
       )}
 
@@ -713,6 +731,7 @@ function ComparisonView({ data }: { data: ComparisonData }) {
           <div className="bg-black/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-tertiary">
             Metrics
           </div>
+          <ScrollableTable label="Metric comparison" tone="elevated">
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>
@@ -756,6 +775,7 @@ function ComparisonView({ data }: { data: ComparisonData }) {
               })}
             </tbody>
           </table>
+          </ScrollableTable>
         </>
       )}
     </GlassPanel>

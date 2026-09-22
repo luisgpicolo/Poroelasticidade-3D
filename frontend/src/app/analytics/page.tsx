@@ -17,7 +17,6 @@ import {
 import { apiClient } from "@/lib/api-client";
 import {
   BrainCircuit,
-  ChevronDown,
   Timer,
   Trophy,
   Layers,
@@ -30,12 +29,24 @@ import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
+import { ScrollableTable } from "@/components/analysis/scrollable-table";
 import { cn } from "@/lib/utils";
 
 interface TrainResponse {
   status?: string;
   message?: string;
 }
+
+/**
+ * Escopo da análise de sensibilidade desta página.
+ *
+ * A rota `/api/v1/surrogate-models/[modelId]/sensitivity` devolve exatamente os
+ * mesmos índices de Sobol para qualquer `modelId`: eles são variância do
+ * conjunto de treino FEM/Terzaghi, não de um surrogate em particular. Um
+ * seletor de modelo aqui prometia uma diferença que não existe — então o escopo
+ * é fixo e declarado na interface.
+ */
+const SENSITIVITY_SCOPE_ID = "fem-training-dataset";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -162,7 +173,6 @@ function MetricBox({
 export default function AnalyticsPage() {
   useStageIntent({ specimen: "current", hud: "minimal", surface: "glass-dock" });
 
-  const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const [explainerOpen, setExplainerOpen] = useState(false);
   const [trainingNotice, setTrainingNotice] = useState<string | null>(null);
@@ -182,9 +192,8 @@ export default function AnalyticsPage() {
     isError: sensitivityIsError,
     error: sensitivityError,
   } = useQuery<SensitivityResult>({
-    queryKey: ["sensitivity", selectedModel],
-    queryFn: () => apiClient.getSensitivityAnalysis(selectedModel!),
-    enabled: !!selectedModel,
+    queryKey: ["sensitivity", SENSITIVITY_SCOPE_ID],
+    queryFn: () => apiClient.getSensitivityAnalysis(SENSITIVITY_SCOPE_ID),
   });
 
   const trainMutation = useMutation<TrainResponse, Error, {
@@ -230,6 +239,19 @@ export default function AnalyticsPage() {
         (a, b) => (b?.sensitivity_index ?? 0) - (a?.sensitivity_index ?? 0)
       )
     : [];
+
+  /* Barras: um índice de Sobol vive em [0, 1]. Estimadores de Monte Carlo
+     devolvem pequenos negativos por ruído; desenhá-los empurra o eixo para
+     -0.0041 e some com a barra. O valor bruto continua visível nos cards
+     abaixo, e a nota avisa que houve truncamento. */
+  const sensChartData = sensData.map((p) => ({
+    name: p.name,
+    sensitivity_index: Math.max(0, p.sensitivity_index ?? 0),
+    total_effect_index: Math.max(0, p.total_effect_index ?? 0),
+  }));
+  const sensHasNegative = sensData.some(
+    (p) => (p.sensitivity_index ?? 0) < 0 || (p.total_effect_index ?? 0) < 0
+  );
 
   return (
     <ErrorBoundary name="Analytics">
@@ -308,7 +330,10 @@ export default function AnalyticsPage() {
               )}
 
               {!modelsIsError && models && models.length > 0 && (
-                <div className="overflow-x-auto rounded-md border border-subtle">
+                <ScrollableTable
+                  label="Surrogate models"
+                  className="rounded-md border border-subtle"
+                >
                   <table className="w-full min-w-[560px] border-collapse">
                     <thead>
                       <tr className="border-b border-subtle">
@@ -332,13 +357,11 @@ export default function AnalyticsPage() {
                               aria-label={`${model.name} — expand detailed metrics`}
                               onClick={() => {
                                 setExpandedCard(isExpanded ? null : model.id);
-                                setSelectedModel(model.id);
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
                                   setExpandedCard(isExpanded ? null : model.id);
-                                  setSelectedModel(model.id);
                                 }
                               }}
                               className={cn(
@@ -441,7 +464,7 @@ export default function AnalyticsPage() {
                       })}
                     </tbody>
                   </table>
-                </div>
+                </ScrollableTable>
               )}
 
               {/* Train New Model button — separated from the table by a clear
@@ -536,26 +559,12 @@ export default function AnalyticsPage() {
                 accentColor="var(--accent-primary)"
                 detail={
                   <DrilldownSection title="Sensitivity Details" accentColor="var(--accent-primary)">
-                    {/* Model selector */}
-                    <div className="relative mb-4" onClick={(e) => e.stopPropagation()}>
-                      <select
-                        value={selectedModel ?? ""}
-                        onChange={(e) => setSelectedModel(e.target.value || null)}
-                        aria-label="Select a model for sensitivity analysis"
-                        className="w-full cursor-pointer appearance-none rounded-md border border-subtle bg-elevated py-1.5 pl-2.5 pr-8 text-[13px] text-secondary outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
-                      >
-                        <option value="">Select a model...</option>
-                        {(models ?? []).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown
-                        size={14}
-                        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-tertiary"
-                      />
-                    </div>
+                    <p className="mb-4 text-[12px] leading-[1.6] text-secondary">
+                      These Sobol indices describe the FEM/Terzaghi training
+                      dataset the surrogates were fitted to, not one surrogate in
+                      particular — every model in the table above shares them.
+                      For a case-specific study, use the Sensitivity workspace.
+                    </p>
 
                     {sensitivityIsError && (
                       <OfflineInstrument
@@ -572,12 +581,12 @@ export default function AnalyticsPage() {
                       <div className="chart-reveal h-[260px]">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
-                            data={sensData}
+                            data={sensChartData}
                             layout="vertical"
                             barCategoryGap="24%"
                           >
                             <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                            <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                            <XAxis type="number" domain={[0, 1]} allowDataOverflow ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => v.toFixed(2)} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
                             <YAxis
                               type="category"
                               dataKey="name"
@@ -609,11 +618,17 @@ export default function AnalyticsPage() {
                       </div>
                     ) : !sensitivityIsError ? (
                       <p className="py-8 text-center text-[13px] text-tertiary">
-                        {selectedModel
-                          ? "Loading sensitivity data..."
-                          : "Select a model to view sensitivity indices."}
+                        Loading sensitivity data...
                       </p>
                     ) : null}
+
+                    {!sensitivityIsError && sensHasNegative && (
+                      <p className="mt-2 text-[11px] leading-[1.5] text-tertiary">
+                        Bars are clipped at 0: the Monte-Carlo estimator returns
+                        small negative indices as noise. The signed values are
+                        shown per parameter below.
+                      </p>
+                    )}
 
                     {/* Per-parameter details */}
                     {!sensitivityIsError && sensData.length > 0 && (
@@ -648,11 +663,13 @@ export default function AnalyticsPage() {
                   </DrilldownSection>
                 }
               >
-                <CardTitle icon={Layers}>Sensitivity Analysis</CardTitle>
+                <CardTitle icon={Layers}>
+                  Sensitivity of the training dataset
+                </CardTitle>
                 <p className="text-[12px] text-tertiary">
                   {sensData.length > 0
-                    ? `${sensData.length} parameters analyzed. Click to expand.`
-                    : "Select a model to view sensitivity indices."}
+                    ? `Sobol indices over ${sensData.length} input parameters, shared by every surrogate. Click to expand.`
+                    : "Loading Sobol indices for the FEM training dataset..."}
                 </p>
               </Drilldown>
             </Card>

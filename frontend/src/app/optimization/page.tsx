@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { OfflineInstrument } from "@/components/ui/offline-instrument";
 import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
+import { ScrollableTable } from "@/components/analysis/scrollable-table";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -92,10 +93,10 @@ const mono = "var(--font-mono, monospace)";
 
 const PARAM_LABELS: Record<string, string> = {
   permeability: "Permeability (k)",
-  young_modulus: "M. Young (E)",
-  biot_coefficient: "Coef. Biot (alpha)",
+  young_modulus: "Young’s modulus (E)",
+  biot_coefficient: "Biot coefficient (alpha)",
   porosity: "Porosity (phi)",
-  poisson_ratio: "Coef. Poisson (nu)",
+  poisson_ratio: "Poisson’s ratio (nu)",
 };
 
 const PARAM_UNITS: Record<string, string> = {
@@ -428,18 +429,29 @@ export default function OptimizationPage() {
     ? paretoData.reduce((m, d) => (d.y > m.y ? d : m), paretoData[0])
     : null;
 
-  // Importance bar data
+  // Importance bar data. Um índice de Sobol vive em [0, 1]; o estimador de
+  // Monte Carlo devolve pequenos negativos por ruído e, desenhados, empurravam
+  // o eixo para "-0.0065" e faziam a barra sumir. O valor bruto continua no
+  // tooltip via `raw`, e a nota sob o gráfico avisa do truncamento.
   const importanceData = (objective: "displacement" | "consolidation_time") => {
     const raw = results?.parameter_importance?.[objective];
     const imp = (raw != null && typeof raw === "object") ? raw : {};
     return Object.entries(imp)
-      .map(([k, v]) => ({
-        name: PARAM_LABELS[k]?.split(" (")[0] ?? k,
-        value: typeof v === "number" ? v : 0,
-        key: k,
-      }))
+      .map(([k, v]) => {
+        const signed = typeof v === "number" && Number.isFinite(v) ? v : 0;
+        return {
+          name: PARAM_LABELS[k]?.split(" (")[0] ?? k,
+          value: Math.max(0, signed),
+          signed,
+          key: k,
+        };
+      })
       .sort((a, b) => b.value - a.value);
   };
+
+  const importanceHasNegative = (
+    objective: "displacement" | "consolidation_time",
+  ) => importanceData(objective).some((entry) => entry.signed < 0);
 
   // Best trial number for highlighting
   const bestTrialNumber = results?.best_min_displacement?.trial_number ?? null;
@@ -480,12 +492,12 @@ export default function OptimizationPage() {
             <div className="flex flex-col gap-3">
               <DrilldownSection title="The Concept" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  You want to find parameter combinations that minimize reservoir displacement or consolidation time. Testing every possible combination would take years. Bayesian optimization learns from each trial and strategically selects the next point to test, converging on the optimum with far fewer trials.
+                  You want parameter combinations that minimize subsidence or maximize consolidation time. This deployment runs what it says in the header: a deterministic, seeded quasi-random sweep of 200 samples over the analytical Terzaghi solver, followed by non-dominated sorting. It does not learn from previous trials — adaptive Bayesian optimization (Optuna/BoTorch) needs the Python backend and is listed below as an unavailable channel.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Trials and Convergence" accentColor="var(--accent-primary, #2dd4bf)">
                 <p className="text-[13px] leading-[1.6] text-secondary">
-                  Each trial is a simulation with different parameters. The convergence chart shows how the best result improves with each trial. Early trials explore unknown regions; later ones focus on refining the best region found.
+                  Each trial is one evaluation of the analytical solver with a different parameter set. The convergence chart is a running minimum: it can only step down, and a long flat stretch means the sweep found nothing better, not that it decided to stop exploring. Because sampling is seeded, re-running produces the same trials.
                 </p>
               </DrilldownSection>
               <DrilldownSection title="Pareto Front" accentColor="var(--accent-primary, #2dd4bf)">
@@ -503,7 +515,7 @@ export default function OptimizationPage() {
             )}
           >
             <span className="text-[13px] text-secondary">
-              What Bayesian optimization is and how to read the results
+              How this deterministic search works and how to read the results
             </span>
             <span
               className={cn(
@@ -581,8 +593,7 @@ export default function OptimizationPage() {
         {/* Idle state */}
         {status === "idle" && !results && (
           <div className="py-16 text-center text-[14px] text-tertiary">
-            No results available. Run optimization to view the
-            frente de Pareto.
+            No results available. Run optimization to view the Pareto front.
           </div>
         )}
 
@@ -595,25 +606,31 @@ export default function OptimizationPage() {
               <Card>
                 <CardTitle icon={Target}>Pareto front</CardTitle>
                 <CardHint>
-                  Each point is a trial. Pareto-optimal points are highlighted with a
-                  e tamanho maior.
+                  Each point is a trial. Pareto-optimal points are drawn as larger amber diamonds.
                 </CardHint>
                 <div className="chart-reveal h-[320px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart
-                      margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
+                      margin={{ top: 10, right: 20, bottom: 24, left: 28 }}
                     >
                       <CartesianGrid {...gridProps} />
+                      {/* Sem tickFormatter os ticks saíam como floats crus
+                          ("0.00020966914149500498"). Deslocamentos aqui são da
+                          ordem de 1e-4 m: notação científica é a leitura certa. */}
                       <XAxis
                         type="number"
                         dataKey="x"
                         name="Max. Displacement"
                         domain={["dataMin", "dataMax"]}
+                        tickCount={5}
+                        tickFormatter={(v: number) =>
+                          Number.isFinite(v) ? v.toExponential(2) : ""
+                        }
                         {...axisProps}
                         label={{
                           value: "Max. displacement (m)",
                           position: "insideBottom",
-                          offset: -10,
+                          offset: -14,
                           style: {
                             fill: "var(--text-tertiary)",
                             fontSize: 11,
@@ -625,16 +642,21 @@ export default function OptimizationPage() {
                         type="number"
                         dataKey="y"
                         name="Consolidation Time"
+                        width={68}
+                        tickFormatter={(v: number) =>
+                          Number.isFinite(v) ? v.toExponential(1) : ""
+                        }
                         {...axisProps}
                         label={{
-                          value: "Consolidation Time (s)",
+                          value: "t_consol (s)",
                           angle: -90,
                           position: "insideLeft",
-                          offset: 10,
+                          offset: -14,
                           style: {
                             fill: "var(--text-tertiary)",
                             fontSize: 11,
                             fontFamily: mono,
+                            textAnchor: "middle",
                           },
                         }}
                       />
@@ -667,7 +689,7 @@ export default function OptimizationPage() {
                           fill="var(--status-success)"
                           stroke="var(--bg-base)"
                           strokeWidth={1}
-                          label={{ value: "min desl.", position: "top", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                          label={{ value: "min displ.", position: "top", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
                         />
                       )}
                       {bestMaxPoint && (
@@ -678,7 +700,7 @@ export default function OptimizationPage() {
                           fill="var(--accent-primary)"
                           stroke="var(--bg-base)"
                           strokeWidth={1}
-                          label={{ value: "max consol.", position: "bottom", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
+                          label={{ value: "max consolidation", position: "bottom", fill: "var(--text-tertiary)", fontSize: 9, fontFamily: mono }}
                         />
                       )}
                     </ComposedChart>
@@ -699,7 +721,7 @@ export default function OptimizationPage() {
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart
                       data={Array.isArray(results.optimization_history) ? results.optimization_history : []}
-                      margin={{ top: 10, right: 20, bottom: 20, left: 10 }}
+                      margin={{ top: 10, right: 20, bottom: 24, left: 28 }}
                     >
                       <CartesianGrid {...gridProps} />
                       <XAxis
@@ -708,7 +730,7 @@ export default function OptimizationPage() {
                         label={{
                           value: "Trial",
                           position: "insideBottom",
-                          offset: -10,
+                          offset: -14,
                           style: {
                             fill: "var(--text-tertiary)",
                             fontSize: 11,
@@ -717,16 +739,21 @@ export default function OptimizationPage() {
                         }}
                       />
                       <YAxis
+                        width={68}
+                        tickFormatter={(v: number) =>
+                          Number.isFinite(v) ? v.toExponential(1) : ""
+                        }
                         {...axisProps}
                         label={{
-                          value: "Best displacement (m)",
+                          value: "best u_z (m)",
                           angle: -90,
                           position: "insideLeft",
-                          offset: 10,
+                          offset: -14,
                           style: {
                             fill: "var(--text-tertiary)",
                             fontSize: 11,
                             fontFamily: mono,
+                            textAnchor: "middle",
                           },
                         }}
                       />
@@ -749,7 +776,7 @@ export default function OptimizationPage() {
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {results.best_min_displacement && (
                 <BestSolutionCard
-                  title="Min Subsidencia"
+                  title="Min. subsidence"
                   icon={TrendingDown}
                   tone="success"
                   label="Maximum Displacement"
@@ -759,7 +786,7 @@ export default function OptimizationPage() {
               )}
               {results.best_max_consolidation && (
                 <BestSolutionCard
-                  title="Max Estabilidade"
+                  title="Max. stability"
                   icon={Shield}
                   tone="accent"
                   label="Consolidation Time (s)"
@@ -783,7 +810,7 @@ export default function OptimizationPage() {
                       barCategoryGap="20%"
                     >
                       <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                      <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                      <XAxis type="number" domain={[0, 1]} allowDataOverflow ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => v.toFixed(2)} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <YAxis type="category" dataKey="name" width={110} {...axisProps} label={{ value: "Input parameter", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
@@ -795,6 +822,12 @@ export default function OptimizationPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                {importanceHasNegative("displacement") && (
+                  <p className="mt-2 text-[11px] leading-[1.5] text-tertiary">
+                    Bars are clipped at 0: the Monte-Carlo estimator returns small
+                    negative indices as noise, not as a negative influence.
+                  </p>
+                )}
               </Card>
 
               <Card>
@@ -809,7 +842,7 @@ export default function OptimizationPage() {
                       barCategoryGap="20%"
                     >
                       <CartesianGrid stroke={gridProps.stroke} horizontal={false} />
-                      <XAxis type="number" domain={[0, 1]} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
+                      <XAxis type="number" domain={[0, 1]} allowDataOverflow ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => v.toFixed(2)} {...axisProps} label={{ value: "Sobol index (dimensionless)", position: "insideBottom", offset: -4, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <YAxis type="category" dataKey="name" width={110} {...axisProps} label={{ value: "Input parameter", angle: -90, position: "insideLeft", offset: 6, fill: "var(--text-tertiary)", fontSize: 10 }} />
                       <Tooltip content={<InstrumentTooltip />} cursor={barCursor} />
                       <Bar
@@ -821,6 +854,12 @@ export default function OptimizationPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                {importanceHasNegative("consolidation_time") && (
+                  <p className="mt-2 text-[11px] leading-[1.5] text-tertiary">
+                    Bars are clipped at 0: the Monte-Carlo estimator returns small
+                    negative indices as noise, not as a negative influence.
+                  </p>
+                )}
               </Card>
             </div>
 
@@ -838,7 +877,7 @@ export default function OptimizationPage() {
               <Card>
                 <div className="mb-1.5 flex items-center gap-1.5">
                   <Target size={12} className="text-tertiary" />
-                  <MicroLabel>Solucoes Pareto</MicroLabel>
+                  <MicroLabel>Pareto solutions</MicroLabel>
                 </div>
                 <span className="font-mono text-[22px] font-semibold text-primary tabular-nums">
                   {(results.pareto_front ?? []).length}
@@ -858,7 +897,7 @@ export default function OptimizationPage() {
             {/* Row 5: Trial History table */}
             <Card>
               <CardTitle icon={Hash}>Trial History</CardTitle>
-              <div className="overflow-x-auto">
+              <ScrollableTable label="Trial history">
                 <table className="w-full border-collapse font-mono text-[11px]">
                   <thead>
                     <tr className="border-b border-subtle">
@@ -1023,7 +1062,7 @@ export default function OptimizationPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollableTable>
 
               {/* Pagination */}
               {totalPages > 1 && (

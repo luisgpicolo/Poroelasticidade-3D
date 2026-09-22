@@ -22,6 +22,7 @@ import { MicroLabel } from "@/components/ui/hud";
 import { useStageIntent } from "@/hooks/use-stage-intent";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api-client";
+import { formatSimulationLabel } from "@/components/analysis/simulation-label";
 import type { Simulation } from "@/types/simulation";
 
 /* ------------------------------------------------------------------ */
@@ -585,8 +586,8 @@ export default function SensitivityPage() {
 
         {/* Run Analysis section */}
         <Card data-guide="sensitivity-run">
-          <div className="flex items-center justify-between gap-4">
-            <div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <div className="mb-1 text-[14px] font-semibold text-primary">
                 Run Terzaghi sensitivity analysis
               </div>
@@ -600,16 +601,20 @@ export default function SensitivityPage() {
                       : "Choose a reference or completed case, then calculate Sobol indices for the 1-D Terzaghi scalar model."}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:shrink-0">
               <select
                 aria-label="Sensitivity case"
                 value={selectedCaseId}
                 onChange={(event) => setSelectedCaseId(event.target.value)}
                 disabled={status === "running"}
-                className="max-w-[250px] rounded-md border border-subtle bg-elevated px-2.5 py-2 text-[12px] text-secondary outline-none focus-visible:outline-2 focus-visible:outline-focus"
+                className="w-full min-w-0 max-w-full rounded-md border border-subtle bg-elevated px-2.5 py-2 text-[12px] text-secondary outline-none focus-visible:outline-2 focus-visible:outline-focus sm:w-auto sm:max-w-[250px]"
               >
                 <option value="terzaghi-reference">Reference Terzaghi case</option>
-                {completedSimulations.map((simulation) => <option key={simulation.id} value={simulation.id}>{simulation.name} · {simulation.id.slice(-8)}</option>)}
+                {completedSimulations.map((simulation) => (
+                  <option key={simulation.id} value={simulation.id}>
+                    {formatSimulationLabel(simulation)}
+                  </option>
+                ))}
               </select>
               <Button variant="primary" onClick={handleRunAnalysis} disabled={status === "running"}>
                 {status === "running" ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
