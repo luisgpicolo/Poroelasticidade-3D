@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -67,6 +68,9 @@ class SimulationModel(Base):
     progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     current_step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_steps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Why a run stopped (FAILED reason / cancellation cause). Nullable because
+    # successful runs have nothing to report.
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     __table_args__ = (
@@ -97,6 +101,7 @@ def _model_to_entity(row: SimulationModel) -> Simulation:
         progress=row.progress,
         current_step=row.current_step,
         total_steps=row.total_steps,
+        error_message=row.error_message,
         version=row.version,
     )
 
@@ -113,6 +118,7 @@ def _entity_to_dict(simulation: Simulation) -> dict:
         "progress": simulation.progress,
         "current_step": simulation.current_step,
         "total_steps": simulation.total_steps,
+        "error_message": simulation.error_message,
         "version": simulation.version,
     }
 

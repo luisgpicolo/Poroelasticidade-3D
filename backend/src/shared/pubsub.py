@@ -75,7 +75,11 @@ def build_message(
         JSON string ready for publishing.
     """
     envelope: dict[str, Any] = {
-        "type": str(msg_type),
+        # ``MessageType`` is a ``(str, Enum)``: ``str(MessageType.HEARTBEAT)``
+        # renders as "MessageType.HEARTBEAT" on Python 3.11, which clients
+        # cannot match against the plain status strings published elsewhere
+        # ("STARTED", "COMPLETED"). Always emit the enum *value*.
+        "type": getattr(msg_type, "value", msg_type),
         "payload": payload,
         "timestamp": datetime.now(UTC).isoformat(),
     }

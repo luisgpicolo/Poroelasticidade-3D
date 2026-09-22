@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 from collections.abc import AsyncIterator
 
@@ -45,10 +46,27 @@ MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
 # Configurable via environment variable; defaults to every 5 steps.
 FIELD_SNAPSHOT_INTERVAL = int(os.getenv("FIELD_SNAPSHOT_INTERVAL", "5"))
 
+# Minimum wall-clock gap between two per-step progress frames. Steps slower
+# than this are all reported; a very fast solve is capped at ten frames per
+# second instead of flooding the channel. The final step is always sent.
+PROGRESS_STREAM_MIN_INTERVAL_SECONDS = float(
+    os.getenv("PROGRESS_STREAM_MIN_INTERVAL_SECONDS", "0.1")
+)
+
+# Celery reads CELERY_BROKER_URL / CELERY_RESULT_BACKEND from the environment
+# on its own, and those values OVERRIDE the ``broker=``/``backend=`` arguments
+# below. Reading them here as well is what keeps this module honest: a stale
+# CELERY_BROKER_URL (a developer .env pointing at redis://localhost:6379/1,
+# injected into the container by `env_file: .env`) silently repointed the queue
+# and every solver dispatch answered 503 "FEM worker unavailable" while this
+# file still claimed the broker was REDIS_URL.
+BROKER_URL = os.getenv("CELERY_BROKER_URL") or REDIS_URL
+RESULT_BACKEND_URL = os.getenv("CELERY_RESULT_BACKEND") or REDIS_URL
+
 celery_app = Celery(
     "poroelasticidade",
-    broker=REDIS_URL,
-    backend=REDIS_URL,
+    broker=BROKER_URL,
+    backend=RESULT_BACKEND_URL,
 )
 
 celery_app.conf.update(
@@ -60,6 +78,10 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
+    # Anything a solver prints reaches the worker log as INFO instead of
+    # WARNING, so real warnings stay visible (Celery's default would tag
+    # every per-step line from BiotSolver as WARNING).
+    worker_redirect_stdouts_level="INFO",
 )
 
 # ---------------------------------------------------------------------------
@@ -121,6 +143,8 @@ def _publish_progress(
     redis_client: redis.Redis,
     simulation_id: str | uuid.UUID,
     data: dict,
+    *,
+    msg_type: MessageType | str | None = None,
 ) -> None:
     """Publish a progress update to the simulation's Redis Pub/Sub channel.
 
@@ -130,7 +154,10 @@ def _publish_progress(
     Args:
         redis_client: Connected Redis client.
         simulation_id: UUID of the simulation.
-        data: Progress payload (step_index, time, residual, status, etc.).
+        data: Progress payload (step, total_steps, progress, status, etc.).
+        msg_type: Envelope type. Defaults to the payload's ``status`` (so
+            lifecycle frames arrive as ``STARTED``/``COMPLETED``/``FAILED``);
+            per-step updates pass ``MessageType.PROGRESS`` explicitly.
     """
     sid = str(simulation_id)
 
@@ -141,7 +168,7 @@ def _publish_progress(
 
     # New standardised channel via pubsub module
     msg = build_message(
-        data.get("status", MessageType.PROGRESS),
+        msg_type or data.get("status", MessageType.PROGRESS),
         data,
         simulation_id=sid,
     )
@@ -210,50 +237,205 @@ def _publish_notification_sync(
 # ---------------------------------------------------------------------------
 
 
-class SnapshotStreamingSolver(SolverPort):
-    """SolverPort decorator that publishes field snapshots while solving.
+def _summary_or_none(name: str, values: object) -> dict | None:
+    """Return the min/max/mean summary of a field array, or ``None``."""
+    from src.simulation.adapters.results_storage import summarise_field
 
-    Every ``FIELD_SNAPSHOT_INTERVAL`` steps, if the wrapped solver exposes a
-    ``pressure_profile`` method (the analytical adapter does), the real
-    computed pore-pressure profile is published to the fields channel for
-    WebSocket streaming.  Backends without field data publish nothing —
-    field payloads are never fabricated.
+    summary = summarise_field(name, values)
+    if summary is None:
+        return None
+    return {
+        "min": summary["min_value"],
+        "max": summary["max_value"],
+        "mean": summary["mean_value"],
+    }
+
+
+class SnapshotStreamingSolver(SolverPort):
+    """SolverPort decorator that streams progress and field snapshots.
+
+    While the wrapped solver runs it publishes:
+
+    - a ``ProgressMessage`` payload (step, total_steps, progress, elapsed) on
+      the progress channel after every step, rate-limited by the same
+      throttle the FEM worker uses so long runs do not flood Redis; the first
+      and last steps always go out;
+    - every ``FIELD_SNAPSHOT_INTERVAL`` steps, the real field snapshot the
+      backend exposes (``step_fields``, or the analytical ``pressure_profile``
+      when present). Backends without field data publish nothing — field
+      payloads are never fabricated.
     """
 
-    def __init__(self, inner: SolverPort, simulation_id: str | uuid.UUID) -> None:
+    def __init__(
+        self,
+        inner: SolverPort,
+        simulation_id: str | uuid.UUID,
+        *,
+        progress_min_interval_seconds: float = PROGRESS_STREAM_MIN_INTERVAL_SECONDS,
+    ) -> None:
         self._inner = inner
         self._simulation_id = str(simulation_id)
+        self._progress_min_interval = progress_min_interval_seconds
 
     async def solve(self, config: SimulationConfig) -> AsyncIterator[TimeStep]:
-        async for step in self._inner.solve(config):
-            if FIELD_SNAPSHOT_INTERVAL > 0 and step.index % FIELD_SNAPSHOT_INTERVAL == 0:
-                self._publish_snapshot(config, step)
-            yield step
+        from src.simulation.adapters.celery_solver_task import ProgressUpdateThrottle
+
+        total_steps = max(1, int(config.t_end / config.dt))
+        throttle = ProgressUpdateThrottle(
+            min_interval_seconds=self._progress_min_interval,
+            # Rate-limited by time only: every step of a slow run is reported,
+            # however little the percentage moved.
+            min_percent_delta=0.0,
+        )
+        redis_client = redis.Redis.from_url(REDIS_URL)
+        started = time.monotonic()
+        try:
+            async for step in self._inner.solve(config):
+                completed = step.index + 1
+                percent = round(completed / total_steps * 100, 1)
+                if throttle.should_write(
+                    progress=percent,
+                    now=time.monotonic(),
+                    terminal=completed >= total_steps,
+                ):
+                    self._publish_step_progress(
+                        redis_client,
+                        step=completed,
+                        total_steps=total_steps,
+                        time_s=step.time,
+                        elapsed=time.monotonic() - started,
+                    )
+                if FIELD_SNAPSHOT_INTERVAL > 0 and step.index % FIELD_SNAPSHOT_INTERVAL == 0:
+                    self._publish_snapshot(config, step)
+                yield step
+        finally:
+            redis_client.close()
 
     async def validate_mesh(self, config: SimulationConfig) -> bool:
         return await self._inner.validate_mesh(config)
 
-    def _publish_snapshot(self, config: SimulationConfig, step: TimeStep) -> None:
-        profile_fn = getattr(self._inner, "pressure_profile", None)
-        if profile_fn is None:
-            return
+    # -- Optional capabilities forwarded to the wrapped solver --------------
+
+    def step_fields(self) -> dict | None:
+        return self._inner.step_fields()
+
+    def export_payload(self) -> dict | None:
+        return self._inner.export_payload()
+
+    def _publish_step_progress(
+        self,
+        redis_client: redis.Redis,
+        *,
+        step: int,
+        total_steps: int,
+        time_s: float,
+        elapsed: float,
+    ) -> None:
+        """Publish one per-step progress frame; never interrupts the solve."""
         try:
-            profile = profile_fn(config, step.time)
-            values = [point["pressure"] for point in profile]
+            _publish_progress(
+                redis_client,
+                self._simulation_id,
+                {
+                    "status": "RUNNING",
+                    "simulation_id": self._simulation_id,
+                    "step": step,
+                    "total_steps": total_steps,
+                    "progress": step / total_steps,
+                    "time": time_s,
+                    "elapsed_seconds": round(elapsed, 3),
+                },
+                msg_type=MessageType.PROGRESS,
+            )
+        except Exception:
+            logger.warning(
+                "Failed to publish step progress for %s",
+                self._simulation_id,
+                exc_info=True,
+            )
+
+    def _publish_snapshot(self, config: SimulationConfig, step: TimeStep) -> None:
+        try:
+            profile_fn = getattr(self._inner, "pressure_profile", None)
+            if profile_fn is not None:
+                profile = profile_fn(config, step.time)
+                values = [point["pressure"] for point in profile]
+                _publish_field_snapshot(
+                    self._simulation_id,
+                    step=step.index,
+                    time=step.time,
+                    pressure={
+                        "profile": profile,
+                        "min": min(values),
+                        "max": max(values),
+                    },
+                )
+                return
+
+            # FEM backends expose the solved arrays; publish their summaries
+            # (min/max/mean) — full nodal arrays are too large for a WS frame
+            # and are persisted to object storage instead.
+            fields = self._inner.step_fields()
+            if not fields:
+                return
+            summaries = {
+                name: _summary_or_none(name, values)
+                for name, values in fields.items()
+            }
+            if not any(summaries.values()):
+                return
             _publish_field_snapshot(
                 self._simulation_id,
                 step=step.index,
                 time=step.time,
-                pressure={
-                    "profile": profile,
-                    "min": min(values),
-                    "max": max(values),
-                },
+                displacement=summaries.get("displacement"),
+                pressure=summaries.get("pressure"),
             )
         except Exception:
             logger.exception(
                 "Failed to publish field snapshot for %s", self._simulation_id
             )
+
+
+# ---------------------------------------------------------------------------
+# Worker-side event handler wiring
+# ---------------------------------------------------------------------------
+
+
+def _register_worker_event_handlers(event_bus, session_factory) -> None:
+    """Register the cross-context handlers on the worker's EventBus.
+
+    Simulation domain events are produced *here*, in the Celery worker, so the
+    handlers that react to them (training-candidate registration, failure
+    notifications, analytics translators) must be registered in this process.
+    The API registers the same handlers on its own bus, but that bus never
+    sees these events: nothing consumes the ``domain_events:*`` Redis channel
+    the worker publishes to. Without this call a completed run left
+    ``training_candidates`` empty.
+
+    Failures are logged and swallowed: a missing analytics dependency must not
+    fail the simulation itself.
+    """
+    try:
+        from src.analytics.adapters.training_candidates import (
+            SqlTrainingCandidateRepository,
+        )
+        from src.analytics.application.services import TrainingDataCollectionService
+        from src.shared.bootstrap import register_cross_context_handlers
+
+        register_cross_context_handlers(
+            event_bus,
+            training_collection_service=TrainingDataCollectionService(
+                SqlTrainingCandidateRepository(session_factory)
+            ),
+        )
+        logger.info("Cross-context event handlers registered on the worker bus")
+    except Exception:
+        logger.warning(
+            "Cross-context event handler wiring failed in the worker; domain "
+            "events will still be persisted and published",
+            exc_info=True,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +476,9 @@ def run_simulation_task(self, simulation_id: str) -> dict:
 
     sim_uuid = uuid.UUID(simulation_id)
     redis_client = redis.Redis.from_url(REDIS_URL)
+    # Bound up-front so the cleanup block never raises NameError when the
+    # wiring above it fails.
+    async_redis = None
 
     # Publish initial status
     _publish_progress(redis_client, sim_uuid, {
@@ -336,6 +521,7 @@ def run_simulation_task(self, simulation_id: str) -> dict:
 
         async_redis = aioredis.from_url(REDIS_URL, decode_responses=True)
         event_bus = EventBus(redis_client=async_redis)
+        _register_worker_event_handlers(event_bus, session_factory)
 
         service = SimulationService(
             solver=solver,
@@ -398,26 +584,23 @@ def run_simulation_task(self, simulation_id: str) -> dict:
             simulation_id=simulation_id,
         )
 
-        self.update_state(
-            state="FAILURE",
-            meta={
-                "simulation_id": simulation_id,
-                "error": str(exc),
-            },
-        )
-
+        # No update_state("FAILURE", ...) here: Celery's result backend
+        # requires exc_type/exc_message in that meta and rejected the plain
+        # dict with 'Pool callback raised exception: ValueError(...)' on every
+        # failed run. Re-raising records a proper FAILURE with the traceback.
         raise
 
     finally:
         redis_client.close()
 
         # Close the async Redis client used by EventBus
-        try:
-            loop = asyncio.new_event_loop()
-            loop.run_until_complete(async_redis.close())
-            loop.close()
-        except Exception:
-            pass
+        if async_redis is not None:
+            try:
+                loop = asyncio.new_event_loop()
+                loop.run_until_complete(async_redis.aclose())
+                loop.close()
+            except Exception:
+                logger.debug("Closing the worker Redis client failed", exc_info=True)
 
 
 # ---------------------------------------------------------------------------

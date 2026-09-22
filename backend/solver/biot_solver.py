@@ -18,6 +18,7 @@ Boundary conditions (drained consolidation):
 
 from __future__ import annotations
 
+import logging
 import time as _time
 from collections.abc import Callable
 from typing import Any
@@ -33,6 +34,8 @@ from petsc4py import PETSc
 
 from solver.material import PoroelasticMaterial
 from solver.mesh_generator import create_box_mesh
+
+logger = logging.getLogger(__name__)
 
 
 class BiotSolver:
@@ -484,10 +487,16 @@ class BiotSolver:
             if self.rank == 0 and step % max(1, num_steps // 20) == 0:
                 p_max = np.max(np.abs(p_sub.x.array))
                 u_max = np.max(np.abs(u_sub.x.array))
-                print(
-                    f"  Step {step:5d}/{num_steps}  t={t:.4e}  "
-                    f"|u|_max={u_max:.4e}  |p|_max={p_max:.4e}  "
-                    f"wall={wall_time:.3f}s"
+                # Logged, not printed: Celery redirects worker stdout and used
+                # to tag every one of these lines as WARNING, burying real ones.
+                logger.info(
+                    "  Step %5d/%d  t=%.4e  |u|_max=%.4e  |p|_max=%.4e  wall=%.3fs",
+                    step,
+                    num_steps,
+                    t,
+                    u_max,
+                    p_max,
+                    wall_time,
                 )
 
             if callback is not None:

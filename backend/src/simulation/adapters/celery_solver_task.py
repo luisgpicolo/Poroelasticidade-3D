@@ -28,6 +28,44 @@ def _redis_client() -> redis.Redis:
     return redis.Redis.from_url(REDIS_URL, decode_responses=True)
 
 
+def _results_storage():
+    """Build the MinIO results storage used for the durable result copy."""
+    from minio import Minio
+
+    from src.simulation.adapters.results_storage import MinIOResultsStorage
+
+    client = Minio(
+        endpoint=os.getenv("MINIO_ENDPOINT", "localhost:9000"),
+        access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
+        secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+        secure=False,
+    )
+    return MinIOResultsStorage(client=client)
+
+
+def _persist_run_payload(sim_id: str, payload: dict) -> None:
+    """Store the finished run in object storage, beside the Redis cache.
+
+    The Redis copy expires (two hours), which used to make a finished FEM run
+    unreadable and unexportable afterwards. The same payload is written to
+    ``results/{sim_id}/payload.json`` in MinIO, which the visualization and
+    results endpoints fall back to. Storage problems are logged, never fatal:
+    the run itself succeeded and its Redis copy is already available.
+    """
+    import asyncio
+
+    try:
+        storage = _results_storage()
+        asyncio.run(storage.save_run_payload(sim_id, payload))
+    except Exception:
+        logger.warning(
+            "Could not persist run %s to object storage; the result is only "
+            "cached in Redis and will expire",
+            sim_id,
+            exc_info=True,
+        )
+
+
 def _write_progress(redis_client: redis.Redis, sim_id: str, data: dict) -> None:
     redis_client.set(f"solver:{sim_id}:progress", json.dumps(data, default=str), ex=3600)
 
@@ -215,6 +253,7 @@ def run_fenicsx_task(self, payload: dict) -> dict:
         }
 
         _write_results(redis_client, sim_id, result_data)
+        _persist_run_payload(sim_id, result_data)
         _write_progress(redis_client, sim_id, {
             "status": "completed", "progress": 100,
             "step": num_steps, "total_steps": num_steps,

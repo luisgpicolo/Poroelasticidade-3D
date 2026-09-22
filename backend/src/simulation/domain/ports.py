@@ -58,6 +58,30 @@ class SolverPort(abc.ABC):
             True if the mesh can be generated, False otherwise.
         """
 
+    # -- Optional capabilities ----------------------------------------------
+    # Backends that can expose real field data override these. The defaults
+    # return ``None`` so no caller ever fabricates field values.
+
+    def step_fields(self) -> dict[str, Any] | None:
+        """Field arrays for the time step most recently yielded by ``solve``.
+
+        Returns:
+            Mapping of field name (``displacement``, ``pressure``) to an
+            array-like of values, or ``None`` when the backend produces no
+            field data.
+        """
+        return None
+
+    def export_payload(self) -> dict[str, Any] | None:
+        """Whole-run visualization payload, available after ``solve`` finished.
+
+        Returns:
+            A dict with ``mesh`` (vertices, cells, per-step field arrays) and
+            optional ``probes``/``provenance`` blocks, or ``None`` when the
+            backend cannot export one.
+        """
+        return None
+
 
 class MeshRepositoryPort(abc.ABC):
     """Port for storing and retrieving computational meshes.
@@ -149,6 +173,30 @@ class ResultsStoragePort(abc.ABC):
         Raises:
             KeyError: If the step does not exist.
         """
+
+    # -- Optional capability: whole-run visualization payload ---------------
+    # Implementations that can store the mesh + per-step field arrays of a
+    # finished run override these; callers must treat them as optional.
+
+    async def save_run_payload(
+        self, simulation_id: uuid.UUID | str, payload: dict[str, Any]
+    ) -> None:
+        """Persist the whole-run visualization payload (mesh and fields).
+
+        Raises:
+            NotImplementedError: When the adapter cannot store run payloads.
+        """
+        raise NotImplementedError
+
+    async def get_run_payload(
+        self, simulation_id: uuid.UUID | str
+    ) -> dict[str, Any] | None:
+        """Return the stored run payload, or ``None`` when absent.
+
+        Raises:
+            NotImplementedError: When the adapter cannot store run payloads.
+        """
+        raise NotImplementedError
 
 
 class SimulationRepositoryPort(abc.ABC):

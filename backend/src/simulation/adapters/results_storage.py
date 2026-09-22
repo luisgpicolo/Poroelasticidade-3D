@@ -2,6 +2,20 @@
 
 Stores per-step simulation results (displacement and pressure fields)
 as serialized numpy arrays in MinIO object storage.
+
+Two object families share one key scheme, so writers and readers agree:
+
+``results/{simulation_id}/step_{index:06d}/``
+    Per-step ``metadata.json`` (time-step metadata **plus** the min/max/mean
+    field summaries the REST results endpoints return) and the raw
+    ``displacement.pkl`` / ``pressure.pkl`` arrays.
+
+``results/{simulation_id}/payload.json``
+    The whole-run visualization payload (mesh vertices/cells and the field
+    arrays per time step) produced by ``solver.fem_payload.build_fem_payload``.
+    Both worker entry points write it — ``simulation.run`` (UUID ids) and
+    ``solver.run_fenicsx`` (``fem-*`` ids) — and the visualization endpoints
+    read it, so a result survives the Redis TTL.
 """
 
 from __future__ import annotations
@@ -13,6 +27,7 @@ import pickle
 import uuid
 from typing import Any
 
+import numpy as np
 from minio import Minio
 from minio.error import S3Error
 
@@ -22,6 +37,34 @@ from src.simulation.domain.value_objects import TimeStep
 logger = logging.getLogger(__name__)
 
 _BUCKET_NAME = "simulation-results"
+
+
+def summarise_field(name: str, values: Any) -> dict[str, Any] | None:
+    """Reduce a field array to the ``FieldSnapshot`` summary the API returns.
+
+    Args:
+        name: Field name (``displacement``, ``pressure``, ...).
+        values: Array-like of floats, or ``None``.
+
+    Returns:
+        ``{"field_name", "min_value", "max_value", "mean_value"}``, or ``None``
+        when there is nothing to summarise (absent, empty or non-numeric data).
+    """
+    if values is None:
+        return None
+    try:
+        arr = np.asarray(values, dtype=np.float64).ravel()
+    except (TypeError, ValueError):
+        logger.warning("Field %s is not numeric; no summary stored", name)
+        return None
+    if arr.size == 0 or not np.isfinite(arr).all():
+        return None
+    return {
+        "field_name": name,
+        "min_value": float(arr.min()),
+        "max_value": float(arr.max()),
+        "mean_value": float(arr.mean()),
+    }
 
 
 class MinIOResultsStorage(ResultsStoragePort):
@@ -40,10 +83,13 @@ class MinIOResultsStorage(ResultsStoragePort):
         self,
         client: Minio,
         bucket_name: str = _BUCKET_NAME,
+        *,
+        ensure_bucket: bool = True,
     ) -> None:
         self._client = client
         self._bucket = bucket_name
-        self._ensure_bucket()
+        if ensure_bucket:
+            self._ensure_bucket()
 
     def _ensure_bucket(self) -> None:
         """Create the bucket if it does not already exist."""
@@ -51,19 +97,27 @@ class MinIOResultsStorage(ResultsStoragePort):
             self._client.make_bucket(self._bucket)
             logger.info("Created MinIO bucket: %s", self._bucket)
 
-    def _step_prefix(self, simulation_id: uuid.UUID, step_index: int) -> str:
+    def _run_payload_key(self, simulation_id: uuid.UUID | str) -> str:
+        """Object key for the whole-run visualization payload."""
+        return f"results/{simulation_id}/payload.json"
+
+    def _run_summary_key(self, simulation_id: uuid.UUID | str) -> str:
+        """Object key for the small, listable summary of a run."""
+        return f"results/{simulation_id}/summary.json"
+
+    def _step_prefix(self, simulation_id: uuid.UUID | str, step_index: int) -> str:
         """Derive the object key prefix for a specific time step."""
         return f"results/{simulation_id}/step_{step_index:06d}"
 
-    def _meta_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+    def _meta_key(self, simulation_id: uuid.UUID | str, step_index: int) -> str:
         """Object key for step metadata JSON."""
         return f"{self._step_prefix(simulation_id, step_index)}/metadata.json"
 
-    def _displacement_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+    def _displacement_key(self, simulation_id: uuid.UUID | str, step_index: int) -> str:
         """Object key for displacement field data."""
         return f"{self._step_prefix(simulation_id, step_index)}/displacement.pkl"
 
-    def _pressure_key(self, simulation_id: uuid.UUID, step_index: int) -> str:
+    def _pressure_key(self, simulation_id: uuid.UUID | str, step_index: int) -> str:
         """Object key for pressure field data."""
         return f"{self._step_prefix(simulation_id, step_index)}/pressure.pkl"
 
@@ -98,14 +152,26 @@ class MinIOResultsStorage(ResultsStoragePort):
     ) -> None:
         """Persist the displacement and pressure fields for a single time step.
 
+        The metadata object carries the field *summaries* (min/max/mean) so
+        ``GET /simulations/{id}/results`` can list them without downloading
+        every array; the arrays themselves are stored beside it.
+
         Args:
             simulation_id: UUID of the simulation.
             step: TimeStep metadata for this result.
             displacement: Displacement field data (numpy array or similar).
             pressure: Pressure field data (numpy array or similar).
         """
-        # Store metadata as JSON
+        # Store metadata as JSON, including the per-field summaries.
         metadata = step.model_dump()
+        metadata["fields"] = [
+            summary
+            for summary in (
+                summarise_field("displacement", displacement),
+                summarise_field("pressure", pressure),
+            )
+            if summary is not None
+        ]
         meta_bytes = json.dumps(metadata, default=str).encode("utf-8")
         self._put_bytes(
             self._meta_key(simulation_id, step.index),
@@ -132,6 +198,100 @@ class MinIOResultsStorage(ResultsStoragePort):
         logger.debug(
             "Saved results for simulation %s, step %d", simulation_id, step.index
         )
+
+    async def save_run_payload(
+        self, simulation_id: uuid.UUID | str, payload: dict[str, Any]
+    ) -> None:
+        """Persist the whole-run visualization payload (mesh + field arrays).
+
+        This is the durable copy of what the solver task also caches in Redis
+        under ``solver:{id}:results``; the visualization endpoints fall back to
+        it once the Redis key expires.
+
+        Args:
+            simulation_id: Simulation identifier (UUID or ``fem-*`` run id).
+            payload: JSON-serialisable payload (``mesh``, ``probes``, ...).
+        """
+        data = json.dumps(payload, default=str).encode("utf-8")
+        self._put_bytes(
+            self._run_payload_key(simulation_id),
+            data,
+            content_type="application/json",
+        )
+
+        # A small companion object so runs can be listed without downloading
+        # the mesh (payloads reach several MB).
+        summary = {
+            key: value
+            for key, value in payload.items()
+            if key not in ("mesh", "probes") and not isinstance(value, (list, dict))
+        }
+        summary["simulation_id"] = str(payload.get("simulation_id", simulation_id))
+        self._put_bytes(
+            self._run_summary_key(simulation_id),
+            json.dumps(summary, default=str).encode("utf-8"),
+            content_type="application/json",
+        )
+
+        logger.info(
+            "Saved run payload for simulation %s (%d bytes)",
+            simulation_id,
+            len(data),
+        )
+
+    async def list_run_summaries(self) -> list[dict[str, Any]]:
+        """Return the stored summary of every run, newest key last.
+
+        Used to list finished runs after their Redis records expired. Reads
+        only the small ``summary.json`` objects, never the mesh payloads.
+        """
+        summaries: list[dict[str, Any]] = []
+        try:
+            objects = self._client.list_objects(
+                bucket_name=self._bucket, prefix="results/", recursive=True
+            )
+            keys = [
+                obj.object_name
+                for obj in objects
+                if obj.object_name and obj.object_name.endswith("/summary.json")
+            ]
+        except S3Error as exc:
+            if exc.code == "NoSuchBucket":
+                return []
+            raise
+
+        for key in sorted(keys):
+            try:
+                summary = json.loads(self._get_bytes(key).decode("utf-8"))
+            except (S3Error, UnicodeDecodeError, json.JSONDecodeError):
+                logger.warning("Skipping unreadable run summary %s", key)
+                continue
+            summary.setdefault("simulation_id", key.split("/")[1])
+            summaries.append(summary)
+        return summaries
+
+    async def get_run_payload(
+        self, simulation_id: uuid.UUID | str
+    ) -> dict[str, Any] | None:
+        """Return the stored run payload, or ``None`` when none was written.
+
+        Args:
+            simulation_id: Simulation identifier (UUID or ``fem-*`` run id).
+        """
+        try:
+            raw = self._get_bytes(self._run_payload_key(simulation_id))
+        except S3Error as exc:
+            if exc.code in ("NoSuchKey", "NoSuchBucket"):
+                return None
+            raise
+        try:
+            payload: dict[str, Any] = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            logger.exception(
+                "Stored run payload for %s is not valid JSON", simulation_id
+            )
+            return None
+        return payload
 
     async def get_results(self, simulation_id: uuid.UUID) -> list[dict[str, Any]]:
         """Retrieve all stored results for a simulation.

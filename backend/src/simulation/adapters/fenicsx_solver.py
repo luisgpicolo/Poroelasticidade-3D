@@ -68,6 +68,42 @@ def _mesh_elements_from_refinement(refinement: int) -> list[int]:
     return [elem_per_dir, elem_per_dir, elem_per_dir]
 
 
+def _fields_from_record(record: dict) -> dict[str, Any] | None:
+    """Extract the displacement magnitude and pressure arrays of one step.
+
+    ``BiotSolver`` records the collapsed sub-function arrays: displacement is
+    blocked (three components per node), pressure is scalar. The displacement
+    is reduced to the nodal magnitude ``|u|`` so the stored min/max/mean
+    describe one physical quantity instead of mixing x, y and z components.
+
+    Args:
+        record: One ``BiotSolver`` result entry (``u``, ``p``, ...).
+
+    Returns:
+        ``{"displacement": [...], "pressure": [...]}`` with whatever is
+        present, or ``None`` when the record carries no field arrays.
+    """
+    import numpy as np
+
+    fields: dict[str, Any] = {}
+
+    u = record.get("u")
+    if u is not None:
+        u_arr = np.asarray(u, dtype=np.float64).ravel()
+        if u_arr.size and u_arr.size % 3 == 0:
+            fields["displacement"] = np.linalg.norm(u_arr.reshape(-1, 3), axis=1)
+        elif u_arr.size:
+            fields["displacement"] = u_arr
+
+    p = record.get("p")
+    if p is not None:
+        p_arr = np.asarray(p, dtype=np.float64).ravel()
+        if p_arr.size:
+            fields["pressure"] = p_arr
+
+    return fields or None
+
+
 def _config_to_biot_params(config: SimulationConfig) -> dict:
     """Convert a SimulationConfig (domain entity) into the dict expected by BiotSolver.
 
@@ -151,6 +187,11 @@ class FEniCSxSolverAdapter(SolverPort):
     def __init__(self) -> None:
         self._biot_solver: Any | None = None
         self._analytical_fallback = AnalyticalSolverAdapter()
+        # Field arrays of the step currently being yielded, and the raw
+        # per-step records kept for the whole-run export.
+        self._latest_fields: dict[str, Any] | None = None
+        self._records: list[dict] = []
+        self._element_type: str = "tet10"
 
     # ----- SolverPort.solve ------------------------------------------------
 
@@ -233,11 +274,20 @@ class FEniCSxSolverAdapter(SolverPort):
                 "BiotSolver completed: %d steps returned", len(results)
             )
 
+            # Keep the records so the whole-run payload (mesh + fields) can be
+            # exported once the stream has been consumed.
+            self._records = list(results)
+            self._element_type = params["mesh"]["element_type"]
+
             # Yield TimeStep for each completed step
             dt = params["time"]["dt"]
             for result in results:
                 step_idx = result["step"] - 1  # BiotSolver is 1-based
                 info = result.get("info", {})
+
+                # Expose the real field arrays of this step so the service can
+                # persist them (never fabricated: straight from the solution).
+                self._latest_fields = _fields_from_record(result)
 
                 ts = TimeStep(
                     index=step_idx,
@@ -249,11 +299,42 @@ class FEniCSxSolverAdapter(SolverPort):
                 )
                 yield ts
 
+            self._latest_fields = None
+
         except Exception as exc:
             logger.exception("BiotSolver failed: %s", exc)
             raise RuntimeError(
                 f"FEniCSx solver failed: {exc}"
             ) from exc
+
+    # ----- Optional capabilities -------------------------------------------
+
+    def step_fields(self) -> dict[str, Any] | None:
+        """Return the displacement/pressure arrays of the step being yielded."""
+        return self._latest_fields
+
+    def export_payload(self) -> dict[str, Any] | None:
+        """Build the whole-run visualization payload from the solved records.
+
+        Returns ``None`` (with a warning) when the export cannot be produced —
+        no solve has run yet, or the FEniCSx export helpers are unavailable —
+        so a successful run is never failed by a missing visualization extra.
+        """
+        if self._biot_solver is None or not self._records:
+            return None
+        try:
+            from solver.fem_payload import build_fem_payload
+
+            return build_fem_payload(
+                self._biot_solver, self._records, self._element_type
+            )
+        except Exception:
+            logger.warning(
+                "Could not build the FEM visualization payload; the run's "
+                "per-step results are unaffected",
+                exc_info=True,
+            )
+            return None
 
     # ----- SolverPort.validate_mesh ----------------------------------------
 

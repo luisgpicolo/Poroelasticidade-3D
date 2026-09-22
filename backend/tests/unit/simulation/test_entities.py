@@ -187,3 +187,45 @@ class TestSimulation:
     def test_timestamps_are_utc(self) -> None:
         sim = make_simulation()
         assert sim.created_at.tzinfo is not None
+
+
+class TestSimulationErrorMessage:
+    """The failure reason must survive on the aggregate (and be persisted).
+
+    ``GET /simulations/{id}`` reported ``FAILED`` with no cause: the reason
+    only existed in the transient WebSocket frame.
+    """
+
+    def test_new_simulation_has_no_error_message(self) -> None:
+        assert make_simulation().error_message is None
+
+    def test_mark_failed_records_the_reason(self) -> None:
+        sim = make_simulation()
+
+        sim.mark_failed(error_message="Unknown BC face 'z_max'")
+
+        assert sim.error_message == "Unknown BC face 'z_max'"
+
+    def test_mark_failed_without_a_reason_stays_empty(self) -> None:
+        sim = make_simulation()
+
+        sim.mark_failed()
+
+        assert sim.error_message is None
+
+    def test_mark_cancelled_records_the_reason(self) -> None:
+        sim = make_simulation()
+
+        sim.mark_cancelled(reason="User requested cancellation")
+
+        assert sim.error_message == "User requested cancellation"
+
+    def test_replaying_a_failure_event_restores_the_reason(self) -> None:
+        from src.simulation.domain.events import SimulationFailed
+
+        sim = make_simulation()
+
+        sim.apply_event(SimulationFailed(simulation_id=sim.id, error_message="PETSc diverged"))
+
+        assert sim.status == SimulationStatus.FAILED
+        assert sim.error_message == "PETSc diverged"

@@ -15,6 +15,7 @@ import time
 import uuid
 from typing import Any
 
+from src.shared.event_store import ConcurrencyError
 from src.simulation.application.commands import (
     CancelSimulationCommand,
     CreateSimulationCommand,
@@ -72,6 +73,23 @@ class SimulationService:
         self._event_bus = event_bus
         self._cancelled: set[uuid.UUID] = set()
 
+    async def _stream_version(self, simulation: Simulation, event_count: int) -> int:
+        """Return the version the event stream is actually at.
+
+        The aggregate's ``version`` counts every event the *object* has ever
+        produced, including those recorded by writers that never appended to
+        the store (the CRUD endpoint creates a simulation at version 1 without
+        persisting ``SimulationCreated``). Deriving ``expected_version`` from
+        it therefore drifts from the stream head and makes every append fail
+        with ``ConcurrencyError``. The stream is the authority, so it is read
+        back; the aggregate counter is only a fallback for stores that cannot
+        report a version.
+        """
+        get_version = getattr(self._event_store, "get_current_version", None)
+        if get_version is None:
+            return max(simulation.version - event_count, 0)
+        return int(await get_version(simulation.id))
+
     async def _persist_and_dispatch_events(self, simulation: Simulation) -> None:
         """Persist pending events to the Event Store and dispatch via Event Bus.
 
@@ -86,13 +104,33 @@ class SimulationService:
         # Persist to event store
         if self._event_store is not None:
             try:
-                expected_version = simulation.version - len(events)
-                await self._event_store.append(
-                    aggregate_id=simulation.id,
-                    aggregate_type="Simulation",
-                    events=events,
-                    expected_version=expected_version,
-                )
+                expected_version = await self._stream_version(simulation, len(events))
+                try:
+                    await self._event_store.append(
+                        aggregate_id=simulation.id,
+                        aggregate_type="Simulation",
+                        events=events,
+                        expected_version=expected_version,
+                    )
+                except ConcurrencyError:
+                    # Another writer appended between the read and the write:
+                    # re-read the head once and retry before giving up.
+                    retry_version = await self._stream_version(
+                        simulation, len(events)
+                    )
+                    logger.warning(
+                        "Event stream for simulation %s moved from version %d "
+                        "to %d during append; retrying",
+                        simulation.id,
+                        expected_version,
+                        retry_version,
+                    )
+                    await self._event_store.append(
+                        aggregate_id=simulation.id,
+                        aggregate_type="Simulation",
+                        events=events,
+                        expected_version=retry_version,
+                    )
             except Exception:
                 logger.exception(
                     "Failed to persist events for simulation %s", simulation.id
@@ -183,12 +221,15 @@ class SimulationService:
                     logger.info("Simulation %s cancelled at step %d", simulation.id, step.index)
                     return
 
-                # Persist step results
+                # Persist step results, including the field arrays the solver
+                # adapter exposes for this step (absent for backends that
+                # produce none -- values are never fabricated).
+                fields = self._solver.step_fields() or {}
                 await self._results_storage.save_step(
                     simulation_id=simulation.id,
                     step=step,
-                    displacement=None,  # Populated by solver adapter
-                    pressure=None,
+                    displacement=fields.get("displacement"),
+                    pressure=fields.get("pressure"),
                 )
 
                 # Update progress with events
@@ -216,6 +257,9 @@ class SimulationService:
                 )
 
             elapsed = time.monotonic() - wall_start
+
+            await self._store_run_payload(simulation)
+
             simulation.mark_completed(elapsed_seconds=elapsed)
             await self._sim_repo.save(simulation)
             await self._persist_and_dispatch_events(simulation)
@@ -234,6 +278,34 @@ class SimulationService:
 
             logger.error("Simulation %s failed: %s", simulation.id, exc)
             raise
+
+    async def _store_run_payload(self, simulation: Simulation) -> None:
+        """Persist the run's visualization payload (mesh + per-step fields).
+
+        Written under the same key scheme the visualization endpoints read, so
+        a finished run can be exported (VTU/glTF/mesh) long after the Redis
+        cache of the FEM worker has expired. Missing support on either side is
+        logged and never fails the run.
+        """
+        payload = self._solver.export_payload()
+        if not payload:
+            logger.info(
+                "Solver exposed no visualization payload for simulation %s",
+                simulation.id,
+            )
+            return
+        try:
+            await self._results_storage.save_run_payload(simulation.id, payload)
+        except NotImplementedError:
+            logger.info(
+                "Results storage cannot persist run payloads; skipping for %s",
+                simulation.id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to store the visualization payload for simulation %s",
+                simulation.id,
+            )
 
     async def cancel_simulation(self, command: CancelSimulationCommand) -> None:
         """Request cancellation of a running or pending simulation.

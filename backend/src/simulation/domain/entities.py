@@ -197,6 +197,7 @@ class Simulation(BaseModel):
         progress: Completion percentage (0.0 to 1.0).
         current_step: Index of the current time step being computed.
         total_steps: Total number of time steps in the simulation.
+        error_message: Reason the run stopped, when it failed or was cancelled.
         version: Event sourcing version number (number of events applied).
     """
 
@@ -209,6 +210,10 @@ class Simulation(BaseModel):
     progress: float = Field(ge=0.0, le=1.0, default=0.0)
     current_step: int = Field(ge=0, default=0)
     total_steps: int = Field(ge=0, default=0)
+    error_message: str | None = Field(
+        default=None,
+        description="Why the run stopped (FAILED reason or cancellation cause).",
+    )
     version: int = Field(default=0, exclude=True)
 
     # Pydantic v2 does not allow mutable defaults on frozen fields easily,
@@ -391,6 +396,9 @@ class Simulation(BaseModel):
         """
         self.status = SimulationStatus.FAILED
         self.updated_at = datetime.now(UTC)
+        # Kept on the aggregate (and persisted) so the REST detail endpoint can
+        # explain the failure after the transient WebSocket frame is gone.
+        self.error_message = error_message or None
 
         event = SimulationFailed(
             simulation_id=self.id,
@@ -406,6 +414,7 @@ class Simulation(BaseModel):
         """
         self.status = SimulationStatus.CANCELLED
         self.updated_at = datetime.now(UTC)
+        self.error_message = reason or None
 
         event = SimulationCancelled(
             simulation_id=self.id,
@@ -459,10 +468,12 @@ class Simulation(BaseModel):
 
     def _apply_simulation_failed(self, event: SimulationFailed) -> None:
         self.status = SimulationStatus.FAILED
+        self.error_message = event.error_message or None
         self.updated_at = event.timestamp
 
     def _apply_simulation_cancelled(self, event: SimulationCancelled) -> None:
         self.status = SimulationStatus.CANCELLED
+        self.error_message = event.reason or None
         self.updated_at = event.timestamp
 
     def _apply_mesh_generated(self, event: MeshGenerated) -> None:

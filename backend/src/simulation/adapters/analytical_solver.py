@@ -77,6 +77,11 @@ class AnalyticalSolverAdapter(SolverPort):
     p(z, t) for a layer drained at z = 0.
     """
 
+    def __init__(self) -> None:
+        # Pore-pressure profile of the step currently being yielded, exposed
+        # through ``step_fields`` so the service can persist real field data.
+        self._latest_fields: dict[str, list[float]] | None = None
+
     # ----- SolverPort.solve ------------------------------------------------
 
     async def solve(self, config: SimulationConfig) -> AsyncIterator[TimeStep]:
@@ -100,6 +105,13 @@ class AnalyticalSolverAdapter(SolverPort):
         steps = math.ceil(config.t_end / config.dt)
         for i in range(steps):
             end = min((i + 1) * config.dt, config.t_end)
+            # The exact pore-pressure profile at this instant; no displacement
+            # field exists in the 1-D closed form, so none is reported.
+            self._latest_fields = {
+                "pressure": [
+                    point["pressure"] for point in self.pressure_profile(config, end)
+                ]
+            }
             yield TimeStep(
                 index=i,
                 time=end,
@@ -108,6 +120,13 @@ class AnalyticalSolverAdapter(SolverPort):
                 iterations=0,
                 residual=None,
             )
+        self._latest_fields = None
+
+    # ----- Optional capabilities -------------------------------------------
+
+    def step_fields(self) -> dict[str, list[float]] | None:
+        """Return the analytical pore-pressure profile of the current step."""
+        return self._latest_fields
 
     # ----- SolverPort.validate_mesh ----------------------------------------
 

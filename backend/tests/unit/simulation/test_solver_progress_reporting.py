@@ -104,6 +104,8 @@ def test_completed_status_is_written_after_results_are_available(monkeypatch) ->
     client.get.return_value = None
     client_factory = MagicMock(return_value=client)
     monkeypatch.setattr(celery_solver_task, "_redis_client", client_factory)
+    # Object storage is exercised by its own test below; keep this one hermetic.
+    monkeypatch.setattr(celery_solver_task, "_persist_run_payload", lambda *_args: None)
     result = celery_solver_task.run_fenicsx_task.run({"sim_id": "example", "solver": {"time_steps": 1}})
 
     assert result["status"] == "completed"
@@ -134,3 +136,71 @@ def test_synthetic_fast_solve_writes_five_status_updates() -> None:
 
     assert writes == 5  # initial + three 250ms intervals + terminal state
     client.close.assert_called_once()
+
+
+def test_completed_run_is_also_persisted_to_object_storage(monkeypatch) -> None:
+    """The Redis copy expires; the durable copy must be written too."""
+    class FakeBiot:
+        def __init__(self, _params) -> None:
+            pass
+
+        def create_mesh(self) -> None:
+            pass
+
+        def setup_function_spaces(self) -> None:
+            pass
+
+        def apply_boundary_conditions(self) -> None:
+            pass
+
+        def assemble_system(self) -> None:
+            pass
+
+        def solve(self, callback):
+            callback(1, 1.0, None, None, {})
+            return {}
+
+    biot_solver = types.ModuleType("solver.biot_solver")
+    biot_solver.BiotSolver = FakeBiot
+    consolidation = types.ModuleType("solver.consolidation")
+    consolidation.constants = lambda *_args: None
+    consolidation.validate_fem_payload = lambda _payload: 1
+    material = types.ModuleType("solver.material")
+    material.PoroelasticMaterial = lambda **_kwargs: object()
+    fem_payload = types.ModuleType("solver.fem_payload")
+    fem_payload.build_fem_payload = lambda *_args: {"mesh": {"vertices": [0.0]}}
+    for name, module in {
+        "solver.biot_solver": biot_solver,
+        "solver.consolidation": consolidation,
+        "solver.material": material,
+        "solver.fem_payload": fem_payload,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    client = MagicMock()
+    client.get.return_value = None
+    monkeypatch.setattr(celery_solver_task, "_redis_client", MagicMock(return_value=client))
+
+    saved: dict[str, dict] = {}
+
+    class FakeStorage:
+        async def save_run_payload(self, sim_id, payload) -> None:
+            saved[sim_id] = payload
+
+    monkeypatch.setattr(celery_solver_task, "_results_storage", lambda: FakeStorage())
+
+    celery_solver_task.run_fenicsx_task.run({"sim_id": "example", "solver": {"time_steps": 1}})
+
+    assert saved["example"]["mesh"] == {"vertices": [0.0]}
+    assert saved["example"]["status"] == "completed"
+
+
+def test_object_storage_failure_never_fails_the_run(monkeypatch, caplog) -> None:
+    def explode() -> None:
+        raise RuntimeError("minio unreachable")
+
+    monkeypatch.setattr(celery_solver_task, "_results_storage", explode)
+
+    celery_solver_task._persist_run_payload("example", {"mesh": {}})
+
+    assert "Could not persist run example" in caplog.text
