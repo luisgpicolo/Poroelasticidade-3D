@@ -85,13 +85,23 @@ export function useRunSimulation() {
   });
 }
 
-/** Delete a simulation */
+/**
+ * Delete a simulation.
+ *
+ * A falha é reportada (`onError`) e a lista é reconciliada nos DOIS casos: o
+ * sucesso remove a linha, e o erro força um refetch para que a lista mostre o
+ * que realmente existe, em vez de deixar uma linha fantasma sem explicação.
+ */
 export function useDeleteSimulation() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (id: string) => apiClient.deleteSimulation(id),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: SIMULATIONS_KEY });
+    },
+    onError: (error, id) => {
+      console.error(`[useDeleteSimulation] ${id} was not deleted:`, error);
       queryClient.invalidateQueries({ queryKey: SIMULATIONS_KEY });
     },
   });

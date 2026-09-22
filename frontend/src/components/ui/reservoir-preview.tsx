@@ -64,14 +64,27 @@ export function ReservoirPreview({
       document.removeEventListener("visibilitychange", updateVisibility);
     };
   }, []);
-  const geometry = useMemo(
-    () => ({
-      length: Math.max(0.1, config.length),
-      width: Math.max(0.1, config.width),
-      height: Math.max(0.1, config.height),
-    }),
-    [config.length, config.width, config.height],
-  );
+  // Um campo de dimensão vazio (ou "abc") chega aqui como NaN, e
+  // `Math.max(0.1, NaN)` é NaN: a malha ia para o Three.js com vértices NaN
+  // ("Computed radius is NaN") e o SVG de fallback desenhava
+  // `points="NaN,NaN ..."`. O preview congela no último valor VÁLIDO —
+  // o campo já mostra o erro, o palco não precisa quebrar junto.
+  const lastValidGeometry = useRef({
+    length: Number.isFinite(config.length) ? Math.max(0.1, config.length) : 1,
+    width: Number.isFinite(config.width) ? Math.max(0.1, config.width) : 1,
+    height: Number.isFinite(config.height) ? Math.max(0.1, config.height) : 10,
+  });
+  const geometry = useMemo(() => {
+    const keep = (value: number, previous: number) =>
+      Number.isFinite(value) ? Math.max(0.1, value) : previous;
+    const next = {
+      length: keep(config.length, lastValidGeometry.current.length),
+      width: keep(config.width, lastValidGeometry.current.width),
+      height: keep(config.height, lastValidGeometry.current.height),
+    };
+    lastValidGeometry.current = next;
+    return next;
+  }, [config.length, config.width, config.height]);
   const model = useMemo(
     () => buildReservoirPreview(geometry, reservoir?.structure),
     [geometry, reservoir],

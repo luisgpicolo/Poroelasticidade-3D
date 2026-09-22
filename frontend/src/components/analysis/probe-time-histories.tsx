@@ -25,9 +25,13 @@ type Probe = ProbeSeries & { id: string; label: string };
 export function ProbeTimeHistories({
   probes,
   time,
+  loading = false,
 }: {
   probes: Probe[] | null;
   time: number;
+  /** Carregando não é ausente: sem isto o painel afirmava "No probe history
+   *  available" enquanto as amostras ainda estavam a caminho. */
+  loading?: boolean;
 }) {
   const [probeId, setProbeId] = useState("");
   const probe = probes?.find((p) => p.id === probeId) ?? probes?.[0];
@@ -72,7 +76,7 @@ export function ProbeTimeHistories({
       </div>
       {!probe ? (
         <p className="py-4 text-xs text-secondary">
-          No probe history available.
+          {loading ? "Loading probe samples…" : "No probe history available."}
         </p>
       ) : (
         PROBE_FIELDS.map((field, index) => (

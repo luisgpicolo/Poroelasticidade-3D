@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Box, ChevronDown, Info } from "lucide-react";
 import { MicroLabel } from "@/components/ui/hud";
 import { ReservoirGallery } from "@/components/ui/reservoir-gallery";
@@ -8,6 +8,8 @@ import { ROCK_TYPES } from "@/lib/rocks-database";
 import { FLUID_TYPES } from "@/lib/fluids-database";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { ELEMENT_TYPES, type SimConfig } from "@/types/solver";
+import { useDeploymentMode } from "@/components/deployment-mode";
+import { isElementSupported, isFemMode } from "./element-support";
 import { cn } from "@/lib/utils";
 import {
   formatSimulationNumber,
@@ -64,6 +66,21 @@ export function Hint({ children }: { children: ReactNode }) {
       {children}
     </p>
   );
+}
+
+/**
+ * Módulo volumétrico com unidade adaptativa.
+ *
+ * `(v / 1e9).toFixed(1)` transformava os 40 MPa do CO2 supercrítico em
+ * "0.0 GPa" — um zero com cara de medição para um valor que existe.
+ */
+export function formatModulus(pascals: number): string {
+  if (!Number.isFinite(pascals)) return "—";
+  const abs = Math.abs(pascals);
+  if (abs >= 1e9) return `${(pascals / 1e9).toFixed(1)} GPa`;
+  if (abs >= 1e6) return `${(pascals / 1e6).toFixed(abs >= 1e7 ? 0 : 1)} MPa`;
+  if (abs >= 1e3) return `${(pascals / 1e3).toFixed(0)} kPa`;
+  return `${pascals.toExponential(1)} Pa`;
 }
 
 const CONTROL_CLASS =
@@ -202,6 +219,9 @@ const DIMENSIONS: ReadonlyArray<{
   { label: "Height (m)", error: (errors) => errors.height, read: (c) => c.height, patch: (v) => ({ height: v }) },
 ];
 
+/** Valor da opção sintética exibida quando o preset manda no material. */
+const RESERVOIR_DEFINED = "__reservoir_defined";
+
 /* ═══════════════════════════════════════════════════════════════════════════
    Painel de configuração
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -219,6 +239,8 @@ export function ConfigPanel({
     ? RESERVOIR_EXAMPLES.find((r) => r.id === config.reservoirId)
     : undefined;
   const errors = validateSimConfig(config);
+  const { mode: deploymentMode } = useDeploymentMode();
+  const femMode = isFemMode(deploymentMode);
 
   return (
     <Panel title="Simulation Configuration" icon={<Box size={16} className="text-tertiary" />}>
@@ -241,17 +263,26 @@ export function ConfigPanel({
       <hr className="my-5 border-t border-subtle" />
 
       <SectionLabel>Material (rock)</SectionLabel>
+      {/* Com um reservatório real selecionado, o material vem dele. O select
+          desabilitado continuava exibindo "Berea Sandstone" — o valor que
+          NÃO está em vigor. Uma opção sintética diz o que manda de verdade. */}
       <SelectField
         label="Rock material"
-        value={config.rockId}
+        value={selectedReservoir ? RESERVOIR_DEFINED : config.rockId}
         disabled={!!selectedReservoir}
         onChange={(v) => onChange({ rockId: v })}
       >
-        {ROCK_TYPES.map((rock) => (
-          <option key={rock.id} value={rock.id}>
-            {rock.name} — {rock.category}
+        {selectedReservoir ? (
+          <option value={RESERVOIR_DEFINED}>
+            Defined by the reservoir — {selectedReservoir.name}
           </option>
-        ))}
+        ) : (
+          ROCK_TYPES.map((rock) => (
+            <option key={rock.id} value={rock.id}>
+              {rock.name} — {rock.category}
+            </option>
+          ))
+        )}
       </SelectField>
       {selectedReservoir ? (
         <Hint>
@@ -276,15 +307,21 @@ export function ConfigPanel({
       <SectionLabel>Fluid</SectionLabel>
       <SelectField
         label="Fluid"
-        value={config.fluidId}
+        value={selectedReservoir ? RESERVOIR_DEFINED : config.fluidId}
         disabled={!!selectedReservoir}
         onChange={(v) => onChange({ fluidId: v })}
       >
-        {FLUID_TYPES.map((fluid) => (
-          <option key={fluid.id} value={fluid.id}>
-            {fluid.name} — {fluid.category}
+        {selectedReservoir ? (
+          <option value={RESERVOIR_DEFINED}>
+            Defined by the reservoir — {selectedReservoir.fluidType}
           </option>
-        ))}
+        ) : (
+          FLUID_TYPES.map((fluid) => (
+            <option key={fluid.id} value={fluid.id}>
+              {fluid.name} — {fluid.category}
+            </option>
+          ))
+        )}
       </SelectField>
       {selectedReservoir ? (
         <Hint>
@@ -295,7 +332,7 @@ export function ConfigPanel({
         <Hint>
           μ = {selectedFluid.properties.viscosity.value.toExponential(1)} Pa·s | ρ ={" "}
           {selectedFluid.properties.density.value} kg/m³ | K_f ={" "}
-          {(selectedFluid.properties.bulk_modulus.value / 1e9).toFixed(1)} GPa
+          {formatModulus(selectedFluid.properties.bulk_modulus.value)}
         </Hint>
       ) : null}
 
@@ -308,19 +345,28 @@ export function ConfigPanel({
       </NumberField>
       <hr className="my-5 border-t border-subtle" />
       <SectionLabel>Element type</SectionLabel>
-      <Hint>In analytical mode, this selects display connectivity only; all four use the same 1D equations. The FEM service supports Tet10/P1 and Hex27/Q1 mixed pairs on block geometry.</Hint>
+      <Hint>
+        {femMode
+          ? "The FEM service solves Biot with a mixed quadratic-displacement / linear-pressure pair, so only Tet10 and Hex27 run there. Tet4 and Hex8 are available in Hosted analytical mode, where the element selects display connectivity only."
+          : "In analytical mode, this selects display connectivity only; all four use the same 1D equations. The FEM service supports Tet10/P1 and Hex27/Q1 mixed pairs on block geometry."}
+      </Hint>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {ELEMENT_TYPES.map((el) => {
           const active = config.elementType === el.id;
+          // Elemento que o serviço FEM recusa fica visível e desabilitado, com
+          // o motivo: escondê-lo faria a lista mudar sozinha ao trocar de modo.
+          const unavailable = !isElementSupported(deploymentMode, el.id);
           return (
             <label
               key={el.id}
               className={cn(
-                "flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors",
-                "hover:border-strong focus-within:border-accent",
+                "flex min-h-[44px] items-start gap-2.5 rounded-md border p-3 transition-colors",
+                unavailable
+                  ? "cursor-not-allowed border-subtle bg-elevated opacity-60"
+                  : "cursor-pointer hover:border-strong focus-within:border-accent",
                 active
                   ? "border-accent bg-accent-subtle shadow-glow"
-                  : "border-default bg-elevated",
+                  : !unavailable && "border-default bg-elevated",
               )}
             >
               <input
@@ -328,15 +374,18 @@ export function ConfigPanel({
                 name="elementType"
                 value={el.id}
                 checked={active}
+                disabled={unavailable}
                 onChange={(e) => onChange({ elementType: e.target.value })}
-                className="mt-0.5 accent-[var(--accent-primary)]"
+                className="mt-0.5 accent-[var(--accent-primary)] disabled:cursor-not-allowed"
               />
               <span className="block">
                 <span className="block font-mono text-[length:var(--text-base)] font-semibold text-primary">
                   {el.label}
                 </span>
                 <span className="mt-0.5 block text-[length:var(--text-xs)] text-tertiary">
-                  {el.description}
+                  {unavailable
+                    ? "Not available with the FEM service — switch Compute mode to Hosted analytical to use it."
+                    : el.description}
                 </span>
               </span>
             </label>
@@ -414,16 +463,48 @@ export function estimateTime(cfg: SimConfig): string {
   const minutes = Math.max(1, Math.round((nodes * cfg.timeSteps * factor) / 50000));
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
   const hours = Math.round(minutes / 60);
-  return `${hours} hora${hours > 1 ? "s" : ""}`;
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
 }
+
+/** Geometria inicial do modo manual — a mesma que a página semeia. */
+const DEFAULT_GEOMETRY = { length: 1, width: 1, height: 10, elementSize: 0.5 } as const;
 
 export function ReservoirSelection({ config, onChange }: { config: SimConfig; onChange: (patch: Partial<SimConfig>) => void }) {
   const selectedReservoir = RESERVOIR_EXAMPLES.find(r => r.id === config.reservoirId);
+  /**
+   * Última geometria digitada à mão.
+   *
+   * Voltar para "Custom geometry" só limpava `reservoirId` e deixava as
+   * dimensões do preset no formulário: o bloco "personalizado" nascia
+   * 15.500×5.800×90 m com element size 134,89 enquanto a etiqueta dizia
+   * "User-defined block" e os materiais já tinham voltado para Berea.
+   */
+  const manualGeometry = useRef(
+    config.reservoirId
+      ? { ...DEFAULT_GEOMETRY }
+      : {
+          length: config.length,
+          width: config.width,
+          height: config.height,
+          elementSize: config.elementSize,
+        },
+  );
+  useEffect(() => {
+    if (config.reservoirId) return;
+    manualGeometry.current = {
+      length: config.length,
+      width: config.width,
+      height: config.height,
+      elementSize: config.elementSize,
+    };
+  }, [config.reservoirId, config.length, config.width, config.height, config.elementSize]);
+
   // Selecionar um reservatório real preenche a geometria e troca o material;
-  // "" (Personalizado) volta ao modo manual rocha/fluido.
+  // "" (Personalizado) volta ao modo manual rocha/fluido E à última geometria
+  // manual (ou ao bloco padrão, se nunca houve uma).
   const selectReservoir = (id: string) => {
     if (!id) {
-      onChange({ reservoirId: undefined });
+      onChange({ reservoirId: undefined, ...manualGeometry.current });
       return;
     }
     const r = RESERVOIR_EXAMPLES.find((x) => x.id === id);

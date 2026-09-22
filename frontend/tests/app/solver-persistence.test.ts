@@ -24,6 +24,7 @@ import { computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import { buildApiConfig } from "@/app/solver/run-controls";
 import type { SimConfig, SolverResults } from "@/types/solver";
+import { hostedOrEmptyFetch } from "../hosted-fetch";
 
 const BASE_CONFIG: SimConfig = {
   length: 1,
@@ -61,7 +62,11 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   localStorage.clear();
   forgetRecipes();
-  fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+  // Mesh regeneration calls the hosted analytical ROUTE; a blanket
+  // `Response("{}")` made it fail as "incomplete result". The bridge runs the
+  // real handler in-process and answers every other URL with an empty 200, so
+  // the mirroring POST to /api/v1/simulations/{id}/mesh stays observable here.
+  fetchSpy = vi.fn(hostedOrEmptyFetch);
   vi.stubGlobal("fetch", fetchSpy);
 });
 

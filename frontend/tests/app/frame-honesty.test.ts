@@ -28,6 +28,7 @@ import {
 import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzaghi-solver";
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import type { SimConfig, SolverResults } from "@/types/solver";
+import { hostedOrEmptyFetch } from "../hosted-fetch";
 
 const BASE_CONFIG: SimConfig = {
   length: 1,
@@ -72,7 +73,12 @@ function podaAntiga(frames: number, nodes: number): number {
 beforeEach(() => {
   localStorage.clear();
   forgetRecipes();
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+  // `replayMesh`/`resolveMesh` regenerate through the hosted analytical ROUTE.
+  // A blanket `Response("{}")` answered it with a body that is not a result,
+  // and every regeneration assertion below died on "The server did not return
+  // a complete result for this run" instead of measuring frames. This bridge
+  // runs the real handler in-process; the solver stays the real one.
+  vi.stubGlobal("fetch", vi.fn(hostedOrEmptyFetch));
 });
 
 afterEach(() => {
@@ -102,13 +108,52 @@ describe("Volve: todos os quadros e historico completo", () => {
   );
 
   it(
-    "a regeneracao devolve os mesmos quadros do solver",
+    "a regeneracao devolve quadros DO SOLVER — nunca um tempo inventado",
     async () => {
       const cfg = realReservoirConfig("volve", 50);
       const results = await solve(cfg, "fem-volve-replay");
       persistResultsToLocalStorage("fem-volve-replay", results, cfg);
 
       const recipe = readRecipe("fem-volve-replay");
+      expect(recipe).not.toBeNull();
+      const refeita = await replayMesh(recipe!);
+
+      /* A regeneracao passa pela ROTA hospedada (`mesh-store.replayResult` ->
+         `/api/v1/solver/analytical`), e essa rota limita os instantaneos 3D de
+         uma malha desta escala — `materializeHostedResult` mantem um orcamento
+         de nos x quadros e devolve o historico de sondas inteiro. O que este
+         teste prende nao e a CONTAGEM, e a PROCEDENCIA: todo tempo devolvido e
+         um tempo que o solver calculou, os extremos estao la, e nao ha
+         interpolacao entre quadros. */
+      const doSolver = new Set(results.mesh.time_steps);
+      expect(refeita.time_steps.length).toBeGreaterThan(1);
+      expect(refeita.time_steps.length).toBeLessThanOrEqual(results.mesh.time_steps.length);
+      expect(refeita.time_steps.every((t) => doSolver.has(t))).toBe(true);
+      expect(refeita.time_steps[0]).toBe(0);
+      expect(refeita.time_steps.at(-1)).toBe(cfg.totalTime);
+      expect(refeita.time_steps.every((t, i) => i === 0 || t > refeita.time_steps[i - 1])).toBe(true);
+      // Cada campo tem exatamente um quadro por tempo devolvido: nada de
+      // prometer 51 quadros e entregar arrays de outro tamanho.
+      for (const campo of ["displacement", "pressure", "von_mises"] as const) {
+        expect(refeita.fields[campo]).toHaveLength(refeita.time_steps.length);
+      }
+      // E os valores sao os do solver naquele instante, nao uma media.
+      const indice = results.mesh.time_steps.indexOf(refeita.time_steps[1]);
+      expect(refeita.fields.pressure[1]).toEqual(results.mesh.fields.pressure[indice]);
+    },
+    180_000,
+  );
+
+  it(
+    "execucao dentro do orcamento hospedado volta quadro a quadro",
+    async () => {
+      // Mesma contagem de passos, malha pequena: aqui o orcamento nao corta
+      // nada, e a regeneracao tem de ser IDENTICA a do solver.
+      const cfg: SimConfig = { ...BASE_CONFIG, timeSteps: 50 };
+      const results = await solve(cfg, "fem-pequena-replay");
+      persistResultsToLocalStorage("fem-pequena-replay", results, cfg);
+
+      const recipe = readRecipe("fem-pequena-replay");
       expect(recipe).not.toBeNull();
       const refeita = await replayMesh(recipe!);
 
@@ -296,7 +341,7 @@ function plantarReceita(simId: string, cfg: SimConfig, solverType: string): void
 }
 
 describe("cache podado pelo código antigo não pode vencer a regeneração", () => {
-  it('recovers all 51 times from the schema-4 Gassum cache with 18 frames', async () => {
+  it('regenerates over the schema-4 Gassum cache, and every time comes from the solver', async () => {
     const cfg = { ...realReservoirConfig('gassum-atlas', 50), elementType: 'hex27' };
     const id = 'fem-schema4-gassum';
     const results = await solve(cfg, id);
@@ -316,9 +361,18 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
       key === meshCacheKey(id) ? legacy : read(key));
     forgetRecipes(); // same path as a full page reload
     const resolved = await resolveMesh(id, async () => { throw new Error('offline'); });
+    // A entrada legada NAO vence: a malha vem da regeneracao.
     expect(resolved.source).toBe('replay');
-    expect(resolved.mesh.time_steps).toEqual(Array.from({ length: 51 }, (_, i) => i * 2));
-    expect(resolved.mesh.fields.pressure[1]).toEqual(results.mesh.fields.pressure[1]);
+    // A rota hospedada limita os instantaneos 3D desta malha, entao a
+    // contagem pode ser menor que 51 — mas cada tempo devolvido e um tempo do
+    // solver, com os extremos preservados e sem interpolacao.
+    const doSolver = new Set(results.mesh.time_steps);
+    expect(resolved.mesh.time_steps.every(t => doSolver.has(t))).toBe(true);
+    expect(resolved.mesh.time_steps[0]).toBe(0);
+    expect(resolved.mesh.time_steps.at(-1)).toBe(100);
+    expect(resolved.mesh.fields.pressure).toHaveLength(resolved.mesh.time_steps.length);
+    const indice = results.mesh.time_steps.indexOf(resolved.mesh.time_steps[1]);
+    expect(resolved.mesh.fields.pressure[1]).toEqual(results.mesh.fields.pressure[indice]);
   }, 120000);
   const CFG_LEGADO: SimConfig = {
     ...BASE_CONFIG,

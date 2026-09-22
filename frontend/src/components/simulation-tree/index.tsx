@@ -383,14 +383,16 @@ export default function SimulationTree({
           heightmap?: { credit?: string };
         })
       : undefined;
+  // Toda a interface é em inglês (CLAUDE.md / DESIGN.md); estas quatro
+  // strings tinham ficado em português.
   const structureSummary = structure
     ? structure.heightmap
-      ? `geometria real — ${structure.heightmap.credit ?? 'grid publicado'}`
+      ? `real geometry — ${structure.heightmap.credit ?? 'published grid'}`
       : [
-          structure.relief_m != null ? `relevo ${structure.relief_m} m` : null,
-          structure.undulation_m != null ? `ondul. ${structure.undulation_m} m` : null,
+          structure.relief_m != null ? `relief ${structure.relief_m} m` : null,
+          structure.undulation_m != null ? `undulation ${structure.undulation_m} m` : null,
           structure.flank_thinning != null
-            ? `afin. ${Math.round(structure.flank_thinning * 100)}%`
+            ? `flank thinning ${Math.round(structure.flank_thinning * 100)}%`
             : null,
         ]
           .filter(Boolean)
@@ -455,7 +457,19 @@ export default function SimulationTree({
           expanded={expanded.mesh}
           onToggle={() => toggle('mesh')}
         >
-          <TreeLeaf label="Tetrahedral, 216 nodes" isLast />
+          {/* Era a constante "Tetrahedral, 216 nodes" — desenhada inclusive
+              para uma execução HEX8 de 14.896 elementos. Aqui só entra o que
+              a própria execução guardou; o que ela não guardou vira travessão. */}
+          <TreeLeaf label="Element" value={solver?.element_type?.toUpperCase() ?? '—'} />
+          <TreeLeaf
+            label="FEM target"
+            value={
+              typeof solver?.mesh_elements === 'number'
+                ? `${solver.mesh_elements.toLocaleString('en-US')} elements`
+                : '—'
+            }
+            isLast
+          />
         </TreeNode>
 
         {/* Materials */}

@@ -123,3 +123,14 @@ describe("getWsUrl", () => {
     expect(result).toBeNull();
   });
 });
+
+describe("apiClient surface", () => {
+  it("exposes no method that points at a route the server does not publish", async () => {
+    const { apiClient } = await import("@/lib/api-client");
+    // `/simulations/{id}/results` nunca existiu no servidor Next: qualquer
+    // chamada só podia responder 404. Resultados vêm de mesh/probes.
+    expect(apiClient).not.toHaveProperty("getSimulationResults");
+    expect(apiClient).toHaveProperty("getSimulationMesh");
+    expect(apiClient).toHaveProperty("getSimulationProbes");
+  });
+});

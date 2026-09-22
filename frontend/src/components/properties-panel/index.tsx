@@ -54,6 +54,69 @@ function fmtFixed(v?: number | null, d = 4): string {
   return v.toFixed(d);
 }
 
+/** Elemento que ESTA execução usou — era a constante "P2-P1 TH" para todas. */
+function elementLabel(solver: Simulation['solver_settings']): string {
+  return solver?.element_type ? solver.element_type.toUpperCase() : '—';
+}
+
+/** Acoplamento que ESTA rota de cálculo aplica — era sempre "Monolithic". */
+function couplingLabel(solver: Simulation['solver_settings']): string {
+  const physics = (solver as { physics_model?: string } | undefined)?.physics_model;
+  if (solver?.solver_type === 'analytical_terzaghi' || physics === 'confined_columns') {
+    return 'Terzaghi 1-D confined (per column)';
+  }
+  if (!solver?.solver_type) return '—';
+  return 'Monolithic (Biot 3D)';
+}
+
+/** Linhas CSV do que o painel mostra — nada de campo inventado. */
+export function buildSummaryCsv(
+  simulation: Simulation,
+  results: { maxDisplacement?: number; maxPressure?: number; maxVonMises?: number },
+): string {
+  const mat = simulation.material_properties;
+  const solver = simulation.solver_settings;
+  const rows: [string, string, string][] = [
+    ['simulation_id', simulation.id, ''],
+    ['name', simulation.name, ''],
+    ['status', simulation.status, ''],
+    ['created_at', simulation.created_at, 'ISO 8601'],
+    ['completed_at', simulation.completed_at ?? '', 'ISO 8601'],
+    ['young_modulus', String(mat?.young_modulus ?? ''), 'Pa'],
+    ['poisson_ratio', String(mat?.poisson_ratio ?? ''), ''],
+    ['permeability', String(mat?.permeability ?? ''), 'm^2'],
+    ['biot_coefficient', String(mat?.biot_coefficient ?? ''), ''],
+    ['porosity', String(mat?.porosity ?? ''), ''],
+    ['fluid_viscosity', String(mat?.fluid_viscosity ?? ''), 'Pa.s'],
+    ['time_steps', String(solver?.time_steps ?? ''), ''],
+    ['total_time', String(solver?.total_time ?? ''), 's'],
+    ['convergence_tolerance', String(solver?.convergence_tolerance ?? ''), ''],
+    ['element_type', solver?.element_type ?? '', ''],
+    ['solver_type', solver?.solver_type ?? '', ''],
+    ['max_displacement', results.maxDisplacement?.toExponential(6) ?? '', 'm'],
+    ['max_pressure', results.maxPressure?.toExponential(6) ?? '', 'Pa'],
+    ['max_von_mises', results.maxVonMises?.toExponential(6) ?? '', 'Pa'],
+  ];
+  const escape = (v: string) =>
+    /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return ['property,value,unit', ...rows.map((r) => r.map(escape).join(','))].join(
+    '\r\n',
+  );
+}
+
+/** Entrega o arquivo ao navegador; sem `URL.createObjectURL` não há download. */
+function downloadCsv(filename: string, csv: string): void {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 /* ─── Section (accordion) ────────────────────────────────────────── */
 
 function Section({
@@ -226,25 +289,14 @@ function GhostButton({
   children: React.ReactNode;
   onClick?: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-
+  // Hover em CSS (`:hover`), nunca em estado de React: a regra do projeto
+  // existe porque o estado repinta o componente inteiro a cada passagem do
+  // ponteiro.
   return (
     <button
+      type="button"
       onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        fontSize: 11,
-        lineHeight: '20px',
-        padding: '2px 10px',
-        borderRadius: 4,
-        border: '1px solid var(--border-subtle)',
-        background: 'transparent',
-        color: hovered ? 'var(--text-primary)' : 'var(--text-tertiary)',
-        cursor: 'pointer',
-        fontFamily: 'var(--font-mono, monospace)',
-        transition: 'color 150ms ease',
-      }}
+      className="rounded-sm border border-subtle bg-transparent px-2.5 font-mono text-[11px] leading-5 text-tertiary transition-colors hover:text-primary focus-visible:text-primary"
     >
       {children}
     </button>
@@ -355,8 +407,8 @@ export default function PropertiesPanel({
           <Row label="Steps" value={solver.time_steps} index={0} />
           <Row label="Time" value={fmtSci(solver.total_time)} index={1} />
           <Row label="Tolerance" value={fmtSci(solver.convergence_tolerance)} index={2} />
-          <Row label="Element type" value="P2-P1 TH" index={3} />
-          <Row label="Coupling" value="Monolithic" index={4} />
+          <Row label="Element type" value={elementLabel(solver)} index={3} />
+          <Row label="Coupling" value={couplingLabel(solver)} index={4} />
         </Section>
 
         {/* Results */}
@@ -380,7 +432,9 @@ export default function PropertiesPanel({
             index={2}
           />
 
-          {/* Export buttons */}
+          {/* Export — só o que existe de verdade. O botão HDF5 saiu: não há
+              escritor de HDF5 no produto, e um botão que não faz nada ao ser
+              clicado é pior que a ausência dele. */}
           <div
             style={{
               display: 'flex',
@@ -388,8 +442,20 @@ export default function PropertiesPanel({
               padding: '8px 16px',
             }}
           >
-            <GhostButton>HDF5</GhostButton>
-            <GhostButton>CSV</GhostButton>
+            <GhostButton
+              onClick={() =>
+                downloadCsv(
+                  `${simulation.id}-summary.csv`,
+                  buildSummaryCsv(simulation, {
+                    maxDisplacement,
+                    maxPressure,
+                    maxVonMises,
+                  }),
+                )
+              }
+            >
+              Download CSV
+            </GhostButton>
           </div>
         </Section>
 

@@ -29,6 +29,7 @@ const STATUS_LABELS: Record<SimulationStatus, string> = {
   running: "Running",
   pending: "Pending",
   failed: "Failed",
+  cancelled: "Cancelled",
 };
 
 /** Classes de cor por status — só tokens (mapeados em globals.css `@theme`). */
@@ -37,6 +38,7 @@ const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
   running: "bg-running",
   pending: "bg-pending",
   failed: "bg-error",
+  cancelled: "bg-queued",
 };
 
 /** Cor de acento por status para o `Drilldown` (recebe uma string de cor, não classe). */
@@ -45,28 +47,52 @@ const STATUS_ACCENT_VAR: Record<SimulationStatus, string> = {
   running: "var(--status-running)",
   pending: "var(--status-pending)",
   failed: "var(--status-error)",
+  cancelled: "var(--status-queued)",
 };
 
+/**
+ * Colunas da lista. `flexClass` carrega também o comportamento responsivo: a
+ * 390 px as cinco colunas não cabem (a de geometria é a mais larga e a que o
+ * detalhe expandido já repete), então ela só aparece a partir de `sm`, e as
+ * demais ganham largura fixa em vez de fração para o texto não quebrar por
+ * cima da linha vizinha.
+ */
 const COLUMNS = [
-  { label: "Name", flexClass: "flex-[2.5]" },
-  { label: "Status", flexClass: "flex-[0.8]" },
-  { label: "Geometry", flexClass: "flex-[1.5]" },
-  { label: "Created", flexClass: "flex-[1.2]" },
-  { label: "", flexClass: "flex-[0.4]" },
+  { label: "Name", flexClass: "min-w-0 flex-[2.5]" },
+  { label: "Status", flexClass: "w-4 shrink-0 sm:w-auto sm:flex-[0.8]" },
+  { label: "Geometry", flexClass: "hidden min-w-0 flex-[1.5] sm:block" },
+  { label: "Created", flexClass: "min-w-0 flex-[1.2]" },
+  { label: "", flexClass: "w-9 shrink-0 sm:w-auto sm:flex-[0.4]" },
 ] as const;
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
+const METERS = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+/**
+ * "block 5,400 × 5,000 × 108 m".
+ *
+ * Lia `Object.values(params)` e exigia EXATAMENTE três chaves; execuções de
+ * preset carregam `reservoir_id`/`structure` junto das dimensões, caíam no
+ * `length !== 3` e a coluna mostrava só "block". As dimensões são lidas pelo
+ * nome, e a ordem deixa de depender de como o objeto foi montado.
+ */
 function formatGeometry(
   type: string,
-  params?: Record<string, number>,
+  params?: Record<string, unknown>,
 ): string {
   if (!params) return type;
-  const dims = Object.values(params);
-  if (dims.length === 3) {
-    return `${type} ${dims[0]}×${dims[1]}×${dims[2]}m`;
+  const dims = ["length", "width", "height"].map((k) => params[k]);
+  if (dims.every((v) => typeof v === "number" && Number.isFinite(v))) {
+    return `${type} ${dims.map((v) => METERS.format(v as number)).join(" × ")} m`;
+  }
+  const numeric = Object.values(params).filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v),
+  );
+  if (numeric.length === 3) {
+    return `${type} ${numeric.map((v) => METERS.format(v)).join(" × ")} m`;
   }
   return type;
 }
@@ -106,6 +132,9 @@ export default function SimulationsPage() {
   const deleteSimulation = useDeleteSimulation();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [expandedSim, setExpandedSim] = useState<string | null>(null);
+  // Falha de exclusão vira texto na tela. Antes, o DELETE respondia 404, a
+  // linha continuava ali e nada era dito — indistinguível de botão quebrado.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   /* ---------- filter pill indicator refs ---------- */
   const pillContainerRef = useRef<HTMLDivElement>(null);
@@ -118,7 +147,10 @@ export default function SimulationsPage() {
     if (btn && container) {
       const cr = container.getBoundingClientRect();
       const br = btn.getBoundingClientRect();
-      setIndicator({ left: br.left - cr.left, width: br.width });
+      // `+ scrollLeft`: o trilho de filtros rola na horizontal em telas
+      // estreitas, e o indicador é posicionado no conteúdo, não na janela
+      // visível — sem isto ele desgruda da pílula assim que a lista rola.
+      setIndicator({ left: br.left - cr.left + container.scrollLeft, width: br.width });
     }
   }, [activeFilter]);
 
@@ -141,18 +173,25 @@ export default function SimulationsPage() {
   }
 
   function confirmDelete() {
-    if (deleteTarget) {
-      deleteSimulation.mutate(deleteTarget);
-      setDeleteTarget(null);
-    }
+    if (!deleteTarget) return;
+    const name =
+      simulations?.find((s) => s.id === deleteTarget)?.name ?? deleteTarget;
+    setDeleteError(null);
+    deleteSimulation.mutate(deleteTarget, {
+      onError: (err) =>
+        setDeleteError(
+          `Could not delete “${name}”: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+    });
+    setDeleteTarget(null);
   }
 
   /* ---------- render ---------- */
   return (
     <div data-guide="simulations-list" className="flex flex-col">
       {/* ---- Header ---- */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
           <h1 className="text-[length:var(--text-xl)] leading-[1.3] font-semibold text-primary">
             Simulations
           </h1>
@@ -195,7 +234,7 @@ export default function SimulationsPage() {
       {/* ---- Filter pills ---- */}
       <div
         ref={pillContainerRef}
-        className="relative mt-6 flex items-center gap-0.5"
+        className="relative mt-6 flex items-center gap-0.5 overflow-x-auto"
       >
         {/* sliding indicator — posição/largura calculadas via DOM, inevitavelmente dinâmicas */}
         <div
@@ -216,7 +255,7 @@ export default function SimulationsPage() {
               }
               data-liquid=""
               className={cn(
-                "relative z-[1] min-h-[36px] rounded-md border-none bg-transparent px-3.5 text-[length:var(--text-base)] font-medium",
+                "relative z-[1] min-h-[36px] shrink-0 rounded-md border-none bg-transparent px-3.5 text-[length:var(--text-base)] font-medium",
                 isActive
                   ? "cursor-default text-primary"
                   : "cursor-pointer text-secondary hover:bg-hover",
@@ -241,21 +280,23 @@ export default function SimulationsPage() {
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="animate-pulse flex h-11 items-center gap-2 border-b border-subtle px-4"
+              className="animate-pulse flex min-h-11 items-center gap-2 border-b border-subtle px-4"
             >
-              <div className="flex-[2.5]">
-                <div className="h-2.5 rounded-sm bg-hover" style={{ width: `${60 + i * 12}px` }} />
-              </div>
-              <div className="flex-[0.8]">
-                <div className="h-2 w-2 rounded-full bg-hover" />
-              </div>
-              <div className="flex-[1.5]">
-                <div className="h-2.5 w-20 rounded-sm bg-hover" />
-              </div>
-              <div className="flex-[1.2]">
-                <div className="h-2.5 w-11 rounded-sm bg-hover" />
-              </div>
-              <div className="flex-[0.4]" />
+              {COLUMNS.map((c, j) => (
+                <div key={j} className={c.flexClass}>
+                  {j < 4 && (
+                    <div
+                      className={cn(
+                        "rounded-sm bg-hover",
+                        j === 1 ? "h-2 w-2 rounded-full" : "h-2.5",
+                        j === 2 && "w-20",
+                        j === 3 && "w-11",
+                      )}
+                      style={j === 0 ? { width: `${60 + i * 12}px` } : undefined}
+                    />
+                  )}
+                </div>
+              ))}
             </div>
           ))}
         </div>
@@ -271,14 +312,37 @@ export default function SimulationsPage() {
         </div>
       )}
 
+      {/* ---- Delete failure ---- */}
+      {deleteError && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start justify-between gap-3 rounded-md border border-error bg-elevated px-3.5 py-2.5 text-[length:var(--text-base)] text-error"
+        >
+          <span>{deleteError}</span>
+          <button
+            onClick={() => setDeleteError(null)}
+            data-liquid=""
+            className="min-h-[24px] shrink-0 cursor-pointer rounded-sm border-none bg-transparent px-1 text-[length:var(--text-sm)] text-secondary hover:text-primary"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ---- Table ---- */}
       {filtered && filtered.length > 0 && (
         <div className="mt-5">
           {/* column headers */}
           <div className="flex h-8 items-center gap-2 px-4">
             {COLUMNS.map((c, i) => (
-              <span key={i} className={c.flexClass}>
-                <MicroLabel>{c.label}</MicroLabel>
+              <span key={i} className={cn(c.flexClass, "overflow-hidden")}>
+                {/* Abaixo de `sm` a coluna de estado é só o ponto colorido
+                    (`w-4`): a palavra "Status" não cabe nela e era desenhada
+                    POR CIMA de "Created". O rótulo volta a partir de `sm`,
+                    onde a coluna tem largura para ele. */}
+                <MicroLabel className={c.label === "Status" ? "hidden sm:inline" : undefined}>
+                  {c.label}
+                </MicroLabel>
               </span>
             ))}
           </div>
@@ -333,7 +397,7 @@ export default function SimulationsPage() {
                         <div>
                           <span className="text-tertiary">k (Permeability): </span>
                           <span className="font-mono text-primary">
-                            {sim.material_properties?.permeability?.toExponential(2) ?? "—"} m/s
+                            {sim.material_properties?.permeability?.toExponential(2) ?? "—"} m²
                           </span>
                           <div className="mt-0.5 text-[length:var(--text-xs)] text-tertiary italic">
                             How easily fluid flows through the rock
@@ -412,37 +476,37 @@ export default function SimulationsPage() {
               >
                 <div
                   data-liquid=""
-                  className="group flex h-11 cursor-pointer items-center gap-2 border-b border-subtle px-4 hover:bg-hover"
+                  className="group flex min-h-11 cursor-pointer items-center gap-2 border-b border-subtle px-4 py-1 hover:bg-hover"
                   style={{ animation: `sim-slide-up 300ms ${idx * 40}ms both` }}
                 >
                   {/* Name */}
-                  <span className="flex-[2.5] overflow-hidden text-[length:var(--text-md)] font-medium text-ellipsis whitespace-nowrap text-primary">
+                  <span className={cn(COLUMNS[0].flexClass, "overflow-hidden text-[length:var(--text-md)] font-medium text-ellipsis whitespace-nowrap text-primary")}>
                     {sim.name}
                   </span>
 
                   {/* Status dot */}
-                  <span className="flex flex-[0.8] items-center">
+                  <span className={cn(COLUMNS[1].flexClass, "flex items-center")}>
                     <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT_CLASS[sim.status])} />
                   </span>
 
-                  {/* Geometry */}
-                  <span className="flex-[1.5] overflow-hidden text-[length:var(--text-base)] text-ellipsis whitespace-nowrap text-tertiary">
+                  {/* Geometry — oculta abaixo de sm; o detalhe expandido repete */}
+                  <span className={cn(COLUMNS[2].flexClass, "overflow-hidden text-[length:var(--text-base)] text-ellipsis whitespace-nowrap text-tertiary")}>
                     {formatGeometry(sim.geometry_type, sim.geometry_parameters)}
                   </span>
 
-                  {/* Created */}
-                  <span className="flex-[1.2] font-mono text-[length:var(--text-base)] text-tertiary">
+                  {/* Created — nunca quebra linha: quebrar invadia a linha de cima */}
+                  <span className={cn(COLUMNS[3].flexClass, "overflow-hidden font-mono text-[length:var(--text-base)] text-ellipsis whitespace-nowrap text-tertiary")}>
                     {relativeTime(sim.created_at)}
                   </span>
 
-                  {/* Delete */}
-                  <span className="flex flex-[0.4] justify-end">
+                  {/* Delete — visível por padrão no toque (não há hover lá) */}
+                  <span className={cn(COLUMNS[4].flexClass, "flex justify-end")}>
                     <button
                       onClick={(e) => handleDelete(e, sim.id)}
                       data-liquid=""
                       title="Delete simulation"
                       aria-label={`Delete simulation ${sim.name}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-sm border-none bg-transparent text-tertiary opacity-0 transition-[opacity,color] duration-150 group-hover:!opacity-100 hover:text-error"
+                      className="flex h-9 w-9 items-center justify-center rounded-sm border-none bg-transparent text-tertiary transition-[opacity,color] duration-150 hover:text-error focus-visible:opacity-100 sm:opacity-0 sm:group-hover:!opacity-100"
                     >
                       <Trash2 size={14} />
                     </button>

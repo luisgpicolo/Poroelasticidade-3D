@@ -5,7 +5,7 @@ import type {
   SimulationUpdate,
 } from "@/types/simulation";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
-import { resolveMesh, readRecipe, canReplay, replayResult, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
+import { resolveMesh, readRecipe, canReplay, replayResult, meshCacheKey, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
 import { readAppSettings } from './app-settings';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -61,7 +61,7 @@ function lsSaveSimulation(sim: Simulation): boolean {
     return true;
   } catch (err) {
     console.warn(
-      `[api-client] Could not save simulation ${sim.id} no navegador ` +
+      `[api-client] Could not save simulation ${sim.id} in the browser ` +
         `(storage quota may be exhausted): ${err instanceof Error ? err.message : String(err)}`,
     );
     return false;
@@ -183,6 +183,25 @@ export function getWsUrl(): string | null {
   return null;
 }
 
+/**
+ * Erro de API com o status HTTP preservado.
+ *
+ * O interceptor normaliza a mensagem (usa `detail` do backend quando existe) e
+ * esta forma mantém o que o chamador precisa para decidir.
+ */
+export type ApiError = Error & { status?: number };
+
+function apiError(message: string, status?: number): ApiError {
+  return Object.assign(new Error(message), { status });
+}
+
+/** Status HTTP de um erro, venha ele do axios cru ou do interceptor. */
+function errorStatus(error: unknown): number | undefined {
+  if (axios.isAxiosError(error)) return error.response?.status;
+  const status = (error as ApiError | null)?.status;
+  return typeof status === "number" ? status : undefined;
+}
+
 function createAxiosClient(): AxiosInstance {
   const client = axios.create({
     baseURL: `${BASE_URL}/api/v1`,
@@ -226,7 +245,12 @@ function createAxiosClient(): AxiosInstance {
         localStorage.removeItem("auth_token");
       }
 
-      return Promise.reject(new Error(message));
+      // O CÓDIGO segue junto com a mensagem. Rejeitar com um `Error` nu apagava
+      // a resposta inteira: `axios.isAxiosError` passava a ser falso para quem
+      // chamasse, e quem decide pelo status (deleteSimulation distingue "o
+      // servidor nunca teve isso" de "o servidor recusou") ficava sem nenhum
+      // status para ler — uma recusa 409 era tratada como sucesso silencioso.
+      return Promise.reject(apiError(message, error.response?.status));
     }
   );
 
@@ -311,9 +335,48 @@ export const apiClient = {
     return data;
   },
 
+  /**
+   * Remove uma simulação do servidor E do navegador.
+   *
+   * Execuções `fem-*` nascem no navegador e nunca existiram no servidor: o
+   * DELETE delas volta 404 (ou 422, porque a rota do backend valida UUID).
+   * Tratar isso como falha era o defeito — a cópia do `localStorage` É a
+   * execução, e apagá-la conclui a exclusão. Qualquer OUTRA falha é
+   * propagada com motivo: linha que continua na lista sem explicação é
+   * indistinguível de botão quebrado.
+   */
   deleteSimulation: async (id: string): Promise<void> => {
-    await http.delete(`/simulations/${id}`);
+    try {
+      await http.delete(`/simulations/${id}`);
+    } catch (err) {
+      const status = errorStatus(err);
+      // 404/422: o servidor não tem (ou não reconhece) este id.
+      const serverDoesNotHaveIt = status === 404 || status === 422;
+      // Sem resposta = API inalcançável. Para uma execução do navegador isso
+      // não impede a exclusão; para uma do servidor, impede.
+      const browserRun = id.startsWith("fem-");
+      if (!serverDoesNotHaveIt && !(browserRun && status === undefined)) {
+        // O interceptor já trocou a mensagem pelo `detail` do servidor quando
+        // ele existe; o axios cru ainda o traz dentro da resposta.
+        const detail = axios.isAxiosError(err)
+          ? (err.response?.data as { detail?: string } | undefined)?.detail
+          : err instanceof Error
+            ? err.message
+            : undefined;
+        throw new Error(
+          status === undefined
+            ? "Could not reach the API to delete this simulation. Check the backend connection and try again."
+            : `The API refused to delete this simulation (HTTP ${status}${detail ? `: ${detail}` : ""}).`,
+        );
+      }
+    }
     lsRemoveSimulation(id);
+    // A malha e as sondas desta execução pesam megabytes; deixá-las para trás
+    // consome a cota do navegador por um resultado que não existe mais.
+    try {
+      localStorage.removeItem(meshCacheKey(id));
+      localStorage.removeItem(`poro3d_probes_${id}`);
+    } catch { /* Storage is optional. */ }
   },
 
   runSimulation: async (id: string): Promise<{ task_id: string }> => {
@@ -354,14 +417,9 @@ export const apiClient = {
     return data;
   },
 
-  getSimulationResults: async (
-    id: string,
-    timestep?: number
-  ): Promise<Record<string, unknown>> => {
-    const params = timestep !== undefined ? { timestep } : {};
-    const { data } = await http.get(`/simulations/${id}/results`, { params });
-    return data;
-  },
+  // `getSimulationResults` foi removido: chamava `/simulations/{id}/results`,
+  // rota que o servidor Next não publica (404 garantido), e nenhum componente
+  // a usava. Resultados chegam por `getSimulationMesh`/`getSimulationProbes`.
 
   // ── Surrogate Models ──────────────────────────────────────────────
   getSurrogateModels: async (): Promise<SurrogateModel[]> => {
@@ -437,10 +495,18 @@ export const solverClient = {
     return this.fetch(`${this.getBaseUrl()}/api/v1/solver/results/${simId}`);
   },
 
-  /** Stop the current solver run */
-  async stop(): Promise<Response> {
-    return this.fetch(`${this.getBaseUrl()}/api/v1/solver/stop`, {
-      method: "POST",
-    });
+  /**
+   * Pede a parada de uma execução.
+   *
+   * O identificador vai na QUERY STRING porque é assim que o FastAPI expõe a
+   * rota (`stop_solver(sim_id: str = "")`). Mandá-lo no corpo JSON fazia o
+   * backend responder 400 e o worker seguir rodando.
+   */
+  async stop(simId: string, baseUrl?: string): Promise<Response> {
+    const base = baseUrl ?? this.getBaseUrl();
+    return this.fetch(
+      `${base}/api/v1/solver/stop?sim_id=${encodeURIComponent(simId)}`,
+      { method: "POST" },
+    );
   },
 };

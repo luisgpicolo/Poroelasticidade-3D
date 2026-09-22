@@ -35,6 +35,19 @@ const CONDITIONS: ReadonlyArray<{
 ];
 
 /**
+ * Pascals em megapascals, com duas casas — e sem "-0".
+ *
+ * `-1 Pa / 1e6` arredondado a duas casas é zero negativo, que o formatador
+ * imprimia como "-0 MPa": um sinal para uma grandeza que não tem sinal aqui.
+ */
+export function formatMegapascals(pascals: number): string {
+  const mpa = Math.round((pascals / 1e6) * 100) / 100;
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(
+    mpa === 0 ? 0 : mpa,
+  );
+}
+
+/**
  * Condições de contorno: as três faces em leitura textual e o diagrama da
  * coluna, que reage à magnitude do carregamento.
  */
@@ -89,7 +102,13 @@ export function BcPanel({
           onChange={(v) => onChange({ loadMagnitude: v })}
         />
       </div>
-      <Hint>{new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(loadMagnitude / 1e6)} MPa</Hint>
+      {/* A leitura em MPa só existe quando há número: o campo vazio (ou "x")
+          escrevia "NaN MPa", e -1 Pa virava "-0 MPa" — dois valores que não
+          existem. Sem número finito, a linha some; o erro do campo já diz
+          o que corrigir. */}
+      {Number.isFinite(loadMagnitude) && (
+        <Hint>{formatMegapascals(loadMagnitude)} MPa</Hint>
+      )}
     </Panel>
   );
 }

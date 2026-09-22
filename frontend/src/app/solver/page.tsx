@@ -47,7 +47,7 @@ import {
  */
 function persistenceLogLines(outcome: PersistOutcome): string[] {
   if (!outcome.warning) return [];
-  return [`[AVISO] ${outcome.warning}`];
+  return [`[WARNING] ${outcome.warning}`];
 }
 
 export default function SolverPage() {
@@ -229,7 +229,22 @@ export default function SolverPage() {
     pollingRef.current = setInterval(async () => {
       try {
         const res = await solverClient.fetch(`${runBackendRef.current}/api/v1/solver/status/${id}`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          // Um poll recusado (429 do limitador de taxa, 5xx do servidor)
+          // apenas retornava: a barra de progresso congelava e NADA na tela
+          // dizia por quê. O poll continua — o próximo tick pode ter sucesso —,
+          // mas a recusa é dita uma vez, com o tempo de espera que o servidor
+          // pediu quando ele manda `Retry-After`.
+          const retryAfter = Number(res.headers.get("Retry-After"));
+          const wait = Number.isFinite(retryAfter) && retryAfter > 0
+            ? ` Retry in ${Math.ceil(retryAfter)} s.`
+            : "";
+          const reason = res.status === 429
+            ? `[WARNING] Status polling was rate-limited (HTTP 429).${wait} Progress may lag; the run keeps going.`
+            : `[WARNING] Status poll failed (HTTP ${res.status}). Progress may lag; the run keeps going.`;
+          setLogLines((prev) => (prev[prev.length - 1] === reason ? prev : [...prev, reason]));
+          return;
+        }
         const data: StatusResponse = await res.json();
 
         setProgress(data.progress ?? 0);
@@ -254,7 +269,7 @@ export default function SolverPage() {
               newLines.push(`[INFO] Solver: ${solverLabel}`);
             }
             newLines.push(
-              `${stepPrefix} t=${(data.time ?? 0).toFixed(4)}s | progresso=${(data.progress ?? 0).toFixed(1)}%`
+              `${stepPrefix} t=${(data.time ?? 0).toFixed(4)}s | progress=${(data.progress ?? 0).toFixed(1)}%`
             );
             return newLines;
           });
@@ -533,28 +548,54 @@ export default function SolverPage() {
       setLogLines((prev) => [...prev, "[INFO] Stopping analytical solver..."]);
       return;
     }
+    if (!simId) {
+      setLogLines((prev) => [...prev, "[ERROR] No running simulation to stop."]);
+      return;
+    }
     try {
-      await solverClient.fetch(`${runBackendRef.current}/api/v1/solver/stop`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ simulation_id: simId }),
-      });
+      // O identificador vai na QUERY STRING: é assim que o FastAPI expõe
+      // `/api/v1/solver/stop` (`sim_id`). No corpo JSON ele voltava 400 e o
+      // worker seguia rodando enquanto a tela dizia "parada".
+      const res = await solverClient.stop(simId, runBackendRef.current);
+      if (!res.ok) {
+        // Falha de parada NÃO reseta a tela: o solver continua rodando, e
+        // fingir "idle" aqui era o que escondia o defeito.
+        const detail = await res
+          .json()
+          .then((body: { detail?: string } | null) => body?.detail)
+          .catch(() => undefined);
+        const message =
+          `Could not stop the simulation (HTTP ${res.status}${detail ? `: ${detail}` : ""}). ` +
+          `It may still be running on the solver.`;
+        setErrorMsg(message);
+        setLogLines((prev) => [...prev, `[ERROR] ${message}`]);
+        return;
+      }
       // Stop polling immediately
       if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
       setLogLines((prev) => [...prev, "[INFO] Stop signal sent to solver...", "[INFO] Waiting for completion..."]);
+      // O valor do ref é lido ANTES do timer: ele é zerado abaixo, e a
+      // mensagem falava do tutorial em qualquer execução parada.
+      const wasTutorial = tutorialRunRef.current;
       // Reset after a short delay to let the solver write the stop status
       setTimeout(() => {
         setStatus("idle");
         setProgress(0);
       setSimId(null);
-      if (tutorialRunRef.current) clearResultTour();
+      if (wasTutorial) clearResultTour();
       tutorialRunRef.current = false;
         setResults(null);
-        setErrorMsg("The tutorial simulation was stopped. Run it again when you are ready.");
+        setErrorMsg(
+          wasTutorial
+            ? "The tutorial simulation was stopped. Run it again when you are ready."
+            : "The simulation was stopped. Adjust the setup and run again.",
+        );
         setLogLines((prev) => [...prev, "[INFO] Simulation aborted. Ready for a new configuration."]);
       }, 2000);
-    } catch {
-      setLogLines((prev) => [...prev, "[ERROR] Failed to send stop signal"]);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      setErrorMsg(`Could not reach the solver to stop it: ${reason}. It may still be running.`);
+      setLogLines((prev) => [...prev, `[ERROR] Failed to send stop signal: ${reason}`]);
     }
   }, [analyticalMode, simId]);
 

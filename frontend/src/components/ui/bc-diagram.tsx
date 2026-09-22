@@ -29,9 +29,11 @@ function BcDiagram({ loadMagnitude, className }: BcDiagramProps) {
   };
 
   return (
+    // 140 de largura, não 120: os rótulos começam em x=98 e vão até 125, e
+    // no viewBox antigo "z = H" / "z = 0" / "p = 0" apareciam cortados em "z =".
     <svg
-      viewBox="0 0 120 160"
-      width={120}
+      viewBox="0 0 140 160"
+      width={140}
       height={160}
       role="img"
       aria-label="Poroelastic column diagram: fixed top, roller sides, loaded and drained base"

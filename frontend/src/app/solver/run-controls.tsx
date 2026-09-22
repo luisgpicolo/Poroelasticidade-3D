@@ -19,6 +19,7 @@ import { solverClient } from "@/lib/api-client";
 import { ANALYTICAL_SOLVER_TYPE } from "@/lib/terzaghi-solver";
 import { runHostedAnalytical } from "@/lib/hosted-analytical-client";
 import { assertValidSimConfig, validateSimConfig } from "@/lib/simulation-validation";
+import { supportedElementIds, unsupportedElementMessage } from "./element-support";
 import {
   MESH_CACHE_SCHEMA,
   describeMeshCacheOutcome,
@@ -96,6 +97,32 @@ export function buildApiConfig(cfg: SimConfig) {
     },
     load_magnitude: cfg.loadMagnitude,
   };
+}
+
+/**
+ * Nome visível de uma execução.
+ *
+ * Chamava TUDO de "FEM Solver — TET10", inclusive o resultado analítico rodado
+ * no navegador (a rota que o próprio cabeçalho do resultado descreve como
+ * "Analytical Terzaghi 1D learning result"), e duas execuções seguidas ficavam
+ * com nomes idênticos na lista. O nome agora diz três coisas que distinguem
+ * uma execução da outra: a ROTA de cálculo, o RESERVATÓRIO e a HORA.
+ */
+export function runDisplayName(cfg: SimConfig, solverType: string, at: Date): string {
+  const route =
+    solverType === ANALYTICAL_SOLVER_TYPE ? "Analytical Terzaghi" : "FEM Solver";
+  const subject = cfg.reservoirId
+    ? RESERVOIR_EXAMPLES.find((r) => r.id === cfg.reservoirId)?.name ?? cfg.reservoirId
+    : "Custom block";
+  // 24 h, como os rótulos de `components/analysis/simulation-label`: os dois
+  // aparecem lado a lado nos mesmos seletores, e "05:54 PM" ao lado de "17:49"
+  // parecia horário de outra execução.
+  const clock = at.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${route} — ${subject} · ${cfg.elementType.toUpperCase()} · ${clock}`;
 }
 
 /* ── localStorage housekeeping ─────────────────────────────────────────────
@@ -251,7 +278,8 @@ export function persistResultsToLocalStorage(
     // were exhausting localStorage and silently dropping new runs.
     pruneExpiredRuns();
 
-    const now = new Date().toISOString();
+    const at = new Date();
+    const now = at.toISOString();
     const solverType = resultsData.solver_type || "fenicsx_biot";
     /** A malha desta execução pode ser refeita no navegador? */
     const replayableSolver = solverType === ANALYTICAL_SOLVER_TYPE;
@@ -259,8 +287,11 @@ export function persistResultsToLocalStorage(
     // Build a Simulation-shaped object so the detail page can render it
     const simulation = {
       id: simId,
-      name: `FEM Solver — ${cfg.elementType.toUpperCase()}`,
-      description: `Solver run: ${solverType} | ${cfg.elementType}`,
+      name: runDisplayName(cfg, solverType, at),
+      description:
+        solverType === ANALYTICAL_SOLVER_TYPE
+          ? `Analytical Terzaghi 1D (confined columns) · ${cfg.elementType} display connectivity`
+          : `FEniCSx Biot 3D · ${cfg.elementType}`,
       status: "completed" as const,
       progress: 100,
       // PASSOS de tempo, não quadros de animação. Antes gravávamos aqui a
@@ -528,15 +559,28 @@ export function RunControls({
   const validationErrors = validateSimConfig(config, {
     enforceMeshBudget: deploymentMode !== "cloud" && !analyticalMode,
   });
-  const validationMessage = Object.values(validationErrors)[0] ?? null;
+  // Elemento que o serviço FEM recusa (422) é erro de configuração como
+  // qualquer outro: a execução para AQUI, com o motivo e a saída, em vez de
+  // atravessar a rede para voltar com "Unprocessable Entity". Quem decide é o
+  // MODO (não o estado de fallback): em `cloud` o cálculo é analítico e os
+  // quatro elementos valem.
+  const elementMessage = unsupportedElementMessage(deploymentMode, config.elementType);
+  const validationMessage = Object.values(validationErrors)[0] ?? elementMessage ?? null;
   const canStart = !busy && !validationMessage;
+  /** Elementos que ESTE modo executa — o lote roda exatamente estes. */
+  const batchElements = supportedElementIds(deploymentMode);
 
-  /* ── Executa os 4 tipos de elemento em sequência ── */
+  /* ── Executa em sequência os elementos que este modo aceita ── */
   const handleRunAll = useCallback(async () => {
     if (!canStart) return;
     setBatchError(null);
     setIsBatchRunning(true);
-    const elements = ["tet4", "tet10", "hex8", "hex27"];
+    const elements = batchElements;
+    // UM carimbo de tempo para o lote inteiro. Cada execução gerava o seu, e
+    // os quatro ids ficavam com milissegundos diferentes; a barra "FEM element"
+    // da página de resultado deriva as variantes trocando SÓ o sufixo, então
+    // três dos quatro botões apontavam para ids inexistentes (404).
+    const batchBase = `fem-${Date.now()}`;
     const initialBatch: BatchRun[] = elements.map((et) => ({
       elementType: et,
       label: ELEMENT_TYPES.find((e) => e.id === et)?.label || et,
@@ -552,7 +596,7 @@ export function RunControls({
       const cfgToUse = { ...config, elementType: et };
       const apiConfig = buildApiConfig(cfgToUse);
 
-      onLog((prev) => [...prev, "", `━━━ Batch ${i + 1}/4: ${et} ━━━`]);
+      onLog((prev) => [...prev, "", `━━━ Batch ${i + 1}/${elements.length}: ${et} ━━━`]);
 
       const base = backendUrl;
       let backendOk = false;
@@ -653,7 +697,7 @@ export function RunControls({
       }
       if (deploymentMode === "cloud") {
         onAnalyticalFallback();
-        const batchSimId = `fem-${Date.now()}-${et}`;
+        const batchSimId = `${batchBase}-${et}`;
         setBatchRuns((prev) => prev.map((r, idx) => (idx === i ? { ...r, simId: batchSimId } : r)));
         try {
           const resultsData = await runHostedAnalytical(buildApiConfig(cfgToUse), {
@@ -679,8 +723,12 @@ export function RunControls({
     }
 
     setIsBatchRunning(false);
-    onLog((prev) => [...prev, "", "[INFO] Batch complete — all 4 elements processed."]);
-  }, [config, canStart, deploymentMode, backendUrl, onLog, onAnalyticalFallback]);
+    onLog((prev) => [
+      ...prev,
+      "",
+      `[INFO] Batch complete — ${elements.length} element${elements.length === 1 ? "" : "s"} processed.`,
+    ]);
+  }, [config, canStart, deploymentMode, backendUrl, batchElements, onLog, onAnalyticalFallback]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -749,12 +797,12 @@ export function RunControls({
         )}
       >
         <Layers size={16} aria-hidden="true" />
-        <span>{isBatchRunning ? "Running batch..." : "Run All 4 Elements"}</span>
+        <span>{isBatchRunning ? "Running batch..." : `Run All ${batchElements.length} Elements`}</span>
       </button>
 
       {batchRuns.length > 0 && (
         <div className="rounded-lg border border-subtle p-3.5">
-          <MicroLabel className="mb-2.5 block text-secondary">Batch — 4 elements</MicroLabel>
+          <MicroLabel className="mb-2.5 block text-secondary">Batch — {batchRuns.length} elements</MicroLabel>
           {batchRuns.map((run) => (
             <div key={run.elementType} className="flex items-center gap-2.5 py-1.5">
               <span className="w-[60px] font-mono text-[length:var(--text-sm)] font-semibold text-primary">
