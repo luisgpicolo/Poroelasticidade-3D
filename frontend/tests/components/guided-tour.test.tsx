@@ -190,7 +190,78 @@ describe("GuidedTour", () => {
 
     expect(push).toHaveBeenCalledWith("/solver");
     expect(sessionStorage.getItem(TOUR_CONTINUE_KEY)).toBe("solver");
-    expect(localStorage.getItem(TOUR_STORAGE_KEY)).toBeNull();
+    // O guia da home é marcado como visto NO handoff. Enquanto o status ficava
+    // nulo, `canAutoStartTour` reabria o guia no passo 1 durante os segundos
+    // que a rota /solver leva para montar (auditoria: a URL permaneceu "/" por
+    // mais de 8 s com o balão de volta em "01 / THE PHYSICAL IDEA"), e quem
+    // abandonasse o fluxo no /solver via o guia da home de novo na visita
+    // seguinte. O guia do solver é retomado pelo pedido em sessionStorage,
+    // que continua valendo.
+    expect(localStorage.getItem(TOUR_STORAGE_KEY)).toBe("completed");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("falls back to a full navigation when the client-side push never lands", async () => {
+    // Medido no navegador: com o guia aberto, `router.push` busca a rota (sai a
+    // requisição RSC) e a transição nunca é confirmada — a URL ficava em "/" e
+    // "Continue setup" só fechava o balão. O mock de `useRouter` não reproduz
+    // isso, então o que este teste prende é a REDE DE SEGURANÇA: se a URL não
+    // mudou pouco depois, o guia navega pelo navegador.
+    pathname.value = "/";
+    const assign = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, pathname: "/", assign },
+    });
+    vi.useFakeTimers();
+    try {
+      const homeTargets = ["home-introduction", "home-coupling", "home-workflow", "home-start-simulation"];
+      render(<><GuidedTourReplay />{targets(homeTargets)}<GuidedTour mode="home" /></>);
+      fireEvent.click(screen.getByRole("button", { name: /replay guide/i }));
+      act(() => { vi.advanceTimersByTime(50); });
+      for (let index = 0; index < homeTargets.length - 1; index += 1) {
+        fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+      }
+      fireEvent.click(screen.getByRole("button", { name: /continue setup/i }));
+
+      expect(push).toHaveBeenCalledWith("/solver");
+      expect(assign).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(assign).toHaveBeenCalledWith("/solver");
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    }
+  });
+
+  it("does not reload when the client-side navigation did land", async () => {
+    pathname.value = "/";
+    const assign = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, pathname: "/", assign },
+    });
+    vi.useFakeTimers();
+    try {
+      const homeTargets = ["home-introduction", "home-coupling", "home-workflow", "home-start-simulation"];
+      render(<><GuidedTourReplay />{targets(homeTargets)}<GuidedTour mode="home" /></>);
+      fireEvent.click(screen.getByRole("button", { name: /replay guide/i }));
+      act(() => { vi.advanceTimersByTime(50); });
+      for (let index = 0; index < homeTargets.length - 1; index += 1) {
+        fireEvent.click(screen.getByRole("button", { name: /^next/i }));
+      }
+      fireEvent.click(screen.getByRole("button", { name: /continue setup/i }));
+      // A navegação client-side aconteceu: a URL já é a de destino.
+      (window.location as unknown as { pathname: string }).pathname = "/solver";
+      act(() => { vi.advanceTimersByTime(1000); });
+
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    }
   });
 
   it("keeps the home handoff across solver remounts until the example is accepted", async () => {

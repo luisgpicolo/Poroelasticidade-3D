@@ -121,6 +121,49 @@ describe("DeploymentModeProvider — troca de modo verificada", () => {
   });
 });
 
+/**
+ * Duas correções da revisão final:
+ *
+ * 1. a recusa do modo túnel citava o host do ngrok do desenvolvedor
+ *    ("lael-…-torie.ngrok-free.dev") para qualquer visitante do site público;
+ * 2. quando a preferência salva (External FEM) não respondia, a aplicação
+ *    voltava para HOSTED em silêncio E sobrescrevia a preferência.
+ */
+describe("DeploymentModeProvider — o que a recusa pode dizer", () => {
+  it("nunca revela o host do túnel do desenvolvedor", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BACKEND_URL", "https://lael-nonreductional-torie.ngrok-free.dev");
+    nadaResponde();
+    try {
+      render(<DeploymentModeProvider><Sonda /></DeploymentModeProvider>);
+      await waitFor(() => expect(screen.getByTestId("detecting")).toHaveTextContent("false"));
+
+      fireEvent.click(screen.getByRole("button", { name: /ir para tunel/i }));
+
+      await waitFor(() => expect(screen.getByTestId("refusal")).not.toHaveTextContent("—"));
+      const motivo = screen.getByTestId("refusal").textContent ?? "";
+      expect(motivo).not.toMatch(/ngrok/i);
+      expect(motivo).toMatch(/configured for this deployment/i);
+      expect(motivo).toMatch(/Hosted analytical/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("diz que a preferência salva não respondeu — e a mantém para a próxima carga", async () => {
+    localStorage.setItem("poro3d_deployment_mode", "local");
+    nadaResponde();
+    render(<DeploymentModeProvider><Sonda /></DeploymentModeProvider>);
+
+    await waitFor(() => expect(screen.getByTestId("detecting")).toHaveTextContent("false"));
+    expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
+    const motivo = screen.getByTestId("refusal").textContent ?? "";
+    expect(motivo).toMatch(/saved compute mode could not be used/i);
+    expect(motivo).toMatch(/hosted analytical solver is running instead/i);
+    // A escolha de quem a fez não é apagada por uma indisponibilidade.
+    expect(localStorage.getItem("poro3d_deployment_mode")).toBe("local");
+  });
+});
+
 it('uses the saved external API URL for probing and actionable failures', async () => {
   localStorage.setItem('poro3d-settings', JSON.stringify({ apiUrl: 'https://fem.example.test' }));
   nadaResponde();

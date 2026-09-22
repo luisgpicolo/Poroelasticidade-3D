@@ -10,8 +10,12 @@ export function AuthorFooter() {
           <p className="mt-2 text-[length:var(--text-sm)] text-secondary">Petroleum Engineer · University of São Paulo</p>
           <p className="mt-2 max-w-[65ch] text-[length:var(--text-xs)] leading-relaxed text-tertiary">Ongoing MBAs in Software Engineering and Data Science &amp; Analytics · USP/ESALQ</p>
         </div>
-        <a href="https://github.com/luisgpicolo/Poroelasticidade-3D" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start text-[length:var(--text-sm)] text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-          Explore the project <ArrowUpRight size={16} aria-hidden="true" />
+        {/* O link apontava para o repositório do projeto, que responde 404 ao
+            público (repositório privado). Um "Explore the project" que leva a
+            uma página de erro é pior do que não ter link: aqui ele leva ao
+            perfil, que existe, e o rótulo diz exatamente para onde vai. */}
+        <a href="https://github.com/luisgpicolo" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start text-[length:var(--text-sm)] text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+          GitHub profile <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       </div>
       <p className="mt-7 border-t border-subtle pt-5 font-mono text-[length:var(--text-2xs)] leading-relaxed text-tertiary">Poro3D · Poroelasticity, scientific computing and reservoir engineering</p>

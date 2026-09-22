@@ -167,6 +167,28 @@ function clearContinueRequest(): void {
   }
 }
 
+/**
+ * Leva a pessoa para `path`, mesmo quando a transição do App Router não é
+ * confirmada.
+ *
+ * Medido no navegador (dev e imagem de produção): com o guia aberto na home,
+ * `router.push("/solver")` chega a BUSCAR a rota — a requisição RSC sai e o
+ * chunk da página é baixado — mas a transição, que o React trata como de baixa
+ * prioridade, nunca é confirmada enquanto a home segue renderizando; a URL fica
+ * em "/" e o botão "Continue setup" apenas fechava o guia. A navegação
+ * client-side continua sendo a primeira tentativa (sem recarregar a aplicação);
+ * se a URL não tiver mudado logo depois, recorremos à navegação completa do
+ * navegador, que não depende do agendador do React. O `sessionStorage` com a
+ * continuação sobrevive às duas.
+ */
+function leaveFor(router: { push: (path: string) => void }, path: string): void {
+  router.push(path);
+  if (typeof window === "undefined") return;
+  window.setTimeout(() => {
+    if (window.location.pathname !== path) window.location.assign(path);
+  }, 900);
+}
+
 function requestSolverContinuation(): void {
   memorySolverContinuation = true;
   try {
@@ -251,11 +273,25 @@ export function GuidedTour({
     const target = getTarget(steps[stepIndex]?.target);
     if (!target) return;
     const rect = target.getBoundingClientRect();
-    setPosition(resolveTourPosition(rect, bubbleSize, {
+    const next = resolveTourPosition(rect, bubbleSize, {
       width: window.innerWidth,
       height: window.innerHeight,
       padding: 16,
-    }));
+    });
+    // Posição IGUAL não vira novo estado. Este cálculo roda a cada evento de
+    // scroll (com captura, ou seja, de qualquer contêiner) e a home anima o
+    // seu; devolvendo sempre um objeto novo, o guia mantinha um fluxo contínuo
+    // de re-renderizações de prioridade normal, e a transição do App Router —
+    // que é de baixa prioridade — nunca era confirmada: com o guia aberto,
+    // "Continue setup" e qualquer link da home BUSCAVAM a rota e não navegavam.
+    setPosition((current) =>
+      current
+        && current.left === next.left
+        && current.top === next.top
+        && current.placement === next.placement
+        ? current
+        : next,
+    );
   }, [bubbleSize, stepIndex, steps]);
 
   useEffect(() => setPortalReady(true), []);
@@ -423,13 +459,19 @@ export function GuidedTour({
     }
     if (mode === "home") {
       requestSolverContinuation();
-      close();
-      router.push("/solver");
+      // O status é gravado ANTES de navegar (é o que `close` faz aqui). Sem
+      // ele, `readTourStatus()` ficava `null` e, enquanto a rota dinâmica
+      // /solver montava, o auto-início via `canAutoStartTour` reabria o guia da
+      // home no passo 1 por cima da navegação; e quem abandonasse o fluxo já no
+      // /solver via o guia da home outra vez. A navegação em si é `leaveFor`,
+      // que não confia só na transição do App Router — ver o comentário lá.
+      close("completed");
+      leaveFor(router, "/solver");
       return;
     }
     if (mode === "results") {
       close("completed");
-      router.push("/");
+      leaveFor(router, "/");
       return;
     }
     close("completed");

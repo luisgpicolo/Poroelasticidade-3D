@@ -14,19 +14,21 @@ import {
 import type { Simulation } from '@/types/simulation';
 import { useWebSocket } from '@/hooks/use-websocket';
 import { getWsUrl } from '@/lib/api-client';
-import type { WSMessage, LogEntryPayload, ConnectionState } from '@/types/websocket';
+import type { WSMessage, LogEntryPayload } from '@/types/websocket';
 
 interface LogPanelProps {
   simulation: Simulation;
-  isCollapsed: boolean;
-  onToggleCollapse: () => void;
+  isCollapsed?: boolean;
+  /** Sem manipulador não há como recolher — e então o botão não é desenhado. */
+  onToggleCollapse?: () => void;
   /** Enable real-time log streaming via WebSocket (default false) */
   enableStreaming?: boolean;
 }
 
-type TabId = 'log' | 'convergence' | 'console';
+type TabId = 'log' | 'convergence';
 
 interface LogEntry {
+  /** Vazio quando não há relógio MEDIDO para esta linha. */
   timestamp: string;
   message: string;
   level: 'info' | 'converged' | 'warning' | 'error';
@@ -35,29 +37,42 @@ interface LogEntry {
 const K_F = 2.2e9;
 const K_S = 36e9;
 
-/** Honest run log built from the simulation's real settings (no fabricated
- *  residuals/iterations/checkpoints — the analytical solver does no Newton loop). */
+/**
+ * Resumo da execução a partir do que ela realmente guardou.
+ *
+ * Duas invenções saíram daqui: (1) o relógio — as linhas intermediárias
+ * recebiam `created_at + 1s, +2s, ...`, horários que ninguém mediu; agora só
+ * o início (`created_at`) e o fim (`completed_at`) têm carimbo, e o resto
+ * não finge ter um. (2) "Coupled Biot equations solved" era escrito também
+ * para execuções `analytical_terzaghi`, que não resolvem Biot 3-D acoplado,
+ * mas consolidação confinada 1-D por coluna.
+ */
 function generateLogEntries(simulation: Simulation): LogEntry[] {
-  const base = new Date(simulation.created_at);
-  const fmt = (offsetSec: number) =>
-    new Date(base.getTime() + offsetSec * 1000).toLocaleTimeString('en-US', { hour12: false });
+  const clock = (iso?: string) =>
+    iso ? new Date(iso).toLocaleTimeString('en-US', { hour12: false }) : '';
 
   const s = (simulation.solver_settings ?? {}) as unknown as Record<string, number | string>;
   const steps = (s.time_steps as number) ?? 100;
   const elems = typeof s.mesh_elements === 'number' ? s.mesh_elements.toLocaleString() : '—';
-  const solverType =
-    s.solver_type === 'analytical_terzaghi'
-      ? 'Terzaghi analytical (1-D confined consolidation)'
-      : `${s.solver_type ?? 'direct'}`;
+  const analytical = s.solver_type === 'analytical_terzaghi';
+  const solverType = analytical
+    ? 'Terzaghi analytical (1-D confined consolidation)'
+    : `${s.solver_type ?? 'direct'}`;
 
   return [
-    { timestamp: fmt(0), message: `Starting simulation: ${simulation.name}`, level: 'info' },
-    { timestamp: fmt(1), message: 'Geometry and material properties loaded.', level: 'info' },
-    { timestamp: fmt(2), message: `Target mesh: ${elems} elements; ${steps} time steps.`, level: 'info' },
-    { timestamp: fmt(3), message: `Solver: ${solverType}.`, level: 'info' },
-    { timestamp: fmt(4), message: 'Coupled Biot equations solved (displacement + pressure).', level: 'info' },
+    { timestamp: clock(simulation.created_at), message: `Starting simulation: ${simulation.name}`, level: 'info' },
+    { timestamp: '', message: 'Geometry and material properties loaded.', level: 'info' },
+    { timestamp: '', message: `Target mesh: ${elems} elements; ${steps} time steps.`, level: 'info' },
+    { timestamp: '', message: `Solver: ${solverType}.`, level: 'info' },
     {
-      timestamp: fmt(5),
+      timestamp: '',
+      message: analytical
+        ? 'Confined 1-D consolidation evaluated per column (settlement + pore pressure).'
+        : 'Coupled Biot equations solved (displacement + pressure).',
+      level: 'info',
+    },
+    {
+      timestamp: clock(simulation.completed_at),
       message: `Status: ${simulation.status}.`,
       level: simulation.status === 'completed' ? 'converged' : 'info',
     },
@@ -110,13 +125,63 @@ function generateConvergenceData(simulation: Simulation) {
   return data;
 }
 
+/*
+ * A aba "Console" saiu.
+ *
+ * Ela desenhava "Poroelasticity 3D Console v0.1.0 / Type 'help' for available
+ * commands" com um cursor piscando — e não existia campo de entrada, nem
+ * manipulador de teclado, nem comando algum do outro lado. Um terminal que
+ * convida a digitar e não aceita nada é exatamente o mostrador que finge ser
+ * instrumento que o DESIGN.md proíbe. Implementar um console de verdade é
+ * produto novo, não conserto; até lá a aba não existe.
+ */
 const tabs: { id: TabId; label: string }[] = [
   { id: 'log', label: 'Solver Log' },
   { id: 'convergence', label: 'Consolidation' },
-  { id: 'console', label: 'Console' },
 ];
 
-export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, enableStreaming = false }: LogPanelProps) {
+/**
+ * Mensagem do canal de progresso → linha de log, ou `null` quando a mensagem
+ * não descreve nada que valha uma linha (batimento, eco de ping).
+ *
+ * O painel assinava `/ws/simulations/{id}/logs`, canal que o backend NUNCA
+ * declarou (`websocket.py` só publica `/progress`, `/fields` e
+ * `/ws/notifications`): a conexão era recusada no handshake e o "Live
+ * streaming" nunca chegava. Agora ele assina o canal que existe e traduz o
+ * progresso medido — passo, tempo físico e resíduo — em linhas.
+ */
+export function toLogEntry(message: WSMessage): LogEntry | null {
+  const clock = (iso?: string) =>
+    iso ? new Date(iso).toLocaleTimeString('en-US', { hour12: false }) : '';
+
+  if (message.type === 'log') {
+    const payload = message.payload as LogEntryPayload;
+    if (!payload?.message) return null;
+    return {
+      timestamp: clock(payload.timestamp),
+      message: payload.message,
+      level: payload.level ?? 'info',
+    };
+  }
+
+  const payload = (message.payload ?? {}) as Record<string, unknown>;
+  const step = payload.step;
+  const totalSteps = payload.total_steps;
+  if (typeof step !== 'number' || typeof totalSteps !== 'number') return null;
+
+  const parts = [`Step ${step}/${totalSteps}`];
+  if (typeof payload.time === 'number') parts.push(`t = ${payload.time.toFixed(4)} s`);
+  if (typeof payload.residual === 'number') parts.push(`residual ${payload.residual.toExponential(2)}`);
+  const status = typeof payload.status === 'string' ? payload.status.toLowerCase() : '';
+
+  return {
+    timestamp: clock(message.timestamp),
+    message: parts.join(' · '),
+    level: status === 'failed' ? 'error' : status === 'completed' ? 'converged' : 'info',
+  };
+}
+
+export default function LogPanel({ simulation, isCollapsed = false, onToggleCollapse, enableStreaming = false }: LogPanelProps) {
   const [activeTab, setActiveTab] = useState<TabId>('log');
   const tabBarRef = useRef<HTMLDivElement>(null);
   const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0 });
@@ -130,21 +195,13 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
 
   const wsBase = getWsUrl();
   const wsUrl = enableStreaming && simulation.status === 'running' && wsBase
-    ? `${wsBase}/ws/simulations/${simulation.id}/logs`
+    ? `${wsBase}/ws/simulations/${simulation.id}/progress`
     : null;
 
   const handleWsMessage = useCallback((message: WSMessage) => {
-    if (message.type === 'log') {
-      const payload = message.payload as LogEntryPayload;
-      setStreamedLogs((prev) => {
-        const entry: LogEntry = {
-          timestamp: new Date(payload.timestamp).toLocaleTimeString('en-US', { hour12: false }),
-          message: payload.message,
-          level: payload.level,
-        };
-        return [...prev.slice(-500), entry]; // Keep last 500 entries
-      });
-    }
+    const entry = toLogEntry(message);
+    if (!entry) return;
+    setStreamedLogs((prev) => [...prev.slice(-500), entry]); // Keep last 500 entries
   }, []);
 
   const { connectionState: logWsState } = useWebSocket({
@@ -274,7 +331,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
 
         <div style={{ flex: 1 }} />
 
-        <button
+        {onToggleCollapse && <button
           onClick={onToggleCollapse}
           style={{
             background: 'none',
@@ -291,7 +348,7 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
           aria-label={isCollapsed ? 'Expand log panel' : 'Collapse log panel'}
         >
           <ChevronDown size={16} />
-        </button>
+        </button>}
       </div>
 
       {/* Tab content */}
@@ -330,9 +387,13 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
               )}
               {displayLogs.map((entry, i) => (
                 <div key={i} style={{ display: 'flex', gap: 8 }}>
-                  <span style={{ color: 'var(--text-tertiary)', flexShrink: 0 }}>
-                    [{entry.timestamp}]
-                  </span>
+                  {/* Sem relógio medido, não se desenha um par de colchetes
+                      vazio nem um horário inventado. */}
+                  {entry.timestamp && (
+                    <span style={{ color: 'var(--text-tertiary)', flexShrink: 0 }}>
+                      [{entry.timestamp}]
+                    </span>
+                  )}
                   <span style={{ color: logLevelColor(entry.level) }}>
                     {entry.message}
                   </span>
@@ -427,41 +488,6 @@ export default function LogPanel({ simulation, isCollapsed, onToggleCollapse, en
             </div>
           )}
 
-          {activeTab === 'console' && (
-            <div
-              style={{
-                height: '100%',
-                background: 'var(--bg-base)',
-                padding: '8px 12px',
-                fontFamily: 'var(--font-mono, monospace)',
-                fontSize: 12,
-                lineHeight: '20px',
-                overflowY: 'auto',
-                color: 'var(--accent-primary)',
-              }}
-            >
-              <div>Poroelasticity 3D Console v0.1.0</div>
-              <div>Type &apos;help&apos; for available commands</div>
-              <div style={{ marginTop: 8, display: 'flex', alignItems: 'center' }}>
-                <span>&gt;&nbsp;</span>
-                <span
-                  style={{
-                    display: 'inline-block',
-                    width: 7,
-                    height: 14,
-                    background: 'var(--accent-primary)',
-                    animation: 'logPanelBlink 1s step-end infinite',
-                  }}
-                />
-              </div>
-              <style>{`
-                @keyframes logPanelBlink {
-                  0%, 100% { opacity: 1; }
-                  50% { opacity: 0; }
-                }
-              `}</style>
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -28,6 +28,7 @@ import {
   Info,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { formatSimulationLabel } from '@/components/analysis/simulation-label';
 import { useSimulations } from '@/hooks/use-simulation';
 import { useDeploymentMode, type DeploymentMode } from '@/components/deployment-mode';
 import type { SimulationStatus } from '@/types/simulation';
@@ -115,6 +116,7 @@ const statusColors: Record<SimulationStatus, string> = {
   running: 'var(--status-running)',
   failed: 'var(--status-error)',
   pending: 'var(--status-queued)',
+  cancelled: 'var(--status-queued)',
 };
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -271,7 +273,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
     const sims: CommandItem[] = (simulations ?? []).map((sim) => ({
       id: `sim-${sim.id}`,
-      label: sim.name,
+      // Dois runs do mesmo caso têm o mesmo `name`; o que os distingue é o
+      // tipo de elemento e a hora (ver components/analysis/simulation-label).
+      label: formatSimulationLabel(sim),
       category: 'Simulations',
       statusColor: statusColors[sim.status],
       onSelect: () => { router.push(`/simulations/${sim.id}`); close(); },
@@ -280,14 +284,14 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     const actions: CommandItem[] = [
       {
         id: 'action-toggle-solver',
-        label: 'Alternar solver',
+        label: 'Switch compute mode',
         category: 'Actions',
         icon: RefreshCw,
         onSelect: () => { setMode(NEXT_MODE[mode]); close(); },
       },
       {
         id: 'action-copy-route',
-        label: 'Copiar rota do backend',
+        label: 'Copy backend route',
         category: 'Actions',
         icon: Copy,
         onSelect: () => {
@@ -451,7 +455,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
               className="cp-panel"
               role="dialog"
               aria-modal="true"
-              aria-label="Paleta de comandos"
+              aria-label="Command palette"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={handleDialogKeyDown}
               style={{
@@ -484,7 +488,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleInputKeyDown}
-                  placeholder="Digite um comando ou busque…"
+                  placeholder="Type a command or search…"
               aria-label="Search commands"
                   style={{
                     flex: 1,

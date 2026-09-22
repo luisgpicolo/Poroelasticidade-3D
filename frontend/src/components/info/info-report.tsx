@@ -219,9 +219,13 @@ export function InfoReport() {
         {term && <p role="status" className="mb-5 font-mono text-[11px] text-tertiary">{chapters.length} chapter{chapters.length === 1 ? "" : "s"} matched “{query}”.</p>}
         {chapters.map((chapter, chapterIndex) => {
           const Icon = iconByChapter[chapter.id] ?? BookOpen;
+          // O número é o do capítulo no relatório inteiro, não a posição na
+          // lista filtrada: buscar "Docker" mostrava o capítulo 08 rotulado
+          // como "01", contradizendo a própria pílula de navegação.
+          const chapterNumber = String(INFO_CHAPTERS.indexOf(chapter) + 1).padStart(2, "0");
           return <article key={chapter.id} id={chapter.id} data-guide={chapter.id === "physics" ? "info-equations" : undefined} className="scroll-mt-20 border-t border-default py-8 first:border-t-0">
             <header className="grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
-              <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-accent-glow bg-accent-subtle"><Icon size={15} className="text-accent" /></span><div><MicroLabel>{String(chapterIndex + 1).padStart(2, "0")} · {chapter.kicker}</MicroLabel><h2 className="mt-1 text-[length:var(--text-xl)] font-semibold tracking-[-0.025em] text-primary">{chapter.title}</h2></div></div>
+              <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-accent-glow bg-accent-subtle"><Icon size={15} className="text-accent" /></span><div><MicroLabel>{chapterNumber} · {chapter.kicker}</MicroLabel><h2 className="mt-1 text-[length:var(--text-xl)] font-semibold tracking-[-0.025em] text-primary">{chapter.title}</h2></div></div>
               <p className="max-w-3xl text-[13px] leading-6 text-secondary">{chapter.summary}</p>
             </header>
             <div className="mt-6 grid gap-3 lg:ml-[230px]">

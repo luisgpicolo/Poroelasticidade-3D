@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, CircleHelp, X } from "lucide-react";
@@ -46,7 +46,7 @@ const GUIDES: Record<string, readonly WorkspaceGuideStep[]> = {
     { target: "analytics-overview", title: "Machine-learning models, not simulation history", copy: "This workspace evaluates available surrogate models and their metrics. Physical simulation runs remain under Simulations." },
     { target: "analytics-models", title: "Expand a model before using it", copy: "Select a model row to reveal its inputs, outputs, training context, and metrics. The row is interactive even though it is presented as a table." },
     { target: "analytics-performance", title: "Read R² as a dimensionless fit metric", copy: "R² compares surrogate predictions with its measured evaluation data. It has no physical unit and does not guarantee accuracy beyond the model’s documented range." },
-    { target: "analytics-sensitivity", title: "Choose a model to see its Sobol indices", copy: "Expand this section, choose a model, then compare S1 and ST. These indices are dimensionless: S1 is direct influence and ST includes interactions." },
+    { target: "analytics-sensitivity", title: "Read the dataset-level Sobol indices", copy: "Expand this section to compare S1 and ST. These indices are dimensionless — S1 is direct influence, ST includes interactions — and they describe the shared training dataset, so they are the same for every surrogate listed above." },
     { target: "analytics-train", title: "Request training and read the returned status", copy: "Train New Model contacts the configured training workflow. The result appears here as a status message; an installation with pre-trained models explains that limitation instead of failing silently." },
   ],
   "/timeseries": [
@@ -158,27 +158,87 @@ export function WorkspaceGuide() {
   const steps = getWorkspaceGuideSteps(pathname);
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [activeSteps, setActiveSteps] = useState<readonly WorkspaceGuideStep[]>([]);
+  const [visibleTargets, setVisibleTargets] = useState<readonly string[]>([]);
   const [position, setPosition] = useState<TourPosition | null>(null);
   const [targetRect, setTargetRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [portalReady, setPortalReady] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const shownSteps = activeSteps.length > 0 ? activeSteps : steps;
+  // Espelhos para ler o estado corrente dentro de observers sem recriá-los.
+  const visibleTargetsRef = useRef<readonly string[]>([]);
+  const stepIndexRef = useRef(0);
+  stepIndexRef.current = stepIndex;
+  /* Memorizado: um array novo a cada render recriaria o efeito que observa o
+     DOM, e um MutationObserver desconectado na limpeza perde os registros que
+     ainda não foram entregues — exatamente as mutações que precisamos ver. */
+  const shownSteps = useMemo(
+    () =>
+      visibleTargets.length > 0
+        ? steps.filter((step) => visibleTargets.includes(step.target))
+        : steps,
+    [steps, visibleTargets],
+  );
 
+  /* Só grava estado quando o valor muda de fato: o guia vive num portal dentro
+     do <body>, então um `setState` por mutação do DOM realimentaria o próprio
+     MutationObserver que o chamou. */
   const updatePosition = useCallback(() => {
     const step = shownSteps[stepIndex];
     if (!step) return;
     const target = document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`);
     if (!target) return;
     const rect = target.getBoundingClientRect();
-    setTargetRect({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-    setPosition(positionFor(target, dialogRef.current));
+    setTargetRect((previous) =>
+      previous &&
+      previous.left === rect.left &&
+      previous.top === rect.top &&
+      previous.width === rect.width &&
+      previous.height === rect.height
+        ? previous
+        : { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    );
+    const next = positionFor(target, dialogRef.current);
+    setPosition((previous) =>
+      previous &&
+      previous.left === next.left &&
+      previous.top === next.top &&
+      previous.placement === next.placement
+        ? previous
+        : next,
+    );
   }, [stepIndex, shownSteps]);
+
+  const findVisibleTargets = useCallback(
+    () =>
+      steps
+        .filter((step) => document.querySelector(`[data-guide="${step.target}"]`))
+        .map((step) => step.target),
+    [steps],
+  );
+
+  /**
+   * Os painéis de uma rota de dados chegam depois da primeira medição. Congelar
+   * a lista de passos no `start` era o que produzia "1 / 1" em /surrogate e
+   * "2 / 3" em /optimization: os alvos que ainda não existiam sumiam do guia
+   * para sempre. Aqui a lista é recalculada enquanto o guia está aberto, e o
+   * passo atual continua ancorado no MESMO alvo quando um passo anterior nasce.
+   */
+  const refreshVisibleSteps = useCallback(() => {
+    const visible = findVisibleTargets();
+    const previous = visibleTargetsRef.current;
+    if (previous.length === visible.length && previous.every((t, i) => t === visible[i])) return;
+    const currentTarget = previous[stepIndexRef.current];
+    visibleTargetsRef.current = visible;
+    setVisibleTargets(visible);
+    if (currentTarget) {
+      const nextIndex = visible.indexOf(currentTarget);
+      if (nextIndex >= 0 && nextIndex !== stepIndexRef.current) setStepIndex(nextIndex);
+    }
+  }, [findVisibleTargets]);
 
   const start = useCallback((): boolean => {
     if (steps.length === 0) return false;
-    const visibleSteps = steps.filter((step) => document.querySelector(`[data-guide="${step.target}"]`));
+    const visibleSteps = findVisibleTargets();
     const first = visibleSteps[0];
     if (!first) return false;
     // Auto-start has no triggering control, so `document.activeElement` is
@@ -189,18 +249,20 @@ export function WorkspaceGuide() {
     returnFocusRef.current = currentFocus instanceof HTMLElement && currentFocus !== document.body
       ? currentFocus
       : document.querySelector<HTMLElement>('button[aria-label="Show guide for this view"]');
-    setActiveSteps(visibleSteps);
+    visibleTargetsRef.current = visibleSteps;
+    setVisibleTargets(visibleSteps);
     setStepIndex(0);
     setActive(true);
     return true;
-  }, [steps]);
+  }, [steps, findVisibleTargets]);
 
   const close = useCallback((persist: boolean) => {
     if (persist) markSeen(pathname);
     setActive(false);
     setPosition(null);
     setTargetRect(null);
-    setActiveSteps([]);
+    visibleTargetsRef.current = [];
+    setVisibleTargets([]);
     requestAnimationFrame(() => returnFocusRef.current?.focus());
   }, [pathname]);
 
@@ -216,7 +278,8 @@ export function WorkspaceGuide() {
     setActive(false);
     setPosition(null);
     setTargetRect(null);
-    setActiveSteps([]);
+    visibleTargetsRef.current = [];
+    setVisibleTargets([]);
     const resultId = resultIdFor(pathname);
     if (steps.length === 0 || wasSeen(pathname) || (resultId && hasResultTour(resultId))) return;
     let disposed = false;
@@ -268,13 +331,29 @@ export function WorkspaceGuide() {
     window.addEventListener("scroll", resize, true);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(target);
+    // O conteúdo que chega depois desloca o alvo; sem observar a árvore inteira
+    // o holofote fica desenhado sobre o retângulo antigo (um espaço vazio).
+    observer?.observe(document.body);
+    // Sincronamente, sem rAF: este efeito é recriado a cada render, e um quadro
+    // agendado aqui seria cancelado pela própria limpeza antes de rodar. As
+    // duas chamadas só gravam estado quando algo muda de fato, então a mutação
+    // que o portal provoca não realimenta o observador.
+    const mutations =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(() => {
+            refreshVisibleSteps();
+            updatePosition();
+          });
+    mutations?.observe(document.body, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
+      mutations?.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", resize, true);
     };
-  }, [active, close, stepIndex, shownSteps, updatePosition]);
+  }, [active, close, stepIndex, shownSteps, updatePosition, refreshVisibleSteps]);
 
   useEffect(() => {
     if (!active) return;

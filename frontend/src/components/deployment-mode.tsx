@@ -100,17 +100,40 @@ function hostOf(url: string): string {
 }
 
 /**
+ * Como o serviço alvo é nomeado numa mensagem pública.
+ *
+ * O endereço do modo `local` é o que a própria pessoa digitou em Settings:
+ * repeti-lo é o que torna a mensagem acionável. Já o endereço do túnel vem de
+ * `NEXT_PUBLIC_BACKEND_URL`, que é a máquina do desenvolvedor — a auditoria
+ * viu o site publicado anunciar "lael-…-torie.ngrok-free.dev" para qualquer
+ * visitante. Endpoint privado não é diagnóstico de usuário: o túnel é descrito
+ * pelo papel, não pelo host.
+ */
+function serviceName(mode: DeploymentMode, url: string): string {
+  if (mode === "tunnel") return "the compute service configured for this deployment";
+  if (mode === "local") return `the external compute service at ${hostOf(url)}`;
+  return "the hosted compute service";
+}
+
+/**
  * Mensagem de recusa: **o que aconteceu e o que fazer**. "Failed" sozinho
  * devolve o usuário ao mesmo clique que já não funcionou.
  */
 function unreachableReason(mode: DeploymentMode, url: string, ms: number, timedOut: boolean): string {
   const prazo = timedOut ? `did not respond within ${ms / 1000} s` : "could not be reached";
-  if (mode !== 'cloud') return `The external compute service at ${hostOf(url)} ${prazo}. Check the API URL in Settings and that the service is running. If you have repository access, clone it and follow its Docker Compose setup instructions. Hosted analytical mode needs no local installation.`;
-  return `The hosted compute service ${prazo}. Retry shortly; if this persists, contact the application administrator.`;
+  const subject = serviceName(mode, url);
+  const capitalised = subject.charAt(0).toUpperCase() + subject.slice(1);
+  if (mode === 'local') return `${capitalised} ${prazo}. Check the API URL in Settings and that the service is running. If you have repository access, clone it and follow its Docker Compose setup instructions. Hosted analytical mode needs no local installation.`;
+  if (mode === 'tunnel') return `${capitalised} ${prazo}. It is started by the project operator and is offline most of the time. Use Hosted analytical, or point External FEM API at your own service in Settings.`;
+  return `${capitalised} ${prazo}. Retry shortly; if this persists, contact the application administrator.`;
 }
 
 function unhealthyReason(mode: DeploymentMode, url: string, status: number): string {
-  return `${mode === 'cloud' ? 'The hosted compute service' : `The external service at ${hostOf(url)}`} returned HTTP ${status}. ${mode === 'cloud' ? 'Retry shortly or contact the administrator.' : 'Check its API URL in Settings and service health before retrying.'}`;
+  const subject = serviceName(mode, url);
+  const capitalised = subject.charAt(0).toUpperCase() + subject.slice(1);
+  if (mode === 'cloud') return `${capitalised} returned HTTP ${status}. Retry shortly or contact the administrator.`;
+  if (mode === 'tunnel') return `${capitalised} returned HTTP ${status}. Use Hosted analytical, or point External FEM API at your own service in Settings.`;
+  return `${capitalised} returned HTTP ${status}. Check its API URL in Settings and service health before retrying.`;
 }
 
 /**
@@ -170,11 +193,18 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SETTINGS_EVENT, refresh);
   }, []);
 
-  const apply = useCallback((m: DeploymentMode, ms: number | null) => {
+  /**
+   * `persist: false` aplica o modo SEM tocar na preferência gravada. É o caso
+   * do recuo automático para a nuvem quando o serviço externo escolhido não
+   * responde: sobrescrever a escolha ali apagava, em silêncio, a intenção de
+   * quem a fez — e ela nunca mais era sondada nas cargas seguintes.
+   */
+  const apply = useCallback((m: DeploymentMode, ms: number | null, options?: { persist?: boolean }) => {
     if (ms !== null) measuredRef.current = { mode: m, ms };
     setModeState(m);
     setHealthLatencyMs(ms ?? (measuredRef.current?.mode === m ? measuredRef.current.ms : null));
     setRefusal(null);
+    if (options?.persist === false) return;
     try {
       localStorage.setItem(LS_KEY, m);
     } catch {
@@ -193,6 +223,11 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
     async function detect() {
       let saved: string | null = null;
       try { saved = localStorage.getItem(LS_KEY); } catch { /* Optional preference. */ }
+      // O recuo para a nuvem era mudo: quem tinha escolhido External FEM
+      // recarregava a página, via "COMPUTE · HOSTED" e nenhuma explicação —
+      // e a escolha era sobrescrita no armazenamento. Agora a primeira falha
+      // de um modo escolhido vira recusa visível, e a preferência fica.
+      let unreachable: ModeRefusal | null = null;
       // Public users start on the hosted service. Only probe an external service
       // when the user previously selected it; never silently prefer localhost.
       for (const candidate of (saved === 'local' || saved === 'tunnel' ? [saved, 'cloud'] : ['cloud']) as DeploymentMode[]) {
@@ -203,8 +238,17 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
           setDetecting(false);
           return;
         }
+        if (candidate !== "cloud" && unreachable === null) {
+          unreachable = {
+            mode: candidate,
+            reason:
+              `Your saved compute mode could not be used. ${result.reason} ` +
+              `The hosted analytical solver is running instead; the saved choice is kept and probed again on the next load.`,
+          };
+        }
       }
-      apply("cloud", null);
+      apply("cloud", null, { persist: unreachable === null });
+      if (unreachable) setRefusal(unreachable);
       setDetecting(false);
     }
 
@@ -253,7 +297,9 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
 
   const routeLabel =
     mode === "local" ? `Application -> ${externalUrl} -> FEM worker` :
-    mode === "tunnel" ? `Browser -> Vercel -> ${tunnelUrl.replace("https://", "")} -> Docker -> Worker (DOLFINx)` :
+    // O host do túnel é a máquina do desenvolvedor: a rota é descrita pelos
+    // saltos, não pelo endereço privado (mesma razão de `serviceName`).
+    mode === "tunnel" ? "Browser -> Vercel -> configured tunnel -> Docker -> Worker (DOLFINx)" :
     "Application -> Hosted server -> Terzaghi analytical solver";
 
   return (

@@ -37,7 +37,10 @@ export default function SettingsPage() {
       <p className="mt-2 text-xs leading-relaxed text-secondary">WebSocket provides live FEM progress. Leave it blank to derive the address from the API URL. Hosted mode does not use this connection.</p>
       <details className="mt-4 rounded border border-subtle p-3 text-sm text-secondary"><summary className="cursor-pointer font-semibold text-primary">How to connect an external service</summary>
         <p className="mt-3 leading-relaxed">If you have repository access, clone the project and follow its backend instructions to start Docker Compose. Then save the published service URL here and select External FEM API in Compute mode. A deployed Python service can be used instead of a local installation.</p>
-        <a className="mt-2 inline-block text-accent underline" href="https://github.com/luisgpicolo/Poroelasticidade-3D" target="_blank" rel="noopener noreferrer">Repository and setup instructions</a>
+        {/* O link "Repository and setup instructions" apontava para um
+            repositório que responde 404 ao público. Enquanto ele não for
+            publicado, o texto diz a verdade em vez de oferecer um link morto. */}
+        <p className="mt-2 leading-relaxed text-tertiary">The source repository is not public: the setup instructions travel with the repository, so request access from the author. Hosted analytical mode needs no repository and no local installation.</p>
       </details>
     </section>
     <section data-guide="settings-solver" className="mt-4 rounded-lg border border-subtle bg-surface p-6">

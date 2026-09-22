@@ -31,7 +31,7 @@ import { SPLAT_ADVECT_SCALE, SPLAT_DECAY } from "@/lib/splat-field";
  */
 function glslFloat(value: number): string {
   if (!Number.isFinite(value)) {
-    throw new RangeError(`glslFloat: valor não finito (${value})`);
+    throw new RangeError(`glslFloat: non-finite value (${value})`);
   }
   const text = String(value);
   return text.includes(".") || text.includes("e") ? text : `${text}.0`;

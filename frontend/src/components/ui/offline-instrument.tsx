@@ -2,18 +2,27 @@ import { type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 interface OfflineInstrumentProps extends HTMLAttributes<HTMLDivElement> {
-  /** Nome do recurso/canal indisponível (ex.: "Otimização Bayesiana") */
+  /** Nome do recurso/canal indisponível (ex.: "Bayesian optimization") */
   resource: string;
-  /** Mensagem em PT-BR retornada pela rota (503) */
+  /** Mensagem devolvida pela rota */
   message?: string;
   /** Alternativa disponível, exibida no rodapé */
   alternative?: string;
+  /**
+   * Rótulo de estado, em maiúsculas.
+   *
+   * O texto "CHANNEL UNAVAILABLE — 503" era fixo: um 404 de simulação
+   * inexistente aparecia anunciado como 503, contradizendo a própria rede. Quem
+   * sabe o status é quem chamou; o padrão continua sendo o canal 503.
+   */
+  label?: string;
 }
 
 function OfflineInstrument({
   resource,
   message,
   alternative,
+  label = "Channel unavailable — 503",
   className,
   ...props
 }: OfflineInstrumentProps) {
@@ -32,7 +41,7 @@ function OfflineInstrument({
           className="h-2 w-2 shrink-0 rounded-full bg-[var(--status-queued)]"
         />
         <span className="font-mono text-[10px] uppercase tracking-[var(--tracking-label,0.08em)] text-[color:var(--text-tertiary)]">
-          Channel unavailable — 503
+          {label}
         </span>
       </span>
       <span className="text-[13px] font-medium text-[color:var(--text-primary)]">

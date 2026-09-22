@@ -167,7 +167,7 @@ function SolverSegment() {
   }, []);
 
   // Uma recusa tem de aparecer mesmo quando a troca foi pedida de fora daqui —
-  // a paleta de comandos também chama `setMode` ("Alternar solver"). Sem isto a
+  // a paleta de comandos também chama `setMode` ("Switch compute mode"). Sem isto a
   // troca seria recusada em silêncio, que é o mesmo defeito de outra forma.
   useEffect(() => {
     if (refusal) setOpen(true);
@@ -287,7 +287,7 @@ function SolverSegment() {
                 {refusal.reason}
               </span>
               <span className="text-[length:var(--text-2xs)] text-tertiary">
-                No changes made: still in {BAR_LABELS[mode]}.
+                Still running in {BAR_LABELS[mode]}.
               </span>
               <button
                 type="button"

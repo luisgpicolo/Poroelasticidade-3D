@@ -3,6 +3,7 @@ import { useFramePlayback } from '@/hooks/use-frame-playback';
 import { meshFieldRange, type AnalyticalFrames } from '@/lib/analytical-frames';
 
 import { useState, useEffect, useCallback, useMemo, useRef, Component, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { interpolateTurbo } from 'd3-scale-chromatic';
 import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, Ban, Timer, Ruler, Hash, Eye, Target } from 'lucide-react';
@@ -75,6 +76,7 @@ const STATUS_LABELS: Record<SimulationStatus, string> = {
   running: 'Running',
   pending: 'Pending',
   failed: 'Failed',
+  cancelled: 'Cancelled',
 };
 
 const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
@@ -82,6 +84,7 @@ const STATUS_DOT_CLASS: Record<SimulationStatus, string> = {
   running: 'bg-running',
   pending: 'bg-pending',
   failed: 'bg-error',
+  cancelled: 'bg-queued',
 };
 
 /* ------------------------------------------------------------------ */
@@ -187,6 +190,7 @@ export default function SimulationViewerPage() {
   const zExaggeration = useStageStore(s => s.zExaggeration);
   const [analysisOpen, setAnalysisOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [logCollapsed, setLogCollapsed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [meshData, setMeshData] = useState<MeshData | null>(null);
@@ -226,7 +230,15 @@ export default function SimulationViewerPage() {
 
   /* ---- Load mesh + probe data (sequential: seed server → fetch mesh → fetch probes) ---- */
   useEffect(() => {
-    if (!id) return;
+    // Simulação que não existe não tem malha nem sondas para buscar. Sem esta
+    // guarda, um id inexistente disparava POST/GET de malha e de sondas (seis
+    // 404 e quatro console.error), e o palco global desenhava o painel
+    // "MESH · UNAVAILABLE" por baixo do painel de simulação não encontrada —
+    // dois erros empilhados para um único fato.
+    if (!id || error) {
+      setMeshLoading(false);
+      return;
+    }
     let cancelled = false;
 
     const applyMesh = (md: MeshData) => {
@@ -324,7 +336,16 @@ export default function SimulationViewerPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [id, simulation, setTimestepStore, setFieldStore]);
+  }, [id, simulation, error, setTimestepStore, setFieldStore]);
+
+  /* ---- Simulação inexistente: o palco global não pode ficar tentando ---- */
+  useEffect(() => {
+    // `setSimulationStore(id)` roda antes da resposta chegar; quando ela vem
+    // 404, o palco precisa voltar a ficar ocioso, senão ele insiste na malha
+    // de uma execução que não existe e reporta a própria falha por cima do
+    // painel desta rota.
+    if (error) setSimulationStore(null);
+  }, [error, setSimulationStore]);
 
   const globalFieldRange = useMemo(() => meshFieldRange(meshData, activeField), [meshData, activeField]);
 
@@ -417,8 +438,12 @@ export default function SimulationViewerPage() {
     return (
       <div className="relative h-full w-full">
         <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
-        <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
-          <GlassPanel className="flex flex-col items-center gap-3 px-6 py-5">
+        {/* O invólucro não recebe ponteiro: ele cobre a tela inteira e, com
+            `pointer-events-auto`, engolia os cliques do dock de elementos
+            desenhado logo acima — o dock existe justamente para navegar
+            enquanto isto carrega ou falha. Só o painel recupera o ponteiro. */}
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
+          <GlassPanel className="pointer-events-auto flex flex-col items-center gap-3 px-6 py-5">
             <Spinner size={40} />
             <span className="text-[length:var(--text-base)] text-tertiary">Loading simulation…</span>
           </GlassPanel>
@@ -442,15 +467,30 @@ export default function SimulationViewerPage() {
     };
     const debugText = JSON.stringify(debugInfo, null, 2);
 
+    // Um id que ninguém conhece é 404, e o painel tem de dizer isso — antes
+    // ele anunciava "CHANNEL UNAVAILABLE — 503" para um 404 e não oferecia
+    // nenhuma saída. Só uma falha de transporte/servidor mantém o rótulo de
+    // canal indisponível.
+    const notFound = !error || /not found/i.test(error.message);
+
     return (
       <div className="relative h-full w-full">
         <ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} />
-        <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-6">
-          <GlassPanel className="max-w-[560px] p-5">
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
+          <GlassPanel className="pointer-events-auto max-w-[560px] p-5">
             <OfflineInstrument
-              resource="Simulation"
-              message={error?.message ?? 'Simulation not found or failed to load.'}
+              resource={notFound ? 'Simulation not found' : 'Simulation'}
+              label={notFound ? 'Simulation not found — 404' : 'Channel unavailable'}
+              message={notFound
+                ? `No simulation with id "${id}" exists on the server or in this browser. Check the link, or open Simulations to see the runs saved here.`
+                : error?.message ?? 'Simulation could not be loaded.'}
             />
+            <Link
+              href="/simulations"
+              className="focus-ring mt-3 inline-block rounded-sm text-[length:var(--text-sm)] text-link no-underline hover:underline"
+            >
+              Back to simulations
+            </Link>
             <details className="group mt-3">
               <summary className="cursor-pointer text-[length:var(--text-xs)] text-tertiary select-none">
                 Debug information (copy and paste)
@@ -489,7 +529,7 @@ export default function SimulationViewerPage() {
     <ErrorBoundary name="Simulation Viewer">
       <div className={cn("simulation-workspace", !inspectorOpen && "inspector-hidden", !analysisOpen && "analysis-hidden")}>
         <div className="simulation-toolbar pointer-events-auto flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {timeSteps.length} available frames{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
+          <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {meshLoading ? "loading frames…" : `${timeSteps.length} available frames`}{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
           <div data-tour="result-fields" data-guide="simulation-field" className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="3D field" className="flex flex-wrap items-center gap-1">
               {[{ value: "displacement", label: "Displacement" }, { value: "pressure", label: "Pressure" }, { value: "von_mises", label: "Von Mises" }].map((field) => (
@@ -507,7 +547,7 @@ export default function SimulationViewerPage() {
             <span>{currentFieldMin === undefined ? '—' : globalFieldRange.min.toExponential(2)}</span>
             <svg width="160" height="8" aria-hidden="true" className="max-w-full rounded-full"><defs><linearGradient id="simulation-color-scale">{Array.from({length:17},(_,i)=><stop key={i} offset={`${i/16*100}%`} stopColor={interpolateTurbo(i/16)}/>)}</linearGradient></defs><rect width="160" height="8" fill="url(#simulation-color-scale)"/></svg>
             <span>{currentFieldMax === undefined ? '—' : globalFieldRange.max.toExponential(2)} {activeField === 'displacement' ? 'm' : 'Pa'}</span>
-            <span className="text-tertiary">{meshData?.element_type?.toUpperCase() ?? simulation.solver_settings?.element_type?.toUpperCase() ?? 'Surface mesh'} · {meshData?.elements?.length.toLocaleString('en-US') ?? '—'} display elements · Vertical ×{zExaggeration.toFixed(1)} (visual) · drag to orbit</span>
+            <span className="text-tertiary">{meshData?.element_type?.toUpperCase() ?? simulation.solver_settings?.element_type?.toUpperCase() ?? 'Surface mesh'} · {meshLoading ? 'loading display mesh…' : `${meshData?.elements?.length.toLocaleString('en-US') ?? '—'} display elements`} · Vertical ×{zExaggeration.toFixed(1)} (visual) · drag to orbit</span>
           </div>
         </div>
         <StageWindow />
@@ -573,13 +613,16 @@ export default function SimulationViewerPage() {
             <details className="mt-3"><summary className="preview-control w-full">Model tree</summary><SafeBoundary name="SimulationTree"><SimulationTree simulation={simulation} activeField={activeField} onFieldSelect={setActiveField}/></SafeBoundary></details>
 
             </Tabs.Content>
-            <Tabs.Content value="log"><LogPanel simulation={simulation} isCollapsed={false} onToggleCollapse={() => {}}/></Tabs.Content>
+            {/* O chevron recebia `() => {}`: clicar nele não fazia nada e o
+                rótulo continuava "Collapse log panel". Ou há estado de
+                verdade, ou não há botão. */}
+            <Tabs.Content value="log"><LogPanel simulation={simulation} isCollapsed={logCollapsed} onToggleCollapse={() => setLogCollapsed(v => !v)}/></Tabs.Content>
           </Tabs.Root>
         </GlassPanel>}
         <div data-tour="result-timeline" className="simulation-timeline pointer-events-auto min-w-0 overflow-hidden rounded-lg border border-subtle">
           <TimelineScrubber timeSteps={timeSteps} currentStepIndex={currentStepIndex} isPlaying={isPlaying} playbackSpeed={playbackSpeed} solverSteps={simulation.solver_settings?.time_steps} samplingNotice={avisoDeQuadros} totalTime={simulation.solver_settings?.total_time} onStepChange={handleStepChange} onPlayPause={handlePlayPause} onStepForward={handleStepForward} onStepBackward={handleStepBackward} onSpeedChange={handleSpeedChange}/>
         </div>
-        {analysisOpen && <GlassPanel as="aside" aria-label="Time histories" className="simulation-history pointer-events-auto rounded-lg"><SafeBoundary name="Time histories"><ProbeTimeHistories probes={probeData} time={timeSteps[currentStepIndex] ?? 0}/></SafeBoundary></GlassPanel>}
+        {analysisOpen && <GlassPanel as="aside" aria-label="Time histories" className="simulation-history pointer-events-auto rounded-lg"><SafeBoundary name="Time histories"><ProbeTimeHistories probes={probeData} loading={meshLoading || (probeData === null && !probeError)} time={timeSteps[currentStepIndex] ?? 0}/></SafeBoundary></GlassPanel>}
         <GuidedTour mode="results" resultId={id} resultReady={!meshLoading && !!meshData && timeSteps.length > 0} />
       </div>
     </ErrorBoundary>

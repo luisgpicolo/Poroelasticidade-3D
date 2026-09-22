@@ -19,6 +19,21 @@ function formatDate(date: Date): string {
   return `${yyyy}-${mm}-${dd} · ${weekday}`;
 }
 
+/**
+ * Data de hoje, resolvida só no cliente.
+ *
+ * `formatDate(new Date())` direto no corpo do componente era avaliado no
+ * momento do build (esta rota é pré-renderizada) e de novo no navegador: o
+ * HTML servido trazia a data do build e o cliente desenhava a data de hoje —
+ * hidratação divergente (React #418) em toda carga de /dashboard. Enquanto o
+ * efeito não roda, a ausência é travessão, nunca uma data inventada.
+ */
+function useTodayLabel(): string | null {
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(formatDate(new Date())), []);
+  return today;
+}
+
 export default function DashboardPage() {
   // Dashboard is an operational summary, not a 3D result view. Clearing the
   // specimen prevents the last simulation mesh from remaining behind the dock
@@ -27,6 +42,7 @@ export default function DashboardPage() {
 
   const router = useRouter();
   const [expandedInfo, setExpandedInfo] = useState<string | null>(null);
+  const today = useTodayLabel();
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -50,7 +66,7 @@ export default function DashboardPage() {
       {/* Cabeçalho de conteúdo — sem título grande nem fundo de página; o
           rótulo "Dashboard" já vem da espinha/barra de telemetria. */}
       <div className="flex items-center justify-between gap-4">
-        <MicroLabel>{formatDate(new Date())}</MicroLabel>
+        <MicroLabel>{today ?? "—"}</MicroLabel>
 
         <Link
           href="/solver"
@@ -79,9 +95,12 @@ export default function DashboardPage() {
             <DrilldownSection>
               <p className="text-[length:var(--text-base)] leading-relaxed text-secondary">
                 The dashboard gives an overview of your poroelastic
-                simulations. The cards above show how many simulations you
-                ran, how many completed successfully, and the average run
-                time. Below, the recent simulations list provides quick access
+                simulations. The cards above count the built-in reference
+                examples plus the runs saved in this browser: how many exist,
+                how many completed successfully, and the average run time.
+                Runs are stored in this browser only, so another device or a
+                private window starts from the reference examples alone.
+                Below, the recent simulations list provides quick access
                 to results—select any simulation to view its details. System
                 status indicates whether the backend (API + Redis + MinIO) is online.
               </p>
@@ -101,6 +120,11 @@ export default function DashboardPage() {
       {/* Cards de métrica */}
       <div data-guide="dashboard-overview" className="animate-[slide-up_400ms_ease_both] [animation-delay:60ms]">
         <DashboardCards />
+        {/* O escopo da contagem dito onde ela aparece: sem isto, "Total
+            Simulations" parecia um número global do serviço. */}
+        <p className="mt-2 text-[length:var(--text-xs)] text-tertiary">
+          Counts the built-in reference examples and the runs saved in this browser.
+        </p>
       </div>
 
       {/* Grade de conteúdo — responsiva, sem coluna fixa */}
