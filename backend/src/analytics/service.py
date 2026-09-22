@@ -100,19 +100,19 @@ class AnalyticsService:
         for p in parameters:
             if p.name not in PARAMETER_NAMES:
                 raise ValueError(
-                    f"Parâmetro desconhecido: '{p.name}'. "
-                    f"Suportados: {', '.join(PARAMETER_NAMES)}."
+                    f"Unknown parameter '{p.name}'. "
+                    f"Supported parameters: {', '.join(PARAMETER_NAMES)}."
                 )
             lo, hi = p.min_value, p.max_value
             if lo >= hi:
                 raise ValueError(
-                    f"Intervalo inválido para '{p.name}': mínimo deve ser menor que máximo."
+                    f"Invalid range for '{p.name}': min_value must be smaller than max_value."
                 )
             if p.name in LOG_SCALE_PARAMETERS:
                 if lo <= 0 or hi <= 0:
                     raise ValueError(
-                        f"O parâmetro '{p.name}' usa escala logarítmica; "
-                        "os limites devem ser positivos."
+                        f"Parameter '{p.name}' uses a logarithmic scale; "
+                        "both bounds must be greater than zero."
                     )
                 lo, hi = math.log10(lo), math.log10(hi)
             ranges[p.name] = (lo, hi)
@@ -126,13 +126,13 @@ class AnalyticsService:
         """Run a Sobol sensitivity analysis and return the indices."""
         if payload.method.value != "sobol":
             raise ValueError(
-                f"Método '{payload.method.value}' não suportado. "
-                "Somente 'sobol' está disponível neste backend."
+                f"Method '{payload.method.value}' is not supported. "
+                "Only 'sobol' is available in this backend."
             )
         if payload.output_field not in OUTPUT_FIELDS:
             raise ValueError(
-                f"Campo de saída desconhecido: '{payload.output_field}'. "
-                f"Suportados: {', '.join(OUTPUT_FIELDS)}."
+                f"Unknown output field '{payload.output_field}'. "
+                f"Supported fields: {', '.join(OUTPUT_FIELDS)}."
             )
 
         ranges = self._build_ranges(payload.parameters)
@@ -239,7 +239,7 @@ class AnalyticsService:
         missing = [n for n in PARAMETER_NAMES if n not in payload.input_values]
         if missing:
             raise ValueError(
-                f"Parâmetros de entrada ausentes: {', '.join(missing)}."
+                f"Missing input parameters: {', '.join(missing)}."
             )
 
         adapter = self._uncertainty_adapter_factory()

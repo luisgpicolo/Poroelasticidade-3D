@@ -86,6 +86,20 @@ class TestWebSocket:
                 "total_time": 1000.0,
                 "time_step": 200.0,
             },
+            "boundary_conditions": [
+                {
+                    "face": "bottom",
+                    "field": "displacement",
+                    "bc_type": "neumann",
+                    "value": -1e6,
+                },
+                {
+                    "face": "bottom",
+                    "field": "pressure",
+                    "bc_type": "dirichlet",
+                    "value": 0.0,
+                },
+            ],
         }
 
         async with httpx.AsyncClient() as client:

@@ -6,7 +6,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
 
 from src.api.schemas.analytics import (
     LIMERequest,
@@ -20,6 +20,7 @@ from src.api.schemas.analytics import (
     SensitivityResponse,
     SHAPRequest,
     SHAPResponse,
+    SurrogateTrainingRunRequest,
     UncertaintyRequest,
     UncertaintyResponse,
 )
@@ -273,12 +274,33 @@ def _run_surrogate_training() -> None:
     summary="Start surrogate model training",
     dependencies=[Depends(require_any_role([Role.ADMIN, Role.ENGINEER]))],
 )
-async def train_surrogate(background_tasks: BackgroundTasks):
-    """Launch surrogate model training (GP, MLP, RF) in background."""
+async def train_surrogate(
+    background_tasks: BackgroundTasks,
+    payload: SurrogateTrainingRunRequest | None = Body(default=None),  # noqa: ARG001
+):
+    """Launch surrogate model training (GP, MLP, RF) in background.
+
+    The pipeline runs on a fixed dataset and takes no parameters, so the body
+    must be empty (or absent); unknown fields are rejected with 422. Progress
+    and results are reported by ``GET /api/v1/analytics/surrogates``.
+    """
     if _surrogate_state["status"] == "running":
-        raise HTTPException(status_code=409, detail="Training already running")
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Surrogate training is already running. Poll "
+                "GET /api/v1/analytics/surrogates until it reports 'completed'."
+            ),
+        )
     background_tasks.add_task(_run_surrogate_training)
-    return {"status": "accepted", "message": "Training started"}
+    return {
+        "status": "accepted",
+        "message": (
+            "Training started. Poll GET /api/v1/analytics/surrogates for "
+            "progress and results."
+        ),
+        "status_endpoint": "/api/v1/analytics/surrogates",
+    }
 
 
 @router.get(
@@ -310,19 +332,19 @@ async def predict(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "Nenhum modelo substituto treinado. "
-                "Treine primeiro via POST /api/v1/analytics/surrogates/train."
+                "No trained surrogate model is available. "
+                "Train one first with POST /api/v1/analytics/surrogates/train."
             ),
         ) from None
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Backend de predição indisponível: {exc}",
+            detail=f"Prediction backend not available: {exc}",
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Modelo substituto não encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Surrogate model not found")
     return result
 
 
@@ -347,7 +369,7 @@ async def run_sensitivity(
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Backend de análise de sensibilidade indisponível: {exc}",
+            detail=f"Sensitivity analysis backend not available: {exc}",
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -440,7 +462,7 @@ async def run_optimization(
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Backend de otimização indisponível: {exc}",
+            detail=f"Optimization backend not available: {exc}",
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -464,15 +486,18 @@ async def get_pareto_front(
     except OptimizationStillRunning:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Otimização ainda em execução. Aguarde a conclusão e consulte novamente.",
+            detail=(
+                "The optimization is still running. Wait for it to finish and "
+                "request the Pareto front again."
+            ),
         ) from None
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"A otimização falhou: {exc}",
+            detail=f"The optimization failed: {exc}",
         ) from exc
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Otimização não encontrada")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Optimization not found")
     return result
 
 

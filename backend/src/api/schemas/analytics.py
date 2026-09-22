@@ -61,6 +61,21 @@ class ParameterRange(BaseModel):
     log_scale: bool = False
 
 
+class SurrogateTrainingRunRequest(BaseModel):
+    """Request body accepted by ``POST /analytics/surrogates/train``.
+
+    The shipped training pipeline (``solver/surrogate_model.py``) runs on a
+    fixed dataset and takes no parameters, so the only valid body is an empty
+    object. Unknown fields are rejected with 422 instead of being silently
+    ignored, which used to make a mistyped payload look accepted.
+
+    ``SurrogateTrainRequest`` below describes the richer, parametrised contract
+    that this deployment does not implement yet.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class SurrogateTrainRequest(BaseModel):
     """Request body to start surrogate model training."""
 

@@ -105,8 +105,13 @@ class TestSobolIndexProperties:
 
         from solver.sensitivity_analysis import LOG_SCALE_INDICES, PROBLEM
 
-        # Small sample for speed
-        param_values = sobol_sample.sample(PROBLEM, 16, calc_second_order=False)
+        # Small sample for speed. SEEDED on purpose: SALib scrambles the Sobol
+        # sequence and bootstraps the confidence intervals with the global RNG,
+        # so without a seed this assertion is a coin toss — it failed once in a
+        # full-suite run and passed on its own minutes later.
+        param_values = sobol_sample.sample(
+            PROBLEM, 16, calc_second_order=False, seed=20260922
+        )
         for idx in LOG_SCALE_INDICES:
             param_values[:, idx] = 10.0 ** param_values[:, idx]
 
@@ -123,7 +128,9 @@ class TestSobolIndexProperties:
         if bad.any():
             Y[bad] = np.nanmax(Y[np.isfinite(Y)]) * 10
 
-        Si = sobol_analyze.analyze(PROBLEM, Y, calc_second_order=False, print_to_console=False)
+        Si = sobol_analyze.analyze(
+            PROBLEM, Y, calc_second_order=False, print_to_console=False, seed=20260922
+        )
 
         # S1 values should sum to roughly 1 (within confidence)
         s1_sum = sum(Si["S1"])

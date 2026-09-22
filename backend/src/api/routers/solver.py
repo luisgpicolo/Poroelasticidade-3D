@@ -14,11 +14,12 @@ import json
 import logging
 import os
 import time as _time
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import redis
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
+from pydantic import AliasChoices, BaseModel, Field
 
 from solver.consolidation import validate_fem_payload
 from src.shared.rbac import get_current_user, require_any_role
@@ -45,10 +46,74 @@ class SolverConfig(BaseModel):
     structure: dict | None = None
 
 
+class SolverStopRequest(BaseModel):
+    """Optional JSON body for ``POST /solver/stop``.
+
+    The identifier may be sent as the ``sim_id`` query parameter or in the
+    body, under ``sim_id`` or ``simulation_id`` -- clients have used both.
+    """
+
+    sim_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("sim_id", "simulation_id"),
+        description="Identifier of the run to stop (e.g. 'fem-1790097076514')",
+    )
+
+
 # ── Redis helpers ───────────────────────────────────────────────────────────
+
+class RedisUnavailableError(RuntimeError):
+    """Raised when the run registry (Redis) cannot be reached."""
+
 
 def _redis_client() -> redis.Redis:
     return redis.Redis.from_url(REDIS_URL, decode_responses=True)
+
+
+def _redis_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "The solver run registry (Redis) is unavailable. "
+            "Check the Redis service and retry."
+        ),
+    )
+
+
+def _unknown_run(sim_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=(
+            f"Unknown simulation id '{sim_id}': no solver run is registered under "
+            "it. Start a run with POST /api/v1/solver/run; records expire one "
+            "hour after the run finishes."
+        ),
+    )
+
+
+def _read_json(key: str) -> dict | None:
+    """Return a JSON record from Redis, or None when the key is absent.
+
+    Raises:
+        RedisUnavailableError: When Redis itself cannot be reached, so callers
+            can answer 503 instead of reporting the run as unknown.
+    """
+    try:
+        r = _redis_client()
+        try:
+            val = cast("str | None", r.get(key))
+        finally:
+            r.close()
+    except Exception as exc:  # redis errors, DNS failures, bad URL
+        raise RedisUnavailableError(str(exc)) from exc
+    if not val:
+        return None
+    try:
+        return json.loads(val)
+    except json.JSONDecodeError:
+        # A corrupt record must not turn every poll into a 500.
+        logger.warning("Discarding malformed Redis record for key %s", key)
+        return None
 
 
 def _write_progress(sim_id: str, data: dict) -> None:
@@ -70,22 +135,44 @@ def _write_results(sim_id: str, data: dict) -> None:
 
 
 def _read_progress(sim_id: str) -> dict | None:
+    """Progress record for a run, or None when absent or Redis is down."""
     try:
-        r = _redis_client()
-        val = cast("str | None", r.get(f"solver:{sim_id}:progress"))
-        r.close()
-        return json.loads(val) if val else None
-    except Exception:
+        return _read_json(f"solver:{sim_id}:progress")
+    except RedisUnavailableError:
         return None
 
 
 def _read_results(sim_id: str) -> dict | None:
+    """Result record for a run, or None when absent or Redis is down."""
     try:
-        r = _redis_client()
-        val = cast("str | None", r.get(f"solver:{sim_id}:results"))
-        r.close()
-        return json.loads(val) if val else None
-    except Exception:
+        return _read_json(f"solver:{sim_id}:results")
+    except RedisUnavailableError:
+        return None
+
+
+def _iso_from_epoch_ms(epoch_ms: int) -> str:
+    """Format an epoch-milliseconds instant as UTC ISO-8601 with a Z suffix."""
+    return (
+        datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def _run_created_at(sim_id: str, progress: dict) -> str | None:
+    """Return when the run actually started.
+
+    Prefers the ``started_at`` stamp written at dispatch; otherwise derives the
+    instant from the ``fem-<epoch_ms>`` identifier. Returns None when neither is
+    usable, so clients can tell "unknown" from a fabricated date.
+    """
+    started_at = progress.get("started_at")
+    if isinstance(started_at, str) and started_at:
+        return started_at
+    _, _, suffix = sim_id.partition("-")
+    try:
+        return _iso_from_epoch_ms(int(suffix))
+    except (TypeError, ValueError, OSError, OverflowError):
         return None
 
 
@@ -132,13 +219,17 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
         validate_fem_payload(config.model_dump())
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    sim_id = f"fem-{int(_time.time() * 1000)}"
+    started_ms = int(_time.time() * 1000)
+    sim_id = f"fem-{started_ms}"
 
     _write_progress(sim_id, {
         "status": "starting", "step": 0,
         "total_steps": config.solver.get("time_steps", 100),
         "progress": 0, "solver_type": "dispatching",
         "element_type": config.element_type,
+        # Real dispatch instant, so listings can report when a run started
+        # even if the worker's progress updates drop the field.
+        "started_at": _iso_from_epoch_ms(started_ms),
     })
 
     # Try Celery dispatch to worker (has FEniCSx)
@@ -174,72 +265,178 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
 @router.get("/status/{sim_id}")
 async def solver_status(sim_id: str, current_user: User = Depends(get_current_user)):
     """Poll solver progress from Redis. Results fetched separately via /results/{id}."""
-    progress = _read_progress(sim_id)
+    try:
+        progress = _read_json(f"solver:{sim_id}:progress")
+    except RedisUnavailableError:
+        raise _redis_unavailable() from None
     if not progress:
-        return {"simulation_id": sim_id, "status": "not_found"}
+        raise _unknown_run(sim_id)
 
     return {"simulation_id": sim_id, **progress}
 
 
+def _results_storage():
+    """Read-only object storage client for the durable copy of the results."""
+    from minio import Minio
+
+    from src.simulation.adapters.results_storage import MinIOResultsStorage
+
+    return MinIOResultsStorage(
+        client=Minio(
+            endpoint=os.getenv("MINIO_ENDPOINT", "localhost:9000"),
+            access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
+            secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+            secure=False,
+        ),
+        # A read path never creates the bucket: nothing stored is a 404.
+        ensure_bucket=False,
+    )
+
+
+async def _read_stored_results(sim_id: str) -> dict | None:
+    """Read the durable copy of a run's results from object storage.
+
+    The Redis record expires two hours after a run finishes; the worker also
+    writes the payload to MinIO under ``results/{sim_id}/payload.json``.
+    """
+    try:
+        return await _results_storage().get_run_payload(sim_id)
+    except Exception:
+        logger.warning(
+            "Object storage unavailable while reading results for %s",
+            sim_id,
+            exc_info=True,
+        )
+        return None
+
+
+async def _list_stored_runs() -> list[dict]:
+    """Return the stored summary of every run kept in object storage."""
+    try:
+        return await _results_storage().list_run_summaries()
+    except Exception:
+        logger.warning("Object storage unavailable while listing runs", exc_info=True)
+        return []
+
+
 @router.get("/results/{sim_id}")
 async def solver_results(sim_id: str, current_user: User = Depends(get_current_user)):
-    """Get full solver results from Redis."""
-    results = _read_results(sim_id)
-    if not results:
-        return {"simulation_id": sim_id, "status": "not_found", "error": "Results not ready"}
-    return results
+    """Get full solver results: the Redis copy, or the stored one once it expired."""
+    try:
+        results = _read_json(f"solver:{sim_id}:results")
+        if results:
+            return results
+        progress = _read_json(f"solver:{sim_id}:progress")
+    except RedisUnavailableError:
+        raise _redis_unavailable() from None
+    stored = await _read_stored_results(sim_id)
+    if stored:
+        return stored
+    if not progress:
+        raise _unknown_run(sim_id)
+    # The run exists but has not produced results yet: this is a state, not a
+    # missing resource, so the client can keep polling.
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"Results for '{sim_id}' are not ready yet (run status: "
+            f"{progress.get('status', 'unknown')}). Poll "
+            f"GET /api/v1/solver/status/{sim_id} until it reports 'completed'."
+        ),
+    )
+
+
+def _run_entry(sim_id: str, record: dict) -> dict:
+    """Shape one listing entry from a progress or stored-summary record."""
+    return {
+        "id": sim_id,
+        "name": f"FEniCSx {record.get('element_type', 'tet4').upper()} — {record.get('solver_type', 'fenicsx_biot')}",
+        "status": "completed",
+        "solver_type": record.get("solver_type", "fenicsx_biot"),
+        "element_type": record.get("element_type", "tet4"),
+        "total_steps": record.get("total_steps", 0),
+        "elapsed_seconds": record.get("elapsed", record.get("elapsed_seconds", 0)),
+        "created_at": _run_created_at(sim_id, record),
+    }
 
 
 @router.get("/list")
 async def list_solver_runs(current_user: User = Depends(get_current_user)):
-    """List all solver runs from Redis."""
+    """List completed solver runs: the Redis records plus the stored ones.
+
+    Redis records expire an hour after a run finishes; the runs persisted in
+    object storage keep the listing complete after that.
+    """
+    runs: dict[str, dict] = {}
     try:
         r = _redis_client()
         keys = cast("list[str]", r.keys("solver:fem-*:progress"))
         r.close()
-        runs = []
         for key in keys:
             sim_id = key.replace("solver:", "").replace(":progress", "")
             progress = _read_progress(sim_id)
             if progress and progress.get("status") == "completed":
-                runs.append({
-                    "id": sim_id,
-                    "name": f"FEniCSx {progress.get('element_type', 'tet4').upper()} — {progress.get('solver_type', 'fenicsx_biot')}",
-                    "status": "completed",
-                    "solver_type": progress.get("solver_type", "fenicsx_biot"),
-                    "element_type": progress.get("element_type", "tet4"),
-                    "total_steps": progress.get("total_steps", 0),
-                    "elapsed_seconds": progress.get("elapsed", 0),
-                    "created_at": "2026-03-30T00:00:00Z",
-                })
-        return runs
+                runs[sim_id] = _run_entry(sim_id, progress)
     except Exception:
-        return []
+        logger.warning("Could not list solver runs from Redis", exc_info=True)
+
+    for summary in await _list_stored_runs():
+        sim_id = str(summary.get("simulation_id", ""))
+        if sim_id and sim_id not in runs and summary.get("status") == "completed":
+            runs[sim_id] = _run_entry(sim_id, summary)
+
+    return sorted(
+        runs.values(), key=lambda run: run["created_at"] or "", reverse=True
+    )
 
 
 @router.post(
     "/stop",
     dependencies=[Depends(require_any_role([Role.ENGINEER, Role.ADMIN]))],
 )
-async def stop_solver(sim_id: str = ""):
+async def stop_solver(
+    sim_id: str = Query(
+        "",
+        description="Identifier of the run to stop; may also be sent in the JSON body.",
+    ),
+    payload: SolverStopRequest | None = Body(default=None),
+):
     """Request solver stop.
 
-    Writes a ``solver:{sim_id}:stop`` flag to Redis; both the Celery FEniCSx
-    task and the inline analytical fallback check it between timesteps and
-    finish gracefully with status ``stopped``.
+    The identifier is accepted either as the ``sim_id`` query parameter or in a
+    JSON body (``sim_id`` or ``simulation_id``); both clients exist. Writes a
+    ``solver:{sim_id}:stop`` flag to Redis; both the Celery FEniCSx task and the
+    inline analytical fallback check it between timesteps and finish gracefully
+    with status ``stopped``.
     """
-    if not sim_id:
+    resolved = (sim_id or "").strip()
+    if not resolved and payload is not None and payload.sim_id:
+        resolved = payload.sim_id.strip()
+    if not resolved:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Informe o identificador da simulação (sim_id).",
+            detail=(
+                "Provide the simulation identifier as the 'sim_id' query "
+                "parameter or in the JSON body, e.g. "
+                "POST /api/v1/solver/stop?sim_id=fem-1790097076514."
+            ),
         )
     try:
         r = _redis_client()
-        r.set(f"solver:{sim_id}:stop", "1", ex=3600)
-        r.close()
+        try:
+            known = bool(r.exists(f"solver:{resolved}:progress"))
+            if known:
+                r.set(f"solver:{resolved}:stop", "1", ex=3600)
+        finally:
+            r.close()
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Redis indisponível; não foi possível registrar o pedido de parada.",
+            detail=(
+                "The solver run registry (Redis) is unavailable, so the stop "
+                "request could not be recorded. The run may still be executing."
+            ),
         ) from None
-    return {"simulation_id": sim_id, "status": "stop_requested"}
+    if not known:
+        raise _unknown_run(resolved)
+    return {"simulation_id": resolved, "status": "stop_requested"}

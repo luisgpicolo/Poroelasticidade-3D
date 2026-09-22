@@ -177,8 +177,11 @@ class TestLoadDatasetFromDir:
 class TestSurrogateTraining:
     """Test that sklearn models can be trained on generated data."""
 
+    # A class-scoped fixture must not be an instance method (removed in
+    # pytest 10); the data does not depend on the test instance.
     @pytest.fixture(scope="class")
-    def training_data(self):
+    @staticmethod
+    def training_data():
         return generate_training_data(n_samples=50)
 
     def test_random_forest_trains_and_predicts(self, training_data):

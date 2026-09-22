@@ -215,31 +215,52 @@ def create_app() -> FastAPI:
         ),
         version="0.1.0",
         lifespan=lifespan,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
+        # The documentation pages are registered explicitly below so their
+        # asset origins match the Content-Security-Policy exemption in
+        # ``src.shared.security_headers``. Leaving the built-in routes enabled
+        # would shadow them (FastAPI registers its own handler first).
+        docs_url=None,
+        redoc_url=None,
         openapi_url="/api/openapi.json",
-        swagger_ui_parameters={"tryItOutEnabled": True},
     )
 
-    # Serve Swagger UI assets locally (avoids CDN blocks from Brave/ad-blockers)
-    from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+    # Swagger UI / ReDoc assets are loaded from the single CDN allowed by the
+    # documentation CSP (see security_headers.DOCS_CDN_ORIGINS); any other
+    # origin would be blocked by the browser and the page would render blank.
+    from fastapi.openapi.docs import (
+        get_redoc_html,
+        get_swagger_ui_html,
+        get_swagger_ui_oauth2_redirect_html,
+    )
     from fastapi.responses import HTMLResponse
+
+    swagger_dist = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5"
+    redoc_dist = "https://cdn.jsdelivr.net/npm/redoc@2/bundles"
 
     @app.get("/api/docs", include_in_schema=False)
     async def custom_swagger_ui() -> HTMLResponse:
         return get_swagger_ui_html(
             openapi_url="/api/openapi.json",
             title="Poroelasticidade 3D API",
-            swagger_js_url="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js",
-            swagger_css_url="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css",
+            oauth2_redirect_url="/api/docs/oauth2-redirect",
+            swagger_js_url=f"{swagger_dist}/swagger-ui-bundle.js",
+            swagger_css_url=f"{swagger_dist}/swagger-ui.css",
+            swagger_ui_parameters={"tryItOutEnabled": True},
         )
+
+    @app.get("/api/docs/oauth2-redirect", include_in_schema=False)
+    async def swagger_ui_redirect() -> HTMLResponse:
+        return get_swagger_ui_oauth2_redirect_html()
 
     @app.get("/api/redoc", include_in_schema=False)
     async def custom_redoc() -> HTMLResponse:
         return get_redoc_html(
             openapi_url="/api/openapi.json",
             title="Poroelasticidade 3D API",
-            redoc_js_url="https://unpkg.com/redoc@2/bundles/redoc.standalone.js",
+            redoc_js_url=f"{redoc_dist}/redoc.standalone.js",
+            # No Google Fonts: the page renders with system fonts, keeping the
+            # documentation CSP down to a single external origin.
+            with_google_fonts=False,
         )
 
     # --- GZip compression for large responses (solver results can be 10+ MB) ---

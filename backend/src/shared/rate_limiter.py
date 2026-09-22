@@ -39,6 +39,7 @@ RATE_LIMIT_DEFAULT_PER_MINUTE = int(os.getenv("RATE_LIMIT_DEFAULT_PER_MINUTE", "
 RATE_LIMIT_ADMIN_PER_MINUTE = int(os.getenv("RATE_LIMIT_ADMIN_PER_MINUTE", "1000"))
 RATE_LIMIT_ENGINEER_PER_MINUTE = int(os.getenv("RATE_LIMIT_ENGINEER_PER_MINUTE", "200"))
 RATE_LIMIT_VIEWER_PER_MINUTE = int(os.getenv("RATE_LIMIT_VIEWER_PER_MINUTE", "50"))
+RATE_LIMIT_POLLING_PER_MINUTE = int(os.getenv("RATE_LIMIT_POLLING_PER_MINUTE", "600"))
 
 # Per-endpoint overrides: path prefix -> (method, limit per window)
 # Heavy endpoints get stricter limits.
@@ -47,6 +48,30 @@ _ENDPOINT_LIMITS: dict[tuple[str, str], int] = {
     ("POST", "/api/v1/analytics/surrogate/train"): int(
         os.getenv("RATE_LIMIT_ANALYTICS_TRAIN", "5")
     ),
+}
+
+# Probes and instrumentation: never rate limited. These are the paths the app
+# actually serves (the health router is mounted under the /api/v1 prefix); the
+# unprefixed spellings are kept for probes configured against older routes.
+EXEMPT_PATHS: frozenset[str] = frozenset({
+    "/api/v1/health",
+    "/api/v1/ready",
+    "/health",
+    "/ready",
+    "/readiness",
+    "/metrics",
+    "/api/docs",
+    "/api/docs/oauth2-redirect",
+    "/api/redoc",
+    "/api/openapi.json",
+})
+
+# Status polling: cheap reads that the run screen issues once per second for
+# the whole duration of a simulation. They get their own generous budget so a
+# long run cannot exhaust the shared per-IP budget and freeze the progress UI.
+_POLLING_LIMITS: dict[tuple[str, str], int] = {
+    ("GET", "/api/v1/solver/status"): RATE_LIMIT_POLLING_PER_MINUTE,
+    ("GET", "/api/v1/solver/results"): RATE_LIMIT_POLLING_PER_MINUTE,
 }
 
 # Role string -> limit mapping (mirrors user_management.domain.entities.Role values).
@@ -141,15 +166,30 @@ def _get_client_ip(request: Request) -> str:
     return "unknown"
 
 
-def _match_endpoint_limit(method: str, path: str) -> int | None:
-    """Return the per-endpoint limit if the request matches a heavy endpoint."""
-    for (ep_method, ep_prefix), ep_limit in _ENDPOINT_LIMITS.items():
+def _match_limit(limits: dict[tuple[str, str], int], method: str, path: str) -> int | None:
+    """Return the configured limit when ``method``/``path`` matches a prefix."""
+    for (ep_method, ep_prefix), ep_limit in limits.items():
         if method == ep_method and path.rstrip("/").startswith(ep_prefix.rstrip("/")):
             # Ensure it's an exact prefix match (not a substring of a longer path segment).
             remainder = path[len(ep_prefix.rstrip("/")):]
             if remainder == "" or remainder.startswith("/"):
                 return ep_limit
     return None
+
+
+def _match_endpoint_limit(method: str, path: str) -> int | None:
+    """Return the per-endpoint limit if the request matches a heavy endpoint."""
+    return _match_limit(_ENDPOINT_LIMITS, method, path)
+
+
+def _match_polling_limit(method: str, path: str) -> int | None:
+    """Return the polling limit if the request is a cheap status/result poll."""
+    return _match_limit(_POLLING_LIMITS, method, path)
+
+
+def is_exempt(path: str) -> bool:
+    """Return True for probe/documentation paths that are never rate limited."""
+    return path.rstrip("/") in EXEMPT_PATHS or path in EXEMPT_PATHS
 
 
 def _rate_limit_response(
@@ -210,9 +250,9 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         if not RATE_LIMIT_ENABLED:
             return await call_next(request)
 
-        # Skip rate limiting for health/metrics endpoints.
+        # Skip rate limiting for health/metrics/documentation endpoints.
         path = request.url.path
-        if path in ("/health", "/readiness", "/metrics", "/api/docs", "/api/redoc"):
+        if is_exempt(path):
             return await call_next(request)
 
         redis = await self._get_redis()
@@ -225,6 +265,21 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         window = RATE_LIMIT_WINDOW_SECONDS
         now_epoch = int(time.time())
         reset_at = now_epoch + window
+
+        # 0. Status polling: own budget, and it does not consume the shared one.
+        polling_limit = _match_polling_limit(method, path)
+        if polling_limit is not None:
+            poll_key = f"rl:poll:{method}:{client_ip}"
+            allowed, _, remaining, retry_after = await _check_rate_limit(
+                redis, poll_key, polling_limit, window
+            )
+            if not allowed:
+                return _rate_limit_response(polling_limit, retry_after, reset_at)
+            response = await call_next(request)
+            response.headers["X-RateLimit-Limit"] = str(polling_limit)
+            response.headers["X-RateLimit-Remaining"] = str(remaining)
+            response.headers["X-RateLimit-Reset"] = str(reset_at)
+            return response
 
         # 1. Per-endpoint limit check
         endpoint_limit = _match_endpoint_limit(method, path)

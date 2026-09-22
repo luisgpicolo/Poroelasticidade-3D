@@ -38,8 +38,11 @@ async def test_create_preserves_the_public_simulation_configuration() -> None:
         time=TimeConfig(total_time=50.0, time_step=2.0),
         boundary_conditions=[
             BoundaryCondition(
+                face="bottom", field="displacement", bc_type="neumann", value=-1e6
+            ),
+            BoundaryCondition(
                 face="z_min", field="pressure", bc_type="dirichlet", value=0.0
-            )
+            ),
         ],
     )
     repository = _RecordingRepository()
@@ -55,8 +58,14 @@ async def test_create_preserves_the_public_simulation_configuration() -> None:
     assert simulation.config.mesh_divisions == (4, 5, 6)
     assert simulation.config.dt == pytest.approx(2.0)
     assert simulation.config.t_end == pytest.approx(50.0)
-    assert len(simulation.config.boundary_conditions) == 1
-    assert simulation.config.boundary_conditions[0].region == "z_min"
+    assert len(simulation.config.boundary_conditions) == 2
+    # Face names are normalised to the vocabulary the solver adapters match on
+    # ('z_min' is an alias of 'bottom'), so the mapping no longer produces a
+    # configuration the solver rejects at run time.
+    assert [bc.region for bc in simulation.config.boundary_conditions] == [
+        "bottom",
+        "bottom",
+    ]
 
 
 @pytest.mark.parametrize(

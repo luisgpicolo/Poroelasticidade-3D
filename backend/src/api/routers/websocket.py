@@ -129,12 +129,16 @@ def _build_heartbeat_message() -> str:
 
 
 async def _heartbeat_loop(websocket: WebSocket) -> None:
-    """Send periodic heartbeat pings to keep the connection alive."""
-    hb_message = _build_heartbeat_message()
+    """Send periodic heartbeat pings to keep the connection alive.
+
+    The envelope is rebuilt on every iteration so each frame carries the
+    instant it was sent; a message built once would keep replaying the
+    connection timestamp and make the stream look stalled.
+    """
     while True:
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
         try:
-            await websocket.send_text(hb_message)
+            await websocket.send_text(_build_heartbeat_message())
         except Exception:
             break
 

@@ -1,8 +1,18 @@
 """Visualization and export endpoints.
 
-Provides inline implementations that read solver results from Redis
-(key pattern: ``solver:{sim_id}:results``) and produce lightweight
-export/metadata responses without depending on a heavy VTK service.
+Reads whatever the workers wrote, under one key scheme, so any finished run
+can be inspected and exported regardless of which entry point produced it:
+
+1. Redis ``solver:{sim_id}:results`` -- the hot copy the FEM solver task
+   writes (expires two hours after the run).
+2. MinIO ``results/{sim_id}/payload.json`` -- the durable copy written by both
+   workers (``solver.run_fenicsx`` and ``simulation.run``).
+
+Identifiers are therefore plain strings: runs started through
+``POST /solver/run`` are named ``fem-<epoch-ms>``, runs created through
+``POST /simulations/`` are UUIDs. Typing the path parameter as a UUID used to
+reject the former with 422 while the latter never had a Redis key, so no
+identifier could ever succeed.
 """
 
 from __future__ import annotations
@@ -13,16 +23,16 @@ import os
 import xml.etree.ElementTree as ET
 from base64 import b64encode
 from typing import cast
-from uuid import UUID
 
 import redis
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from src.api.schemas.visualization import (
     ExportFormat,
     ExportResponse,
     FieldInfo,
     FieldListResponse,
+    MeshResponse,
     ThumbnailResponse,
 )
 from src.shared.rbac import get_current_user
@@ -34,23 +44,84 @@ router = APIRouter(prefix="/visualizations", tags=["visualizations"])
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
+SimulationId = Path(
+    ...,
+    min_length=1,
+    max_length=128,
+    description="Run identifier: a simulation UUID or a 'fem-<epoch-ms>' id.",
+)
+
 
 # ---------------------------------------------------------------------------
-# Redis helpers (mirror solver router pattern)
+# Result lookup (Redis cache first, object storage as the durable fallback)
 # ---------------------------------------------------------------------------
 
 def _redis_client() -> redis.Redis:
     return redis.Redis.from_url(REDIS_URL, decode_responses=True)
 
 
-def _read_results(sim_id: str) -> dict | None:
+def _results_storage():
+    """Build a read-only MinIO results storage client."""
+    from minio import Minio
+
+    from src.simulation.adapters.results_storage import MinIOResultsStorage
+
+    client = Minio(
+        endpoint=os.getenv("MINIO_ENDPOINT", "localhost:9000"),
+        access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
+        secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+        secure=False,
+    )
+    # Never create the bucket from a read path: a missing bucket means there
+    # is nothing stored yet, which is a 404, not a write.
+    return MinIOResultsStorage(client=client, ensure_bucket=False)
+
+
+def _read_redis_results(sim_id: str) -> dict | None:
     try:
         r = _redis_client()
-        val = cast("str | None", r.get(f"solver:{sim_id}:results"))
-        r.close()
-        return json.loads(val) if val else None
+        try:
+            val = cast("str | None", r.get(f"solver:{sim_id}:results"))
+        finally:
+            r.close()
     except Exception:
+        logger.warning("Redis unavailable while reading results for %s", sim_id)
         return None
+    if not val:
+        return None
+    try:
+        return json.loads(val)
+    except json.JSONDecodeError:
+        logger.warning("Cached results for %s are not valid JSON", sim_id)
+        return None
+
+
+async def _read_stored_results(sim_id: str) -> dict | None:
+    try:
+        return await _results_storage().get_run_payload(sim_id)
+    except Exception:
+        logger.warning(
+            "Object storage unavailable while reading results for %s",
+            sim_id,
+            exc_info=True,
+        )
+        return None
+
+
+async def _read_results(sim_id: str) -> dict | None:
+    """Return the run's result payload from Redis, else from object storage."""
+    return _read_redis_results(sim_id) or await _read_stored_results(sim_id)
+
+
+def _results_not_found(sim_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=(
+            f"No stored results for '{sim_id}'. Run the simulation first "
+            f"(POST /api/v1/solver/run or POST /api/v1/simulations/{{id}}/run) "
+            "and wait for it to report 'completed'."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -123,17 +194,16 @@ def _build_vtu_xml(results: dict) -> bytes:
     summary="Export results as VTU",
 )
 async def export_vtu(
-    simulation_id: UUID,
+    simulation_id: str = SimulationId,
     fields: list[str] = Query(default=[]),
     step: int | None = Query(None, ge=0),
     compression: bool = Query(True),
     current_user: User = Depends(get_current_user),
 ) -> ExportResponse:
-    """Generate a VTK Unstructured Grid (.vtu) payload from Redis results."""
-    results = _read_results(str(simulation_id))
+    """Generate a VTK Unstructured Grid (.vtu) payload from the stored run."""
+    results = await _read_results(simulation_id)
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="Simulation results not found")
+        raise _results_not_found(simulation_id)
 
     vtu_bytes = _build_vtu_xml(results)
 
@@ -155,7 +225,7 @@ async def export_vtu(
     summary="Export results as glTF",
 )
 async def export_gltf(
-    simulation_id: UUID,
+    simulation_id: str = SimulationId,
     fields: list[str] = Query(default=[]),
     step: int | None = Query(None, ge=0),
     compression: bool = Query(True),
@@ -166,10 +236,9 @@ async def export_gltf(
     Full glTF conversion requires a GPU-capable VTK pipeline; this endpoint
     returns a valid response shape so callers can integrate without 503.
     """
-    results = _read_results(str(simulation_id))
+    results = await _read_results(simulation_id)
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="Simulation results not found")
+        raise _results_not_found(simulation_id)
 
     # Minimal valid glTF 2.0 JSON
     gltf_stub = json.dumps({"asset": {"version": "2.0", "generator": "poro3d-stub"}}).encode()
@@ -189,14 +258,13 @@ async def export_gltf(
     summary="Get simulation thumbnail",
 )
 async def get_thumbnail(
-    simulation_id: UUID,
+    simulation_id: str = SimulationId,
     current_user: User = Depends(get_current_user),
 ) -> ThumbnailResponse:
     """Return a placeholder thumbnail response."""
-    results = _read_results(str(simulation_id))
+    results = await _read_results(simulation_id)
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="Simulation results not found")
+        raise _results_not_found(simulation_id)
 
     # 1x1 transparent PNG as placeholder
     return ThumbnailResponse(
@@ -213,14 +281,13 @@ async def get_thumbnail(
     summary="List available result fields",
 )
 async def list_fields(
-    simulation_id: UUID,
+    simulation_id: str = SimulationId,
     current_user: User = Depends(get_current_user),
 ) -> FieldListResponse:
-    """List all fields available in the solver results stored in Redis."""
-    results = _read_results(str(simulation_id))
+    """List all fields present in the stored results of a run."""
+    results = await _read_results(simulation_id)
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="Simulation results not found")
+        raise _results_not_found(simulation_id)
 
     mesh = results.get("mesh", {})
     fields_data = mesh.get("fields", {})
@@ -243,4 +310,45 @@ async def list_fields(
     return FieldListResponse(
         simulation_id=simulation_id,
         fields=field_infos,
+    )
+
+
+@router.get(
+    "/simulations/{simulation_id}/mesh",
+    response_model=MeshResponse,
+    summary="Get the mesh and per-step fields of a finished run",
+)
+async def get_mesh(
+    simulation_id: str = SimulationId,
+    current_user: User = Depends(get_current_user),
+) -> MeshResponse:
+    """Return the run's mesh block (vertices, cells, time steps, fields).
+
+    Serves the 3D viewer directly from the server, so a completed run can be
+    rendered on any browser instead of only the one that happens to hold the
+    result in its local cache.
+    """
+    results = await _read_results(simulation_id)
+    if results is None:
+        raise _results_not_found(simulation_id)
+
+    mesh = results.get("mesh") or {}
+    if not mesh.get("vertices"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Run '{simulation_id}' has results but no mesh: it was produced "
+                "by a backend that exports no geometry. Re-run it with the "
+                "FEniCSx solver to obtain a renderable mesh."
+            ),
+        )
+
+    return MeshResponse(
+        simulation_id=simulation_id,
+        vertices=mesh.get("vertices", []),
+        cells=mesh.get("cells", []),
+        edges=mesh.get("edges", []),
+        element_type=mesh.get("element_type", ""),
+        time_steps=mesh.get("time_steps", []),
+        fields=mesh.get("fields", {}),
     )

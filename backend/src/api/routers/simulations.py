@@ -6,6 +6,7 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from pydantic import ValidationError
 
 from src.api.schemas.simulation import (
     SimulationCancelResponse,
@@ -41,6 +42,16 @@ def _entity_status_to_api(entity_status) -> SimulationStatus:
     """Map a domain SimulationStatus to the API schema enum."""
     value = entity_status.value if hasattr(entity_status, "value") else str(entity_status)
     return _ENTITY_TO_API_STATUS.get(value, SimulationStatus.QUEUED)
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    """Render a pydantic ValidationError as one actionable sentence."""
+    parts = []
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error.get("loc", ()) if item != "__init__")
+        message = error.get("msg", "invalid value")
+        parts.append(f"{location}: {message}" if location else message)
+    return "; ".join(parts) or str(exc)
 
 
 class _SimulationCRUD:
@@ -154,7 +165,10 @@ class _SimulationCRUD:
             logger.exception("Celery dispatch failed for simulation %s", simulation_id)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Não foi possível enfileirar a simulação: broker Celery/Redis indisponível.",
+                detail=(
+                    "Could not enqueue the simulation: the Celery/Redis broker is "
+                    "unavailable. Check the broker and retry."
+                ),
             ) from None
         return {
             "id": simulation_id,
@@ -171,7 +185,7 @@ class _SimulationCRUD:
         return {
             "id": simulation_id,
             "status": SimulationStatus.CANCELLED,
-            "message": "Cancelamento registrado.",
+            "message": "Cancellation recorded.",
         }
 
     async def get_results(self, simulation_id):
@@ -184,7 +198,8 @@ class _SimulationCRUD:
             {
                 "step": m.get("index", i),
                 "time": m.get("time", 0.0),
-                "fields": [],
+                # Field summaries the results storage records per step.
+                "fields": m.get("fields", []),
                 "convergence_iterations": m.get("iterations"),
             }
             for i, m in enumerate(metadata)
@@ -250,12 +265,19 @@ def _sim_to_dict(sim) -> dict:
     return {
         "id": str(sim.id),
         "name": sim.name,
-        "status": sim.status.value if hasattr(sim.status, 'value') else str(sim.status),
+        # The published contract (``SimulationStatus`` in the API schemas) is
+        # lowercase: draft | queued | running | completed | failed | cancelled.
+        # Serialising the DOMAIN enum here leaked "PENDING"/"COMPLETED" through
+        # the CRUD routes, so the same field had two spellings depending on the
+        # endpoint. ``_entity_status_to_api`` is the single mapping.
+        "status": _entity_status_to_api(sim.status).value,
         "progress": sim.progress,
         "current_step": sim.current_step,
         "total_steps": sim.total_steps,
         "created_at": sim.created_at.isoformat() if sim.created_at else None,
         "updated_at": sim.updated_at.isoformat() if sim.updated_at else None,
+        # Why a FAILED/CANCELLED run stopped; None for healthy runs.
+        "error_message": getattr(sim, "error_message", None),
         "config": sim.config.model_dump() if hasattr(sim.config, 'model_dump') else {},
     }
 
@@ -270,8 +292,24 @@ async def create_simulation(
     payload: SimulationCreate,
     service=Depends(_get_simulation_service),
 ):
-    """Persist a new simulation configuration."""
-    sim = await service.create(payload)
+    """Persist a new simulation configuration.
+
+    The request schema already rejects the configurations the solvers cannot
+    run. Any remaining domain-level rule (``SimulationConfig`` validators) is
+    reported as 422 with the rule that failed -- never as a 500.
+    """
+    try:
+        sim = await service.create(payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid simulation configuration: {_format_validation_error(exc)}",
+        ) from None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid simulation configuration: {exc}",
+        ) from None
     return _sim_to_dict(sim)
 
 
@@ -386,10 +424,13 @@ async def get_results(
         logger.exception("Failed to read results for simulation %s", simulation_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Armazenamento de resultados indisponível (MinIO/Postgres). Tente novamente mais tarde.",
+            detail=(
+                "Results storage is unavailable (MinIO/Postgres). "
+                "Check the storage services and retry."
+            ),
         ) from None
     if results is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulação ou resultados não encontrados")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation or results not found")
     return results
 
 
@@ -415,10 +456,13 @@ async def get_step_result(
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Armazenamento de resultados indisponível (MinIO/Postgres). Tente novamente mais tarde.",
+            detail=(
+                "Results storage is unavailable (MinIO/Postgres). "
+                "Check the storage services and retry."
+            ),
         ) from None
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Passo de tempo não encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Time step not found")
     return result
 
 

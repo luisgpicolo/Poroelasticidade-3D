@@ -2,12 +2,72 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# ---------------------------------------------------------------------------
+# Execution budgets
+#
+# The public create endpoint must reject configurations that the Celery/
+# FEniCSx worker cannot honour, otherwise the request is accepted with 201 and
+# only fails minutes later as an asynchronous FAILED status. The cell budget
+# mirrors ``solver.consolidation.validate_fem_payload`` (used by
+# ``POST /api/v1/solver/run``) so both entry points agree.
+# ---------------------------------------------------------------------------
+
+MAX_MESH_CELLS = 100_000
+MAX_TIME_STEPS = 100_000
+
+# ---------------------------------------------------------------------------
+# Boundary faces
+#
+# The shipped solver adapters (``analytical_solver.extract_loading_pressure``,
+# reused by ``fenicsx_solver``) identify the loaded/drained face as
+# 'bottom' | 'base' | 'z0'. The public schema has always documented axis-style
+# names such as 'x_min'/'z_max', so both spellings are accepted here and
+# normalised to a single canonical vocabulary before reaching the domain.
+# ---------------------------------------------------------------------------
+
+CANONICAL_FACES: tuple[str, ...] = ("bottom", "top", "x_min", "x_max", "y_min", "y_max")
+
+_FACE_ALIASES: dict[str, str] = {
+    # z axis
+    "bottom": "bottom", "base": "bottom", "z0": "bottom", "z_min": "bottom", "zmin": "bottom",
+    "top": "top", "z_max": "top", "zmax": "top",
+    # x axis
+    "x_min": "x_min", "xmin": "x_min", "left": "x_min",
+    "x_max": "x_max", "xmax": "x_max", "right": "x_max",
+    # y axis
+    "y_min": "y_min", "ymin": "y_min", "front": "y_min",
+    "y_max": "y_max", "ymax": "y_max", "back": "y_max",
+}
+
+#: Face that carries the mechanical traction and the drained (zero pressure)
+#: boundary in the confined-consolidation setup both solver adapters implement.
+LOADED_FACE = "bottom"
+
+
+def normalize_face(value: str) -> str:
+    """Map a boundary-face name onto the canonical vocabulary.
+
+    Raises:
+        ValueError: When the name is not a known face or alias.
+    """
+    key = str(value).strip().lower()
+    canonical = _FACE_ALIASES.get(key)
+    if canonical is None:
+        raise ValueError(
+            f"Unknown boundary face '{value}'. Valid faces are "
+            f"{', '.join(CANONICAL_FACES)} "
+            "(aliases: z_min/base/z0 -> bottom, z_max -> top)."
+        )
+    return canonical
+
 
 # ---------------------------------------------------------------------------
 # Enumerations
@@ -58,7 +118,36 @@ class MeshConfig(BaseModel):
 
     mesh_type: MeshType = MeshType.HEXAHEDRAL
     dimensions: list[float] = Field(..., min_length=3, max_length=3, description="Domain dimensions [Lx, Ly, Lz] (m)")
-    divisions: list[int] = Field(..., min_length=3, max_length=3, description="Element count [nx, ny, nz]")
+    divisions: list[int] = Field(
+        ...,
+        min_length=3,
+        max_length=3,
+        description=(
+            "Element count [nx, ny, nz]; each entry must be >= 1 and the "
+            f"product must not exceed {MAX_MESH_CELLS} cells"
+        ),
+    )
+
+    @field_validator("dimensions")
+    @classmethod
+    def dimensions_must_be_positive(cls, value: list[float]) -> list[float]:
+        if any(not math.isfinite(v) or v <= 0 for v in value):
+            raise ValueError("dimensions must be finite and greater than zero (metres)")
+        return value
+
+    @field_validator("divisions")
+    @classmethod
+    def divisions_within_budget(cls, value: list[int]) -> list[int]:
+        if any(v < 1 for v in value):
+            raise ValueError("divisions must all be >= 1")
+        cells = math.prod(value)
+        if cells > MAX_MESH_CELLS:
+            raise ValueError(
+                f"Requested mesh has {cells} cells ({'x'.join(str(v) for v in value)}), "
+                f"above the solver budget of {MAX_MESH_CELLS} cells. "
+                "Reduce mesh.divisions."
+            )
+        return value
 
 
 class TimeConfig(BaseModel):
@@ -67,8 +156,36 @@ class TimeConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     total_time: float = Field(..., gt=0, description="Total simulation time (s)")
-    time_step: float = Field(..., gt=0, description="Time step size (s)")
+    time_step: float = Field(
+        ...,
+        gt=0,
+        description="Time step size (s); must be <= total_time",
+    )
     output_interval: int = Field(1, ge=1, description="Steps between output saves")
+
+    @model_validator(mode="after")
+    def validate_step_budget(self) -> Self:
+        """Reject time grids the solver cannot turn into a run.
+
+        ``time_step > total_time`` yields zero steps (and is rejected by the
+        domain ``SimulationConfig``); an extremely small step yields a run that
+        would never finish. Both are request errors, not server errors.
+        """
+        if not math.isfinite(self.total_time) or not math.isfinite(self.time_step):
+            raise ValueError("total_time and time_step must be finite numbers")
+        if self.time_step > self.total_time:
+            raise ValueError(
+                f"time_step ({self.time_step} s) must be <= total_time "
+                f"({self.total_time} s); a step larger than the total time "
+                "produces zero time steps."
+            )
+        steps = math.ceil(self.total_time / self.time_step)
+        if steps > MAX_TIME_STEPS:
+            raise ValueError(
+                f"total_time / time_step yields {steps} time steps, above the "
+                f"limit of {MAX_TIME_STEPS}. Increase time_step or reduce total_time."
+            )
+        return self
 
 
 class BoundaryCondition(BaseModel):
@@ -76,7 +193,14 @@ class BoundaryCondition(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    face: str = Field(..., description="Boundary face identifier (e.g. 'x_min', 'z_max')")
+    face: str = Field(
+        ...,
+        description=(
+            "Boundary face: 'bottom', 'top', 'x_min', 'x_max', 'y_min' or 'y_max'. "
+            "Aliases 'base'/'z0'/'z_min' map to 'bottom' and 'z_max' maps to 'top'."
+        ),
+        examples=["bottom"],
+    )
     field: Literal["displacement", "pressure"] = Field(
         ..., description="Field name"
     )
@@ -88,13 +212,26 @@ class BoundaryCondition(BaseModel):
     # mapping failure into FastAPI's normal 422 response.
     value: float = Field(..., description="Prescribed scalar value")
 
+    @field_validator("face")
+    @classmethod
+    def canonical_face(cls, value: str) -> str:
+        """Normalise the face name so the solver adapters recognise it."""
+        return normalize_face(value)
+
 
 # ---------------------------------------------------------------------------
 # Request schemas
 # ---------------------------------------------------------------------------
 
 class SimulationCreate(BaseModel):
-    """Request body to create a new simulation."""
+    """Request body to create a new simulation.
+
+    The boundary-condition set is validated against what the shipped solver
+    adapters implement (confined consolidation: one mechanical traction on the
+    loaded face, drained at the same face). Configurations they cannot run are
+    rejected with 422 here instead of being accepted with 201 and failing
+    asynchronously inside the Celery worker.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -103,8 +240,55 @@ class SimulationCreate(BaseModel):
     material: MaterialProperties
     mesh: MeshConfig
     time: TimeConfig
-    boundary_conditions: list[BoundaryCondition] = Field(default_factory=list)
+    boundary_conditions: list[BoundaryCondition] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Boundary conditions. Exactly one Neumann 'displacement' condition "
+            f"(the mechanical traction) on face '{LOADED_FACE}' is required."
+        ),
+    )
     solver_options: dict[str, Any] = Field(default_factory=dict, description="Solver-specific overrides")
+
+    @model_validator(mode="after")
+    def validate_supported_boundary_conditions(self) -> Self:
+        """Mirror ``analytical_solver.extract_loading_pressure`` at request time."""
+        example = (
+            '{"face": "bottom", "field": "displacement", '
+            '"bc_type": "neumann", "value": -1e6}'
+        )
+        tractions = [
+            bc
+            for bc in self.boundary_conditions
+            if bc.field == "displacement" and bc.bc_type == "neumann"
+        ]
+        if len(tractions) != 1:
+            raise ValueError(
+                "Confined consolidation requires exactly one Neumann "
+                f"'displacement' boundary condition (the mechanical traction); "
+                f"got {len(tractions)}. Example: {example}"
+            )
+        if tractions[0].face != LOADED_FACE:
+            raise ValueError(
+                f"The mechanical traction must be applied on face '{LOADED_FACE}' "
+                f"(aliases 'base', 'z0', 'z_min'); got '{tractions[0].face}'. "
+                "Loading any other face is not implemented by the solver adapters."
+            )
+        for bc in self.boundary_conditions:
+            if bc.field != "pressure":
+                continue
+            if bc.bc_type == "dirichlet" and (bc.face != LOADED_FACE or bc.value != 0):
+                raise ValueError(
+                    "Only a zero-pressure drained base is supported: a Dirichlet "
+                    f"'pressure' condition must use face '{LOADED_FACE}' and value 0; "
+                    f"got face '{bc.face}' with value {bc.value}."
+                )
+            if bc.bc_type == "neumann" and bc.value != 0:
+                raise ValueError(
+                    "Hydraulic flux loading is not implemented: a Neumann "
+                    f"'pressure' condition must have value 0; got {bc.value}."
+                )
+        return self
 
 
 class SimulationListParams(BaseModel):

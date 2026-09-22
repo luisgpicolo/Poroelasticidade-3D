@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from uuid import UUID
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,7 +30,9 @@ class FieldInfo(BaseModel):
 class FieldListResponse(BaseModel):
     """List of available fields for a simulation."""
 
-    simulation_id: UUID
+    # Plain string: runs are identified either by UUID (``simulation.run``)
+    # or by the ``fem-<epoch-ms>`` id the FEM solver endpoint issues.
+    simulation_id: str
     fields: list[FieldInfo]
 
 
@@ -47,7 +49,7 @@ class ExportRequest(BaseModel):
 class ExportResponse(BaseModel):
     """Response with a download URL for the exported file."""
 
-    simulation_id: UUID
+    simulation_id: str
     format: ExportFormat
     download_url: str = Field(..., description="Pre-signed URL for file download")
     file_size_bytes: int = Field(..., ge=0)
@@ -56,7 +58,23 @@ class ExportResponse(BaseModel):
 class ThumbnailResponse(BaseModel):
     """Response containing the thumbnail image URL."""
 
-    simulation_id: UUID
+    simulation_id: str
     image_url: str
     width: int
     height: int
+
+
+class MeshResponse(BaseModel):
+    """Mesh and per-step field arrays of a finished run.
+
+    Mirrors the ``mesh`` block the solver writes, so a 3D viewer can render a
+    completed run without downloading the whole result payload.
+    """
+
+    simulation_id: str
+    vertices: list[float] = Field(default_factory=list, description="Flat [x,y,z,...] node coordinates")
+    cells: list[int] = Field(default_factory=list, description="VTK-style surface connectivity")
+    edges: list[int] = Field(default_factory=list, description="Element edge node pairs")
+    element_type: str = ""
+    time_steps: list[float] = Field(default_factory=list)
+    fields: dict[str, Any] = Field(default_factory=dict, description="Field name -> value array per time step")

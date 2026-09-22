@@ -71,6 +71,20 @@ class TestFullWorkflow:
                 "total_time": 3600.0,
                 "time_step": 360.0,
             },
+            "boundary_conditions": [
+                {
+                    "face": "bottom",
+                    "field": "displacement",
+                    "bc_type": "neumann",
+                    "value": -1e6,
+                },
+                {
+                    "face": "bottom",
+                    "field": "pressure",
+                    "bc_type": "dirichlet",
+                    "value": 0.0,
+                },
+            ],
         }
         resp = httpx.post(f"{API_BASE}/simulations/", json=payload, timeout=10.0)
         assert resp.status_code == 201
