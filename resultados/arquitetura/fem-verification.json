@@ -1,0 +1,50 @@
+[
+  {
+    "element": "tet10",
+    "nz": 12,
+    "steps": 100,
+    "nodes": 225,
+    "relative_residual": 1.3872911181837771e-14,
+    "relative_l2_errors": {
+      "pressure": 0.0008480077925590837,
+      "displacement_z": 0.0008038656664050277,
+      "von_mises": 0.0007010156325113907
+    }
+  },
+  {
+    "element": "tet10",
+    "nz": 24,
+    "steps": 400,
+    "nodes": 441,
+    "relative_residual": 4.5139357310842555e-14,
+    "relative_l2_errors": {
+      "pressure": 0.000201796223190624,
+      "displacement_z": 0.00020152650891804995,
+      "von_mises": 0.00018323498337205116
+    }
+  },
+  {
+    "element": "hex27",
+    "nz": 12,
+    "steps": 100,
+    "nodes": 225,
+    "relative_residual": 1.703724532146769e-14,
+    "relative_l2_errors": {
+      "pressure": 0.0008701811667645667,
+      "displacement_z": 0.0005786282571189668,
+      "von_mises": 0.0006971368628518073
+    }
+  },
+  {
+    "element": "hex27",
+    "nz": 24,
+    "steps": 400,
+    "nodes": 441,
+    "relative_residual": 5.930045286288122e-14,
+    "relative_l2_errors": {
+      "pressure": 0.00020812994941781752,
+      "displacement_z": 0.00014515274781051607,
+      "von_mises": 0.0001667412098924033
+    }
+  }
+]

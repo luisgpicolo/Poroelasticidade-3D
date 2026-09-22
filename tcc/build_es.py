@@ -11,6 +11,7 @@ tcc-assets/renders/manifest.json) + screenshots de UI em tcc-assets/*.png.
 Uso:
     python tcc/build_es.py
 """
+import datetime
 import os
 import shutil
 
@@ -333,6 +334,13 @@ def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais d
         if i == 0:
             for cell in t.rows[0].cells:
                 _set_cell_border_bottom(cell)
+            # Norma USP/Esalq: tabela que continua em outra pagina repete o
+            # cabecalho. Sem w:tblHeader a Tabela 5 seguia na pagina seguinte
+            # sem nenhuma linha de titulo de coluna.
+            trPr = t.rows[0]._tr.get_or_add_trPr()
+            th = OxmlElement("w:tblHeader")
+            th.set(qn("w:val"), "true")
+            trPr.append(th)
     for j, w in enumerate(widths_cm):
         t.columns[j].width = Cm(w)
     if keep_together:
@@ -363,9 +371,11 @@ body(
     "saturados e constitui a base teórica de problemas de consolidação de solos, "
     "reservatórios de petróleo e biomecânica de tecidos (Wang, 2000). A resolução "
     "numérica dessas equações pelo Método dos Elementos Finitos [MEF], por meio de "
-    "bibliotecas como o FEniCSx, exige infraestrutura computacional significativa, "
-    "com simulações tridimensionais que demandam de dez minutos a uma hora por "
-    "cenário (Baratta et al., 2023; Logg et al., 2012). Para cenários que exigem "
+    "bibliotecas como o FEniCSx, exige infraestrutura computacional significativa: "
+    "em malhas de escala de campo, simulações tridimensionais demandam de minutos "
+    "a horas por cenário (Baratta et al., 2023; Logg et al., 2012) e, mesmo nas "
+    "malhas reduzidas de validação empregadas neste trabalho, dezenas de segundos "
+    "por execução. Para cenários que exigem "
     "resposta imediata, soluções analíticas clássicas — como a consolidação "
     "unidimensional de Terzaghi (1943) — fornecem resultados em tempo real, porém "
     "restritas a geometrias e condições de contorno simplificadas. Paralelamente, "
@@ -379,7 +389,7 @@ body(
     "software: projetar um sistema capaz de suportar múltiplos backends "
     "computacionais sem duplicar regras de negócio nem acoplar o domínio à "
     "tecnologia de resolução. A Arquitetura Hexagonal — também denominada Ports & "
-    "Adapters —, proposta por Alistair Cockburn e documentada formalmente por "
+    "Adapters —, proposta por Cockburn (2005) e documentada formalmente por "
     "Vernon (2013), endereça esse tipo de problema ao isolar o núcleo de domínio "
     "dos detalhes de infraestrutura por meio de portas — interfaces abstratas "
     "definidas pelo domínio — e adaptadores — implementações concretas "
@@ -444,7 +454,7 @@ body(
 subheading("Arquitetura hexagonal e contextos delimitados")
 body(
     "A arquitetura do sistema foi organizada segundo o padrão Ports & Adapters — "
-    "proposto por Alistair Cockburn e documentado por Vernon (2013) —, combinado "
+    "proposto por Cockburn (2005) e documentado por Vernon (2013) —, combinado "
     "ao DDD estratégico (Evans, 2003). "
     "O domínio foi decomposto em quatro contextos delimitados — Simulation, "
     "Visualization, Analytics e User Management — implementados como pacotes "
@@ -479,10 +489,13 @@ body(
     "de contextos. A Figura 2 apresenta o diagrama C4 de nível contêiner da "
     "plataforma, no qual se distinguem a camada de apresentação, os serviços de "
     "aplicação, os armazenamentos, a identidade, a pilha de observabilidade e o "
-    "pipeline de aprendizado de máquina."
+    "pipeline de aprendizado de máquina; o diagrama registra os contêineres "
+    "efetivamente declarados no Docker Compose (Tabela 3), e não os elementos "
+    "apenas planejados no documento de arquitetura."
 )
 figure(os.path.join(RENDERS, "arquitetura_c4_conteineres.png"), 15.9,
-       "Diagrama C4 de nível contêiner da plataforma Poro3D: apresentação, "
+       "Diagrama C4 de nível contêiner da plataforma Poro3D, limitado aos "
+       "contêineres implementados: apresentação, "
        "serviços de aplicação, dados, identidade, observabilidade e pipeline "
        "de aprendizado de máquina")
 
@@ -767,8 +780,10 @@ table(
 )
 body(
     "Toda a visualização consumiu um único contrato de dados, o MeshPayload, "
-    "transcrito a seguir do módulo lib/api-client.ts, de modo que o "
-    "visualizador tridimensional independa do backend que produziu o resultado."
+    "transcrito a seguir de forma abreviada do módulo lib/mesh-store.ts — a "
+    "declaração completa acrescenta os campos opcionais element_type, elements, "
+    "node_indices e analytical_frames —, de modo que o visualizador "
+    "tridimensional independa do backend que produziu o resultado."
 )
 code([
     "interface MeshPayload {",
@@ -780,7 +795,8 @@ code([
     "}",
 ])
 body(
-    "Três modos de execução foram implementados, alternáveis pela interface: o "
+    "Três modos de execução foram implementados, declarados pelo usuário na "
+    "barra de status: o "
     "modo local, que consome a API em http://localhost:8000 com o worker "
     "FEniCSx em Docker e tempo-limite de dois segundos no health check; o modo "
     "túnel, que consome a URL Hypertext Transfer Protocol [HTTP] do ngrok "
@@ -792,7 +808,10 @@ body(
     "seleção no arranque é deliberadamente assimétrica: o cliente parte do "
     "modo nuvem e só sonda um serviço externo quando o usuário já o havia "
     "escolhido, porque uma instalação pública não deve, em silêncio, preferir "
-    "o localhost de quem a acessa. A latência do health check bem-sucedido e o "
+    "o localhost de quem a acessa. Quando a sondagem do modo escolhido falha, "
+    "a aplicação recua para o modo nuvem, mas publica a recusa com o motivo e "
+    "não sobrescreve a preferência salva — a troca é anunciada, e não tácita. "
+    "A latência do health check bem-sucedido e o "
     "rótulo do solver ativo são exibidos na barra de status."
 )
 body(
@@ -856,7 +875,8 @@ table(
          "Testes em matriz de Python 3.11 e 3.12, com cobertura"],
         ["Coverage PR Comment", "coverage",
          "Publicação do relatório de cobertura na revisão"],
-        ["Frontend Lint", "tsc", "Verificação de tipos do frontend"],
+        ["Frontend Lint", "ESLint e tsc",
+         "Estilo e tipagem estática do frontend"],
         ["Frontend Test", "Vitest", "Testes do frontend com cobertura"],
         ["Trivy Container Scan", "Trivy",
          "Vulnerabilidades da imagem de container"],
@@ -1065,7 +1085,8 @@ body(
     "nenhuma importação cruzada foi encontrada entre os pacotes dos quatro "
     "contextos (zero ocorrências nas doze direções verificadas, registradas em "
     "resultados/arquitetura/evidencia-fronteiras.txt) e nenhuma camada de "
-    "domínio importa adaptadores. A suíte completa executou em "
+    "domínio importa adaptadores. Na medição de 9 de julho de 2026, a suíte "
+    "completa executou em "
     "container python:3.12-slim, sem FEniCSx e sem serviços externos: 313 testes "
     "aprovados, 59 ignorados automaticamente por marcadores de dependência "
     "(fenicsx, containers, hypothesis, integration, e2e), seis falhas esperadas "
@@ -1155,7 +1176,10 @@ body(
     "positiva sob compressão sem casamento de sinal — defeito que a validação "
     "anterior mascarava ao inverter o sinal antes de calcular o erro. Na "
     "execução 34251780818, de 8 de setembro de 2026, os quatro casos passaram, "
-    "com erros entre 0,015% e 0,087% e resíduos da ordem de 10⁻¹⁴."
+    "com erros entre 0,015% e 0,087% e resíduos da ordem de 10⁻¹⁴; a saída do "
+    "job e o artefato fem-verification.json por ele publicado foram arquivados "
+    "em resultados/arquitetura/evidencia-verificacao-cientifica.txt e "
+    "resultados/arquitetura/fem-verification.json."
 )
 
 subheading("Observabilidade e segurança")
@@ -1175,22 +1199,27 @@ body(
     "portanto, a menos de 0,1% do tempo de resolução. A Figura 11 apresenta "
     "esse trace na interface do Grafana Tempo."
 )
-figure(os.path.join(ASSETS, "se-09-tempo-trace.png"), 14.0,
+figure(os.path.join(ASSETS, "se-11-tempo-trace-recorte.png"), 14.0,
        "Trace distribuído da requisição POST /api/v1/solver/run no Grafana "
-       "Tempo: trace de 3,84 s reunindo o span raiz da API (2,87 ms) e o span "
-       "filho do worker FEniCSx (3,83 s)")
+       "Tempo (recorte do painel do trace; interface em inglês): trace de "
+       "3,84 s reunindo o span raiz da API (2,87 ms) e o span filho do worker "
+       "FEniCSx (3,83 s), com o identificador do trace e a contagem de dois "
+       "serviços")
 body(
     "As métricas de aplicação também foram exercitadas com tráfego real "
     "autenticado: o painel de desempenho da API provisionado no Grafana "
-    "(Figura 12) exibiu, a partir do Prometheus, a taxa de requisições por "
+    "exibiu, a partir do Prometheus, a taxa de requisições por "
     "endpoint — com pico de 0,217 requisições por segundo —, os percentis de "
     "latência p50, p90 e p99, os tamanhos de payload e as conexões WebSocket "
-    "ativas, sem nenhum erro de servidor registrado na janela de observação."
+    "ativas, sem nenhum erro de servidor registrado na janela de observação. A "
+    "Figura 12 recorta os três quadros que sustentam essas leituras."
 )
-figure(os.path.join(ASSETS, "se-08-grafana-dashboards.png"), 14.0,
-       "Painel de desempenho da API no Grafana, alimentado pelo Prometheus com "
-       "tráfego real: taxa de requisições por endpoint, latências p50/p90/p99 "
-       "e conexões WebSocket ativas")
+figure(os.path.join(ASSETS, "se-12-grafana-api-recorte.png"), 12.5,
+       "Recorte do painel de desempenho da API no Grafana (interface em "
+       "inglês), alimentado pelo Prometheus com tráfego real: taxa total de "
+       "requisições (0,217 req/s), taxa de erros 5xx sem nenhuma amostra e "
+       "percentis de latência p50, p90 e p99 com as médias e os máximos da "
+       "janela")
 body(
     "A matriz de autorização, executada com tokens reais emitidos pelo Keycloak "
     "para os três papéis, confirmou o RBAC nas rotas avaliadas, como mostra a "
@@ -1222,8 +1251,9 @@ table(
 
 subheading("Plataforma em operação")
 body(
-    "O fluxo completo de uso foi exercitado pela interface; as Figuras 13 a 17 "
-    "registram a plataforma na versão de julho de 2026, sobre a qual foram "
+    "O fluxo completo de uso foi exercitado pela interface, cujos textos são "
+    "apresentados em inglês; as Figuras 13 a 17 registram a plataforma na "
+    "versão de 22 de setembro de 2026, sobre a qual foram "
     "colhidas as evidências desta seção. A configuração de "
     "uma simulação (Figura 13) parte de um catálogo de catorze modelos "
     "pré-configurados, cada um com procedência e licença declaradas no próprio "
@@ -1233,62 +1263,87 @@ body(
     "do atlas de armazenamento de dióxido de carbono do NPD/SODIR, de "
     "geometria regional igualmente real, que não equivalem a modelos completos "
     "de campo produtor. O material e o fluido são parametrizados a partir do "
-    "modelo escolhido, e há quatro tipos de elemento finito disponíveis "
-    "(Tet4, Tet10, Hex8 e Hex27)."
+    "modelo escolhido."
 )
-figure(os.path.join(ASSETS, "se-03-solver-configurado.png"), 13.2,
-       "Configuração de simulação MEF na interface: reservatórios reais "
-       "pré-configurados, material e fluido parametrizados e seleção do tipo "
-       "de elemento finito")
+figure(os.path.join(ASSETS, "se-13-solver-catalogo.png"), 13.5,
+       "Catálogo de reservatórios na tela de configuração de simulação "
+       "(interface em inglês): os catorze modelos pré-configurados, com "
+       "procedência indicada por rótulo — OPEN DATA para geometria "
+       "reconstruída de dados abertos e MANUAL para o bloco definido pelo "
+       "usuário —, e o reservatório de Groningen selecionado")
 body(
-    "A Figura 14 mostra a execução de uma simulação MEF real: configuração de "
-    "geometria, material e tipo de elemento, log de progresso transmitido em "
-    "tempo real (50 passos concluídos em 2,7 s) e visualização tridimensional "
-    "do resultado."
+    "A oferta de tipos de elemento finito depende do modo de cálculo "
+    "selecionado, e a interface declara essa restrição em vez de a silenciar "
+    "(Figura 14): com o serviço externo de elementos finitos em uso, apenas "
+    "Tet10 (P2) e Hex27 (Q2) permanecem selecionáveis — Tet4 e Hex8 aparecem "
+    "desabilitados com o motivo, porque o backend recusa os pares de baixa "
+    "ordem —, ao passo que no modo analítico hospedado os quatro tipos seguem "
+    "disponíveis e determinam apenas a conectividade de exibição, já que todos "
+    "resolvem as mesmas equações unidimensionais. A execução conduzida nesse "
+    "modo externo — bloco de 1 × 1 × 10 m, elemento Tet10, 100 passos de tempo "
+    "e tolerância de 10⁻⁶ — foi resolvida pelo worker FEniCSx em contêiner, "
+    "com os 100 passos concluídos em 59,5 s e cento e um quadros entregues ao "
+    "visualizador."
 )
-figure(os.path.join(ASSETS, "se-04-solver-resultado.png"), 13.2,
-       "Execução de simulação MEF real pela interface: configuração, progresso "
-       "em tempo real e visualização 3D do resultado produzido pelo worker "
-       "FEniCSx")
+figure(os.path.join(ASSETS, "se-14-solver-elemento-fem.png"), 13.5,
+       "Configuração de uma execução MEF com o serviço externo de elementos "
+       "finitos ativo (interface em inglês): o tipo Hex8 aparece desabilitado "
+       "com o motivo — não disponível no serviço MEF —, ao lado do Hex27 "
+       "selecionável, seguido dos parâmetros do solver e da estimativa de "
+       "carga da execução")
 body(
-    "A Figura 15 apresenta o visualizador tridimensional com a geometria real "
-    "do reservatório de Groningen — malha de visualização com 38.885 vértices e "
-    "22.512 faces —, incluindo plano de corte interativo, campo de pressão com "
-    "condições de contorno anotadas e análise de sondas dos campos de "
-    "deslocamento, pressão e tensão de von Mises ao longo do eixo central, com "
-    "curvas por passo de tempo e taxa de variação para diagnóstico de regime "
-    "estacionário."
+    "A Figura 15 apresenta o visualizador tridimensional com a geometria "
+    "estrutural real do reservatório de Groningen — malha de exibição com "
+    "19.560 elementos —, incluindo os planos de corte superior e inferior, o "
+    "campo de pressão de poro sobre o relevo estrutural e o histórico por "
+    "sonda dos campos de deslocamento, pressão e tensão de von Mises, com "
+    "curvas por passo de tempo para diagnóstico de regime estacionário. Os "
+    "campos dessa execução vieram da rota analítica hospedada, que resolve a "
+    "consolidação confinada unidimensional coluna a coluna sobre a grade real "
+    "do reservatório; o próprio cabeçalho da execução declara essa origem, de "
+    "modo que um resultado unidimensional nunca se apresente como resultado de "
+    "elementos finitos."
 )
-figure(os.path.join(ASSETS, "se-05-viewer-3d.png"), 14.0,
-       "Visualizador 3D com a geometria real do reservatório de Groningen: "
-       "campo de pressão, plano de corte e análise de sondas ao longo do eixo "
-       "central")
+figure(os.path.join(ASSETS, "se-15-viewer-groningen.png"), 14.0,
+       "Visualizador 3D com a geometria estrutural real do reservatório de "
+       "Groningen (interface em inglês): campo de pressão de poro, planos de "
+       "corte e histórico por sonda; o cabeçalho identifica a execução como "
+       "solução analítica de Terzaghi, resolvida pela rota hospedada")
 body(
     "A operação do pipeline de MLOps também foi exercitada: a Figura 16 "
-    "apresenta o grafo de ativos do job de pipeline completo no Dagster, com os "
-    "oito ativos organizados nos grupos de dados de treinamento, modelos "
-    "substitutos, validação e análise, conforme descrito na Metodologia."
+    "apresenta o grafo de ativos do job de pipeline completo (full_ml_pipeline) "
+    "no Dagster, cujos quatro grupos — dados de treinamento, modelos "
+    "substitutos, validação e análise — reúnem os oito ativos descritos na "
+    "Metodologia."
 )
-figure(os.path.join(ASSETS, "ds-08-dagster-assets.png"), 14.0,
-       "Pipeline de MLOps no Dagster: grafo dos oito ativos do job de pipeline "
-       "completo, nos grupos de dados de treinamento, modelos substitutos, "
-       "validação e análise")
+figure(os.path.join(ASSETS, "se-16-dagster-job-recorte.png"), 13.5,
+       "Grafo de ativos do job full_ml_pipeline no Dagster (recorte do grafo; "
+       "interface em inglês), com os quatro grupos recolhidos e o número de "
+       "ativos de cada um — training_data (2), surrogate_models (3), "
+       "validation (1) e analysis (2) —, que somam os oito ativos do pipeline "
+       "completo")
 body(
-    "A Figura 17 registra a plataforma em produção na Vercel: com os serviços "
-    "Docker desligados, o cliente opera no modo nuvem e resolve a consolidação "
-    "confinada pela rota analítica hospedada, rotulada como tal na barra de "
-    "status. As duas camadas seguem políticas opostas e deliberadas: no "
+    "A Figura 17 registra a política de execução da entrega publicada. O modo "
+    "de cálculo é declarado pelo usuário na barra de status — solver analítico "
+    "hospedado, API externa de elementos finitos ou a mesma API através de "
+    "túnel — e a rota técnica correspondente é exibida em texto: no modo "
+    "hospedado ela vai da aplicação ao servidor hospedado e deste ao solver "
+    "analítico de Terzaghi, ou seja, a consolidação confinada é avaliada no "
+    "servidor de aplicação, e não no navegador. As duas camadas seguem "
+    "políticas deliberadas e complementares: no "
     "backend não há substituição alguma — elementos finitos indisponíveis "
     "devolvem erro e o método analítico só executa por seleção declarada; no "
-    "frontend, o modo é escolha do usuário, e o modo nuvem oferece um modelo "
-    "unidimensional identificado, em vez de simular um resultado de elementos "
-    "finitos. É essa honestidade de rótulo que evidencia, na entrega final, a "
+    "frontend, o modo é escolha do usuário, e quando o serviço escolhido não "
+    "responde a aplicação recua para o modo hospedado anunciando a recusa e "
+    "preservando a preferência salva, em vez de trocar o motor de resolução em "
+    "silêncio. É essa honestidade de rótulo que evidencia, na entrega final, a "
     "intercambiabilidade projetada no domínio."
 )
-figure(os.path.join(ASSETS, "vercel-02-solver-analitico.png"), 14.0,
-       "Plataforma em produção na Vercel: sem a API de elementos finitos, o "
-       "mesmo fluxo resolve a consolidação confinada pela rota analítica "
-       "hospedada, com o modo de execução rotulado na barra de status")
+figure(os.path.join(ASSETS, "se-17-modo-calculo.png"), 11.0,
+       "Seleção declarada do modo de cálculo na barra de status da versão "
+       "publicada (interface em inglês): o modo hospedado ativo, as três "
+       "opções oferecidas e a rota técnica, que mostra o solver analítico de "
+       "Terzaghi sendo avaliado no servidor da aplicação")
 
 subheading("Discussão")
 body(
@@ -1406,6 +1461,10 @@ REFS = [
     "Conselho Nacional de Saúde. 2016. Resolução nº 510, de 7 de abril de "
     "2016. Diário Oficial da União, Brasília, DF, 24 maio 2016. Seção 1, p. 44-46.",
 
+    "Cockburn, A. 2005. Hexagonal architecture. Disponível em: "
+    "<https://alistair.cockburn.us/hexagonal-architecture/>. Acesso em: 10 mar. "
+    "2026.",
+
     "Cryer, C.W. 1963. A comparison of the three-dimensional consolidation "
     "theories of Biot and Terzaghi. The Quarterly Journal of Mechanics and "
     "Applied Mathematics 16(4): 401-412.",
@@ -1489,8 +1548,8 @@ table(
          "Testcontainers apenas local; no CI, service containers; CodeQL e "
          "cobertura de PR condicionados ao gatilho)",
          "Resultados — Pipeline CI/CD; Discussão",
-         ".github/workflows/ci.yml; execuções 29035060868 e 29062760974; "
-         "resultados/arquitetura/evidencia-ci.txt"],
+         ".github/workflows/{ci, scientific-verification}.yml; resultados/"
+         "arquitetura/{evidencia-ci, evidencia-verificacao-cientifica}.txt"],
         ["Rastreamento distribuído ponta a ponta (API ao worker)",
          "Resultados — Observabilidade (Figuras 11 e 12)",
          "resultados/arquitetura/evidencia-trace-tempo.txt; tcc-assets/"
@@ -1502,7 +1561,7 @@ table(
         ["Frontend React 19/Next.js 15 com visualização 3D em tempo real",
          "Metodologia — Frontend (Tabela 2); Resultados — Plataforma em "
          "operação (Figuras 13 a 17)",
-         "frontend/src; tcc-assets/se-03, se-04, se-05 e vercel-02"],
+         "frontend/src; tcc-assets/se-13 a se-17 (22/09/2026)"],
         ["Infraestrutura como código e deploy automatizado (parcial: validação "
          "estática; cd-staging/cd-production não exercitados)",
          "Resultados — Pipeline CI/CD e infraestrutura; Discussão",
@@ -1594,9 +1653,36 @@ assert TAB["n"] == 7, f"tabelas: {TAB['n']}"
 full = "\n".join(p.text for p in doc.paragraphs)
 for token in ("Atenção", "instruções originais", "nome completo",
               "Título do trabalho", "inserir até cinco",
-              "confirmar", "Cockburn (2005", "(Cockburn", "Cockburn, A.",
-              "Dados originais"):
+              "confirmar", "Dados originais"):
     assert token not in full, f"token proibido no texto: {token}"
+
+# ---------------------------------------------------------------------------
+# 15. Propriedades do documento
+# ---------------------------------------------------------------------------
+# O template oficial chega com os metadados de quem o montou ('thiago' como
+# autor, titulo vazio, datas de 2025). Um .docx entregue com esses campos
+# credita o trabalho a outra pessoa em qualquer leitor que mostre as
+# propriedades — inclusive no PDF exportado pelo LibreOffice, que copia
+# autor e titulo. Aqui eles passam a descrever este trabalho.
+cp = doc.core_properties
+cp.title = TITULO
+cp.author = "Luís Gustavo Picolo"
+cp.last_modified_by = "Luís Gustavo Picolo"
+cp.subject = ("Trabalho de Conclusão de Curso — MBA em Engenharia de Software, "
+              "USP/Esalq")
+cp.category = "Trabalho de Conclusão de Curso"
+cp.comments = ("Gerado por tcc/build_es.py a partir de "
+               "tcc/templates/Template_TCC_PT.docx")
+cp.keywords = ("portas e adaptadores; contextos delimitados; solvers "
+               "intercambiáveis; método dos elementos finitos; "
+               "observabilidade")
+_agora = datetime.datetime.now(datetime.timezone.utc).replace(
+    microsecond=0, tzinfo=None)
+cp.created = _agora
+cp.modified = _agora
+cp.revision = 1
 
 doc.save(OUT)
 print("ok:", OUT)
+print("propriedades: autor=%s | titulo=%s | data=%s"
+      % (cp.author, cp.title[:40], _agora.isoformat()))

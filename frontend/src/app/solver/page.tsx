@@ -34,7 +34,7 @@ import {
  *
  * A rota não desenha mais cromo próprio (fundo, cabeçalho, contêiner de
  * largura máxima): isso é do `ModeSurface`. Aqui fica o motor da execução —
- * disparo, WebSocket, polling e o fallback analítico — enquanto os cinco
+ * disparo, WebSocket, polling e a rota analítica hospedada — enquanto os cinco
  * componentes irmãos deste diretório desenham configuração, contorno,
  * controles, status e resultados.
  */
@@ -99,8 +99,13 @@ export default function SolverPage() {
     "# Waiting for configuration...",
   ]);
 
-  // Fallback analítico — quando a API Docker/FEniCSx está offline, a simulação
-  // é resolvida no navegador (Terzaghi 1D) em vez de estourar "Failed to fetch".
+  // Modo analítico hospedado — NÃO é um fallback silencioso e NÃO roda no
+  // navegador. Vale quando o modo de cálculo escolhido na barra de status é o
+  // hospedado (`deploymentMode === "cloud"`): a rota Next
+  // /api/v1/solver/analytical resolve a consolidação confinada 1-D de Terzaghi
+  // no servidor de aplicação, e a execução é rotulada como analítica em todo
+  // lugar que a exibe. Um serviço externo escolhido que não responde produz
+  // recusa anunciada (ver deployment-mode.tsx), não substituição tácita.
   const [analyticalMode, setAnalyticalMode] = useState(false);
   const [tutorialPrepared, setTutorialPrepared] = useState(false);
   const analyticalStopRef = useRef(false);

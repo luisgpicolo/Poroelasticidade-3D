@@ -197,9 +197,20 @@ def fig_c4():
 
     Substitui o render mermaid-cli (ilegivel no tamanho impresso): a 15,9 cm
     de largura util, os titulos das caixas resultam em ~7 pt no papel.
-    Conteineres e relacoes seguem docs/architecture/c4-diagrams.md (Level 2:
-    Container Diagram), sem a ferramenta CLI (planejada, inexistente no
-    repositorio — nenhuma ocorrencia de Typer em backend/src).
+    O diagrama descreve a infraestrutura IMPLEMENTADA (docker-compose.yml),
+    nao o desenho planejado de docs/architecture/c4-diagrams.md (Level 2:
+    Container Diagram). O documento de arquitetura ainda lista conteineres que
+    nunca existiram no repositorio e que por isso NAO aparecem aqui:
+
+      - ferramenta CLI (nenhuma ocorrencia de Typer em backend/src);
+      - 'Celery Beat' (nenhum servico beat no compose nem agendador no codigo);
+      - 'Surrogate Worker' em Celery + PyTorch (ha um unico servico `worker`,
+        Celery + FEniCSx; o treino dos substitutos roda no Dagster);
+      - dois Redis separados (cache e broker) — o compose declara um unico
+        servico `redis`, que acumula fila Celery, cache e pub/sub.
+
+    Manter esses elementos fazia a Figura 2 contradizer a Tabela 3 do proprio
+    TCC, que relaciona os 21 servicos reais do compose.
     """
     fig, ax = plt.subplots(figsize=(9.4, 6.2))
     ax.set_xlim(0, 100)
@@ -271,24 +282,17 @@ def fig_c4():
     node(79.5, 98, 56, 62.4, ORANGE,
          ["Dagster", "orquestração de pipelines", "porta 3002"], ssize=7.0)
 
-    node(2, 21.5, 38, 47.2, GREEN,
+    node(8, 34, 38, 47.2, GREEN,
          ["Back-end FastAPI", "REST + WebSocket", "porta 8000 · Python 3.11+"])
-    node(24.5, 45.5, 38, 47.2, GREEN,
+    node(52, 78, 38, 47.2, GREEN,
          ["Worker de simulação", "Celery + FEniCSx", "execução do solver MEF"])
-    node(48.5, 63, 38, 47.2, GREEN,
-         ["Celery Beat", "agendador", "tarefas periódicas"])
-    node(66, 88, 38, 47.2, GREEN,
-         ["Worker de substitutos", "Celery + PyTorch", "treino e inferência"],
-         tsize=8.8)
 
-    node(3, 21, 20, 29.2, ORANGE,
-         ["Redis 7 (cache)", "pub/sub · result backend", "porta 6379"])
-    node(25, 43, 20, 29.2, ORANGE,
+    node(4, 27, 20, 29.2, ORANGE,
+         ["Redis 7", "fila Celery · cache · pub/sub", "porta 6379"],
+         ssize=6.8)
+    node(36, 59, 20, 29.2, ORANGE,
          ["PostgreSQL 16", "metadados · event store", "porta 5432"])
-    node(47, 65, 20, 29.2, ORANGE,
-         ["Redis 7 (broker)", "filas de tarefas · eventos",
-          "porta 6379 · DB 1"], ssize=7.0)
-    node(68, 87.5, 20, 29.2, ORANGE,
+    node(68, 91, 20, 29.2, ORANGE,
          ["MinIO (S3)", "malhas · resultados · modelos", "porta 9000"],
          ssize=7.0)
 
@@ -302,30 +306,30 @@ def fig_c4():
     # ---------------- relacoes
     edge([(15.3, 59.2), (16.3, 59.2)])
     elabel(15.75, 55.1, "HTTPS", size=6.8)
-    edge([(21, 55.7), (14, 47.5)], "REST + WebSocket", 25.2, 52.3)
-    edge([(18, 47.5), (42, 55.7)], "validação de JWT", 34.5, 50.6)
+    edge([(23, 55.7), (20, 47.5)], "REST + WebSocket", 27.6, 52.3)
+    edge([(27, 47.5), (43, 55.7)], "validação de JWT", 36.6, 50.6)
 
-    edge([(10, 37.7), (10, 29.5)], "cache · pub/sub", 10, 33.6)
-    edge([(14, 37.7), (31, 29.5)], "consultas", 19.5, 34.6)
-    edge([(18, 37.7), (48.6, 29.6)], "tarefas Celery", 28.5, 36.4)
-    edge([(33, 37.7), (33, 29.5)], "atualiza status", 33, 32.2)
-    edge([(42, 37.7), (52.6, 29.6)], "publica eventos", 46.5, 32.4)
-    edge([(58, 29.5), (45.2, 37.4)], "consome", 53, 33.9)
-    edge([(61, 37.7), (61, 29.5)], "agenda", 61, 33.4)
-    edge([(63, 29.5), (70, 37.6)], "consome", 68.3, 31.4)
-    edge([(45.9, 38.7), (73.4, 29.6)], "grava resultados", 57.2, 36.9)
-    edge([(78, 37.7), (78, 29.5)], "grava modelos", 78, 32.6)
-    edge([(73, 47.4), (69.4, 55.7)], "registra experimentos", 73.2, 53.2)
+    edge([(11, 37.7), (11, 29.5)], "fila · cache · pub/sub", 11, 33.6,
+         lsize=6.8)
+    edge([(24, 37.7), (40, 29.5)], "consultas e eventos", 25.4, 34.2,
+         lsize=6.8)
+    edge([(23.0, 29.4), (55.0, 37.4)], "consome tarefas", 34.0, 31.1,
+         lsize=6.8)
+    edge([(51.0, 37.5), (19.0, 29.5)], "publica progresso", 45.0, 36.4,
+         lsize=6.8)
+    edge([(65, 37.7), (57, 29.6)], "atualiza status", 67.2, 32.4, lsize=6.8)
+    edge([(75, 37.7), (81, 29.6)], "grava resultados", 83.2, 33.4, lsize=6.8)
 
     # MLflow -> MinIO (artefatos): desce pela calha a direita do worker
-    edge([(74.5, 55.8), (89.2, 47.4), (89.2, 27.5), (87.8, 27.5)],
-         "grava artefatos", 89.2, 39.4, lrot=90)
-    # MLflow -> Postgres (metadados): desce pela calha entre workers
-    edge([(62, 55.8), (46.9, 50), (46.9, 33.8), (39.6, 29.6)],
-         "grava metadados", 46.9, 42.4, lrot=90)
-    # Dagster -> Broker (orquestra): desce pela borda direita e entra por baixo
-    edge([(91.4, 55.8), (91.4, 18.5), (56, 18.5), (56, 19.8)],
-         "orquestra", 91.4, 51.4, lrot=90)
+    edge([(74.5, 55.8), (95.5, 47.4), (95.5, 25.5), (91.2, 25.5)],
+         "grava artefatos", 95.5, 39.4, lrot=90)
+    # MLflow -> Postgres (backend store): desce pela calha entre back-end e
+    # worker (MLFLOW_BACKEND_STORE_URI aponta para o postgres do compose)
+    edge([(62, 55.8), (47.3, 50), (47.3, 33.0), (47.3, 29.6)],
+         "grava metadados", 47.3, 43.6, lrot=90)
+    # Dagster -> MLflow: o pipeline registra os treinos pelo MLflowTracker
+    edge([(79.2, 59.2), (76.7, 59.2)], "registra execuções", 84.0, 53.4,
+         lsize=6.8)
 
     # observabilidade: coletor -> backends (metricas/logs/traces) -> Grafana
     edge([(19.4, 7.2), (22.6, 7.2)])
@@ -468,13 +472,18 @@ def fig_sequencia():
         ax.text((x0 + x1) / 2, y + 1.1, txt, ha="center", va="bottom",
                 fontsize=size, color=INK, zorder=6)
 
-    msg(xF, xA, 94, "POST /api/v1/simulations/{id}/run  (JWT)")
-    msg(xA, xR, 89, "enfileira tarefa run_fenicsx_task")
-    # POST /{id}/run (src/api/routers/simulations.py) nao define status_code
-    # => FastAPI devolve 200 OK; o corpo e SimulationRunResponse (task_id)
-    msg(xA, xF, 84, "200 OK (task_id)", dashed=True)
-    msg(xF, xA, 79, "abre WebSocket /simulations/{id}/progress")
-    msg(xA, xR, 74, "SUBSCRIBE simulation:{id}:progress")
+    # Caminho exercitado pela interface e pelo trace do Grafana Tempo
+    # (Tabela 2 e resultados/arquitetura/evidencia-trace-tempo.txt): a rota
+    # POST /api/v1/solver/run. Existe tambem POST /simulations/{id}/run, nao
+    # usado pelo frontend. O nome real da tarefa Celery e 'solver.run_fenicsx'
+    # (backend/src/simulation/adapters/celery_solver_task.py).
+    msg(xF, xA, 94, "POST /api/v1/solver/run  (JWT)")
+    msg(xA, xR, 89, "enfileira a tarefa solver.run_fenicsx")
+    # POST /solver/run devolve 200 OK com o identificador da simulacao e o
+    # task_id da tarefa enfileirada
+    msg(xA, xF, 84, "200 OK (simulation_id, task_id)", dashed=True)
+    msg(xF, xA, 79, "abre WebSocket /ws/simulations/{id}/progress")
+    msg(xA, xR, 74, "SUBSCRIBE sim:{id}:progress")
     msg(xR, xW, 69, "worker consome a tarefa da fila")
 
     # quadro de repeticao (loop)
@@ -505,7 +514,7 @@ def fig_sequencia():
             ha="center", va="bottom", fontsize=8, color=GRAY, zorder=6)
     msg(xR, xA, 24, "mensagem final do canal")
     msg(xA, xF, 19, "«completed» (WebSocket)", dashed=True)
-    msg(xF, xA, 13, "GET /api/v1/simulations/{id}/results")
+    msg(xF, xA, 13, "GET /api/v1/solver/results/{id}")
     msg(xA, xF, 8, "campos e séries temporais", dashed=True)
 
     save(fig, os.path.join(OUT, "arquitetura_sequencia_simulacao.png"))

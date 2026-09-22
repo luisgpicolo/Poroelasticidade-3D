@@ -1,0 +1,88 @@
+Evidencia da verificacao cientifica do solver MEF (GitHub Actions) — Fase 3
+==========================================================================
+Data da coleta: 2026-09-22 (gh run view/gh run download, repositorio
+luisgpicolo/Poroelasticidade-3D)
+Workflow: .github/workflows/scientific-verification.yml
+Execucao: 34251780818 (evento push na ramificacao main, 2026-09-08T16:33Z,
+conclusao: success); job 'Real FEniCSx convergence and export' (102147696530),
+duracao 1m29s, contentor oficial dolfinx/dolfinx:v0.9.0.
+
+Comandos:
+  gh run view 34251780818 -R luisgpicolo/Poroelasticidade-3D
+  gh run view --job=102147696530 -R luisgpicolo/Poroelasticidade-3D --log
+  gh run download 34251780818 -R luisgpicolo/Poroelasticidade-3D
+      -n fem-scientific-verification -D resultados/arquitetura
+
+Artefato publicado pelo job e arquivado ao lado deste arquivo:
+  resultados/arquitetura/fem-verification.json (backend/fem-verification.json
+  na execucao)
+
+Casos executados (malha, elemento e numero de passos):
+  Mesh      : {'element_type': 'tet10', 'n_elements': [1, 1, 12]}
+  Mesh      : {'element_type': 'tet10', 'n_elements': [1, 1, 24]}
+  Mesh      : {'element_type': 'hex27', 'n_elements': [1, 1, 12]}
+  Mesh      : {'element_type': 'hex27', 'n_elements': [1, 1, 24]}
+
+Criterios exigidos pelo fluxo: residuo relativo < 1e-8; erro L2 relativo
+< 1,5% frente a solucao em serie nas tres variaveis de saida (pressao,
+deslocamento vertical e tensao de von Mises); reducao monotonica do erro sob
+refinamento; e poropressao positiva sob compressao, sem casamento de sinal.
+
+===== saida final do job (resumo dos quatro casos) =====
+
+[
+  {
+    "element": "tet10",
+    "nz": 12,
+    "steps": 100,
+    "nodes": 225,
+    "relative_residual": 1.3872911181837771e-14,
+    "relative_l2_errors": {
+      "pressure": 0.0008480077925590837,
+      "displacement_z": 0.0008038656664050277,
+      "von_mises": 0.0007010156325113907
+    }
+  },
+  {
+    "element": "tet10",
+    "nz": 24,
+    "steps": 400,
+    "nodes": 441,
+    "relative_residual": 4.5139357310842555e-14,
+    "relative_l2_errors": {
+      "pressure": 0.000201796223190624,
+      "displacement_z": 0.00020152650891804995,
+      "von_mises": 0.00018323498337205116
+    }
+  },
+  {
+    "element": "hex27",
+    "nz": 12,
+    "steps": 100,
+    "nodes": 225,
+    "relative_residual": 1.703724532146769e-14,
+    "relative_l2_errors": {
+      "pressure": 0.0008701811667645667,
+      "displacement_z": 0.0005786282571189668,
+      "von_mises": 0.0006971368628518073
+    }
+  },
+  {
+    "element": "hex27",
+    "nz": 24,
+    "steps": 400,
+    "nodes": 441,
+    "relative_residual": 5.930045286288122e-14,
+    "relative_l2_errors": {
+      "pressure": 0.00020812994941781752,
+      "displacement_z": 0.00014515274781051607,
+      "von_mises": 0.0001667412098924033
+    }
+  }
+]
+PASS: real FEM, signed fields, convergence, residuals and quadratic export
+
+Leitura dos numeros citados no TCC (Resultados — Pipeline CI/CD):
+- residuos relativos entre 1,39e-14 e 5,93e-14 (ordem de 1e-14);
+- erros L2 relativos entre 0,00014515 (0,015%, hex27 nz=24, deslocamento) e
+  0,00087018 (0,087%, hex27 nz=12, pressao).
