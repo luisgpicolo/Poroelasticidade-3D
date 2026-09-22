@@ -30,7 +30,7 @@ docker build -t poro3d-bench -f /tmp/Dockerfile.bench /tmp
 ```
 
 Na raiz do repositório (`$REPO`; nesta máquina, dentro da distro WSL
-`poro3d`, o repositório fica em `/mnt/d/Projetos/Poroelasticidade-3D`):
+`poro3d`, o repositório fica em `/mnt/d/Desktop/Poro3D`):
 
 ```bash
 # Terzaghi — estudo de convergência nz = 4, 8, 16, 32

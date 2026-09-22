@@ -29,6 +29,25 @@ COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# Next.js inlines every NEXT_PUBLIC_* value into the browser bundle AT BUILD
+# TIME. Setting them only under `environment:` in docker-compose.yml (runtime)
+# left the bundle with empty strings: getWsUrl() returned null and the Keycloak
+# client fell back to localhost defaults, while the compose file claimed
+# otherwise. They must arrive here, as build args, to have any effect.
+# NEXT_PUBLIC_API_URL is deliberately absent: an empty API base keeps the
+# browser on the same-origin Next.js routes, which proxy to FastAPI through the
+# server-side BACKEND_URL. See the frontend service in docker-compose.yml.
+ARG NEXT_PUBLIC_WS_URL=""
+ARG NEXT_PUBLIC_BACKEND_URL=""
+ARG NEXT_PUBLIC_KEYCLOAK_URL=""
+ARG NEXT_PUBLIC_KEYCLOAK_REALM=""
+ARG NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=""
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL \
+    NEXT_PUBLIC_BACKEND_URL=$NEXT_PUBLIC_BACKEND_URL \
+    NEXT_PUBLIC_KEYCLOAK_URL=$NEXT_PUBLIC_KEYCLOAK_URL \
+    NEXT_PUBLIC_KEYCLOAK_REALM=$NEXT_PUBLIC_KEYCLOAK_REALM \
+    NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=$NEXT_PUBLIC_KEYCLOAK_CLIENT_ID
+
 RUN \
     if [ -f pnpm-lock.yaml ]; then \
         corepack enable pnpm && pnpm run build; \

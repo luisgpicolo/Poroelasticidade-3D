@@ -41,9 +41,11 @@ fi
 # -------------------------------------------------------------------------
 COMPOSE_CMD="docker compose"
 
+# Optional services live behind compose profiles, so a plain `up` starts the
+# core set only. `--full` enables every profile.
 if [ "${1:-}" = "--full" ]; then
-    info "Starting ALL services (full stack) ..."
-    $COMPOSE_CMD up -d --build
+    info "Starting ALL services (profile 'full') ..."
+    $COMPOSE_CMD --profile full up -d --build
 else
     info "Starting CORE services only (postgres, redis, minio, backend, worker, frontend) ..."
     $COMPOSE_CMD -f docker-compose.yml -f docker-compose.core.yml up -d --build
@@ -120,6 +122,7 @@ info "  MinIO Console:  http://localhost:9001"
 info "  PostgreSQL:     localhost:5432"
 info "  Redis:          localhost:6379"
 echo ""
-info "  Stop with:  docker compose down"
-info "  Logs with:  docker compose logs -f backend worker"
+info "  Stop with:     docker compose down"
+info "  Logs with:     docker compose logs -f backend worker"
+info "  After a pull:  make rebuild   (images do not follow the working tree)"
 echo ""

@@ -17,16 +17,22 @@ repos:
       - id: ruff-format
 
   # -- Python: mypy -----------------------------------------------------------
+  # Scoped to backend/src with backend/pyproject.toml, so the hook checks
+  # exactly what CI checks (`mypy src`). Running it from the repo root over
+  # every Python file reported 113 errors in tests/ that CI never sees.
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.14.1
     hooks:
       - id: mypy
-        additional_dependencies: []
-        args: [--ignore-missing-imports]
+        files: ^backend/src/
+        args: [--config-file=backend/pyproject.toml, --ignore-missing-imports]
+        additional_dependencies:
+          - pydantic>=2.10
+          - pydantic-settings>=2.7
 
-  # -- JavaScript / TypeScript: Prettier --------------------------------------
-  - repo: https://github.com/pre-commit/mirrors-prettier
-    rev: v4.0.0-alpha.8
-    hooks:
-      - id: prettier
-        types_or: [javascript, jsx, ts, tsx, json, css, scss, markdown, yaml]
+  # -- JavaScript / TypeScript ------------------------------------------------
+  # No Prettier hook: prettier is not a devDependency of frontend/ and the repo
+  # has no .prettierrc, so the old mirrors-prettier v4.0.0-alpha.8 hook
+  # reformatted files with alpha defaults nobody could reproduce locally
+  # (`make format` could not run it either). ESLint is the single source of
+  # truth for the frontend — see `make lint` / `npx eslint src`.

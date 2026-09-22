@@ -150,18 +150,25 @@ jobs:
           docker pull ${{ env.REGISTRY }}/${{ steps.prefix.outputs.IMAGE_PREFIX }}-frontend:${{ inputs.version }}
           docker pull ${{ env.REGISTRY }}/${{ steps.prefix.outputs.IMAGE_PREFIX }}-solver:${{ inputs.version }}
 
+      # The published backend image carries neither pytest nor tests/, so the
+      # old `docker run <backend-image> python -m pytest tests/ ... || true`
+      # step always failed silently ("No module named pytest") and gated
+      # nothing. The "test" stage of backend/Dockerfile adds both on top of the
+      # same dependency layer - and this step may now fail the deployment.
+      - name: Build backend test image
+        run: docker build --target test -t backend-test:ci ./backend
+
       - name: Run integration tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/poroelasticidade_test
           REDIS_URL: redis://localhost:6379/0
-          IMAGE_TAG: ${{ inputs.version }}
         run: |
           docker run --rm --network host \
             -e DATABASE_URL="${DATABASE_URL}" \
             -e REDIS_URL="${REDIS_URL}" \
             -e TESTING=1 \
-            ${{ env.REGISTRY }}/${{ steps.prefix.outputs.IMAGE_PREFIX }}-backend:${{ inputs.version }} \
-            python -m pytest tests/ -v --tb=short -x || true
+            backend-test:ci \
+            pytest tests/ -v --tb=short -x
 
   approve-production:
     name: Production Approval Gate

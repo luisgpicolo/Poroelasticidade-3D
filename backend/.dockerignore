@@ -1,0 +1,33 @@
+# Keep the backend build context small: .mypy_cache alone was ~65 MB, and every
+# `docker compose build backend` shipped it over the /mnt/d bridge.
+#
+# tests/ is deliberately NOT ignored: the "test" stage of Dockerfile copies it.
+
+# Tool caches
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.hypothesis
+__pycache__
+*.py[cod]
+
+# Local virtualenvs and build artefacts
+.venv
+venv
+*.egg-info
+build
+dist
+
+# Coverage and logs
+.coverage
+.coverage.*
+coverage.xml
+htmlcov
+*.log
+
+# Local secrets and editor noise
+.env
+.env.*
+!.env.example
+.vscode
+.idea

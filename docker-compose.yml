@@ -1,4 +1,25 @@
-version: "3.9"
+# =============================================================================
+# Poroelasticidade-3D — local stack
+#
+# Profiles keep the default `docker compose up -d` to the services the app
+# actually needs (postgres, redis, minio, backend, worker, frontend). Everything
+# else is opt-in, because starting it unconditionally left ngrok and
+# dagster-daemon in Exited(1)/Exited(2) after every `make dev`:
+#
+#   (none)          postgres redis minio backend worker frontend   -> make dev-core
+#   auth            keycloak-db keycloak                           -> make dev-auth
+#   observability   prometheus grafana loki tempo otel-collector
+#                   node-exporter cadvisor
+#   mlflow          mlflow
+#   pipeline        dagster-postgres dagster-webserver dagster-daemon (+ mlflow)
+#   dashboard       streamlit
+#   full            every profile above                            -> make dev
+#   tunnel          ngrok (needs NGROK_AUTHTOKEN)                  -> make dev-tunnel
+#
+# Rule of thumb when editing: a service WITHOUT a profile must never depend_on a
+# service WITH one — compose rejects the whole file with "depends on undefined
+# service <name>".
+# =============================================================================
 
 services:
   # ---------------------------------------------------------------------------
@@ -33,8 +54,17 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_DB: "0"
+      # Celery broker AND result backend. REDIS_URL is what celery_tasks.py
+      # passes to Celery, but Celery ALSO reads CELERY_BROKER_URL from the
+      # environment and that value wins — and `env_file: .env` injects the
+      # developer's own .env, whose CELERY_BROKER_URL points at
+      # redis://localhost:6379/1. Dropping this line once was enough to make
+      # every POST /api/v1/solver/run answer 503 "FEM worker unavailable",
+      # because the API tried to publish to localhost inside the container.
+      # Both names are pinned here, to the same URL, on purpose.
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
       # MinIO — config.py uses MINIO_ prefix (MinIOSettings)
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
@@ -64,8 +94,11 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-      otel-collector:
-        condition: service_started
+      # NOTE: no dependency on otel-collector. The collector only runs under the
+      # "observability" profile, and a profile-less service may not depend on a
+      # profiled one ("backend depends on undefined service otel-collector").
+      # OTLP export is fire-and-forget: the SDK buffers and drops silently when
+      # the collector is absent, so the API starts and serves either way.
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 10s
@@ -93,8 +126,11 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_DB: "0"
+      # Celery broker AND result backend — see the note on the backend service.
+      # The worker must consume from the very queue the API publishes to.
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
       # MinIO
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
@@ -122,6 +158,7 @@ services:
       - poroelastic-net
 
   streamlit:
+    profiles: ["dashboard", "full"]
     build:
       context: ./backend/dashboard
       dockerfile: Dockerfile
@@ -138,15 +175,25 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # NEXT_PUBLIC_* values are inlined into the browser bundle when Next
+      # builds, so they only take effect as BUILD ARGS. Listing them under
+      # `environment:` alone (as this service used to) left the shipped bundle
+      # with empty strings while the file suggested otherwise.
+      args:
+        NEXT_PUBLIC_WS_URL: ws://localhost:8000
+        NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
+        NEXT_PUBLIC_KEYCLOAK_REALM: poroelasticidade
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: frontend-app
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      # Server-side only: the Next.js API routes proxy to FastAPI over the
+      # compose network. NEXT_PUBLIC_API_URL is intentionally NOT set — with an
+      # empty API base the browser calls the same-origin Next routes, which
+      # speak the frontend's own contract. Pointing the browser straight at
+      # FastAPI instead answers 422 on POST /simulations (its Pydantic schema
+      # expects material.youngs_modulus / mesh / time) and needs CORS besides.
       BACKEND_URL: http://backend:8000
-      NEXT_PUBLIC_WS_URL: ws://localhost:8000
-      NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
-      NEXT_PUBLIC_KEYCLOAK_REALM: poroelasticidade
-      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: frontend-app
     depends_on:
       backend:
         condition: service_healthy
@@ -157,6 +204,7 @@ services:
   # Identity & Access Management (Keycloak)
   # ---------------------------------------------------------------------------
   keycloak-db:
+    profiles: ["auth", "full"]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: keycloak
@@ -173,6 +221,7 @@ services:
       - poroelastic-net
 
   keycloak:
+    profiles: ["auth", "full"]
     image: quay.io/keycloak/keycloak:24.0
     command:
       - start-dev
@@ -270,6 +319,7 @@ services:
   # Observability stack
   # ---------------------------------------------------------------------------
   grafana:
+    profiles: ["observability", "full"]
     image: grafana/grafana:latest
     ports:
       - "3001:3000"
@@ -288,6 +338,7 @@ services:
       - poroelastic-net
 
   prometheus:
+    profiles: ["observability", "full"]
     image: prom/prometheus:latest
     ports:
       - "9090:9090"
@@ -307,6 +358,7 @@ services:
   # Host & container metrics exporters
   # ---------------------------------------------------------------------------
   node-exporter:
+    profiles: ["observability", "full"]
     image: prom/node-exporter:latest
     ports:
       - "9100:9100"
@@ -323,6 +375,7 @@ services:
       - poroelastic-net
 
   cadvisor:
+    profiles: ["observability", "full"]
     image: gcr.io/cadvisor/cadvisor:latest
     ports:
       - "8081:8080"
@@ -335,6 +388,7 @@ services:
       - poroelastic-net
 
   loki:
+    profiles: ["observability", "full"]
     image: grafana/loki:latest
     ports:
       - "3100:3100"
@@ -345,6 +399,7 @@ services:
       - poroelastic-net
 
   tempo:
+    profiles: ["observability", "full"]
     image: grafana/tempo:2.7.0
     ports:
       - "3200:3200"
@@ -355,7 +410,11 @@ services:
       - poroelastic-net
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    profiles: ["observability", "full"]
+    # Pinned: the config in infra/docker/otel-collector uses the component names
+    # of this version (otlp_grpc / otlp_http / prometheus_remote_write), and
+    # ":latest" silently moved the goalposts on every pull.
+    image: otel/opentelemetry-collector-contrib:0.156.0
     ports:
       - "4317:4317"
       - "4318:4318"
@@ -372,6 +431,8 @@ services:
   # MLflow tracking server
   # ---------------------------------------------------------------------------
   mlflow:
+    # Also active under "pipeline": the dagster services depend on it.
+    profiles: ["mlflow", "pipeline", "full"]
     image: ghcr.io/mlflow/mlflow:v2.16.2
     ports:
       - "5000:5000"
@@ -409,6 +470,7 @@ services:
   # Dagster orchestration
   # ---------------------------------------------------------------------------
   dagster-postgres:
+    profiles: ["pipeline", "full"]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: dagster
@@ -425,6 +487,7 @@ services:
       - poroelastic-net
 
   dagster-webserver:
+    profiles: ["pipeline", "full"]
     build:
       context: ./backend
       dockerfile: Dockerfile.dagster
@@ -466,6 +529,7 @@ services:
       - poroelastic-net
 
   dagster-daemon:
+    profiles: ["pipeline", "full"]
     build:
       context: ./backend
       dockerfile: Dockerfile.dagster
@@ -489,7 +553,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-poroelastic3d}
       POSTGRES_USER: ${POSTGRES_USER:-poroelastic}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
-    command: dagster-daemon run
+    # Without a workspace target the daemon exits(2) with "No arguments given
+    # and no [tool.dagster] block in pyproject.toml found" (the image has no
+    # pyproject.toml). Mirrors the -m of dagster-webserver.
+    command: dagster-daemon run -m src.analytics.pipeline.definitions
     depends_on:
       dagster-postgres:
         condition: service_healthy
@@ -508,6 +575,9 @@ services:
   # NEXT_PUBLIC_BACKEND_URL on Vercel.
   # ---------------------------------------------------------------------------
   ngrok:
+    # Not part of "full": without NGROK_AUTHTOKEN the container exits(1) with
+    # ERR_NGROK_4018 on every start. Opt in with `make dev-tunnel`.
+    profiles: ["tunnel"]
     image: ngrok/ngrok:latest
     command:
       - "http"

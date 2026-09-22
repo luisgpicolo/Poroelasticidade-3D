@@ -1,69 +1,18 @@
 # docker-compose.core.yml
-# Override file that disables non-essential services for faster initial startup.
+# Override kept for backwards compatibility with documented invocations:
 #
-# Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.core.yml up -d
+#   (scripts/start-dev.sh, i.e. `make dev-core`)
 #
-# This starts ONLY: postgres, redis, minio, backend, worker, frontend
-# It disables: keycloak, dagster, mlflow, grafana, prometheus, loki, tempo,
-#              otel-collector, node-exporter, cadvisor, streamlit
+# It used to force `profiles: ["full"]` onto every optional service so that a
+# plain `up` would skip them. docker-compose.yml now carries those profiles
+# itself (auth / observability / mlflow / pipeline / dashboard / tunnel), so the
+# core set — postgres, redis, minio, backend, worker, frontend — is simply what
+# you get without `--profile`. Re-declaring the profiles here would overwrite the
+# base lists and break `--profile observability`, so this file is intentionally
+# an empty override.
+#
+# To add an optional stack on top of the core one, use a profile instead:
+#   docker compose --profile observability up -d
 
-version: "3.9"
-
-services:
-  # --- Disable Keycloak stack ---
-  keycloak-db:
-    profiles: ["full"]
-
-  keycloak:
-    profiles: ["full"]
-
-  # --- Disable Observability stack ---
-  grafana:
-    profiles: ["full"]
-
-  prometheus:
-    profiles: ["full"]
-
-  node-exporter:
-    profiles: ["full"]
-
-  cadvisor:
-    profiles: ["full"]
-
-  loki:
-    profiles: ["full"]
-
-  tempo:
-    profiles: ["full"]
-
-  otel-collector:
-    profiles: ["full"]
-
-  # --- Disable MLflow ---
-  mlflow:
-    profiles: ["full"]
-
-  # --- Disable Dagster ---
-  dagster-postgres:
-    profiles: ["full"]
-
-  dagster-webserver:
-    profiles: ["full"]
-
-  dagster-daemon:
-    profiles: ["full"]
-
-  # --- Disable Streamlit ---
-  streamlit:
-    profiles: ["full"]
-
-  # --- Override backend to remove keycloak dependency ---
-  backend:
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
+services: {}

@@ -82,6 +82,10 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/poroelasticidade_test
       REDIS_URL: redis://localhost:6379/0
+      # KeycloakSettings.enabled defaults to True: without this, every router
+      # test that calls a protected endpoint gets 401 instead of the dev user
+      # (src/shared/rbac.py).
+      KEYCLOAK_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
 

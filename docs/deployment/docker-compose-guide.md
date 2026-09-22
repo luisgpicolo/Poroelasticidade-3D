@@ -12,8 +12,8 @@ O Poroelasticidade-3D utiliza Docker Compose para orquestrar todos os servicos n
 # Subir todos os servicos em modo desenvolvimento
 make dev
 
-# Ou diretamente via Docker Compose
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Ou diretamente via Docker Compose (nucleo; --profile full sobe tudo)
+docker compose up -d --build
 
 # Subir apenas a infraestrutura (sem app)
 docker compose up postgres redis minio
@@ -330,29 +330,24 @@ docker compose build --no-cache api
 
 ---
 
-## Profiles (Modo Producao vs Desenvolvimento)
+## Profiles do Compose
 
-### Desenvolvimento
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
-```
-
-Inclui:
-- Hot reload para API e frontend
-- Volumes montados do codigo fonte
-- Flower para monitoramento de workers
-- Portas de debug expostas
-
-### Producao (local)
+Os servicos opcionais estao agrupados em profiles; sem `--profile` o Compose
+sobe apenas `postgres`, `redis`, `minio`, `backend`, `worker` e `frontend`.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+docker compose up -d --build                       # nucleo
+docker compose --profile observability up -d       # + Prometheus/Grafana/Loki/Tempo/OTel
+docker compose --profile pipeline up -d            # + Dagster (e MLflow)
+docker compose --profile full up -d --build        # tudo (equivale a `make dev`)
+docker compose --profile tunnel up -d              # + ngrok (exige NGROK_AUTHTOKEN)
 ```
 
-Inclui:
-- Imagens otimizadas (multi-stage build)
-- Nginx como reverse proxy
-- Sem volumes de codigo fonte
-- Health checks rigorosos
-- Limites de recursos definidos
+Profiles disponiveis: `auth`, `observability`, `mlflow`, `pipeline`,
+`dashboard`, `tunnel` e `full`. Nao existem `docker-compose.dev.yml` nem
+`docker-compose.prod.yml` neste repositorio; os overrides reais sao
+`docker-compose.core.yml` (compatibilidade com `make dev-core`) e
+`docker-compose.auth.yml` (`make dev-auth`, exige `--profile auth`).
+
+Detalhes operacionais (rebuild apos `git pull`, distro WSL) em
+[../development/docker-workflow.md](../development/docker-workflow.md).

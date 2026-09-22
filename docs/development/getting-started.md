@@ -10,7 +10,7 @@ Antes de comecar, certifique-se de ter instalado:
 | **Docker Compose** | 2.20+ | `docker compose version` |
 | **Python** | 3.11+ | `python --version` |
 | **Node.js** | 20 LTS+ | `node --version` |
-| **pnpm** | 8+ | `pnpm --version` |
+| **npm** | 10+ | `npm --version` |
 | **Git** | 2.40+ | `git --version` |
 | **Make** | qualquer | `make --version` |
 
@@ -42,41 +42,51 @@ cp .env.example .env
 Edite o `.env` conforme necessario. As variaveis principais sao:
 
 ```env
-# Banco de dados
-POSTGRES_USER=poro3d
+# Banco de dados (POSTGRES_* configura o container; DB_* e lido por
+# backend/src/shared/config.py)
+POSTGRES_USER=poroelastic
 POSTGRES_PASSWORD=<defina-uma-senha>
-POSTGRES_DB=poroelasticidade
+POSTGRES_DB=poroelastic3d
+DB_USER=poroelastic
+DB_PASSWORD=<defina-uma-senha>
+DB_NAME=poroelastic3d
 
-# Redis (cache + broker Celery)
+# Redis — broker E backend de resultados do Celery (nao existe CELERY_BROKER_URL)
 REDIS_URL=redis://redis:6379/0
-CELERY_BROKER_URL=redis://redis:6379/1
 
 # MinIO
-MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=<defina-uma-senha>
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=<defina-uma-senha>
 
-# JWT
-JWT_SECRET_KEY=<gere-uma-chave-segura>
+# JWT (prefixo AUTH_; um SECRET_KEY "pelado" e ignorado)
+AUTH_SECRET_KEY=<gere-uma-chave-segura>
 ```
 
-### 2. Subir todos os servicos
+### 2. Subir os servicos
 
 ```bash
-make dev
+make dev-core   # nucleo: postgres, redis, minio, backend, worker, frontend
+make dev        # tudo (profile full): + Keycloak, LGTM, MLflow, Dagster, Streamlit
 ```
 
-Este comando executa:
-- Build das imagens Docker
-- Inicializacao do PostgreSQL, Redis e MinIO
-- Migracoes do banco de dados (Alembic)
-- Inicio do backend (FastAPI) em modo hot-reload
-- Inicio do frontend (React) em modo desenvolvimento
-- Inicio dos workers Celery
+`make dev-core` executa `scripts/start-dev.sh`, que:
+- constroi as imagens (`up -d --build`);
+- sobe PostgreSQL, Redis e MinIO e espera os health checks;
+- aplica as migracoes do banco (`alembic upgrade head`);
+- sobe backend (FastAPI), worker (Celery) e frontend (Next.js).
+
+Os servicos opcionais ficam atras de profiles do Compose (`auth`,
+`observability`, `mlflow`, `pipeline`, `dashboard`, `tunnel`, `full`) — veja
+[docker-workflow.md](docker-workflow.md).
+
+> Depois de cada `git pull`, rode `make rebuild`: as imagens nao se
+> reconstroem sozinhas e a stack passa a rodar codigo antigo em silencio.
 
 ### 3. Configuracao alternativa (sem Make)
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+docker compose up -d --build                      # nucleo
+docker compose --profile full up -d --build       # tudo
 ```
 
 ---
@@ -88,10 +98,10 @@ Apos `make dev`, verifique se todos os servicos estao rodando:
 | Servico | URL | Esperado |
 |---------|-----|----------|
 | **Frontend** | http://localhost:3000 | Pagina inicial da aplicacao |
-| **API (Swagger)** | http://localhost:8000/docs | Documentacao interativa |
+| **API (Swagger)** | http://localhost:8000/api/docs | Documentacao interativa |
+| **API (ReDoc)** | http://localhost:8000/api/redoc | Documentacao alternativa |
 | **API (Health)** | http://localhost:8000/api/v1/health | `{"status": "healthy"}` |
 | **MinIO Console** | http://localhost:9001 | Console de object storage |
-| **Flower (Celery)** | http://localhost:5555 | Monitor de workers |
 
 ```bash
 # Verificacao rapida via CLI
@@ -108,27 +118,33 @@ curl http://localhost:8000/api/v1/health
 make test
 ```
 
+`make test` roda `pytest -q --cov=src` no backend e `npx vitest run` no
+frontend (modo nao interativo, sem watch).
+
 ### Testes por categoria
 
 ```bash
-# Testes unitarios (rapidos, sem dependencias externas)
-make test-unit
+cd backend
 
-# Testes de integracao (requerem Docker para testcontainers)
-make test-integration
+pytest tests/unit -q          # rapidos, sem dependencias externas
+pytest tests/integration -q   # integracao (testcontainers exige Docker)
+pytest tests/e2e -q           # end-to-end
+pytest tests/validation -q    # validacao numerica vs solucoes analiticas
 
-# Testes end-to-end
-make test-e2e
+pytest -q -m "not fenicsx"    # pula o que exige DOLFINx instalado
+```
 
-# Testes de validacao numerica (comparacao com solucoes analiticas)
-make test-validation
+Sem Python local, rode a suite dentro do container:
+
+```bash
+make test-backend-docker
 ```
 
 ### Cobertura
 
 ```bash
-make coverage
-# Relatorio HTML gerado em htmlcov/index.html
+cd backend && pytest -q --cov=src --cov-report=html
+# Relatorio HTML gerado em backend/htmlcov/index.html
 ```
 
 ---
@@ -138,51 +154,36 @@ make coverage
 ```
 Poroelasticidade-3D/
 |
-|-- src/
-|   |-- simulation/              # Bounded Context: Simulacao
-|   |   |-- domain/
-|   |   |   |-- entities/        # Mesh, Simulation, Material
-|   |   |   |-- value_objects/   # Pressure, Displacement, Permeability
-|   |   |   |-- services/        # SolverService, ValidationService
-|   |   |   |-- ports/
-|   |   |       |-- inbound/     # Use cases (CreateSimulation, RunSolver)
-|   |   |       |-- outbound/    # SolverPort, MeshRepository
-|   |   |-- application/
-|   |   |   |-- use_cases/       # Implementacao dos use cases
-|   |   |   |-- dto/             # Data Transfer Objects
-|   |   |-- adapters/
-|   |       |-- inbound/
-|   |       |   |-- rest/        # FastAPI routes
-|   |       |-- outbound/
-|   |           |-- fenicsx/     # Adapter FEniCSx
-|   |           |-- deepxde/     # Adapter DeepXDE/PyTorch
-|   |           |-- postgres/    # Adapter PostgreSQL
-|   |           |-- minio/       # Adapter MinIO
-|   |
-|   |-- visualization/           # Bounded Context: Visualizacao
-|   |-- analytics/               # Bounded Context: Analytics
-|   |-- user_management/         # Bounded Context: Gestao de Usuarios
-|   |-- shared/                  # Kernel compartilhado
-|
-|-- frontend/                    # React + TypeScript + Three.js
+|-- backend/
 |   |-- src/
+|   |   |-- simulation/          # Bounded Context: Simulacao
+|   |   |   |-- domain/          # entities, value_objects, ports
+|   |   |   |-- application/     # use cases + DTOs
+|   |   |   |-- adapters/        # fenicsx, celery, postgres, minio
+|   |   |-- visualization/       # Bounded Context: Visualizacao
+|   |   |-- analytics/           # Bounded Context: Analytics (+ pipeline Dagster)
+|   |   |-- user_management/     # Bounded Context: Gestao de Usuarios
+|   |   |-- api/                 # FastAPI (routers, schemas, main)
+|   |   |-- shared/              # Kernel compartilhado (config, pubsub, ...)
+|   |-- solver/                  # Solvers FEniCSx / surrogates e benchmarks
+|   |-- tests/                   # unit, integration, e2e, validation, property
+|   |-- alembic/                 # Migracoes
+|   |-- pyproject.toml           # Configuracao Python (ruff, mypy, pytest)
+|   |-- Dockerfile               # stages: builder -> test -> runtime
+|
+|-- frontend/                    # Next.js 15 / React 19 / Three.js
+|   |-- src/
+|   |   |-- app/                 # App Router (paginas + rotas de API)
 |   |   |-- components/          # Componentes React
 |   |   |-- hooks/               # Custom hooks
-|   |   |-- api/                 # Cliente API gerado
-|   |   |-- three/               # Visualizacao 3D
-|
-|-- tests/
-|   |-- unit/                    # Testes unitarios
-|   |-- integration/             # Testes de integracao
-|   |-- e2e/                     # Testes end-to-end
-|   |-- validation/              # Validacao contra solucoes analiticas
+|   |   |-- lib/                 # Solver analitico, grids, utilitarios
+|   |-- tests/                   # Vitest
 |
 |-- docs/                        # Documentacao
-|-- infra/                       # Terraform, Kubernetes manifests
+|-- infra/                       # Docker configs, Terraform, Kubernetes
 |-- scripts/                     # Scripts auxiliares
-|-- docker-compose.yml           # Composicao de servicos
+|-- docker-compose.yml           # Composicao de servicos (com profiles)
 |-- Makefile                     # Comandos de desenvolvimento
-|-- pyproject.toml               # Configuracao Python (ruff, mypy, pytest)
 ```
 
 ---
@@ -192,4 +193,6 @@ Poroelasticidade-3D/
 1. Leia os [Padroes de Codigo](coding-standards.md) antes de contribuir
 2. Consulte a [Estrategia de Testes](testing-strategy.md) para entender a piramide de testes
 3. Veja as [ADRs](../architecture/adr/) para entender as decisoes arquiteturais
-4. Explore a [documentacao da API](../api/README.md) em http://localhost:8000/docs
+4. Explore a [documentacao da API](../api/README.md) em http://localhost:8000/api/docs
+5. Consulte o [fluxo de trabalho com Docker](docker-workflow.md) (rebuild apos
+   `git pull`, profiles do Compose, distro WSL)

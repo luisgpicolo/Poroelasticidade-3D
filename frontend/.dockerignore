@@ -1,0 +1,43 @@
+# Keep the build context small and hermetic: `COPY . .` in the builder stage
+# would otherwise ship the host's node_modules (wrong platform binaries for
+# node:20-alpine), the host's .next cache (stale routes baked into the image)
+# and local secrets.
+
+# Dependencies — reinstalled inside the deps stage
+node_modules
+.pnpm-store
+
+# Build output — regenerated inside the builder stage
+.next
+.next-*
+out
+build
+dist
+*.tsbuildinfo
+
+# Local/dev-only state
+.vercel
+.env
+.env.*
+!.env.example
+coverage
+.turbo
+.cache
+playwright-report
+test-results
+
+# Source control and editor noise
+.git
+.gitignore
+.github
+.vscode
+.idea
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# Docs and container files that do not belong in the image
+Dockerfile
+.dockerignore
+README.md
+DESIGN.md

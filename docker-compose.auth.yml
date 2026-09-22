@@ -2,13 +2,17 @@
 # Override file that enables the authenticated mode (Keycloak).
 #
 # Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.auth.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.auth.yml \
+#     --profile auth up -d
 #   (or: make dev-auth)
 #
-# It sets KEYCLOAK_ENABLED=true on the backend and makes it wait for the
-# keycloak / keycloak-db services defined in the main compose file.
-
-version: "3.9"
+# `--profile auth` is required: keycloak / keycloak-db carry that profile in
+# docker-compose.yml so a plain `up` does not start them, and the depends_on
+# below then fails the whole project with "backend depends on undefined service
+# keycloak". Compose merges profile lists, so this file cannot clear them.
+#
+# It sets KEYCLOAK_ENABLED=true on the backend and makes it wait for keycloak
+# to report healthy.
 
 services:
   backend:
