@@ -151,6 +151,42 @@ describe("TimeSeriesPage", () => {
     ).toBeInTheDocument();
   });
 
+  /**
+   * FE-A-02 — o 422 da rota chegava ao `catch` e parava ali: a tela ficava sem
+   * gráfico e sem explicação, com apenas os painéis de LSTM/SARIMAX (que falam
+   * de outra coisa) visíveis. Uma recusa da API tem de ser LIDA, em inglês, e
+   * anunciada como alerta.
+   */
+  it("shows the API refusal in English when the analysis fails", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: 'Confined consolidation supports block, cube, box, heightmap domains only; this simulation declares "sphere".' }),
+        { status: 422 },
+      ),
+    );
+
+    await selectTheLocalRun();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Time-series analysis failed");
+    expect(alert).toHaveTextContent(/Confined consolidation supports/);
+    expect(alert).toHaveTextContent("HTTP 422");
+    // Ausência de resultado não pode aparecer como "ainda não escolheu nada".
+    expect(
+      screen.queryByText("Select a completed simulation to run the analysis."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains a refusal that carries no detail, instead of staying silent", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("<html>gateway</html>", { status: 502 }));
+
+    await selectTheLocalRun();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Time-series analysis failed");
+    expect(alert).toHaveTextContent("HTTP 502");
+  });
+
   it("clears the previous result when the selection goes back to empty", async () => {
     const select = await selectTheLocalRun();
     await screen.findByText("Fitted cv");

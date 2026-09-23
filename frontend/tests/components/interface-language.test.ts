@@ -36,6 +36,11 @@ const BANNED = [
   "Simulacao sem geometria",
   " hora${",
   "horas`",
+  // Rótulos do indicador de WebSocket (`components/connection-status.tsx`):
+  // apareciam no cromo de qualquer rota com o palco conectado.
+  '"Conectado"',
+  '"Reconectando',
+  '"Desconectado"',
 ];
 
 /** O repositório do projeto responde 404 ao público: nada pode apontar para ele. */

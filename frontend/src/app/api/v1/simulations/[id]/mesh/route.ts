@@ -150,7 +150,13 @@ export async function GET(_request: Request, context: RouteContext) {
   try {
     const result=await analyticalSimulation(simulation);
     return NextResponse.json(result.mesh);
-  } catch {
-    return NextResponse.json({reason:"missing_geometry",error:"Simulation has no supported reservoir dimensions"},{status:422});
+  } catch (error) {
+    // FE-A-02: o `catch` mudo trocava QUALQUER recusa por "no supported
+    // reservoir dimensions" — inclusive a recusa por `geometry_type`, que era o
+    // defeito real e ficava escondido atrás de uma mensagem sobre dimensões.
+    return NextResponse.json({
+      reason:"missing_geometry",
+      error: error instanceof Error ? error.message : "Simulation has no supported reservoir dimensions",
+    },{status:422});
   }
 }

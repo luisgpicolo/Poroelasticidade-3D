@@ -15,7 +15,12 @@ export async function GET(_request: Request, context: {params:Promise<{id:string
   try {
     const result=await analyticalSimulation(simulation);
     return NextResponse.json(result.probes);
-  } catch {
-    return NextResponse.json({reason:"missing_geometry",error:"Simulation has no supported reservoir dimensions"},{status:422});
+  } catch (error) {
+    // Mesma razão do `catch` da rota de malha (FE-A-02): a mensagem da recusa
+    // real é a única que permite diagnosticar o 422 pelo corpo da resposta.
+    return NextResponse.json({
+      reason:"missing_geometry",
+      error: error instanceof Error ? error.message : "Simulation has no supported reservoir dimensions",
+    },{status:422});
   }
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { publicCatalogue, rememberVisitorRun } from "./_visitor-runs";
+import { ensureBoundaryConditions } from "@/lib/boundary-conditions";
+import { DEFAULT_GEOMETRY_TYPE } from "@/lib/geometry-type";
 import { normalizeSimulationStatus, type Simulation } from "@/types/simulation";
 
 export const dynamic = "force-dynamic";
@@ -79,10 +81,16 @@ export async function POST(request: NextRequest) {
     description: body.description ?? "",
     status: "pending", progress: 0, current_step: 0,
     total_steps: body.solver_settings.time_steps,
-    geometry_type: body.geometry_type ?? "cube",
+    geometry_type: body.geometry_type ?? DEFAULT_GEOMETRY_TYPE,
     geometry_parameters: body.geometry_parameters,
     material_properties: body.material_properties,
-    boundary_conditions: body.boundary_conditions,
+    // NEW-2: o registro guardado nunca fica sem condições de contorno. Sem
+    // elas, a mesma simulação que esta rota cria seria recusada pelo backend e
+    // pela física analítica logo depois — um registro que só falha adiante.
+    boundary_conditions: ensureBoundaryConditions(
+      body.boundary_conditions,
+      body.solver_settings?.load_magnitude,
+    ),
     solver_settings: body.solver_settings,
     created_at: now, updated_at: now,
   };

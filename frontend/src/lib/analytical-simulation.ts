@@ -1,5 +1,6 @@
 import type { Simulation } from "@/types/simulation";
 import { resolveElementType } from "./element-topology";
+import { isColumnGeometry, unsupportedGeometryMessage } from "./geometry-type";
 import {
   computeTerzaghiAnalytical,
   type ReservoirStructure,
@@ -11,8 +12,12 @@ export function analyticalSimulation(simulation: Simulation) {
   const reference = /^demo-(terzaghi|consolidation)-/.test(simulation.id);
   if (kind !== "analytical_terzaghi" && !reference)
     throw new Error("No verified analytical solution is available. FEM results must come from its worker.");
-  if (simulation.geometry_type !== "cube")
-    throw new Error("Confined consolidation supports a block or heightmap columns only.");
+  // FE-A-02: um bloco é um bloco, escreva-se ele "block" (página do solver),
+  // "cube" (exemplos semeados) ou "heightmap" (preset de geometria real). A
+  // lista vive em `geometry-type.ts` para que malha, sondas, série temporal e
+  // execução recusem e aceitem exatamente as mesmas palavras.
+  if (!isColumnGeometry(simulation.geometry_type))
+    throw new Error(unsupportedGeometryMessage(simulation.geometry_type));
   const bc = simulation.boundary_conditions;
   if (bc) {
     const drained = bc.pressure.filter(b => b.type === "pressure");

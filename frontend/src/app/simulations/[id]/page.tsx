@@ -10,6 +10,7 @@ import { AlertTriangle, Grid3X3, Lock, MoveHorizontal, MoveVertical, Droplets, B
 import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { readMeshFromCache, readRecipe, canReplay, MESH_CACHE_SCHEMA } from '@/lib/mesh-store';
+import { isReferenceExampleId } from '@/lib/reference-examples';
 import { frameGapNotice, type FrameGapReason } from '@/lib/frame-budget';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
@@ -235,7 +236,20 @@ export default function SimulationViewerPage() {
     // 404 e quatro console.error), e o palco global desenhava o painel
     // "MESH · UNAVAILABLE" por baixo do painel de simulação não encontrada —
     // dois erros empilhados para um único fato.
-    if (!id || error) {
+    //
+    // FE-C-10/FE-A-16: `error` só fica preenchido DEPOIS de a consulta
+    // terminar. Enquanto ela estava pendente, este efeito já saía buscando
+    // malha e sondas de um id inexistente — e era daí que vinham os 3× GET 404
+    // com `console.error` que sobreviveram à rodada anterior. Enquanto a
+    // consulta não responde não há o que buscar (e a tela segue em estado de
+    // carregamento, que é a verdade); quando ela responde sem registro,
+    // também não há.
+    if (!id) {
+      setMeshLoading(false);
+      return;
+    }
+    if (isPending) return;
+    if (error || !simulation) {
       setMeshLoading(false);
       return;
     }
@@ -281,20 +295,18 @@ export default function SimulationViewerPage() {
       // Step 1: Seed the server with simulation params so mesh/probes
       // endpoints use the user's actual material_properties, not hardcoded defaults.
       // This is critical on Vercel where each serverless instance has an empty store.
-      const simData = simulation ?? (() => {
-        try {
-          const raw = localStorage.getItem(`poro3d_sim_${id}`);
-          if (raw) { const p = JSON.parse(raw); return p.data ?? p; }
-        } catch { /* ignore */ }
-        return null;
-      })();
-
-      if (simData) {
+      //
+      // NEW-1: exemplo de referência NÃO se semeia. O servidor recusa
+      // sobrescrever um id semeado (409, `_visitor-runs.ts`) — e com razão —,
+      // então cada visita a /simulations/demo-* gastava um POST para receber um
+      // conflito previsível e escrever "Failed to load resource: 409" no
+      // console. O servidor já tem esse registro: não há o que enviar.
+      if (!isReferenceExampleId(id)) {
         try {
           await fetch(`/api/v1/simulations/${id}/mesh`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ simulation: simData }),
+            body: JSON.stringify({ simulation }),
           });
         } catch { /* ignore — GET will use fallback */ }
       }
@@ -336,7 +348,7 @@ export default function SimulationViewerPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [id, simulation, error, setTimestepStore, setFieldStore]);
+  }, [id, simulation, error, isPending, setTimestepStore, setFieldStore]);
 
   /* ---- Simulação inexistente: o palco global não pode ficar tentando ---- */
   useEffect(() => {

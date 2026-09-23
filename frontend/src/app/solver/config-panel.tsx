@@ -453,12 +453,25 @@ export function ConfigPanel({
   );
 }
 
-/** Estimativa grosseira de duração a partir da malha e do número de passos. */
+/**
+ * Estimativa grosseira de duração a partir da malha e do número de passos.
+ *
+ * FE-C-14: com "abc" no campo Length o `NumberField` propaga NaN de propósito
+ * (é o que impede a execução de reusar em silêncio o valor antigo), e o banner
+ * afirmava "Estimated 3D FEM workload: NaN hours" — uma estimativa que ninguém
+ * calculou, escrita como se tivesse sido. Entrada inválida não tem estimativa:
+ * o banner mostra um travessão até a geometria voltar a ser um número.
+ */
+export const NO_WORKLOAD_ESTIMATE = "—";
+
 export function estimateTime(cfg: SimConfig): string {
+  const dims = [cfg.length, cfg.width, cfg.height, cfg.elementSize, cfg.timeSteps];
+  if (!dims.every((value) => Number.isFinite(value) && value > 0)) return NO_WORKLOAD_ESTIMATE;
   const nodes =
     (cfg.length / cfg.elementSize) *
     (cfg.width / cfg.elementSize) *
     (cfg.height / cfg.elementSize);
+  if (!Number.isFinite(nodes)) return NO_WORKLOAD_ESTIMATE;
   const factor = cfg.elementType.includes("10") || cfg.elementType.includes("27") ? 4 : 1;
   const minutes = Math.max(1, Math.round((nodes * cfg.timeSteps * factor) / 50000));
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;

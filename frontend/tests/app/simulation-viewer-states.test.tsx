@@ -38,14 +38,14 @@ vi.mock("@/components/log-panel", () => ({ default: () => null }));
 vi.mock("@/components/timeline-scrubber", () => ({ default: () => null }));
 vi.mock("@/components/properties-panel", () => ({ default: () => null }));
 vi.mock("@/components/simulation-tree", () => ({ default: () => null }));
-vi.mock("@/lib/api-client", () => ({
-  apiClient: {
-    // Nunca resolve: prende a página na janela de carregamento que o defeito
-    // descrevia como "0 quadros".
-    getSimulationMesh: () => new Promise(() => {}),
-    getSimulationProbes: () => new Promise(() => {}),
-  },
+const api = vi.hoisted(() => ({
+  // Nunca resolve: prende a página na janela de carregamento que o defeito
+  // descrevia como "0 quadros".
+  getSimulationMesh: vi.fn(() => new Promise(() => {})),
+  getSimulationProbes: vi.fn(() => new Promise(() => {})),
 }));
+
+vi.mock("@/lib/api-client", () => ({ apiClient: api }));
 
 import SimulationViewerPage from "@/app/simulations/[id]/page";
 
@@ -80,6 +80,8 @@ beforeEach(() => {
   state.error = null;
   state.isPending = false;
   state.push.mockClear();
+  api.getSimulationMesh.mockClear();
+  api.getSimulationProbes.mockClear();
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
 });
 afterEach(() => {
@@ -148,6 +150,61 @@ describe("simulation viewer — error state", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /back to simulations/i })).toBeInTheDocument());
     const calls = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls;
     expect(calls.some(([url]) => String(url).includes("/mesh"))).toBe(false);
+    expect(api.getSimulationMesh).not.toHaveBeenCalled();
+    expect(api.getSimulationProbes).not.toHaveBeenCalled();
+  });
+
+  /**
+   * FE-C-10/FE-A-16 — a guarda anterior olhava só para `error`, que ainda é
+   * `null` ENQUANTO a consulta corre. Nessa janela a página já saía buscando
+   * malha e sondas do id inexistente: eram os 3× GET 404 com
+   * `console.error('[MeshData] API failed…')` que sobreviveram à rodada
+   * anterior. Pendente é "ainda não sei", não "não existe" — e nenhum dos dois
+   * autoriza um pedido.
+   */
+  it("asks for nothing while the simulation query is still pending", async () => {
+    state.id = "does-not-exist-123";
+    state.simulation = null;
+    state.error = null;
+    state.isPending = true;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<SimulationViewerPage />);
+      await waitFor(() => expect(document.body).toBeTruthy());
+
+      expect(api.getSimulationMesh).not.toHaveBeenCalled();
+      expect(api.getSimulationProbes).not.toHaveBeenCalled();
+      const calls = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+      expect(calls).toHaveLength(0);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  /**
+   * NEW-1 — a semeadura do servidor (`POST /simulations/<id>/mesh`) era
+   * incondicional, e o servidor recusa sobrescrever um exemplo semeado: cada
+   * visita a /simulations/demo-* pagava um 409 e escrevia "Failed to load
+   * resource: 409 (Conflict)" no console. O servidor já tem esse registro.
+   */
+  it("does not try to seed a built-in reference example", async () => {
+    state.id = "demo-terzaghi-tet4";
+    state.simulation = { ...SIM, id: "demo-terzaghi-tet4" };
+    render(<SimulationViewerPage />);
+
+    await waitFor(() => expect(api.getSimulationMesh).toHaveBeenCalled());
+    const calls = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls.some(([url]) => String(url).includes("/mesh"))).toBe(false);
+  });
+
+  it("still seeds the server for a run that came from this browser", async () => {
+    render(<SimulationViewerPage />);
+
+    await waitFor(() => {
+      const calls = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+      expect(calls.some(([url]) => String(url).includes("/mesh"))).toBe(true);
+    });
   });
 
   it("keeps the channel label for a transport failure that is not a 404", () => {

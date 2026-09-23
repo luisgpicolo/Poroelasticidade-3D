@@ -640,12 +640,24 @@ export default function TimeSeriesPage() {
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail ?? `HTTP ${res.status}`);
+          // FE-A-02: a recusa da API precisa CHEGAR à tela. Um 422 devolvia
+          // `detail` e a página ficava sem resultado e sem explicação — só os
+          // painéis de LSTM/SARIMAX indisponíveis, que falam de outra coisa.
+          // O status entra na mensagem mesmo quando há `detail`: sem ele não
+          // dá para distinguir "não existe aqui" (404) de "não dá para
+          // calcular" (422).
+          throw new Error(
+            typeof body?.detail === "string" && body.detail.trim()
+              ? `${body.detail} (HTTP ${res.status})`
+              : `The server could not analyse this simulation (HTTP ${res.status}).`,
+          );
         }
         const data: TimeSeriesResult = await res.json();
         setResult(data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(
+          `Time-series analysis failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
       } finally {
         setLoading(false);
       }
@@ -749,7 +761,11 @@ export default function TimeSeriesPage() {
 
         {/* Error state */}
         {error && (
-          <div className="rounded-lg border border-[color:var(--status-error)] bg-[rgba(248,113,113,0.06)] p-4">
+          <div
+            role="alert"
+            data-testid="timeseries-error"
+            className="rounded-lg border border-[color:var(--status-error)] bg-[rgba(248,113,113,0.06)] p-4"
+          >
             <p className="m-0 text-[13px] text-[color:var(--status-error)]">{error}</p>
           </div>
         )}

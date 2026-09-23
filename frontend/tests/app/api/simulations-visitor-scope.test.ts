@@ -23,6 +23,8 @@ import { SEED_IDS, store } from "@/app/api/_store";
 import { GET as listSimulations, POST as createSimulation } from "@/app/api/v1/simulations/route";
 import { POST as postMesh } from "@/app/api/v1/simulations/[id]/mesh/route";
 import { GET as getSimulation } from "@/app/api/v1/simulations/[id]/route";
+import { hasValidBoundaryConditions } from "@/lib/boundary-conditions";
+import { isColumnGeometry } from "@/lib/geometry-type";
 import type { Simulation } from "@/types/simulation";
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -110,5 +112,29 @@ describe("GET /api/v1/simulations — public catalogue only", () => {
     const listed = await (await listSimulations()).json();
     expect(listed.some((s: Simulation) => s.id === id)).toBe(false);
     expect(store.has(id)).toBe(true);
+  });
+
+  /**
+   * NEW-2 — o registro criado guardava `boundary_conditions: undefined` quando
+   * o corpo não trazia a chave. Esse registro passava adiante e só falhava
+   * depois: 422 do backend na criação, e recusa da física analítica ao pedir
+   * malha ou série temporal. O que se cria aqui já nasce completo.
+   */
+  it("stores usable boundary conditions even when the body omits them", async () => {
+    const created = await createSimulation(new Request("http://localhost/api/v1/simulations", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "No boundary conditions in the body",
+        geometry_parameters: { length: 1, width: 1, height: 10 },
+        material_properties: { young_modulus: 1 },
+        solver_settings: { time_steps: 10 },
+      }),
+    }) as never);
+    expect(created.status).toBe(201);
+
+    const body = await created.json();
+    expect(hasValidBoundaryConditions(body.boundary_conditions)).toBe(true);
+    expect(isColumnGeometry(body.geometry_type)).toBe(true);
+    expect(hasValidBoundaryConditions(store.get(body.id)?.boundary_conditions)).toBe(true);
   });
 });

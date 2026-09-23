@@ -19,17 +19,17 @@ const STATE_CONFIG: Record<
 > = {
   connected: {
     color: "var(--status-success)",
-    label: "Conectado",
+    label: "Connected",
     pulse: false,
   },
   connecting: {
     color: "var(--status-warning)",
-    label: "Reconectando…",
+    label: "Reconnecting…",
     pulse: true,
   },
   disconnected: {
     color: "var(--status-error)",
-    label: "Desconectado",
+    label: "Disconnected",
     pulse: false,
   },
   error: {

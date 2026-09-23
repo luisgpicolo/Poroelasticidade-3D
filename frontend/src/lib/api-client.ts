@@ -6,6 +6,8 @@ import type {
 } from "@/types/simulation";
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 import { resolveMesh, readRecipe, canReplay, replayResult, meshCacheKey, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
+import { ensureBoundaryConditions } from "@/lib/boundary-conditions";
+import { DEFAULT_GEOMETRY_TYPE } from "@/lib/geometry-type";
 import { readAppSettings } from './app-settings';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -319,8 +321,24 @@ export const apiClient = {
     }
   },
 
+  /**
+   * NEW-2 — `boundary_conditions` deixou de ser opcional no contrato de
+   * criação (`POST /api/v1/simulations/` do FastAPI passou a listá-la em
+   * `loc: ["body","boundary_conditions"]` quando falta). Este é o único ponto
+   * do frontend que cria uma simulação, então é aqui que a garantia mora: o
+   * corpo sai SEMPRE com condições de contorno utilizáveis, mesmo que quem
+   * chamou não as tenha montado. Não dependemos do padrão do servidor.
+   */
   createSimulation: async (payload: SimulationCreate): Promise<Simulation> => {
-    const { data } = await http.post<Simulation>("/simulations", payload);
+    const body: SimulationCreate = {
+      ...payload,
+      geometry_type: payload.geometry_type || DEFAULT_GEOMETRY_TYPE,
+      boundary_conditions: ensureBoundaryConditions(
+        payload.boundary_conditions,
+        (payload.solver_settings as { load_magnitude?: number } | undefined)?.load_magnitude,
+      ),
+    };
+    const { data } = await http.post<Simulation>("/simulations", body);
     return data;
   },
 

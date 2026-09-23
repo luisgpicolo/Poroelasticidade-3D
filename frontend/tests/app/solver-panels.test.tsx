@@ -22,7 +22,7 @@ vi.mock("@/components/deployment-mode", () => ({
 }));
 
 import { BcPanel, formatMegapascals } from "@/app/solver/bc-panel";
-import { ConfigPanel, ReservoirSelection, formatModulus } from "@/app/solver/config-panel";
+import { ConfigPanel, ReservoirSelection, estimateTime, formatModulus } from "@/app/solver/config-panel";
 import type { SimConfig } from "@/types/solver";
 
 const CONFIG: SimConfig = {
@@ -74,6 +74,34 @@ describe("fluid bulk modulus readout", () => {
     );
     expect(screen.getByText(/K_f = 40 MPa/)).toBeInTheDocument();
     expect(screen.queryByText(/K_f = 0\.0 GPa/)).toBeNull();
+  });
+});
+
+/**
+ * FE-C-14 — com "abc" no campo Length o banner afirmava "Estimated 3D FEM
+ * workload: NaN hours": uma estimativa que ninguém calculou, escrita como se
+ * tivesse sido. Entrada inválida não produz medição.
+ */
+describe("3D FEM workload estimate", () => {
+  it("estimates from a valid geometry", () => {
+    expect(estimateTime(CONFIG)).toMatch(/^\d+ (minute|hour)s?$/);
+  });
+
+  it.each([
+    ["length", { length: Number.NaN }],
+    ["width", { width: Number.NaN }],
+    ["height", { height: Number.NaN }],
+    ["element size", { elementSize: Number.NaN }],
+    ["time steps", { timeSteps: Number.NaN }],
+    ["a zero element size", { elementSize: 0 }],
+  ])("shows a dash instead of NaN when %s is invalid", (_label, patch) => {
+    expect(estimateTime({ ...CONFIG, ...patch })).toBe("—");
+  });
+
+  it("never renders the words NaN hours in the banner", () => {
+    render(<ConfigPanel config={{ ...CONFIG, length: Number.NaN }} onChange={vi.fn()} />);
+    expect(screen.queryByText(/NaN/)).toBeNull();
+    expect(screen.getByText(/Estimated 3D FEM workload:/)).toHaveTextContent("—");
   });
 });
 
