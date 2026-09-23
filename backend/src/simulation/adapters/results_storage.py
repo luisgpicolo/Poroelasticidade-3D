@@ -67,6 +67,35 @@ def summarise_field(name: str, values: Any) -> dict[str, Any] | None:
     }
 
 
+def count_run_steps(record: Any) -> int:
+    """Return how many time steps a stored run performed.
+
+    Looks at the spellings the two worker entry points write: ``total_steps``
+    at the top level, ``parameters.num_steps`` (the FEM solver task) and the
+    length of ``mesh.time_steps`` (the exported payload).
+
+    Args:
+        record: A stored run payload or run summary.
+
+    Returns:
+        The step count, or ``0`` when the record carries none.
+    """
+    if not isinstance(record, dict):
+        return 0
+    for value in (record.get("total_steps"), record.get("num_steps")):
+        if isinstance(value, (int, float)) and value > 0:
+            return int(value)
+    parameters = record.get("parameters")
+    if isinstance(parameters, dict):
+        value = parameters.get("num_steps")
+        if isinstance(value, (int, float)) and value > 0:
+            return int(value)
+    mesh = record.get("mesh")
+    if isinstance(mesh, dict) and isinstance(mesh.get("time_steps"), list):
+        return len(mesh["time_steps"])
+    return 0
+
+
 class MinIOResultsStorage(ResultsStoragePort):
     """MinIO-backed storage for per-step simulation results.
 
@@ -227,6 +256,13 @@ class MinIOResultsStorage(ResultsStoragePort):
             if key not in ("mesh", "probes") and not isinstance(value, (list, dict))
         }
         summary["simulation_id"] = str(payload.get("simulation_id", simulation_id))
+        # The step count lives inside ``parameters`` (a dict, so the filter
+        # above drops it) or is implied by the exported time steps. Copying it
+        # up is what lets ``GET /solver/list`` report a finished run's length
+        # instead of 0 once the Redis progress record expired.
+        total_steps = count_run_steps(payload)
+        if total_steps:
+            summary["total_steps"] = total_steps
         self._put_bytes(
             self._run_summary_key(simulation_id),
             json.dumps(summary, default=str).encode("utf-8"),
@@ -269,6 +305,33 @@ class MinIOResultsStorage(ResultsStoragePort):
             summary.setdefault("simulation_id", key.split("/")[1])
             summaries.append(summary)
         return summaries
+
+    async def get_run_summary(
+        self, simulation_id: uuid.UUID | str
+    ) -> dict[str, Any] | None:
+        """Return the small stored summary of one run, or ``None``.
+
+        Reads ``summary.json`` only, never the multi-megabyte payload, so a
+        status poll after the Redis record expired stays cheap.
+
+        Args:
+            simulation_id: Simulation identifier (UUID or ``fem-*`` run id).
+        """
+        try:
+            raw = self._get_bytes(self._run_summary_key(simulation_id))
+        except S3Error as exc:
+            if exc.code in ("NoSuchKey", "NoSuchBucket"):
+                return None
+            raise
+        try:
+            summary: dict[str, Any] = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            logger.warning(
+                "Stored run summary for %s is not valid JSON", simulation_id
+            )
+            return None
+        summary.setdefault("simulation_id", str(simulation_id))
+        return summary
 
     async def get_run_payload(
         self, simulation_id: uuid.UUID | str

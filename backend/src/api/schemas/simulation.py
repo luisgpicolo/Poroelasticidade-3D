@@ -49,7 +49,14 @@ _FACE_ALIASES: dict[str, str] = {
 
 #: Face that carries the mechanical traction and the drained (zero pressure)
 #: boundary in the confined-consolidation setup both solver adapters implement.
+#: ``analytical_solver.extract_loading_pressure`` (reused by ``fenicsx_solver``)
+#: accepts the traction only there, under the names 'bottom'/'base'/'z0'.
 LOADED_FACE = "bottom"
+
+#: Magnitude of the default compressive traction, in pascals. Matches the
+#: ``load_magnitude`` default of ``POST /api/v1/solver/run`` so both entry
+#: points describe the same reference experiment.
+DEFAULT_LOAD_MAGNITUDE = 1e6
 
 
 def normalize_face(value: str) -> str:
@@ -219,6 +226,39 @@ class BoundaryCondition(BaseModel):
         return normalize_face(value)
 
 
+def default_boundary_conditions() -> list[BoundaryCondition]:
+    """Return the documented default confined-consolidation boundary set.
+
+    The reference experiment both solver adapters implement is a confined
+    (laterally constrained, vertically supported) column loaded in
+    compression on the drained face:
+
+    * a compressive Neumann traction of ``DEFAULT_LOAD_MAGNITUDE`` Pa on the
+      loaded face, applied as a negative value (into the domain);
+    * zero pore pressure on that same face, i.e. free drainage;
+    * the opposite face and the lateral faces are supported and impervious,
+      which the adapters apply implicitly -- they are not expressed as
+      requests, so listing them here would be fiction.
+
+    The adapters accept the traction only on ``LOADED_FACE`` ('bottom', with
+    the aliases 'base'/'z0'/'z_min'), so that is the face used here.
+    """
+    return [
+        BoundaryCondition(
+            face=LOADED_FACE,
+            field="displacement",
+            bc_type="neumann",
+            value=-DEFAULT_LOAD_MAGNITUDE,
+        ),
+        BoundaryCondition(
+            face=LOADED_FACE,
+            field="pressure",
+            bc_type="dirichlet",
+            value=0.0,
+        ),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Request schemas
 # ---------------------------------------------------------------------------
@@ -231,6 +271,11 @@ class SimulationCreate(BaseModel):
     loaded face, drained at the same face). Configurations they cannot run are
     rejected with 422 here instead of being accepted with 201 and failing
     asynchronously inside the Celery worker.
+
+    Omitting ``boundary_conditions`` applies :func:`default_boundary_conditions`
+    -- the documented reference experiment -- so a payload that used to create
+    a simulation before that validation existed keeps working; an explicit but
+    unsupported set is still a 422.
     """
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -241,12 +286,35 @@ class SimulationCreate(BaseModel):
     mesh: MeshConfig
     time: TimeConfig
     boundary_conditions: list[BoundaryCondition] = Field(
-        ...,
+        default_factory=default_boundary_conditions,
         min_length=1,
         description=(
             "Boundary conditions. Exactly one Neumann 'displacement' condition "
-            f"(the mechanical traction) on face '{LOADED_FACE}' is required."
+            f"(the mechanical traction) on face '{LOADED_FACE}' is required. "
+            "Omit the key to run the documented reference experiment: a "
+            f"compressive traction of {DEFAULT_LOAD_MAGNITUDE:.0f} Pa on face "
+            f"'{LOADED_FACE}' with free drainage (zero pore pressure) on the "
+            "same face, the opposite and lateral faces being supported and "
+            "impervious. Sending the key with an unsupported set is still a "
+            "422; sending an empty list is rejected, because it states that "
+            "the run has no loading at all."
         ),
+        examples=[
+            [
+                {
+                    "face": LOADED_FACE,
+                    "field": "displacement",
+                    "bc_type": "neumann",
+                    "value": -DEFAULT_LOAD_MAGNITUDE,
+                },
+                {
+                    "face": LOADED_FACE,
+                    "field": "pressure",
+                    "bc_type": "dirichlet",
+                    "value": 0.0,
+                },
+            ]
+        ],
     )
     solver_options: dict[str, Any] = Field(default_factory=dict, description="Solver-specific overrides")
 

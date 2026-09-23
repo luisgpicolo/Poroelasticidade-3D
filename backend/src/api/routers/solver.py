@@ -264,15 +264,26 @@ async def run_solver(config: SolverConfig, background_tasks: BackgroundTasks):
 
 @router.get("/status/{sim_id}")
 async def solver_status(sim_id: str, current_user: User = Depends(get_current_user)):
-    """Poll solver progress from Redis. Results fetched separately via /results/{id}."""
+    """Poll solver progress. Results are fetched separately via /results/{id}.
+
+    The Redis progress record expires an hour after a run finishes; from then
+    on the status is rebuilt from the copy the worker persisted to object
+    storage, the same fallback ``/results/{id}`` already had. Without it a run
+    that ``/results`` and ``/list`` still served answered 404 here.
+    """
     try:
         progress = _read_json(f"solver:{sim_id}:progress")
     except RedisUnavailableError:
         raise _redis_unavailable() from None
-    if not progress:
-        raise _unknown_run(sim_id)
+    if progress:
+        return {"simulation_id": sim_id, **progress}
 
-    return {"simulation_id": sim_id, **progress}
+    stored = await _read_stored_summary(sim_id)
+    if stored is None:
+        stored = await _read_stored_results(sim_id)
+    if stored is None:
+        raise _unknown_run(sim_id)
+    return _stored_status(sim_id, stored)
 
 
 def _results_storage():
@@ -308,6 +319,46 @@ async def _read_stored_results(sim_id: str) -> dict | None:
             exc_info=True,
         )
         return None
+
+
+async def _read_stored_summary(sim_id: str) -> dict | None:
+    """Read the small stored summary of a run (never the mesh payload)."""
+    try:
+        return await _results_storage().get_run_summary(sim_id)
+    except Exception:
+        logger.warning(
+            "Object storage unavailable while reading the summary for %s",
+            sim_id,
+            exc_info=True,
+        )
+        return None
+
+
+def _stored_status(sim_id: str, record: dict) -> dict:
+    """Rebuild a status frame from what object storage kept about a run."""
+    from src.simulation.adapters.results_storage import count_run_steps
+
+    total_steps = count_run_steps(record)
+    run_status = str(record.get("status") or "completed")
+    finished = run_status == "completed"
+    step = total_steps if finished else int(record.get("steps_completed", 0) or 0)
+    progress = 100.0 if finished else (
+        round(step / total_steps * 100, 1) if total_steps else 0.0
+    )
+    return {
+        "simulation_id": sim_id,
+        "status": run_status,
+        "step": step,
+        "total_steps": total_steps,
+        "progress": progress,
+        "solver_type": record.get("solver_type", "fenicsx_biot"),
+        "element_type": record.get("element_type", ""),
+        "elapsed": record.get("elapsed_seconds", record.get("elapsed", 0)),
+        "created_at": _run_created_at(sim_id, record),
+        # Says plainly that this frame was rebuilt after the live record
+        # expired, so a client never mistakes it for a running poll.
+        "source": "object_storage",
+    }
 
 
 async def _list_stored_runs() -> list[dict]:
@@ -347,14 +398,23 @@ async def solver_results(sim_id: str, current_user: User = Depends(get_current_u
 
 
 def _run_entry(sim_id: str, record: dict) -> dict:
-    """Shape one listing entry from a progress or stored-summary record."""
+    """Shape one listing entry from a progress or stored-summary record.
+
+    The step count is resolved through ``count_run_steps`` because the two
+    writers spell it differently: the Redis progress record has
+    ``total_steps``, while the persisted payload keeps ``num_steps`` inside
+    ``parameters``. Reading only ``total_steps`` reported 0 steps for every
+    run served from object storage.
+    """
+    from src.simulation.adapters.results_storage import count_run_steps
+
     return {
         "id": sim_id,
         "name": f"FEniCSx {record.get('element_type', 'tet4').upper()} — {record.get('solver_type', 'fenicsx_biot')}",
         "status": "completed",
         "solver_type": record.get("solver_type", "fenicsx_biot"),
         "element_type": record.get("element_type", "tet4"),
-        "total_steps": record.get("total_steps", 0),
+        "total_steps": count_run_steps(record),
         "elapsed_seconds": record.get("elapsed", record.get("elapsed_seconds", 0)),
         "created_at": _run_created_at(sim_id, record),
     }

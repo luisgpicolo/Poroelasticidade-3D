@@ -178,3 +178,134 @@ class TestRunListing:
             "fem-2000000000000",
             "fem-1000000000000",
         ]
+
+
+class TestStatusFallsBackToObjectStorage:
+    """``/status`` answered 404 an hour after a run that ``/results`` still served."""
+
+    @staticmethod
+    def _no_progress(monkeypatch) -> None:
+        monkeypatch.setattr(solver, "_read_json", lambda key: None)
+
+    @staticmethod
+    def _stored(monkeypatch, summary=None, payload=None) -> None:
+        async def fake_summary(sim_id: str):
+            return summary
+
+        async def fake_payload(sim_id: str):
+            return payload
+
+        monkeypatch.setattr(solver, "_read_stored_summary", fake_summary)
+        monkeypatch.setattr(solver, "_read_stored_results", fake_payload)
+
+    def test_completed_run_is_rebuilt_from_the_stored_summary(self, monkeypatch) -> None:
+        self._no_progress(monkeypatch)
+        self._stored(
+            monkeypatch,
+            summary={
+                "simulation_id": "fem-1790110179937",
+                "status": "completed",
+                "solver_type": "fenicsx_biot",
+                "element_type": "tet10",
+                "elapsed_seconds": 41.2,
+                "total_steps": 10,
+            },
+        )
+
+        result = asyncio.run(
+            solver.solver_status("fem-1790110179937", current_user=None)
+        )
+
+        assert result["status"] == "completed"
+        assert result["total_steps"] == 10
+        assert result["step"] == 10
+        assert result["progress"] == 100.0
+        assert result["elapsed"] == 41.2
+        assert result["element_type"] == "tet10"
+        # The frame says plainly where it came from.
+        assert result["source"] == "object_storage"
+        assert result["created_at"].startswith("2026-")
+
+    def test_older_runs_without_a_summary_use_the_payload(self, monkeypatch) -> None:
+        """Runs stored before summary.json existed still have payload.json."""
+        self._no_progress(monkeypatch)
+        self._stored(
+            monkeypatch,
+            payload={
+                "simulation_id": "fem-1790110179937",
+                "status": "completed",
+                "element_type": "tet4",
+                "parameters": {"num_steps": 7},
+            },
+        )
+
+        result = asyncio.run(
+            solver.solver_status("fem-1790110179937", current_user=None)
+        )
+
+        assert result["total_steps"] == 7
+        assert result["status"] == "completed"
+
+    def test_a_run_nobody_stored_is_still_404(self, monkeypatch) -> None:
+        self._no_progress(monkeypatch)
+        self._stored(monkeypatch)
+
+        with pytest.raises(HTTPException) as excinfo:
+            asyncio.run(solver.solver_status("fem-000", current_user=None))
+
+        assert excinfo.value.status_code == 404
+
+    def test_a_live_progress_record_still_wins(self, fake_redis, monkeypatch) -> None:
+        fake_redis({"solver:fem-9:progress": '{"status": "running", "progress": 30}'})
+        self._stored(monkeypatch, summary={"status": "completed"})
+
+        result = asyncio.run(solver.solver_status("fem-9", current_user=None))
+
+        assert result["status"] == "running"
+        assert "source" not in result
+
+
+class TestListingStepCount:
+    """``/list`` reported total_steps 0 for every completed run it restored."""
+
+    @staticmethod
+    def _entry(record: dict) -> dict:
+        return solver._run_entry("fem-1790110179937", record)
+
+    def test_reads_the_progress_records_total_steps(self) -> None:
+        assert self._entry({"total_steps": 10})["total_steps"] == 10
+
+    def test_reads_num_steps_out_of_the_stored_parameters(self) -> None:
+        assert self._entry({"parameters": {"num_steps": 10}})["total_steps"] == 10
+
+    def test_falls_back_to_the_exported_time_steps(self) -> None:
+        payload = {"mesh": {"time_steps": [0.0, 0.5, 1.0]}}
+        assert self._entry(payload)["total_steps"] == 3
+
+    def test_a_record_without_any_step_count_reports_zero(self) -> None:
+        assert self._entry({})["total_steps"] == 0
+
+    def test_listing_a_stored_run_reports_its_length(self, monkeypatch) -> None:
+        class EmptyRedis:
+            def keys(self, pattern):  # noqa: ANN001
+                return []
+
+            def close(self) -> None:
+                return None
+
+        async def fake_stored_runs():
+            return [
+                {
+                    "simulation_id": "fem-1790110179937",
+                    "status": "completed",
+                    "element_type": "tet10",
+                    "total_steps": 10,
+                }
+            ]
+
+        monkeypatch.setattr(solver, "_redis_client", lambda: EmptyRedis())
+        monkeypatch.setattr(solver, "_list_stored_runs", fake_stored_runs)
+
+        runs = asyncio.run(solver.list_solver_runs(current_user=None))
+
+        assert [run["total_steps"] for run in runs] == [10]

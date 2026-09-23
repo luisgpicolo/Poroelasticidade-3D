@@ -82,3 +82,37 @@ def test_create_payload_rejects_boundary_conditions_not_supported_by_domain(
     """Unsupported BCs must return request validation, never a 500 from mapping."""
     with pytest.raises(ValidationError):
         BoundaryCondition(face="z_min", field=field, bc_type=bc_type, value=value)
+
+
+@pytest.mark.asyncio
+async def test_default_boundary_conditions_are_runnable_by_the_solver_adapters() -> None:
+    """A create payload without ``boundary_conditions`` must still be solvable.
+
+    The defaults are only honest if the adapter that reads them at run time
+    accepts them, so this maps the payload to the domain exactly as the route
+    does and hands the result to ``extract_loading_pressure``.
+    """
+    from src.api.schemas.simulation import DEFAULT_LOAD_MAGNITUDE
+    from src.simulation.adapters.analytical_solver import extract_loading_pressure
+
+    payload = SimulationCreate(
+        name="Defaulted boundary conditions",
+        material=MaterialProperties(
+            youngs_modulus=14.4e9,
+            poisson_ratio=0.2,
+            permeability=1.9e-13,
+            biot_coefficient=0.79,
+            porosity=0.19,
+        ),
+        mesh=MeshConfig(dimensions=[1.0, 1.0, 10.0], divisions=[4, 4, 8]),
+        time=TimeConfig(total_time=3600.0, time_step=360.0),
+    )
+    repository = _RecordingRepository()
+    service = object.__new__(_SimulationCRUD)
+    service._repo = repository
+
+    simulation = await service.create(payload)
+
+    assert extract_loading_pressure(simulation.config) == pytest.approx(
+        DEFAULT_LOAD_MAGNITUDE
+    )

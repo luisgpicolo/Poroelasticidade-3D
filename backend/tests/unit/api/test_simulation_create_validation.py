@@ -13,6 +13,8 @@ import pytest
 from pydantic import ValidationError
 
 from src.api.schemas.simulation import (
+    DEFAULT_LOAD_MAGNITUDE,
+    LOADED_FACE,
     MAX_MESH_CELLS,
     MAX_TIME_STEPS,
     BoundaryCondition,
@@ -20,6 +22,7 @@ from src.api.schemas.simulation import (
     MeshConfig,
     SimulationCreate,
     TimeConfig,
+    default_boundary_conditions,
     normalize_face,
 )
 
@@ -235,3 +238,53 @@ class TestAcceptedPayloadReachesTheSolver:
         simulation = asyncio.run(service.create(payload))
 
         assert extract_loading_pressure(simulation.config) == pytest.approx(1e6)
+
+
+class TestDefaultBoundaryConditions:
+    """Omitting ``boundary_conditions`` must not break payloads that worked.
+
+    Requiring the key was an undocumented breaking change: every client that
+    created a simulation without boundary conditions started getting a 422
+    'Field required'.
+    """
+
+    def test_omitting_the_key_applies_the_documented_defaults(self) -> None:
+        payload = _payload()
+        del payload["boundary_conditions"]
+
+        created = SimulationCreate(**payload)
+
+        assert [
+            (bc.face, bc.field, bc.bc_type, bc.value)
+            for bc in created.boundary_conditions
+        ] == [
+            (LOADED_FACE, "displacement", "neumann", -DEFAULT_LOAD_MAGNITUDE),
+            (LOADED_FACE, "pressure", "dirichlet", 0.0),
+        ]
+
+    def test_the_defaults_are_a_set_the_solver_adapters_accept(self) -> None:
+        """They must survive the same validation an explicit set goes through."""
+        assert SimulationCreate(
+            **_payload(boundary_conditions=default_boundary_conditions())
+        ).boundary_conditions
+
+    def test_each_request_gets_its_own_list(self) -> None:
+        first = SimulationCreate(**{k: v for k, v in _payload().items() if k != "boundary_conditions"})
+        second = SimulationCreate(**{k: v for k, v in _payload().items() if k != "boundary_conditions"})
+
+        assert first.boundary_conditions is not second.boundary_conditions
+
+    def test_an_explicit_empty_list_is_still_rejected(self) -> None:
+        """An empty list states 'no loading at all', which is not a default."""
+        with pytest.raises(ValidationError):
+            SimulationCreate(**_payload(boundary_conditions=[]))
+
+    def test_an_explicit_unsupported_set_is_still_a_422(self) -> None:
+        with pytest.raises(ValidationError):
+            SimulationCreate(**_payload(boundary_conditions=[_traction(face="z_max")]))
+
+    def test_the_schema_documents_the_defaults(self) -> None:
+        description = SimulationCreate.model_fields["boundary_conditions"].description
+        assert description is not None
+        assert "Omit the key" in description
+        assert "drainage" in description.lower() or "drained" in description.lower()
