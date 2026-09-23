@@ -1253,7 +1253,7 @@ subheading("Plataforma em operação")
 body(
     "O fluxo completo de uso foi exercitado pela interface, cujos textos são "
     "apresentados em inglês; as Figuras 13 a 17 registram a plataforma na "
-    "versão de 22 de setembro de 2026, sobre a qual foram "
+    "versão final de setembro de 2026, sobre a qual foram "
     "colhidas as evidências desta seção. A configuração de "
     "uma simulação (Figura 13) parte de um catálogo de catorze modelos "
     "pré-configurados, cada um com procedência e licença declaradas no próprio "
@@ -1265,7 +1265,7 @@ body(
     "de campo produtor. O material e o fluido são parametrizados a partir do "
     "modelo escolhido."
 )
-figure(os.path.join(ASSETS, "se-13-solver-catalogo.png"), 13.5,
+figure(os.path.join(ASSETS, "se-18-solver-catalogo.png"), 13.5,
        "Catálogo de reservatórios na tela de configuração de simulação "
        "(interface em inglês): contador dos catorze modelos e quatro cartões em "
        "vista, com procedência indicada por rótulo — OPEN DATA para geometria "
@@ -1304,11 +1304,12 @@ body(
     "modo que um resultado unidimensional nunca se apresente como resultado de "
     "elementos finitos."
 )
-figure(os.path.join(ASSETS, "se-15-viewer-groningen.png"), 14.0,
+figure(os.path.join(ASSETS, "se-19-viewer-groningen.png"), 14.0,
        "Visualizador 3D com a geometria estrutural real do reservatório de "
-       "Groningen (interface em inglês): campo de pressão de poro, planos de "
-       "corte e histórico por sonda; o cabeçalho identifica a execução como "
-       "solução analítica de Terzaghi, resolvida pela rota hospedada")
+       "Groningen no último quadro de uma execução hospedada (interface em "
+       "inglês): campo de pressão de poro, planos de corte e histórico por "
+       "sonda; o cabeçalho identifica a execução como solução analítica de "
+       "Terzaghi, com elemento TET10 e hora em formato de 24 horas")
 body(
     "A operação do pipeline de MLOps também foi exercitada: a Figura 16 "
     "apresenta o grafo de ativos do job de pipeline completo (full_ml_pipeline) "
@@ -1339,7 +1340,7 @@ body(
     "silêncio. É essa honestidade de rótulo que evidencia, na entrega final, a "
     "intercambiabilidade projetada no domínio."
 )
-figure(os.path.join(ASSETS, "se-17-modo-calculo.png"), 11.0,
+figure(os.path.join(ASSETS, "se-20-modo-calculo.png"), 11.0,
        "Seleção declarada do modo de cálculo na barra de status da versão "
        "publicada (interface em inglês): o modo hospedado ativo, as três "
        "opções oferecidas e a rota técnica, que mostra o solver analítico de "

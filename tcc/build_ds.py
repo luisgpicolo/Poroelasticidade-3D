@@ -1963,38 +1963,40 @@ model.compile(
          "com os R² agregados da Tabela 7 a menos do arredondamento da interface na "
          "quarta casa decimal (as tabelas truncam), com o do processo gaussiano "
          "(0,999989) exibido como 1,0000. A Figura 32 abre a linha do processo "
-         "gaussiano e mostra o cartão de métricas detalhadas. Registre-se, nesse cartão, "
-         "uma divergência de proveniência: o tempo de inferência e a aceleração exibidos "
-         "— 2,4688 ms e cerca de 5 mil vezes — provêm de uma medição de tempo distinta "
-         "da execução de comparação reportada na Tabela 7, que registrou 2,6277 ms e "
-         "4.559 vezes para o mesmo modelo; a diferença, de cerca de 6% no tempo, é "
-         "compatível com a variação de carga da máquina entre medições e não altera "
-         "nenhuma conclusão, mas os valores de referência deste trabalho são os da "
-         "Tabela 7, medidos na mesma execução que produziu as demais métricas. Cabe "
+         "gaussiano e mostra o cartão de métricas detalhadas. O catálogo publicado deriva "
+         "o tempo de inferência e a aceleração do mesmo arquivo de avaliação que "
+         "alimenta a Tabela 7, de modo que os valores "
+         "coincidem: o cartão exibe 2,6277 ms — o tempo da Tabela 7 com quatro casas "
+         "decimais em vez de uma — e a aceleração de 4.559 vezes, que a interface "
+         "arredonda na exibição para \"5k×\", forma compacta repetida no cartão de "
+         "estatísticas rápidas da Figura 31; o mesmo vale para os demais modelos, como "
+         "a PINN, com 9,5115 ms e 1.260 vezes. Página publicada e texto remetem, "
+         "portanto, a uma única execução de medição, a mesma que produziu as demais "
+         "métricas, e os valores de referência deste trabalho são os da Tabela 7. Cabe "
          "ainda uma precisão sobre o painel de sensibilidade visível na Figura 31: ele "
          "declara o próprio escopo — a sensibilidade do conjunto de treinamento, "
          "compartilhada por todos os substitutos — e é calculado sobre a aproximação "
          "analítica unidimensional de Terzaghi, e não sobre as predições dos cinco "
          "modelos; os índices de Sobol da Tabela 15, obtidos por amostragem de Saltelli "
          "sobre o substituto GP, são resultado desta pesquisa e não o conteúdo daquele "
-         "painel. As duas figuras registram a plataforma publicada em 22 de setembro de "
+         "painel. As duas figuras registram a versão final publicada, de 23 de setembro de "
          "2026, no modo de cálculo hospedado — o modo padrão, declarado pelo usuário na "
          "barra de status, no qual o solver analítico de Terzaghi é avaliado no servidor "
          "da aplicação —, e convertem a comparação "
          "desta seção em ferramenta interativa de apoio à decisão para exploração "
          "paramétrica em tempo quase real.")
-    figure(doc, ASSETS / "ds-14-analytics-publicado.png", 15.5,
+    figure(doc, ASSETS / "ds-16-analytics-publicado.png", 15.5,
            "Figura 31. Página de \"analytics\" da plataforma Poro3D publicada (recorte; "
            "interface em inglês): inventário dos cinco modelos substitutos com tipo, R² "
            "agregado de teste, amostras de treinamento e data da avaliação, ao lado dos "
            "cartões de sensibilidade do conjunto de treinamento e de estatísticas "
            "rápidas",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, ASSETS / "ds-15-analytics-gp-recorte.png", 13,
+    figure(doc, ASSETS / "ds-17-analytics-gp-recorte.png", 13,
            "Figura 32. Cartão de métricas detalhadas do processo gaussiano na mesma "
            "página (recorte; interface em inglês): R², MAE e RMSE agregados das três "
-           "variáveis de campo, amostras de treinamento, tempo de inferência e "
-           "aceleração sobre o MEF",
+           "variáveis de campo, amostras de treinamento, tempo de inferência "
+           "(2,6277 ms) e aceleração sobre o MEF (4.559 vezes, exibida como \"5k×\")",
            "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Síntese da discussão: regimes de vantagem de cada família")
