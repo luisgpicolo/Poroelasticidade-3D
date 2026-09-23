@@ -1960,8 +1960,9 @@ model.compile(
          "lista os cinco modelos substitutos com o tipo, o número de amostras de "
          "treinamento e o R² agregado no conjunto de teste, todos provenientes da "
          "execução unificada de avaliação desta pesquisa: os valores exibidos coincidem "
-         "com os R² agregados da Tabela 7, com o do processo gaussiano (0,999989) "
-         "arredondado pela interface para 1,0000. A Figura 32 abre a linha do processo "
+         "com os R² agregados da Tabela 7 a menos do arredondamento da interface na "
+         "quarta casa decimal (as tabelas truncam), com o do processo gaussiano "
+         "(0,999989) exibido como 1,0000. A Figura 32 abre a linha do processo "
          "gaussiano e mostra o cartão de métricas detalhadas. Registre-se, nesse cartão, "
          "uma divergência de proveniência: o tempo de inferência e a aceleração exibidos "
          "— 2,4688 ms e cerca de 5 mil vezes — provêm de uma medição de tempo distinta "
@@ -1977,8 +1978,9 @@ model.compile(
          "modelos; os índices de Sobol da Tabela 15, obtidos por amostragem de Saltelli "
          "sobre o substituto GP, são resultado desta pesquisa e não o conteúdo daquele "
          "painel. As duas figuras registram a plataforma publicada em 22 de setembro de "
-         "2026, no modo de cálculo hospedado — aquele que a interface oferece quando o "
-         "solver de elementos finitos não está acessível —, e convertem a comparação "
+         "2026, no modo de cálculo hospedado — o modo padrão, declarado pelo usuário na "
+         "barra de status, no qual o solver analítico de Terzaghi é avaliado no servidor "
+         "da aplicação —, e convertem a comparação "
          "desta seção em ferramenta interativa de apoio à decisão para exploração "
          "paramétrica em tempo quase real.")
     figure(doc, ASSETS / "ds-14-analytics-publicado.png", 15.5,

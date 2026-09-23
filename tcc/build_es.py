@@ -447,7 +447,7 @@ body(
     "conforme permitido pelas diretrizes do curso para pesquisas com dados "
     "simulados. Nenhum dado de participantes humanos foi coletado, o que "
     "dispensou a submissão do projeto ao Comitê de Ética em Pesquisa, nos termos "
-    "do artigo 1º, parágrafo V, da Resolução nº 510 de 2016 (Conselho Nacional "
+    "do artigo 1º, parágrafo único, inciso V, da Resolução nº 510 de 2016 (Conselho Nacional "
     "de Saúde, 2016)."
 )
 
@@ -760,7 +760,7 @@ table(
          "POST /solver/run + WebSocket"],
         ["/surrogate", "Métricas e predição interativa dos substitutos",
          "GET /surrogate e /surrogate/predict"],
-        ["/analytics", "Catálogo dos substitutos e sensibilidade por modelo",
+        ["/analytics", "Catálogo dos substitutos e sensibilidade do conjunto de treinamento",
          "GET /surrogate-models"],
         ["/sensitivity", "Índices de Sobol (S1/ST) e gráficos tornado",
          "GET /sensitivity"],
@@ -1267,10 +1267,10 @@ body(
 )
 figure(os.path.join(ASSETS, "se-13-solver-catalogo.png"), 13.5,
        "Catálogo de reservatórios na tela de configuração de simulação "
-       "(interface em inglês): os catorze modelos pré-configurados, com "
-       "procedência indicada por rótulo — OPEN DATA para geometria "
-       "reconstruída de dados abertos e MANUAL para o bloco definido pelo "
-       "usuário —, e o reservatório de Groningen selecionado")
+       "(interface em inglês): contador dos catorze modelos e quatro cartões em "
+       "vista, com procedência indicada por rótulo — OPEN DATA para geometria "
+       "de dados abertos e MANUAL para o bloco do usuário —, e Groningen "
+       "selecionado")
 body(
     "A oferta de tipos de elemento finito depende do modo de cálculo "
     "selecionado, e a interface declara essa restrição em vez de a silenciar "
