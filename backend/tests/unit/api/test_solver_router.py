@@ -309,3 +309,91 @@ class TestListingStepCount:
         runs = asyncio.run(solver.list_solver_runs(current_user=None))
 
         assert [run["total_steps"] for run in runs] == [10]
+
+
+class TestRunParameters:
+    """What a finished run solved with, without downloading its mesh.
+
+    ``GET /solver/results/{id}`` answers with the whole visualization payload
+    (several megabytes). A client that only needs the material, the dimensions
+    and the applied load had nowhere to ask, so the case-specific sensitivity of
+    a real FEniCSx run refused with "The selected simulation has no material
+    properties" while the values were sitting in the stored ``parameters``.
+    """
+
+    PARAMETERS = {
+        "E": 14.4e9,
+        "nu": 0.2,
+        "k": 1.9e-13,
+        "alpha": 0.79,
+        "phi": 0.21,
+        "mu_f": 1e-3,
+        "P0": 1e6,
+        "H": 10.0,
+        "total_time": 10.0,
+        "num_steps": 20,
+    }
+
+    @staticmethod
+    def _sources(monkeypatch, *, summary=None, payload=None, redis_results=None) -> None:
+        async def fake_summary(sim_id: str):
+            return summary
+
+        async def fake_payload(sim_id: str):
+            return payload
+
+        monkeypatch.setattr(solver, "_read_stored_summary", fake_summary)
+        monkeypatch.setattr(solver, "_read_stored_results", fake_payload)
+        monkeypatch.setattr(solver, "_read_results", lambda sim_id: redis_results)
+        monkeypatch.setattr(solver, "_read_progress", lambda sim_id: None)
+
+    def test_reads_the_cheap_stored_summary_first(self, monkeypatch) -> None:
+        self._sources(
+            monkeypatch,
+            summary={"simulation_id": "fem-1", "parameters": self.PARAMETERS},
+            payload={"parameters": {"E": 1.0}},
+        )
+
+        answer = asyncio.run(solver.solver_run_parameters("fem-1", current_user=None))
+
+        assert answer["parameters"] == self.PARAMETERS
+        assert answer["source"] == "object_storage_summary"
+        assert "mesh" not in answer
+
+    def test_falls_back_to_redis_then_to_the_stored_payload(self, monkeypatch) -> None:
+        self._sources(monkeypatch, redis_results={"parameters": self.PARAMETERS})
+        assert (
+            asyncio.run(solver.solver_run_parameters("fem-1", current_user=None))["source"]
+            == "redis"
+        )
+
+        self._sources(monkeypatch, payload={"parameters": self.PARAMETERS})
+        assert (
+            asyncio.run(solver.solver_run_parameters("fem-1", current_user=None))["source"]
+            == "object_storage"
+        )
+
+    def test_an_unknown_run_is_a_404_that_says_so(self, monkeypatch) -> None:
+        self._sources(monkeypatch)
+
+        with pytest.raises(HTTPException) as excinfo:
+            asyncio.run(solver.solver_run_parameters("fem-1", current_user=None))
+
+        assert excinfo.value.status_code == 404
+        assert "no solver run is registered" in str(excinfo.value.detail)
+
+    def test_a_known_run_without_parameters_says_that_instead(self, monkeypatch) -> None:
+        self._sources(monkeypatch, summary={"simulation_id": "fem-1", "status": "completed"})
+
+        with pytest.raises(HTTPException) as excinfo:
+            asyncio.run(solver.solver_run_parameters("fem-1", current_user=None))
+
+        assert excinfo.value.status_code == 404
+        assert "kept no solver parameters" in str(excinfo.value.detail)
+
+    def test_the_listing_carries_the_parameters_when_the_record_has_them(self) -> None:
+        entry = solver._run_entry("fem-1", {"total_steps": 20, "parameters": self.PARAMETERS})
+        assert entry["parameters"] == self.PARAMETERS
+
+    def test_the_listing_invents_nothing_when_the_record_has_none(self) -> None:
+        assert "parameters" not in solver._run_entry("fem-1", {"total_steps": 20})

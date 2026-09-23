@@ -408,7 +408,7 @@ def _run_entry(sim_id: str, record: dict) -> dict:
     """
     from src.simulation.adapters.results_storage import count_run_steps
 
-    return {
+    entry = {
         "id": sim_id,
         "name": f"FEniCSx {record.get('element_type', 'tet4').upper()} — {record.get('solver_type', 'fenicsx_biot')}",
         "status": "completed",
@@ -418,6 +418,14 @@ def _run_entry(sim_id: str, record: dict) -> dict:
         "elapsed_seconds": record.get("elapsed", record.get("elapsed_seconds", 0)),
         "created_at": _run_created_at(sim_id, record),
     }
+    # When the record carries them, the physical inputs travel with the listing:
+    # a client can then describe a finished run (material, dimensions, applied
+    # load) without a second request. Absent means "this record does not have
+    # them" -- never an invented default.
+    parameters = record.get("parameters")
+    if isinstance(parameters, dict) and parameters:
+        entry["parameters"] = parameters
+    return entry
 
 
 @router.get("/list")
@@ -448,6 +456,60 @@ async def list_solver_runs(current_user: User = Depends(get_current_user)):
     return sorted(
         runs.values(), key=lambda run: run["created_at"] or "", reverse=True
     )
+
+
+@router.get("/results/{sim_id}/parameters")
+async def solver_run_parameters(
+    sim_id: str, current_user: User = Depends(get_current_user)
+):
+    """Return only the physical inputs one run solved with.
+
+    ``GET /solver/results/{sim_id}`` answers with the whole visualization
+    payload -- mesh vertices, cells and every field of every time step, several
+    megabytes. A client that just needs to describe the run (material,
+    dimensions, applied load, time discretisation) had no other way to ask, so
+    the case-specific sensitivity of a real FEniCSx run had nothing to read and
+    refused with "The selected simulation has no material properties".
+
+    The answer is looked up cheapest-first: the small stored summary, then the
+    Redis copy of the results, then the durable payload. A run that exists but
+    kept no parameters is a 404 saying exactly that, so the client can tell it
+    apart from an unknown identifier.
+    """
+    summary = await _read_stored_summary(sim_id)
+    parameters = _parameters_of(summary)
+    source = "object_storage_summary"
+
+    if parameters is None:
+        parameters = _parameters_of(_read_results(sim_id))
+        source = "redis"
+
+    if parameters is None:
+        parameters = _parameters_of(await _read_stored_results(sim_id))
+        source = "object_storage"
+
+    if parameters is None:
+        known = bool(summary) or bool(_read_progress(sim_id))
+        if not known:
+            raise _unknown_run(sim_id)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Run '{sim_id}' is registered but kept no solver parameters: it "
+                "finished before they were stored with the results. Re-run it to "
+                "record its material, dimensions and applied load."
+            ),
+        )
+
+    return {"simulation_id": sim_id, "parameters": parameters, "source": source}
+
+
+def _parameters_of(record: dict | None) -> dict | None:
+    """The non-empty ``parameters`` block of a stored record, or ``None``."""
+    if not isinstance(record, dict):
+        return None
+    parameters = record.get("parameters")
+    return parameters if isinstance(parameters, dict) and parameters else None
 
 
 @router.post(

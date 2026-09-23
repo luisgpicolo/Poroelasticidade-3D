@@ -263,6 +263,15 @@ class MinIOResultsStorage(ResultsStoragePort):
         total_steps = count_run_steps(payload)
         if total_steps:
             summary["total_steps"] = total_steps
+        # The physical inputs the run solved with (``E``, ``nu``, ``k``,
+        # ``alpha``, ``phi``, ``mu_f``, ``P0``, ``H``, ...) are a small dict, so
+        # the scalar filter above dropped them. They belong in the summary: the
+        # interface needs a finished run's material and dimensions to offer a
+        # case-specific sensitivity, and reading them should not mean
+        # downloading the several-megabyte mesh payload.
+        parameters = payload.get("parameters")
+        if isinstance(parameters, dict) and parameters:
+            summary["parameters"] = parameters
         self._put_bytes(
             self._run_summary_key(simulation_id),
             json.dumps(summary, default=str).encode("utf-8"),

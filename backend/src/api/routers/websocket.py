@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
@@ -62,6 +63,46 @@ def _get_pubsub_helpers():
         }
     except Exception:
         logger.warning("Pub/sub helpers not available")
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Simulation identifier
+# ---------------------------------------------------------------------------
+
+
+_FEM_RUN_ID = re.compile(r"^fem-\d+$")
+
+
+def normalise_simulation_id(raw: str | None) -> str | None:
+    """Return the canonical identifier of a run, or ``None`` when it is not one.
+
+    Two writers mint simulation identifiers and only one of them mints UUIDs:
+
+    - the CRUD pipeline (``POST /api/v1/simulations/``), which uses UUID4;
+    - the solver router (``POST /api/v1/solver/run``), which uses
+      ``fem-<epoch-ms>`` -- see ``src/api/routers/solver.py``.
+
+    Declaring the path parameter as ``UUID`` rejected the second family during
+    the WebSocket handshake (HTTP 403, "connection rejected" in the log), so the
+    progress stream never reached a real FEniCSx run: the browser retried five
+    times, logged five console errors and fell back to HTTP polling. Both
+    spellings are accepted here and anything else is refused explicitly, which
+    keeps the endpoint from being a free-form channel name.
+
+    Args:
+        raw: The identifier exactly as it appeared in the path.
+
+    Returns:
+        The canonical identifier (lowercase UUID, or the ``fem-*`` id as
+        written), or ``None`` when the value is neither.
+    """
+    value = (raw or "").strip()
+    if _FEM_RUN_ID.match(value):
+        return value
+    try:
+        return str(UUID(value))
+    except (AttributeError, TypeError, ValueError):
         return None
 
 
@@ -183,17 +224,26 @@ async def _bridge_redis_to_ws(
 @router.websocket("/ws/simulations/{simulation_id}/progress")
 async def ws_simulation_progress(
     websocket: WebSocket,
-    simulation_id: UUID,
+    simulation_id: str,
     token: str | None = Query(None),
 ) -> None:
-    """Stream simulation progress updates in real time."""
+    """Stream simulation progress updates in real time.
+
+    Accepts both identifier families the backend issues (UUID and
+    ``fem-<epoch-ms>``); anything else is refused at the handshake.
+    """
+    # --- Validate the identifier -------------------------------------------
+    sid = normalise_simulation_id(simulation_id)
+    if sid is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     # --- Authenticate -------------------------------------------------------
     claims = await _authenticate_ws(token)
     if claims is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    sid = str(simulation_id)
     mgr = _get_manager()
     await mgr.connect_simulation(websocket, sid)
 
@@ -234,16 +284,23 @@ async def ws_simulation_progress(
 @router.websocket("/ws/simulations/{simulation_id}/fields")
 async def ws_simulation_fields(
     websocket: WebSocket,
-    simulation_id: UUID,
+    simulation_id: str,
     token: str | None = Query(None),
 ) -> None:
-    """Stream field data snapshots (displacement, pressure, von Mises)."""
+    """Stream field data snapshots (displacement, pressure, von Mises).
+
+    Same identifier contract as the progress stream: UUID or ``fem-<epoch-ms>``.
+    """
+    sid = normalise_simulation_id(simulation_id)
+    if sid is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     claims = await _authenticate_ws(token)
     if claims is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    sid = str(simulation_id)
     mgr = _get_manager()
     await mgr.connect_simulation(websocket, sid)
 

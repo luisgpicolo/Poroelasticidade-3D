@@ -211,6 +211,45 @@ class TestRunPayload:
             "elapsed_seconds": 9.4,
         }
 
+    async def test_the_summary_keeps_the_solver_parameters(
+        self, storage, client
+    ) -> None:
+        """What the run solved with must survive without the mesh.
+
+        The scalar filter dropped ``parameters`` because it is a dict, so a
+        finished run could only be described by downloading the several-megabyte
+        payload -- and the case-specific sensitivity of a real FEniCSx run had
+        nothing to read.
+        """
+        parameters = {"E": 14.4e9, "nu": 0.2, "P0": 1e6, "H": 10.0, "num_steps": 20}
+
+        await storage.save_run_payload(
+            "fem-1",
+            {
+                "simulation_id": "fem-1",
+                "status": "completed",
+                "parameters": parameters,
+                "mesh": {"vertices": [0.0] * 1000},
+                "probes": {"probe_lines": [{"positions": [0.0]}]},
+            },
+        )
+
+        summary = json.loads(client.objects["results/fem-1/summary.json"])
+
+        assert summary["parameters"] == parameters
+        # ...and still without the two heavy blocks.
+        assert "mesh" not in summary
+        assert "probes" not in summary
+
+    async def test_a_run_without_parameters_gets_no_empty_block(
+        self, storage, client
+    ) -> None:
+        await storage.save_run_payload(
+            "fem-1", {"simulation_id": "fem-1", "status": "completed", "parameters": {}}
+        )
+
+        assert "parameters" not in json.loads(client.objects["results/fem-1/summary.json"])
+
     async def test_runs_can_be_listed_without_reading_the_mesh(
         self, storage
     ) -> None:
