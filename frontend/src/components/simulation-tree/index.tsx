@@ -27,7 +27,9 @@ interface SimulationTreeProps {
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function fmt(v: number | number[] | string): string {
+/** Leitura de um valor, ou o traço de "não declarado" — nunca um crash. */
+function fmt(v: number | number[] | string | undefined): string {
+  if (v === undefined || v === null) return '—';
   if (Array.isArray(v)) return `[${v.map((n) => fmt(n)).join(', ')}]`;
   if (typeof v === 'number') {
     if (v === 0) return '0';
@@ -37,7 +39,8 @@ function fmt(v: number | number[] | string): string {
   return String(v);
 }
 
-function cap(s: string): string {
+function cap(s: string | undefined): string {
+  if (!s) return '—';
   return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 }
 
@@ -358,8 +361,10 @@ export default function SimulationTree({
     [],
   );
 
-  const mat = simulation.material_properties;
-  const solver = simulation.solver_settings;
+  // Opcionais: a execução listada pelo backend FEniCSx não declara nem
+  // material nem solver completos. `fmt` mostra — no lugar do valor ausente.
+  const mat = simulation.material_properties ?? {};
+  const solver = simulation.solver_settings ?? {};
   const bc = simulation.boundary_conditions;
   const geom = simulation.geometry_parameters;
 

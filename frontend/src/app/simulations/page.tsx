@@ -79,26 +79,40 @@ const METERS = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
  * `length !== 3` e a coluna mostrava só "block". As dimensões são lidas pelo
  * nome, e a ordem deixa de depender de como o objeto foi montado.
  */
+/**
+ * Domínio de uma execução em uma linha.
+ *
+ * `type` é opcional: as execuções listadas pelo backend FEniCSx e as da rota
+ * CRUD do FastAPI não declaram `geometry_type`. Sem tipo, mostramos só as
+ * dimensões; sem nenhum dos dois, "Unknown" — nunca um palpite.
+ */
 function formatGeometry(
-  type: string,
+  type: string | undefined,
   params?: Record<string, unknown>,
 ): string {
-  if (!params) return type;
+  const label = type?.trim() || "";
+  if (!params) return label || "Unknown";
+  const join = (values: number[]) =>
+    [label, values.map((v) => METERS.format(v)).join(" × ") + " m"]
+      .filter(Boolean)
+      .join(" ");
   const dims = ["length", "width", "height"].map((k) => params[k]);
   if (dims.every((v) => typeof v === "number" && Number.isFinite(v))) {
-    return `${type} ${dims.map((v) => METERS.format(v as number)).join(" × ")} m`;
+    return join(dims as number[]);
   }
   const numeric = Object.values(params).filter(
     (v): v is number => typeof v === "number" && Number.isFinite(v),
   );
   if (numeric.length === 3) {
-    return `${type} ${numeric.map((v) => METERS.format(v)).join(" × ")} m`;
+    return join(numeric);
   }
-  return type;
+  return label || "Unknown";
 }
 
-function relativeTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
+function relativeTime(iso: string | undefined): string {
+  const then = new Date(iso ?? "").getTime();
+  if (!Number.isFinite(then)) return "—";
+  const diff = Date.now() - then;
   const seconds = Math.floor(diff / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);

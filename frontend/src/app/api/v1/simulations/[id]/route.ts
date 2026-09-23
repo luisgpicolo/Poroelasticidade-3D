@@ -1,21 +1,93 @@
 import { NextRequest, NextResponse } from "next/server";
 import { store } from "@/app/api/_store";
 import type { Simulation } from "@/types/simulation";
-import { proxyJson } from "@/app/api/v1/_api-helpers";
+import { proxyJson, proxyRunJson } from "@/app/api/v1/_api-helpers";
+import { fetchFemRunParameters } from "@/app/api/v1/_fem-run";
+import { isFemRunId, normalizeBackendSimulation } from "@/lib/backend-simulation";
 
 interface Params {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/v1/simulations/[id] */
-export async function GET(_request: NextRequest, { params }: Params) {
+/**
+ * GET /api/v1/simulations/[id]
+ *
+ * A run listed by `GET /api/v1/simulations` is not necessarily stored HERE: in
+ * External FEM mode the listing also carries what the FEniCSx backend owns
+ * (`/solver/list`). Answering 404 for those made opening one by URL — a
+ * reload, a new tab, a shared link — log a failed request in the console and
+ * then depend on whatever the browser happened to have cached. Now the run is
+ * fetched from the backend and normalized into the same shape the rest of the
+ * interface reads, so a direct URL is a first-class way in.
+ */
+export async function GET(request: NextRequest, { params }: Params) {
   const { id } = await params;
   const sim = store.get(id);
-  if (!sim) {
-    return NextResponse.json({ detail: "Simulation not found" }, { status: 404 });
-  }
-  return NextResponse.json(sim);
+  if (sim) return NextResponse.json(sim);
+
+  const fromBackend = await backendRun(id, request.headers.get("authorization"));
+  if (fromBackend) return NextResponse.json(fromBackend);
+
+  return NextResponse.json(
+    {
+      detail:
+        `Simulation not found: ${id}. Neither this server nor the FEniCSx backend ` +
+        `has a record under that identifier; a run created in the browser lives only there.`,
+    },
+    { status: 404 },
+  );
 }
+
+/**
+ * The record the FEniCSx backend keeps for this id, normalized — or `null`.
+ *
+ * A `fem-<epoch-ms>` id belongs to the solver router: its status endpoint
+ * answers for runs whose Redis record is still alive AND for the ones rebuilt
+ * from object storage, and the physical values it does not carry come from the
+ * run's stored `parameters` block. Any other id is asked of the CRUD endpoint.
+ */
+async function backendRun(
+  id: string,
+  authorization: string | null,
+): Promise<Simulation | null> {
+  if (isFemRunId(id)) {
+    const status = await proxyRunJson(
+      `/api/v1/solver/status/${encodeURIComponent(id)}`,
+      authorization ? { headers: { Authorization: authorization } } : {},
+    );
+    if (!status) return null;
+    const parameters = await fetchFemRunParameters(id, authorization);
+    const elementType =
+      typeof status.element_type === "string" ? status.element_type : "";
+    const solverType =
+      typeof status.solver_type === "string" ? status.solver_type : "fenicsx_biot";
+    return normalizeBackendSimulation({
+      ...status,
+      id,
+      // The same name `GET /api/v1/solver/list` gives the run, so one run does
+      // not appear under two different names in the same interface.
+      name: elementType
+        ? `FEniCSx ${elementType.toUpperCase()} — ${solverType}`
+        : solverType,
+      total_steps: status.total_steps,
+      current_step: status.step,
+      ...(parameters ? { parameters } : {}),
+    });
+  }
+
+  // A rota CRUD do FastAPI valida UUID: perguntar por um id de execução do
+  // navegador (`fem-<epoch>-tet10`, `demo-*`) só rende 422 e uma linha de log a
+  // cada carregamento de página. Só se pergunta o que ela pode responder.
+  if (!UUID.test(id)) return null;
+
+  const crud = await proxyRunJson(`/api/v1/simulations/${encodeURIComponent(id)}`, {
+    ...(authorization ? { headers: { Authorization: authorization } } : {}),
+  });
+  return crud ? normalizeBackendSimulation(crud) : null;
+}
+
+/** Grafia dos identificadores que a rota CRUD do FastAPI aceita. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** PATCH /api/v1/simulations/[id] */
 export async function PATCH(request: NextRequest, { params }: Params) {

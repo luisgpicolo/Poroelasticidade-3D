@@ -341,8 +341,10 @@ export default function PropertiesPanel({
   maxPressure,
   maxVonMises,
 }: PropertiesPanelProps) {
-  const mat = simulation.material_properties;
-  const solver = simulation.solver_settings;
+  // Ambos são opcionais: uma execução listada pelo backend FEniCSx chega sem
+  // eles. Um objeto vazio faz cada leitura cair no traço de "não declarado".
+  const mat = simulation.material_properties ?? {};
+  const solver = simulation.solver_settings ?? {};
 
   return (
     <div

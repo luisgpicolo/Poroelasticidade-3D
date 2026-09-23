@@ -1,16 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { makeCaseParameterBounds, PARAM_NAMES, OUTPUT_NAMES, sobolTerzaghi, type AnalyticalContext, type ParamName } from "@/lib/analytical-metrics";
+import { fetchFemRunParameters } from "@/app/api/v1/_fem-run";
+import { geometryFromRunParameters, isFemRunId, materialFromRunParameters, missingInputsMessage, missingMaterialInputs } from "@/lib/backend-simulation";
 
 const LABELS: Record<ParamName, string> = { permeability: "Permeability", young_modulus: "Young’s modulus", biot_coefficient: "Biot coefficient", porosity: "Porosity", poisson_ratio: "Poisson’s ratio" };
 const REFERENCE: Record<ParamName, number> = { permeability: 1e-13, young_modulus: 10e9, biot_coefficient: .8, porosity: .2, poisson_ratio: .3 };
 type CaseSimulation = { id?: unknown; name?: unknown; status?: unknown; geometry_parameters?: Record<string, unknown>; material_properties?: Record<string, unknown>; solver_settings?: { load_magnitude?: unknown }; boundary_conditions?: { displacement?: Array<{ type?: unknown; value?: unknown }>; traction?: Array<{ value?: unknown }> } };
 type Scope = { id: string; label: string; model: "Terzaghi 1D scalar model"; source: "reference" | "completed_simulation"; parameter_bounds: Record<ParamName, { min: number; max: number; log?: boolean }>; constant_conditions: { drainage_height_m: number; applied_load_pa: number; fluid_viscosity_pa_s: number; fluid_bulk_modulus_pa?: number; grain_bulk_modulus_pa?: number }; assumption: string };
 
+/** Quantas entradas materiais a análise precisa — contadas, nunca redigitadas. */
+const REQUIRED_INPUT_COUNT = missingMaterialInputs(undefined).length;
+
 function number(value: unknown): number | null { return typeof value === "number" && Number.isFinite(value) ? value : null; }
-function positive(value: unknown, max: number, name: string): number { const n = number(value); if (n === null || n <= 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
-function nonNegative(value: unknown, max: number, name: string): number { const n = number(value); if (n === null || n < 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
+/** "não foi registrado" e "foi registrado fora do domínio" são recusas diferentes. */
+function required(value: unknown, name: string): number { const n = number(value); if (n === null) throw new Error(`${name} is not recorded for the selected simulation.`); return n; }
+function positive(value: unknown, max: number, name: string): number { const n = required(value, name); if (n <= 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
+function nonNegative(value: unknown, max: number, name: string): number { const n = required(value, name); if (n < 0 || n > max) throw new Error(`${name} must be between 0 and ${max}.`); return n; }
 function baseline(material?: Record<string, unknown>): Record<ParamName, number> {
-  if (!material) throw new Error("The selected simulation has no material properties.");
+  // O que falta é DITO pelo nome. "The selected simulation has no material
+  // properties." não dizia nem qual entrada falta nem o que fazer — e era o que
+  // aparecia para toda execução FEM vinda do backend, que chega sem material.
+  const missing = missingMaterialInputs(material as never);
+  if (!material || missing.length === REQUIRED_INPUT_COUNT)
+    throw new Error("The selected simulation records no material properties, so a case-specific sensitivity cannot be computed. Run it from the solver page, or pick the reference Terzaghi case.");
+  if (missing.length)
+    throw new Error(`${missingInputsMessage("The selected simulation", missing)} Run it again from the solver page so these inputs are stored with the result, or pick the reference Terzaghi case.`);
   const values = {} as Record<ParamName, number>;
   values.permeability = positive(material.permeability, 1, LABELS.permeability);
   values.young_modulus = positive(material.young_modulus, 1e12, LABELS.young_modulus);
@@ -61,12 +75,47 @@ function simulationCase(simulation: CaseSimulation) {
   return { context, scope };
 }
 
+/**
+ * Uma execução FEM do backend chega sem material, sem dimensões e sem carga —
+ * `GET /api/v1/solver/list` publica seis escalares e nada físico. Os valores com
+ * que o worker REALMENTE resolveu ficam no bloco `parameters` guardado junto do
+ * resultado, e é dele que a análise passa a ler. Nada é inventado: quando o
+ * backend não conhece a execução, o registro submetido segue como está e a
+ * recusa diz qual entrada falta.
+ */
+async function withRunParameters(simulation: CaseSimulation, authorization: string | null): Promise<CaseSimulation> {
+  const id = typeof simulation.id === "string" ? simulation.id : "";
+  if (!isFemRunId(id)) return simulation;
+  const complete = missingMaterialInputs(simulation.material_properties as never).length === 0
+    && number(simulation.geometry_parameters?.height) !== null
+    && number(simulation.solver_settings?.load_magnitude) !== null;
+  if (complete) return simulation;
+  const parameters = await fetchFemRunParameters(id, authorization);
+  if (!parameters) return simulation;
+  const material = materialFromRunParameters(parameters);
+  const geometry = geometryFromRunParameters(parameters);
+  const load = number(parameters.P0);
+  return {
+    ...simulation,
+    // O que o solver usou tem precedência sobre a cópia do navegador: é o único
+    // registro do que de fato foi resolvido.
+    material_properties: { ...simulation.material_properties, ...material },
+    geometry_parameters: { ...simulation.geometry_parameters, ...geometry },
+    solver_settings: { ...simulation.solver_settings, ...(load !== null ? { load_magnitude: load } : {}) },
+  };
+}
+
 export async function GET() { const selected = reference(); return NextResponse.json(result(selected.context, selected.scope)); }
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({})) as { case_id?: unknown; simulation?: CaseSimulation };
     if (body.case_id !== undefined && body.case_id !== "terzaghi-reference" && body.case_id !== body.simulation?.id) throw new Error("The case identifier does not match the submitted simulation.");
-    const selected = body.case_id === undefined || body.case_id === "terzaghi-reference" ? reference() : simulationCase(body.simulation ?? {});
+    if (body.case_id === undefined || body.case_id === "terzaghi-reference") {
+      const selected = reference();
+      return NextResponse.json(result(selected.context, selected.scope));
+    }
+    const submitted = await withRunParameters(body.simulation ?? {}, request.headers.get("authorization"));
+    const selected = simulationCase(submitted);
     return NextResponse.json(result(selected.context, selected.scope));
   } catch (error) { return NextResponse.json({ detail: error instanceof Error ? error.message : "Could not validate the selected sensitivity case." }, { status: 422 }); }
 }

@@ -7,6 +7,7 @@ import type {
 import type { SurrogateModel, SensitivityResult } from "@/types/analytics";
 import { resolveMesh, readRecipe, canReplay, replayResult, meshCacheKey, MESH_CACHE_SCHEMA, type MeshPayload } from "@/lib/mesh-store";
 import { ensureBoundaryConditions } from "@/lib/boundary-conditions";
+import { normalizeBackendSimulation } from "@/lib/backend-simulation";
 import { DEFAULT_GEOMETRY_TYPE } from "@/lib/geometry-type";
 import { readAppSettings } from './app-settings';
 
@@ -100,7 +101,7 @@ function lsLoadSimulation(id: string): Simulation | null {
       localStorage.removeItem(LS_PREFIX + id);
       return null;
     }
-    return sim;
+    return normalizeBackendSimulation(sim) ?? sim;
   } catch {
     return null;
   }
@@ -261,6 +262,31 @@ function createAxiosClient(): AxiosInstance {
 
 const http = createAxiosClient();
 
+/**
+ * O que o servidor sabe, sobre o que o navegador guardou.
+ *
+ * Desde que `GET /api/v1/simulations/{id}` passou a responder por execuções que
+ * o backend FEniCSx possui, a resposta do servidor deixou de ser sempre a mais
+ * rica: ela traz o estado e os parâmetros com que o worker resolveu, mas não a
+ * forma estrutural do reservatório nem as condições de contorno que só a página
+ * do solver montou. Substituir o registro do navegador pelo do servidor apagaria
+ * isso. O servidor decide onde os dois falam da mesma coisa; o que só o
+ * navegador tem continua ali.
+ */
+function mergeSimulation(cached: Simulation | null, fresh: Simulation): Simulation {
+  if (!cached) return fresh;
+  const merged: Simulation = { ...cached, ...fresh };
+  const geometry = { ...cached.geometry_parameters, ...fresh.geometry_parameters };
+  const material = { ...cached.material_properties, ...fresh.material_properties };
+  const solver = { ...cached.solver_settings, ...fresh.solver_settings };
+  if (Object.keys(geometry).length) merged.geometry_parameters = geometry;
+  if (Object.keys(material).length) merged.material_properties = material;
+  if (Object.keys(solver).length) merged.solver_settings = solver;
+  merged.boundary_conditions = fresh.boundary_conditions ?? cached.boundary_conditions;
+  merged.geometry_type = fresh.geometry_type ?? cached.geometry_type;
+  return merged;
+}
+
 /** Typed API client for the Poroelasticidade 3D backend */
 export const apiClient = {
   // ── Health ──────────────────────────────────────────────────────────
@@ -279,9 +305,20 @@ export const apiClient = {
       >("/simulations");
       // The backend returns a paginated wrapper { items, total, offset, limit }.
       // Unwrap it so the rest of the frontend receives a plain array.
-      let sims: Simulation[] = [];
-      if (Array.isArray(data)) sims = data;
-      else if (data && typeof data === "object" && "items" in data) sims = data.items;
+      let raw: unknown[] = [];
+      if (Array.isArray(data)) raw = data;
+      else if (data && typeof data === "object" && "items" in data) raw = data.items;
+
+      // Normalize again on the client. The Next route already does it for what
+      // it serves, but a record saved by an OLDER build is still in this
+      // browser's `localStorage` for 24 h — and those are exactly the ones
+      // without `geometry_type` or `solver_settings` that crashed the
+      // dashboard and the result page.
+      const sims: Simulation[] = [];
+      for (const item of raw) {
+        const simulation = normalizeBackendSimulation(item);
+        if (simulation) sims.push(simulation);
+      }
 
       // Merge with localStorage entries (in case serverless lost some)
       const lsSims = lsLoadAllSimulations();
@@ -306,14 +343,19 @@ export const apiClient = {
     const cached = lsLoadSimulation(id);
     // Browser runs are created and completed locally. Waiting for a server
     // that never owned them can leave the viewer loading for the full timeout.
+    // `cached.solver_settings` is OPTIONAL: a run listed from the FEniCSx
+    // backend carries none, and reading `.solver_type` through it threw
+    // "Cannot read properties of undefined" — the crash that made
+    // /simulations/<fem-id> fail on a direct URL, a reload or a new tab.
     if (cached?.status === "completed" && id.startsWith("fem-") &&
-        cached.solver_settings.solver_type === "analytical_terzaghi") return cached;
+        cached.solver_settings?.solver_type === "analytical_terzaghi") return cached;
 
     try {
       const { data } = await http.get<Simulation>(`/simulations/${id}`);
+      const simulation = mergeSimulation(cached, normalizeBackendSimulation(data) ?? data);
       // Persist to localStorage for future page refreshes
-      lsSaveSimulation(data);
-      return data;
+      lsSaveSimulation(simulation);
+      return simulation;
     } catch (err) {
       // If API returned 404 or failed, fall back to localStorage
       if (cached) return cached;

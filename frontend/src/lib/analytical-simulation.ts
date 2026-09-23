@@ -8,7 +8,7 @@ import {
 
 /** One source for geometry and probe physics in the frontend API. */
 export function analyticalSimulation(simulation: Simulation) {
-  const kind = simulation.solver_settings.solver_type;
+  const kind = simulation.solver_settings?.solver_type;
   const reference = /^demo-(terzaghi|consolidation)-/.test(simulation.id);
   if (kind !== "analytical_terzaghi" && !reference)
     throw new Error("No verified analytical solution is available. FEM results must come from its worker.");
@@ -32,7 +32,9 @@ export function analyticalSimulation(simulation: Simulation) {
   const geo = simulation.geometry_parameters;
   if (!geo || !(geo.length > 0 && geo.width > 0 && geo.height > 0))
     throw new Error("Simulation has no supported reservoir dimensions");
-  const solver = simulation.solver_settings;
+  // Opcional no registro: um item listado pelo backend não o traz. O solver
+  // analítico já tem padrões documentados para cada campo ausente.
+  const solver = simulation.solver_settings ?? {};
   const structure = (geo as unknown as { structure?: ReservoirStructure })
     .structure;
   return computeTerzaghiAnalytical(

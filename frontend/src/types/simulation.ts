@@ -83,6 +83,12 @@ export interface SolverSettings {
   solver_type?: string;
   element_type?: string;
   mesh_elements?: number; // number of FEM mesh elements (default: 1000)
+  /**
+   * Applied load in Pa. Written by the solver page and recovered from the
+   * FEniCSx worker's `parameters.P0`; the sensitivity route reads it as the
+   * case's constant applied load.
+   */
+  load_magnitude?: number;
 }
 
 /** Geometry parameters (dimensions vary by geometry type) */
@@ -90,7 +96,26 @@ export interface GeometryParameters {
   [key: string]: number;
 }
 
-/** Full simulation entity returned by the backend */
+/**
+ * Full simulation entity as the interface consumes it.
+ *
+ * `geometry_type`, `material_properties` and `solver_settings` are OPTIONAL and
+ * the material/solver blocks are partial on purpose. A record reaching the
+ * interface may come from three servers that describe a run differently:
+ *
+ *   - this app's own routes and the seeded catalogue, which write every field;
+ *   - `GET /api/v1/simulations/` of FastAPI, whose `config.material` has no
+ *     fluid viscosity at all (`backend/src/simulation/domain/entities.py`);
+ *   - `GET /api/v1/solver/list`, which describes a FEniCSx run with
+ *     `solver_type`/`element_type`/`total_steps` and nothing else.
+ *
+ * Declaring the fields as always present was the lie behind the two crashes the
+ * FEM review found: `capitalize(sim.geometry_type)` on the dashboard and
+ * `cached.solver_settings.solver_type` in `api-client`. `normalizeBackendSimulation`
+ * (`lib/backend-simulation.ts`) fills in everything that can be derived; what
+ * cannot be derived stays absent, and every consumer must say so instead of
+ * crashing or inventing a value.
+ */
 export interface Simulation {
   id: string;
   name: string;
@@ -99,11 +124,11 @@ export interface Simulation {
   progress?: number;
   current_step?: number;
   total_steps?: number;
-  geometry_type: string;
+  geometry_type?: string;
   geometry_parameters?: GeometryParameters;
-  material_properties: MaterialProperties;
+  material_properties?: Partial<MaterialProperties>;
   boundary_conditions?: BoundaryConditions;
-  solver_settings: SolverSettings;
+  solver_settings?: Partial<SolverSettings>;
   mesh_file?: string;
   result_file?: string;
   error_message?: string;

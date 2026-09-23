@@ -132,7 +132,7 @@ export async function GET(_request: Request, context: RouteContext) {
       { status: 422 },
     );
   }
-  if (simulation.solver_settings.solver_type?.startsWith("fenicsx")) {
+  if (simulation.solver_settings?.solver_type?.startsWith("fenicsx")) {
     // A FEM run is not reproducible in the browser, but the backend keeps the
     // geometry it computed (Redis, then MinIO). Ask it before giving up.
     const fromBackend = await backendMesh(id);

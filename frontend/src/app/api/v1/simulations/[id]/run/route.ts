@@ -17,7 +17,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     solverStore.setResults(id, result);
     const completed = new Date().toISOString();
     store.set(id, { ...sim, status: "completed", progress: 100,
-      current_step: sim.solver_settings.time_steps, started_at: started,
+      current_step: sim.solver_settings?.time_steps, started_at: started,
       completed_at: completed, updated_at: completed,
       solver_settings: { ...sim.solver_settings, mesh_elements: result.mesh.elements?.length } });
     return NextResponse.json({ simulation_id: id, status: "completed", solver_type: result.solver_type });

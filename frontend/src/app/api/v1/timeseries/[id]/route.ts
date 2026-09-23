@@ -1,10 +1,77 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyticalSimulation } from "@/lib/analytical-simulation";
 import { solverStore } from "../../solver/_solver-store";
+import { fetchFemRunResults } from "@/app/api/v1/_fem-run";
+import { isFemRunId, isFemSolverType } from "@/lib/backend-simulation";
 import { store } from "@/app/api/_store";
+import type { Simulation } from "@/types/simulation";
 
 interface Params {
   params: Promise<{ id: string }>;
+}
+
+/** O mínimo de que a série temporal precisa, venha de onde vier. */
+type ProbeSource = {
+  solver_type?: string;
+  parameters?: Record<string, unknown>;
+  probes?: {
+    probe_lines?: Array<{
+      id?: string;
+      label?: string;
+      x?: number;
+      y?: number;
+      positions?: number[];
+      timesteps?: Array<{
+        time: number;
+        step: number;
+        displacement_z: number[];
+        pressure: number[];
+        von_mises: number[];
+      }>;
+    }>;
+  };
+};
+
+function hasProbes(results: ProbeSource | null | undefined): boolean {
+  return !!results?.probes?.probe_lines?.length;
+}
+
+/**
+ * De onde vem a história de sondas desta execução.
+ *
+ * Ordem: o que este servidor calculou nesta instância; depois, para uma execução
+ * FEM, o que o worker FEniCSx guardou (`GET /api/v1/solver/results/{id}` traz
+ * `probes.probe_lines`, escrito por `solver/fem_payload.build_fem_payload` —
+ * linha central de 50 pontos com pressão, deslocamento e von Mises por passo);
+ * e só então a solução analítica verificada.
+ *
+ * O defeito que isto corrige: uma execução FEM real recebia 422 "No verified
+ * analytical solution is available. FEM results must come from its worker." —
+ * uma recusa correta sobre o caminho errado, porque o resultado do worker
+ * ESTAVA disponível e ninguém o lia.
+ */
+async function resolveResults(
+  id: string,
+  simulation: Simulation | undefined,
+  authorization: string | null,
+): Promise<ProbeSource> {
+  const stored = solverStore.getResults(id) as ProbeSource | undefined;
+  if (hasProbes(stored)) return stored as ProbeSource;
+
+  const fem = isFemRunId(id) || isFemSolverType(simulation?.solver_settings?.solver_type);
+  if (fem) {
+    const backend = (await fetchFemRunResults(id, authorization)) as ProbeSource | null;
+    if (hasProbes(backend)) return backend as ProbeSource;
+    if (!simulation || isFemSolverType(simulation.solver_settings?.solver_type)) {
+      throw new Error(
+        "This FEniCSx run has no probe history stored, so its time series cannot be computed. " +
+          "The worker records a centre-line probe with every completed run: re-run it, or open the run page to inspect the stored mesh and fields.",
+      );
+    }
+  }
+
+  if (!simulation) throw new Error("No computed probe history available");
+  return (await analyticalSimulation(simulation)) as ProbeSource;
 }
 
 /**
@@ -20,20 +87,24 @@ interface Params {
  *     ruptures cannot run in the browser, so we do NOT fabricate them.
  */
 
-async function computeTimeSeries(sim: NonNullable<ReturnType<typeof store.get>>, id: string) {
-  if (sim.status !== "completed") throw new Error("No completed result for this simulation");
+async function computeTimeSeries(
+  sim: Simulation | undefined,
+  id: string,
+  authorization: string | null,
+) {
+  if (sim && sim.status !== "completed") throw new Error("No completed result for this simulation");
   // O store guarda o que a página do solver mandou, e ela manda a MALHA sozinha
   // (`POST /simulations/{id}/mesh`, modo 1). Aceitar esse registro parcial aqui
   // fazia a análise de uma execução do navegador morrer em "No computed probe
   // history available" — havia história de sondas, só não naquele registro. Só
-  // vale o que realmente traz a linha de sondas; o resto recalcula.
-  const stored = solverStore.getResults(id);
-  const results = stored?.probes?.probe_lines?.length ? stored : await analyticalSimulation(sim);
+  // vale o que realmente traz a linha de sondas; o resto vem do worker FEM ou
+  // é recalculado analiticamente.
+  const results = await resolveResults(id, sim, authorization);
   const line = results.probes?.probe_lines?.[0];
   if (!line?.positions?.length || !line.timesteps?.length) throw new Error("No computed probe history available");
   const index = Math.floor(line.positions.length / 2);
-  const H = line.positions.at(-1) - line.positions[0];
-  const cv = results.parameters?.cv ?? null;
+  const H = (line.positions.at(-1) as number) - line.positions[0];
+  const cv = typeof results.parameters?.cv === "number" ? results.parameters.cv : null;
   const times: number[] = [], pressure: number[] = [], displacement: number[] = [], vonMises: number[] = [];
   for (const step of line.timesteps) {
     const values = [step.time, step.pressure[index], step.displacement_z[index], step.von_mises[index]];
@@ -119,7 +190,7 @@ async function computeTimeSeries(sim: NonNullable<ReturnType<typeof store.get>>,
   };
 }
 
-export async function GET(_request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, { params }: Params) {
   const { id } = await params;
   if (!id || typeof id !== "string") {
     return NextResponse.json({ detail: "Missing simulation id" }, { status: 400 });
@@ -133,8 +204,11 @@ export async function GET(_request: NextRequest, { params }: Params) {
 
   // No backend: compute the real analytical time-series from the simulation's
   // own material/geometry. Requires the simulation record to exist.
+  // Uma execução FEM do backend não está neste store e nunca estará: ela é
+  // analisável mesmo assim, porque a história de sondas vive no resultado do
+  // worker. Só o que não é execução FEM depende do registro local.
   const sim = store.get(id);
-  if (!sim) {
+  if (!sim && !isFemRunId(id)) {
     return NextResponse.json(
       {
         detail:
@@ -144,7 +218,8 @@ export async function GET(_request: NextRequest, { params }: Params) {
       { status: 404 },
     );
   }
-  try { return NextResponse.json(await computeTimeSeries(sim, id)); }
+  const authorization = request.headers.get("authorization");
+  try { return NextResponse.json(await computeTimeSeries(sim, id, authorization)); }
   catch (error) { return NextResponse.json({ detail: error instanceof Error ? error.message : "Time series unavailable" }, { status: 422 }); }
 }
 
@@ -164,7 +239,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
-    simulation?: NonNullable<ReturnType<typeof store.get>>;
+    simulation?: Simulation;
   };
 
   const submitted = body.simulation;
@@ -175,7 +250,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     );
   }
   const sim = store.get(id) ?? submitted;
-  if (!sim) {
+  if (!sim && !isFemRunId(id)) {
     return NextResponse.json(
       {
         detail:
@@ -185,6 +260,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       { status: 404 },
     );
   }
-  try { return NextResponse.json(await computeTimeSeries(sim, id)); }
+  const authorization = request.headers.get("authorization");
+  try { return NextResponse.json(await computeTimeSeries(sim, id, authorization)); }
   catch (error) { return NextResponse.json({ detail: error instanceof Error ? error.message : "Time series unavailable" }, { status: 422 }); }
 }

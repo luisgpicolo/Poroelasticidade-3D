@@ -26,9 +26,11 @@ const ROW_DELAY = [
   "[animation-delay:200ms]",
 ] as const;
 
-function relativeTime(dateStr: string): string {
+/** Idade da execução — travessão quando o registro não declara data válida. */
+function relativeTime(dateStr: string | undefined): string {
   const now = Date.now();
-  const then = new Date(dateStr).getTime();
+  const then = new Date(dateStr ?? "").getTime();
+  if (!Number.isFinite(then)) return "—";
   const diffMs = now - then;
   const diffSec = Math.floor(diffMs / 1000);
   const diffMin = Math.floor(diffSec / 60);
@@ -39,15 +41,27 @@ function relativeTime(dateStr: string): string {
   if (diffMin < 60) return `${diffMin}m ago`;
   if (diffHr < 24) return `${diffHr}h ago`;
   if (diffDay < 30) return `${diffDay}d ago`;
-  const then2 = new Date(dateStr);
+  const then2 = new Date(then);
   const yyyy = then2.getFullYear();
   const mm = String(then2.getMonth() + 1).padStart(2, "0");
   const dd = String(then2.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * Rótulo do domínio — "Unknown" quando o registro não declara nenhum.
+ *
+ * `geometry_type` é opcional: as execuções que o backend FEniCSx lista
+ * (`/api/v1/solver/list`) e as da rota CRUD do FastAPI chegam sem ele. Ler
+ * `.charAt(0)` de `undefined` derrubava a página inteira ("Page Content crashed
+ * — Cannot read properties of undefined (reading 'charAt')"). A listagem já é
+ * normalizada na borda; esta função é a garantia de que nenhum registro antigo
+ * guardado no navegador volte a derrubar o Dashboard.
+ */
+function geometryLabel(value: string | undefined): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return "Unknown";
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function RecentSimulations() {
@@ -131,7 +145,7 @@ export function RecentSimulations() {
               href={`/simulations/${sim.id}`}
               role="listitem"
               data-liquid=""
-              aria-label={`${sim.name}, ${capitalize(sim.geometry_type)}, status ${sim.status}, ${relativeTime(sim.created_at)}`}
+              aria-label={`${sim.name}, ${geometryLabel(sim.geometry_type)}, status ${sim.status}, ${relativeTime(sim.created_at)}`}
               className={cn(
                 "focus-ring flex items-center border-t border-subtle px-5 py-2.5 no-underline",
                 "hover:bg-hover",
@@ -155,7 +169,7 @@ export function RecentSimulations() {
 
               {/* Tipo de geometria */}
               <span className="ml-4 shrink-0 text-[length:var(--text-base)] text-tertiary">
-                {capitalize(sim.geometry_type)}
+                {geometryLabel(sim.geometry_type)}
               </span>
 
               {/* Tempo relativo */}
