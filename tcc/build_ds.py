@@ -14,6 +14,7 @@ tcc-assets/*.png.
 Uso:  python tcc/build_ds.py
 """
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 import docx
@@ -30,6 +31,13 @@ OUT = REPO / "tcc" / "TCC_Data_Science.docx"
 ASSETS = REPO / "tcc-assets"
 RENDERS = ASSETS / "renders"
 RES = REPO / "resultados"
+
+# Metadados do arquivo entregue (ver core_properties em main()).
+AUTOR = "Luís Gustavo Picolo"
+SUBJECT = ("Trabalho de Conclusão de Curso — MBA em Data Science e Analytics, "
+           "USP/Esalq")
+KEYWORDS = ("poroelasticidade; modelos substitutos; processos gaussianos; "
+            "operadores neurais; redes informadas pela física; FEniCSx")
 
 JUST = WD_ALIGN_PARAGRAPH.JUSTIFY
 LEFT = WD_ALIGN_PARAGRAPH.LEFT
@@ -365,6 +373,24 @@ def main():
               "Simulações Geradas no FEniCSx")
     assert len(TITULO.split()) <= 15, "Título com mais de 15 palavras"
 
+    # Propriedades do arquivo. Sem isto o .docx (e o PDF exportado a partir
+    # dele) herda do template a autoria "thiago", o título vazio e a data de
+    # modificação de setembro de 2025 — metadados que contradizem a autoria e
+    # a data do trabalho entregue.
+    cp = doc.core_properties
+    cp.title = TITULO
+    cp.author = AUTOR
+    cp.last_modified_by = AUTOR
+    cp.subject = SUBJECT
+    cp.keywords = KEYWORDS
+    cp.category = "Trabalho de Conclusão de Curso"
+    cp.comments = ("Gerado por tcc/build_ds.py a partir do template oficial "
+                   "USP/Esalq.")
+    agora = datetime.now()
+    cp.created = agora
+    cp.modified = agora
+    cp.revision = 1
+
     # ----------------------------------------------------- Folha de rosto --
     para(doc, f"**{TITULO}**", align=CENTER, spacing=1.0, indent=None)
     blank(doc, 1.0)
@@ -495,7 +521,8 @@ def main():
          "parâmetros amostrados de distribuições uniformes dentro de faixas fisicamente "
          "plausíveis — e descritos em detalhe nesta seção. Por não envolver participantes "
          "humanos, a pesquisa dispensou a submissão ao Comitê de Ética em Pesquisa [CEP], "
-         "nos termos do artigo 1º, parágrafo V, da Resolução nº 510, de 2016, do Conselho "
+         "nos termos do artigo 1º, parágrafo único, inciso V, da Resolução nº 510, de "
+         "2016, do Conselho "
          "Nacional de Saúde (Brasil, 2016).")
     para(doc,
          "A Figura 1 apresenta a visão geral do pipeline implementado: o solver de "
@@ -547,7 +574,8 @@ def main():
          "resíduo relativo do sistema linear inferior a 10⁻⁸, erro L2 relativo inferior "
          "a 1,5% frente à solução em série nas três variáveis de saída, redução "
          "monotônica do erro sob refinamento e pressão de poro positiva sob compressão, "
-         "verificada sem casamento de sinal. Na execução de 8 de setembro de 2026 os "
+         "verificada sem casamento de sinal. Na execução 34251780818, de 8 de setembro "
+         "de 2026, os "
          "erros medidos ficaram entre 0,015% e 0,087% para os elementos tet10 e "
          "hex27.")
     figure(doc, RENDERS / "terzaghi_perfis_pressao_fem_analitico.png", 11.5,
@@ -1236,7 +1264,9 @@ model.compile(
          "da métrica ilustra por que os critérios de aceitação devem ser fixados e "
          "documentados antes da avaliação, como feito neste trabalho. Em inferência por "
          "lote, os tempos caem ainda mais: com lote de 75 amostras, o custo por amostra do "
-         "GP é de 0,15 ms — aceleração da ordem de 78 mil vezes sobre o MEF.")
+         "GP é de 0,15 ms — aceleração da ordem de 78 mil vezes sobre a base medida de "
+         "11,345 s por amostra, ou de 82 mil vezes sobre o valor de referência de "
+         "11,98 s adotado nas Tabelas 7 e 8.")
     para(doc,
          "Os erros absolutos dão a dimensão física dos resultados: o MAE de pressão do "
          "GP, de 227 Pa, corresponde a 0,02% da carga aplicada de 1 MPa, e o do "
@@ -1866,10 +1896,17 @@ model.compile(
     subheading(doc, "Infraestrutura de reprodutibilidade")
     para(doc,
          "A exigência de reprodutibilidade integral foi verificada com evidências de "
-         "execução real. No MLflow (Figura 27), todos os experimentos — HPO clássico com "
-         "161 execuções, FNO, PINN, comparação final, UQ, XAI e Sobol — registraram "
-         "parâmetros, métricas por variável e artefatos, permitindo auditar cada número "
-         "desta seção e comparar execuções lado a lado, como na Figura 28. No DVC, o grafo "
+         "execução real. No MLflow, todos os experimentos — o HPO clássico, no "
+         "experimento \"classical_fem\", com 161 execuções registradas, e ainda FNO, "
+         "PINN, comparação final, UQ, XAI e Sobol — guardaram parâmetros, métricas por "
+         "variável e artefatos, de modo que cada número desta seção é recuperável a "
+         "partir do próprio artefato que o reporta. A Figura 27 mostra a lista de "
+         "execuções desse experimento na interface do rastreador e a Figura 28 resume o "
+         "conteúdo do registro exportado do servidor: o número de execuções de cada "
+         "experimento e o melhor objetivo de validação alcançado por cada estudo de "
+         "otimização de hiperparâmetros, que já ordena as três famílias clássicas como "
+         "o conjunto de teste viria a ordená-las — GP, MLP e RF, com quase duas ordens "
+         "de grandeza entre os extremos. No DVC, o grafo "
          "de estágios (geração do conjunto de dados, conversão para Zarr, treinamentos, "
          "avaliação e sensibilidade), do qual o Código 6 mostrou um estágio, reportou "
          "estado íntegro (\"data and pipelines are up "
@@ -1877,47 +1914,85 @@ model.compile(
          "estado que atesta a integridade das somas de verificação e a sincronia com o "
          "remoto, e não uma reexecução, pois os estágios pesados permanecem congelados "
          "após terem sido executados nos contêineres correspondentes. No "
-         "Dagster (Figura 29), a materialização cobriu os ativos do pipeline analítico "
-         "legado — atributos de duzentas amostras por hipercubo latino, alvos de Terzaghi "
-         "e os três modelos clássicos —, demonstrando a linhagem entre atributos, alvos e "
-         "modelos treinados; a orquestração do pipeline de elementos finitos deste "
-         "trabalho, do qual saíram os cinco substitutos, coube ao DVC; no MinIO (Figura 30), os \"buckets\" versionados armazenam "
-         "dados e artefatos endereçáveis por conteúdo. Os experimentos nomeados no "
-         "rastreador — \"classical_fem\", \"fno_fem\", \"fem-pinn-deepxde\", \"uq_fem\" e "
-         "\"fem_sobol_sensitivity\", entre outros — guardam os identificadores de execução "
-         "citados nos arquivos-resumo de cada análise, de modo que cada número desta "
-         "seção é recuperável a partir do próprio artefato que o reporta.")
-    figure(doc, ASSETS / "ds-06-mlflow-runs.png", 15.5,
-           "Figura 27. Rastreamento de experimentos no MLflow: execuções de treinamento, "
-           "HPO e avaliação dos modelos com parâmetros e métricas registrados",
+         "Dagster (Figura 29), o job \"full_ml_pipeline\" declara oito ativos "
+         "distribuídos em quatro grupos — dados de treinamento, modelos substitutos, "
+         "validação e análise. A materialização efetivamente executada, registrada em "
+         "resultados/ml/mlops/evidencia-dagster.txt, cobriu os três ativos do pipeline "
+         "analítico legado — atributos de duzentas amostras por hipercubo latino, alvos "
+         "de Terzaghi e os três modelos clássicos —, na execução 05e455f3, de 9 de "
+         "julho de 2026, disparada pela linha de comando com um arranjo auxiliar "
+         "montado fora do repositório, porque o módulo de definições canônico não "
+         "carrega sem modificação nas versões de Dagster testadas; a orquestração do "
+         "pipeline de elementos finitos deste trabalho, do qual saíram os cinco "
+         "substitutos, coube ao DVC. No MinIO (Figura 30), os \"buckets\" versionados "
+         "armazenam dados e artefatos endereçáveis por conteúdo: \"mlflow-artifacts\", "
+         "com 352,7 MiB em 131 objetos organizados por experimento, e "
+         "\"poroelasticidade\", o remoto do DVC.")
+    figure(doc, ASSETS / "ds-10-mlflow-runs-recorte.png", 15.5,
+           "Figura 27. Execuções do experimento \"classical_fem\" no MLflow (recorte "
+           "composto da mesma página; interface em inglês): a tabela de execuções, com "
+           "as execuções finais e os estudos de HPO de RF e MLP, e o rodapé, que informa "
+           "101 execuções carregadas — a lista é paginada e o botão \"Load more\" traz as "
+           "demais, até as 161 do experimento",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, ASSETS / "ds-07-mlflow-comparacao.png", 15.5,
-           "Figura 28. Comparação lado a lado de execuções de treinamento no MLflow, com "
-           "durações, hiperparâmetros e métricas das três famílias clássicas",
+    figure(doc, ASSETS / "ds-11-mlflow-execucoes-finais.png", 16,
+           "Figura 28. Registro de experimentos do MLflow: execuções registradas por "
+           "experimento (à esquerda) e melhor objetivo de validação de cada estudo de "
+           "HPO do experimento \"classical_fem\", por família de modelo e por tarefa (à "
+           "direita)",
+           "Fonte: Resultados originais da pesquisa, a partir da evidência de "
+           "rastreamento exportada do MLflow")
+    figure(doc, ASSETS / "ds-12-dagster-job-recorte.png", 13.5,
+           "Figura 29. Grafo de ativos do job \"full_ml_pipeline\" no Dagster (recorte do "
+           "grafo; interface em inglês), com os quatro grupos recolhidos e o número de "
+           "ativos de cada um — training_data (2), surrogate_models (3), validation (1) "
+           "e analysis (2) —, que somam os oito ativos do pipeline completo",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, ASSETS / "ds-08-dagster-assets.png", 15.5,
-           "Figura 29. Grafo de ativos materializados no Dagster: linhagem entre atributos "
-           "de treinamento, alvos e modelos substitutos",
-           "Fonte: Resultados originais da pesquisa")
-    figure(doc, ASSETS / "ds-09-minio-buckets.png", 15.5,
-           "Figura 30. Armazenamento de objetos MinIO com os \"buckets\" de dados e "
-           "artefatos versionados pelo DVC e pelo MLflow",
+    figure(doc, ASSETS / "ds-13-minio-buckets-recorte.png", 15.5,
+           "Figura 30. Armazenamento de objetos MinIO (recorte; interface em inglês): na "
+           "barra lateral, os dois \"buckets\" do projeto — \"mlflow-artifacts\" e "
+           "\"poroelasticidade\", remoto do DVC — e, ao centro, o primeiro deles aberto, "
+           "com 352,7 MiB em 131 objetos distribuídos por pastas de experimento",
            "Fonte: Resultados originais da pesquisa")
     para(doc,
-         "O resultado final para o usuário aparece nas Figuras 31 e 32: a página de "
-         "\"analytics\" da plataforma Poro3D consome os resultados reais dos cinco modelos — "
-         "R² de teste, número de amostras de treino e análise de sensibilidade —, tanto no "
-         "ambiente local completo quanto na publicação na nuvem, convertendo a comparação "
+         "O resultado final para o usuário aparece nas Figuras 31 e 32. A página de "
+         "\"analytics\" da plataforma Poro3D — cuja interface é integralmente em inglês — "
+         "lista os cinco modelos substitutos com o tipo, o número de amostras de "
+         "treinamento e o R² agregado no conjunto de teste, todos provenientes da "
+         "execução unificada de avaliação desta pesquisa: os valores exibidos coincidem "
+         "com os R² agregados da Tabela 7, com o do processo gaussiano (0,999989) "
+         "arredondado pela interface para 1,0000. A Figura 32 abre a linha do processo "
+         "gaussiano e mostra o cartão de métricas detalhadas. Registre-se, nesse cartão, "
+         "uma divergência de proveniência: o tempo de inferência e a aceleração exibidos "
+         "— 2,4688 ms e cerca de 5 mil vezes — provêm de uma medição de tempo distinta "
+         "da execução de comparação reportada na Tabela 7, que registrou 2,6277 ms e "
+         "4.559 vezes para o mesmo modelo; a diferença, de cerca de 6% no tempo, é "
+         "compatível com a variação de carga da máquina entre medições e não altera "
+         "nenhuma conclusão, mas os valores de referência deste trabalho são os da "
+         "Tabela 7, medidos na mesma execução que produziu as demais métricas. Cabe "
+         "ainda uma precisão sobre o painel de sensibilidade visível na Figura 31: ele "
+         "declara o próprio escopo — a sensibilidade do conjunto de treinamento, "
+         "compartilhada por todos os substitutos — e é calculado sobre a aproximação "
+         "analítica unidimensional de Terzaghi, e não sobre as predições dos cinco "
+         "modelos; os índices de Sobol da Tabela 15, obtidos por amostragem de Saltelli "
+         "sobre o substituto GP, são resultado desta pesquisa e não o conteúdo daquele "
+         "painel. As duas figuras registram a plataforma publicada em 22 de setembro de "
+         "2026, no modo de cálculo hospedado — aquele que a interface oferece quando o "
+         "solver de elementos finitos não está acessível —, e convertem a comparação "
          "desta seção em ferramenta interativa de apoio à decisão para exploração "
-         "paramétrica em tempo quase real. As duas figuras registram a plataforma na "
-         "versão de julho de 2026, contemporânea das métricas aqui relatadas.")
-    figure(doc, ASSETS / "ds-02-analytics.png", 15.5,
-           "Figura 31. Página de \"analytics\" da plataforma Poro3D exibindo a comparação "
-           "dos modelos substitutos treinados a partir dos resultados reais desta pesquisa",
+         "paramétrica em tempo quase real.")
+    figure(doc, ASSETS / "ds-14-analytics-publicado.png", 15.5,
+           "Figura 31. Página de \"analytics\" da plataforma Poro3D publicada (recorte; "
+           "interface em inglês): inventário dos cinco modelos substitutos com tipo, R² "
+           "agregado de teste, amostras de treinamento e data da avaliação, ao lado dos "
+           "cartões de sensibilidade do conjunto de treinamento e de estatísticas "
+           "rápidas",
            "Fonte: Resultados originais da pesquisa")
-    figure(doc, ASSETS / "vercel-03-analytics.png", 15.5,
-           "Figura 32. Publicação da plataforma na nuvem com a mesma página de "
-           "\"analytics\" servindo as métricas reais dos cinco modelos ao usuário final",
+    figure(doc, ASSETS / "ds-15-analytics-gp-recorte.png", 13,
+           "Figura 32. Cartão de métricas detalhadas do processo gaussiano na mesma "
+           "página (recorte; interface em inglês): R², MAE e RMSE agregados das três "
+           "variáveis de campo, amostras de treinamento, tempo de inferência e "
+           "aceleração sobre o MEF",
            "Fonte: Resultados originais da pesquisa")
 
     subheading(doc, "Síntese da discussão: regimes de vantagem de cada família")
