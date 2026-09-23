@@ -754,3 +754,17 @@ S1 gancho 0–7 s · S2 título 7–11,5 · S3 plataforma 11,5–33 · S4 físic
 - [baixa] não alterado: Herdados e já conhecidos: o lower third 'FEniCSx no worker · Taylor-Hood…' do BRIEF não aparece (o vídeo declara a rota analítica — correto pela regra de honestidade); video/cinematic/footage/ vazio; video/legenda_linkedin.md antigo com 29 páginas.
 
 Veredito do crítico: VEREDITO: pronto para publicar. Os quatro MP4, os dois pôsteres, a trilha, o cue sheet e a legenda em out/ saem do mesmo estado de código (tsc limpo) e foram reconferidos quadro a quadro e por medição depois das correções: cortes sobre imagem, heróis parados ≥ 1,0 s, cartela final parada 3,17 s + fade, fim em 72,000 s com a barra apagada, -16,0 LUFS / -2,2 dBTP, ticks casados ao quadro, todo número em tela com linha na tabela de procedência e conferido nos JSONs de resultados/** e data/**. O que o orquestrador precisa saber: (1) a linha do tempo mudou (S2 4,5 · S3 21,5 · S5 6,5 · S7 4,5 · S8 7,0 s) e o BRIEF §Roteiro ficou ±0,5 s defasado — se quiserem o BRIEF alinhado, é uma edição de tabel
+
+## Ajuste dos TCCs após as últimas correções (23/09/2026)
+
+As rodadas de código posteriores à regeneração dos Word (residual e modo FEM) invalidaram um
+trecho: o TCC de Data Science descrevia o catálogo publicado de substitutos como divergente da
+Tabela 7 (2,4688 ms / ~5 mil×), mas o commit `ae07a66` fez o catálogo derivar os números do mesmo
+arquivo de avaliação. Workflow `poro3d-tcc-ajuste-pos-correcoes` (1 agente Opus, 10 min), commit
+`0805349`:
+
+- TCC-DS p. 42-44: parágrafo reescrito (catálogo coincide com a Tabela 7; a interface exibe 4 559× como "5k×"); Figuras 31 e 32 recapturadas do build final (`ds-16-*`, `ds-17-*`), legendas atualizadas.
+- TCC-ES Figuras 13, 15 e 17 recapturadas do build final (`se-18-*`, `se-19-*`, `se-20-*`); legenda da Figura 15 cita o cabeçalho atual (hora em 24 h). Figuras 14 e 16 mantidas.
+- Grep em `tcc/*.py` por valores antigos do catálogo e formato de hora AM/PM: nenhuma outra ocorrência; os decks de slides não citam esses valores.
+- PDFs regerados pelo LibreOffice: ES 30/30 páginas, DS 49/50.
+- Não alterado: a contagem de testes citada (313, medição de 9 de julho de 2026) permanece como medição datada; a suíte atual tem 557 testes de backend e 899 de frontend.
