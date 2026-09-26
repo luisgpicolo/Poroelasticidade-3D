@@ -5,8 +5,9 @@
 
 Fonte de todo numero aqui: o proprio TCC_Engenharia_de_Software.docx e os
 artefatos que ele cita em resultados/. Nada foi arredondado ou estimado para
-caber no slide — quando um valor nao cabia, a frase foi encurtada, nunca o
-numero.
+caber no slide: quando um valor nao cabia, a frase foi encurtada, nunca o
+numero. Sem travessao, meia-risca de pausa ou hifen duplo no texto (ha um
+assert no fim).
 
 Roteiro, pensado para uma defesa de 15 a 20 minutos: problema, arquitetura,
 validacao, plataforma, fecho. Os divisores numerados dao a banca um mapa do
@@ -16,13 +17,13 @@ import os
 
 import slides_comum as S
 
-TITULO = "Arquitetura Hexagonal para Simulador de Poroelasticidade 3D com FEniCSx"
+TITULO = "Arquitetura hexagonal para simulador de poroelasticidade 3D com FEniCSx"
 ALUNO = "Luís Gustavo Picolo"
 ORIENTADOR = "Orientador: Eduardo Mendes"
 
 R = S.RENDERS
 A = S.ASSETS
-FONTE_REPO = "Fonte: resultados originais da pesquisa — github.com/luisgpicolo/Poroelasticidade-3D"
+FONTE_REPO = "Fonte: resultados originais da pesquisa (github.com/luisgpicolo/Poroelasticidade-3D)"
 
 
 def montar():
@@ -36,7 +37,8 @@ def montar():
         prs,
         "Um mesmo fenômeno, dois regimes de tempo",
         [
-            ("10–60 min", "Método dos Elementos Finitos, por cenário tridimensional"),
+            ("minutos a horas", "Método dos Elementos Finitos, por cenário tridimensional "
+                                "em malha de escala de campo"),
             ("milissegundos", "solução analítica clássica de Terzaghi e modelos "
                               "substitutos de aprendizado de máquina"),
         ],
@@ -49,8 +51,8 @@ def montar():
         [
             ("A coexistência é inevitável.", "Quem explora parâmetros precisa de resposta "
              "imediata; quem publica um resultado precisa do solver de alta fidelidade."),
-            ("O acoplamento é o risco.", "Cada backend traz a sua tecnologia — DOLFINx, "
-             "NumPy, PyTorch — e a tentação é deixá-la vazar para as regras de negócio."),
+            ("O acoplamento é o risco.", "Cada backend traz a sua tecnologia (DOLFINx, "
+             "NumPy, PyTorch), e a tentação é deixá-la vazar para as regras de negócio."),
             ("A literatura é escassa.", "Padrões modernos de engenharia de software são "
              "pouco documentados em simulação científica, onde prevalecem monolitos "
              "acoplados ao solver adotado."),
@@ -89,7 +91,7 @@ def montar():
         ["Contexto", "Principais portas", "Responsabilidade"],
         [
             ["Simulation", "SolverPort, SimulationRepositoryPort, MeshRepositoryPort",
-             "Ciclo de vida da simulação, com event sourcing e CQRS"],
+             "Ciclo de vida da simulação, com “event sourcing” e CQRS"],
             ["Analytics", "MLModelPort, SensitivityAnalysisPort, UncertaintyPort",
              "Modelos substitutos, sensibilidade e explicabilidade"],
             ["Visualization", "VTKExportPort, SnapshotStoragePort",
@@ -99,8 +101,8 @@ def montar():
         ],
         larguras=[2.0, 5.3, 4.4],
         tam=13,
-        fonte="Fonte: varredura de importações em resultados/arquitetura/evidencia-fronteiras.txt "
-              "— zero importações cruzadas nas doze direções possíveis",
+        fonte="Fonte: varredura de importações em resultados/arquitetura/evidencia-fronteiras.txt, "
+              "com zero importações cruzadas nas doze direções possíveis",
     )
 
     # O diagrama C4 de conteineres saiu do roteiro de propósito. Ele existe no
@@ -142,13 +144,13 @@ def montar():
         prs,
         "Duas dimensões de validação",
         [
-            ("Funcional.", "O solver confrontado com as três soluções analíticas clássicas "
-             "— Terzaghi (1943), Mandel (1953) e Cryer (1963) —, com propriedades do "
-             "arenito de Berea e estudo de convergência de malha."),
+            ("Funcional.", "O solver foi confrontado com as três soluções analíticas "
+             "clássicas, de Terzaghi (1943), Mandel (1953) e Cryer (1963), com "
+             "propriedades do arenito de Berea e estudo de convergência de malha."),
             ("Arquitetural.", "Suíte completa em contêiner sem FEniCSx, PostgreSQL, Redis "
              "ou MinIO; seleção de backend por variável de ambiente; varredura de "
              "importações cruzadas; matriz de autorização com tokens reais do Keycloak; e "
-             "propagação do rastreamento da API ao worker, consultada no Grafana Tempo."),
+             "propagação do rastreamento da API ao “worker”, consultada no Grafana Tempo."),
         ],
         tam=16,
     )
@@ -158,28 +160,32 @@ def montar():
         "Critério de 2% atendido nos três benchmarks",
         ["Benchmark e métrica", "Malha", "GDL", "Tempo (s)", "Erro L2 (%)"],
         [
-            ["Terzaghi (1D) — perfis de pressão", "[1,1,32]", "–", "6,27", "0,48"],
-            ["Mandel (2D) — perfis de pressão", "[48,1,8]", "15.723", "45,69", "0,39"],
-            ["Cryer (3D) — curva de pressão central", "h = R/8", "8.463", "54,32", "0,98"],
-            ["Cryer (3D) — perfis radiais", "h = R/8", "8.463", "54,32", "1,13"],
+            ["Terzaghi (1D): perfis de pressão", "[1,1,32]", "n.d.", "6,27", "0,48"],
+            ["Mandel (2D): perfis de pressão", "[48,1,8]", "15.723", "45,69", "0,39"],
+            ["Cryer (3D): curva de pressão central", "h = R/8", "8.463", "54,32", "0,98"],
+            ["Cryer (3D): perfis radiais", "h = R/8", "8.463", "54,32", "1,13"],
         ],
         larguras=[4.6, 1.9, 1.7, 1.7, 1.9],
         alinhar_direita=(2, 3, 4),
-        fonte="Fonte: resultados/{terzaghi, mandel, cryer}/summary.json — artefatos de 9 de julho de 2026",
+        fonte="Fonte: resultados/{terzaghi, mandel, cryer}/summary.json, artefatos de 09 jul. 2026 "
+              "(n.d.: GDL não registrado no artefato de Terzaghi)",
     )
 
+    # Graficos iguais aos da monografia (Figuras 5 e 8), em Arial. Os perfis de
+    # Terzaghi e o pico de Cryer sairam do TCC de ES (eram as mesmas imagens do
+    # TCC de Data Science) e, por isso, tambem sairam do deck.
     S.figura(
         prs,
-        "Terzaghi: o solver sobre a série analítica em toda a coluna",
-        os.path.join(R, "terzaghi_perfis_pressao_fem_analitico.png"),
-        legenda="Perfis de pressão de poro normalizada em quatro tempos adimensionais, malha [1,1,32]",
+        "Cryer: o erro cruza o critério de 2% com o refinamento",
+        os.path.join(R, "es", "cryer_convergencia_malha_loglog.png"),
+        legenda="Convergência de malha nas duas métricas, de h=R/4 a h=R/8",
         fonte=FONTE_REPO,
     )
 
     S.figura_com_texto(
         prs,
-        "O efeito Mandel-Cryer, capturado no problema de Cryer",
-        os.path.join(R, "cryer_pico_mandel_cryer_fem_analitico.png"),
+        "O efeito Mandel-Cryer, capturado no problema de Mandel",
+        os.path.join(R, "es", "mandel_pico_mandel_cryer_fem_analitico.png"),
         [
             ("Por que importa.", "A pressão de poro sobe acima do valor inicial antes de "
              "dissipar. Reproduzir isso exige o acoplamento monolítico completo entre "
@@ -204,23 +210,24 @@ def montar():
                   "possíveis"),
             ("10", "verificações independentes no pipeline de integração contínua"),
         ],
-        nota="Fonte: resultados/arquitetura/ — coletas de 9 de julho de 2026",
+        nota="Fonte: resultados/arquitetura/, coletas de 09 jul. 2026",
     )
 
     S.marcadores(
         prs,
         "A décima verificação: a física entra no pipeline",
         [
-            ("O fluxo.", "Scientific verification executa o solver dentro do contêiner "
-             "oficial dolfinx/dolfinx:v0.9.0, a cada requisição de integração e a cada "
-             "publicação na ramificação principal."),
-            ("O que exige.", "Resíduo relativo inferior a 10⁻⁸, erro L2 relativo inferior "
-             "a 1,5% nas três variáveis de saída e redução monotônica sob refinamento."),
-            ("O critério decisivo.", "Poropressão positiva sob compressão, verificada sem "
-             "casamento de sinal — defeito que a validação anterior mascarava ao inverter "
-             "o sinal antes de calcular o erro."),
-            ("O resultado.", "Na execução 34251780818, de 8 de setembro de 2026, os quatro "
-             "casos passaram, com erros entre 0,015% e 0,087%."),
+            ("O fluxo.", "Scientific verification executou o solver no contêiner "
+             "oficial dolfinx/dolfinx:v0.9.0 em cada solicitação de integração e em "
+             "cada publicação na ramificação principal."),
+            ("O que exigiu.", "Resíduo relativo abaixo de 0,00000001, erro L2 relativo abaixo "
+             "de 1,5% nas três variáveis de saída e queda monotônica do erro com o "
+             "refinamento."),
+            ("O critério decisivo.", "Poropressão positiva sob compressão, sem ajuste "
+             "prévio de sinal. Ele expôs um defeito que a validação anterior escondia, "
+             "pois ela invertia o sinal antes de calcular o erro."),
+            ("O resultado.", "A execução 34251780818, de 08 set. 2026, aprovou os quatro "
+             "casos, com erros de 0,015% a 0,087%."),
         ],
         tam=15,
     )
@@ -231,8 +238,8 @@ def montar():
     # Recorte do visualizador, nao a captura inteira: projetada em 13", a tela
     # completa reduz os rotulos dos paineis laterais a uns quatro pontos, e a
     # banca nao le nem "Groningen". O recorte mantem o solido, as anotacoes de
-    # condicao de contorno e a barra de cores — que e o que a figura precisa
-    # provar — a quase o dobro do tamanho aparente.
+    # condicao de contorno e a barra de cores (o que a figura precisa provar)
+    # a quase o dobro do tamanho aparente.
     S.figura(
         prs,
         "Visualizador tridimensional sobre geometria real de reservatório",
@@ -245,7 +252,7 @@ def montar():
         prs,
         "Três modos de execução, uma só decisão de configuração",
         [
-            ("Local.", "API em localhost:8000, com o worker FEniCSx em Docker."),
+            ("Local.", "API em localhost:8000, com o “worker” FEniCSx em Docker."),
             ("Túnel.", "A mesma pilha exposta por ngrok ao frontend hospedado."),
             ("Nuvem.", "As rotas do próprio Next.js respondem e o solver analítico é "
              "avaliado no servidor de aplicação, na mesma origem."),
@@ -267,8 +274,8 @@ def montar():
              "exige cautela."),
             ("Medições sem repetição.", "Os tempos foram medidos em máquina única e valem "
              "como ordem de grandeza."),
-            ("Procedência dos artefatos.", "As três baterias são de 9 de julho de 2026 e "
-             "não foram reexecutadas após a correção do sinal da tração, de setembro. A "
+            ("Procedência dos artefatos.", "As três baterias são de 09 jul. 2026 e "
+             "não foram reexecutadas após a correção do sinal da tração, de set. 2026. A "
              "correção não altera os erros: Mandel e Cryer definem o próprio termo de "
              "Neumann, e em Terzaghi a linearidade cancela a inversão simultânea do campo "
              "e da comparação."),
@@ -291,13 +298,14 @@ def montar():
              "tridimensional."),
             ("O custo do desacoplamento é real e mensurável.", "Mais artefatos e mais "
              "indireção, em troca de um sistema testável, observável e preparado para "
-             "receber novos backends — como operadores neurais — sem reescrita do núcleo."),
+             "receber novos backends, como operadores neurais, sem reescrita do núcleo."),
         ],
         tam=16,
     )
 
     S.encerramento(prs)
     _notas(prs)
+    _sem_tracos(prs)
     S.salvar(prs, os.path.join(S.TCC, "Apresentacao_TCC_Engenharia_de_Software.pptx"))
 
 
@@ -309,13 +317,13 @@ NOTAS = {
        "sobre resolver Biot mais rápido, é sobre como organizar um software que "
        "precisa resolver Biot de três maneiras diferentes.",
     3: "1 min. Deixe o contraste falar: dezenas de minutos contra milissegundos. "
-       "Ninguém escolhe um dos três — o sistema real precisa dos três.",
+       "Ninguém escolhe um dos três: o sistema real precisa dos três.",
     4: "1 min 30. O ponto a fixar é que o desafio é arquitetural, não numérico. Se a "
        "banca só levar uma frase daqui, é esta.",
     5: "1 min 30. Leia o objetivo e passe rápido pelos cinco critérios: eles voltam "
        "no fim, um a um, e é assim que a defesa fecha o ciclo.",
     7: "1 min. Aponte o domínio no centro e a tecnologia na borda. As setas apontam "
-       "para dentro — é a regra de dependência, e ela é verificada por varredura "
+       "para dentro. É a regra de dependência, e ela é verificada por varredura "
        "automatizada, não por convenção.",
     8: "1 min. Não leia a tabela inteira. Diga os quatro nomes e vá direto ao rodapé: "
        "zero importações cruzadas nas doze direções possíveis.",
@@ -330,8 +338,8 @@ NOTAS = {
     13: "1 min 30. O critério era 2%. Os três benchmarks ficaram entre 0,39% e 1,13%. "
         "Se perguntarem da data dos artefatos, ela está nas limitações e a resposta "
         "está pronta.",
-    14: "45 s. Os marcadores do solver caem sobre a linha analítica em toda a coluna, "
-        "do transiente à dissipação.",
+    14: "45 s. As duas métricas de Cryer caem com o refinamento e cruzam o critério "
+        "de 2% entre as malhas intermediária e fina.",
     15: "1 min 30. O efeito Mandel-Cryer é o argumento mais forte: capturá-lo exige o "
         "acoplamento monolítico completo, e é justamente o cenário caro que justifica "
         "a coexistência de backends.",
@@ -348,7 +356,7 @@ NOTAS = {
         "artefatos antes que a banca pergunte é o que separa rigor de defesa "
         "improvisada.",
     23: "1 min 30. Volte aos cinco critérios na ordem em que foram apresentados e "
-        "encerre na frase sobre o custo do desacoplamento — ela mostra julgamento, "
+        "encerre na frase sobre o custo do desacoplamento, que mostra julgamento, "
         "não só resultado.",
     24: "Agradecimento e abertura para perguntas.",
 }
@@ -358,6 +366,25 @@ def _notas(prs):
     for posicao, texto in NOTAS.items():
         if posicao <= len(prs.slides):
             S.nota(prs.slides[posicao - 1], texto)
+
+
+def _sem_tracos(prs):
+    """Garante que nenhum texto do deck (slides e notas) use travessao,
+    meia-risca de pausa ou hifen duplo."""
+    textos = []
+    for sl in prs.slides:
+        for sh in sl.shapes:
+            if sh.has_text_frame:
+                textos.append(sh.text_frame.text)
+            if getattr(sh, "has_table", False) and sh.has_table:
+                for row in sh.table.rows:
+                    for cell in row.cells:
+                        textos.append(cell.text)
+        if sl.has_notes_slide:
+            textos.append(sl.notes_slide.notes_text_frame.text)
+    tudo = "\n".join(textos)
+    for traco in ("—", "–", "--"):
+        assert traco not in tudo, f"traço proibido no deck: {traco!r}"
 
 
 if __name__ == "__main__":

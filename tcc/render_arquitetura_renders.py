@@ -37,6 +37,9 @@ OUT = os.path.join(REPO, "tcc-assets", "renders")
 os.makedirs(OUT, exist_ok=True)
 
 setup()
+# Manual USP/Esalq (Tab. 8): textos das figuras em Arial. Este script so
+# gera figuras do TCC de Engenharia de Software.
+plt.rcParams["font.family"] = "Arial"
 
 INK = "#000000"
 GRAY = "#555555"
@@ -129,15 +132,15 @@ def fig_hexagonal():
         ["User Management", "subdomínio genérico"], sizes=[10, 8.5],
         weights=["bold", "normal"])
     box(ax, 38, 39.7, 24, 4.6, "white", GRAY,
-        ["Shared Kernel — eventos, VOs, DTOs"], sizes=[7.5], radius=0.5)
+        ["Shared Kernel: eventos, VOs, DTOs"], sizes=[7.5], radius=0.5)
 
     # ---------------- adaptadores de entrada (esquerda)
     ax.text(10.5, 79, "Adaptadores de entrada", ha="center", fontsize=10,
             fontweight="bold", color=INK)
-    ax.text(10.5, 76.2, "(dirigentes — invocam casos de uso)", ha="center",
+    ax.text(10.5, 76.2, "(dirigentes: invocam casos de uso)", ha="center",
             fontsize=8.5, style="italic", color=GRAY)
     left = [
-        (["API REST (FastAPI)", "/api/v1 — roteadores"], 48),
+        (["API REST (FastAPI)", "roteadores /api/v1"], 48),
         (["WebSocket", "progresso em tempo real"], 34),
     ]
     for (lines, yc) in left:
@@ -152,16 +155,17 @@ def fig_hexagonal():
     # ---------------- adaptadores de saida (direita)
     ax.text(90, 79, "Adaptadores de saída", ha="center", fontsize=10,
             fontweight="bold", color=INK)
-    ax.text(90, 76.2, "(dirigidos — implementam as portas)", ha="center",
+    ax.text(90, 76.2, "(dirigidos: implementam as portas)", ha="center",
             fontsize=8.5, style="italic", color=GRAY)
     # portas reais do codigo (backend/src): simulation/domain/ports.py define
     # SolverPort, SimulationRepositoryPort, MeshRepositoryPort e
     # ResultsStoragePort; analytics/domain/ports.py define MLModelPort
-    # (DeepXDESurrogate: FNO/PINN em PyTorch). Event Store e EventBus sao
+    # (SklearnSurrogateAdapter, a unica subclasse declarada; o DeepXDESurrogate
+    # de FNO/PINN nao herda a porta). Event Store e EventBus sao
     # classes do shared kernel, sem porta declarada — sem guillemets.
     right = [
         (["Solver FEniCSx (MEF)", "« SolverPort »"], 55.5, 5.8, True),
-        (["FNO / PINN (PyTorch)", "« MLModelPort »"], 48.9, 5.8, True),
+        (["scikit-learn (GP, MLP, RF)", "« MLModelPort »"], 48.9, 5.8, True),
         (["PostgreSQL", "« SimulationRepositoryPort »",
           "Event Store (append-only)"], 41.4, 7.2, True),
         (["MinIO (S3)", "« MeshRepositoryPort »", "« ResultsStoragePort »"],
@@ -181,8 +185,8 @@ def fig_hexagonal():
                                    linewidth=1.4, zorder=5))
 
     ax.text(50, 2.5,
-            "Portas (quadrados) são protocolos declarados no domínio; os adaptadores de saída as implementam — "
-            "inversão de dependência.",
+            "Portas (quadrados) são protocolos declarados no domínio; os adaptadores de saída as implementam, "
+            "o que inverte a dependência.",
             ha="center", va="center", fontsize=8.5, style="italic",
             color=GRAY)
     save(fig, os.path.join(OUT, "arquitetura_hexagonal_ports_adapters.png"))
@@ -355,7 +359,7 @@ def fig_fluxo_eventos():
     # faixas dos contextos
     bands = [
         (0.5, 32.0, "Contexto Simulation (núcleo)", BLUE, BLUE_L),
-        (33.5, 32.0, "Shared Kernel — ling. publicada", GRAY, GRAY_L),
+        (33.5, 32.0, "Shared Kernel: ling. publicada", GRAY, GRAY_L),
         (66.5, 33.0, "Contexto Analytics (suporte)", GREEN, GREEN_L),
     ]
     for x0, w, titulo, ec, fc in bands:
@@ -470,7 +474,8 @@ def fig_sequencia():
               ls=(0, (4, 3)) if dashed else "solid",
               style="-|>", mutation=10, zorder=5)
         ax.text((x0 + x1) / 2, y + 1.1, txt, ha="center", va="bottom",
-                fontsize=size, color=INK, zorder=6)
+                fontsize=size, color=INK, zorder=6,
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.6))
 
     # Caminho exercitado pela interface e pelo trace do Grafana Tempo
     # (Tabela 2 e resultados/arquitetura/evidencia-trace-tempo.txt): a rota
@@ -482,7 +487,7 @@ def fig_sequencia():
     # POST /solver/run devolve 200 OK com o identificador da simulacao e o
     # task_id da tarefa enfileirada
     msg(xA, xF, 84, "200 OK (simulation_id, task_id)", dashed=True)
-    msg(xF, xA, 79, "abre WebSocket /ws/simulations/{id}/progress")
+    msg(xF, xA, 79, "abre o WebSocket de progresso")
     msg(xA, xR, 74, "SUBSCRIBE sim:{id}:progress")
     msg(xR, xW, 69, "worker consome a tarefa da fila")
 

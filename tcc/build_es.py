@@ -2,17 +2,27 @@
 """Monta o TCC de Engenharia de Software do projeto Poro3D (USP/Esalq).
 
 Idempotente: SEMPRE parte de uma copia fresca do template oficial
-('D:/Downloads/DOCS TCC FINAL/Template TCC_PT (251, 252).docx') e produz
+('tcc/templates/Template_TCC_PT.docx', identico ao 'Template TCC_PT
+(251, 252).docx' distribuido pelo MBA) e produz
 'tcc/TCC_Engenharia_de_Software.docx'.
 
-Figuras: tcc-assets/renders/*.png (re-renders com virgula decimal, manifest em
-tcc-assets/renders/manifest.json) + screenshots de UI em tcc-assets/*.png.
+Figuras: tcc-assets/renders/*.png (diagramas de arquitetura) e
+tcc-assets/renders/es/*.png (graficos em Arial, render_es_graficos_arial.py),
+mais capturas de interface em tcc-assets/*.png.
+
+Convencoes de redacao aplicadas no texto (revisao de conformidade, set. 2026):
+- sem travessao, meia-risca de pausa ou hifen duplo (ha um assert no fim);
+- estrangeirismos pouco comuns entre aspas curvas; termos correntes da area
+  (software, solver, backend, frontend, pipeline, benchmark, token) sem aspas;
+- '^{...}' no texto vira sobrescrito no pos-processamento (10^{-8}, s^{-1}).
 
 Uso:
     python tcc/build_es.py
 """
+import copy
 import datetime
 import os
+import re
 import shutil
 
 import docx
@@ -20,6 +30,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
+from docx.text.paragraph import Paragraph
 
 TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "templates", "Template_TCC_PT.docx"
@@ -28,11 +39,21 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "tcc", "TCC_Engenharia_de_Software.docx")
 ASSETS = os.path.join(REPO, "tcc-assets")
 RENDERS = os.path.join(ASSETS, "renders")
+RENDERS_ES = os.path.join(RENDERS, "es")
 RES = os.path.join(REPO, "resultados")
 
 JUST = WD_ALIGN_PARAGRAPH.JUSTIFY
 LEFT = WD_ALIGN_PARAGRAPH.LEFT
 CENTER = WD_ALIGN_PARAGRAPH.CENTER
+RIGHT = WD_ALIGN_PARAGRAPH.RIGHT
+
+# Dados do orientador exigidos pelo Manual (p. 40-41): "Titulação. Instituição
+# (opcional). E-mail: ...". Preencher antes da entrega; enquanto vazios, a
+# linha sai sem titulacao e sem e-mail e o build emite AVISO.
+ORIENTADOR_NOME = "Eduardo Mendes"
+ORIENTADOR_TITULACAO = ""   # ex.: "Doutor em Ciência da Computação"
+ORIENTADOR_INSTITUICAO = "Professor orientador do MBA em Engenharia de Software USP/Esalq"
+ORIENTADOR_EMAIL = ""
 
 # ---------------------------------------------------------------------------
 # 1. Copia fresca do template
@@ -61,10 +82,13 @@ def fmt(p, align=JUST, fi=None, ls=1.5, before=0.0, after=0.0):
 
 
 # ---------------------------------------------------------------------------
-# 2. Cabecalho: preenche curso/ano preservando o logo (unico texto alterado)
+# 2. Cabecalho: preenche curso/ano preservando o logo (unico texto alterado).
+#    Separador: hifen, como diz o texto do Manual (p. 40: "separado por um
+#    hifen (-)"); o anexo e o template usam meia-risca, mas a regra escrita
+#    prevalece e atende a exigencia de nao usar tracos de pausa.
 # ---------------------------------------------------------------------------
 HEADER_TXT = ("Trabalho de Conclusão de Curso apresentado para obtenção do "
-              "título de especialista em Engenharia de Software – 2026 ")
+              "título de especialista em Engenharia de Software - 2026 ")
 hp = doc.sections[0].header.paragraphs[0]
 placed = False
 for r in hp.runs:
@@ -80,9 +104,10 @@ for r in hp.runs:
 assert placed, "cabecalho: nenhum run de texto encontrado"
 
 # ---------------------------------------------------------------------------
-# 3. Folha de rosto
+# 3. Folha de rosto (titulo em caixa de sentenca: Manual p. 40-41)
 # ---------------------------------------------------------------------------
-TITULO = "Arquitetura Hexagonal para Simulador de Poroelasticidade 3D com FEniCSx"
+TITULO = "Arquitetura hexagonal para simulador de poroelasticidade 3D com FEniCSx"
+assert len(TITULO.split()) <= 15
 ps = doc.paragraphs
 assert ps[0].text.startswith("Título"), ps[0].text[:40]
 clear_runs(ps[0])
@@ -93,7 +118,7 @@ clear_runs(ps[3])
 r = ps[3].add_run("Luís Gustavo Picolo")
 r = ps[3].add_run("1*")
 r.font.superscript = True
-ps[3].add_run("; Eduardo Mendes")
+ps[3].add_run("; " + ORIENTADOR_NOME)
 r = ps[3].add_run("2")
 r.font.superscript = True
 
@@ -105,12 +130,21 @@ r.font.superscript = True
 r = ps[5].add_run(" Engenheiro. E-mail autor correspondente: luisgpicolo@gmail.com")
 r.font.size = Pt(9)
 
+partes_or = [x for x in (ORIENTADOR_TITULACAO, ORIENTADOR_INSTITUICAO) if x]
+linha_or = ". ".join(partes_or)
+if ORIENTADOR_EMAIL:
+    linha_or += ". E-mail: " + ORIENTADOR_EMAIL
+else:
+    print("AVISO: titulacao/e-mail do orientador nao preenchidos (Manual p. 40-41)")
+if not ORIENTADOR_TITULACAO:
+    print("AVISO: ORIENTADOR_TITULACAO vazio")
+assert not linha_or.endswith(".")
 assert ps[6].text.startswith("2"), ps[6].text[:40]
 clear_runs(ps[6])
 r = ps[6].add_run("2")
 r.font.size = Pt(9)
 r.font.superscript = True
-r = ps[6].add_run(" Professor orientador do MBA em Engenharia de Software USP/Esalq.")
+r = ps[6].add_run(" " + linha_or)
 r.font.size = Pt(9)
 
 # remove as linhas em branco de preenchimento (indices 7..25 do template)
@@ -140,7 +174,7 @@ RESUMO = (
     "A resolução numérica das equações da poroelasticidade pelo método dos "
     "elementos finitos exigiu infraestrutura computacional significativa, "
     "enquanto soluções analíticas e modelos substitutos de aprendizado de "
-    "máquina responderam em tempo real — coexistência que impôs o desafio de "
+    "máquina responderam em tempo real. Essa coexistência impôs o desafio de "
     "suportar múltiplos backends de resolução sem acoplar o domínio à "
     "tecnologia. Este trabalho projetou, implementou e avaliou a arquitetura "
     "hexagonal da plataforma Poro3D, um simulador web de poroelasticidade "
@@ -148,20 +182,20 @@ RESUMO = (
     "aplicado. O domínio foi decomposto em quatro contextos delimitados "
     "(Simulation, Visualization, Analytics e User Management); a porta "
     "SolverPort foi definida como contrato único de resolução e implementada "
-    "por dois adaptadores — o solver de elementos finitos com formulação "
-    "Taylor-Hood P2-P1 e o solver analítico de Terzaghi —, selecionados em "
+    "por dois adaptadores, o solver de elementos finitos com formulação "
+    "Taylor-Hood P2-P1 e o solver analítico de Terzaghi, selecionados em "
     "tempo de execução por injeção de dependência via variável de ambiente. "
     "A validação combinou benchmarks numéricos e verificações arquiteturais "
     "automatizadas. O solver reproduziu as soluções de Terzaghi, Mandel e "
-    "Cryer com erros L2 de 0,48%, 0,39% e 0,98%, abaixo do critério de 2%. A troca de backend ocorreu sem "
-    "alteração do domínio ou da aplicação; 313 testes executaram sem o "
-    "FEniCSx instalado; os quatro contextos não apresentaram dependências "
-    "cruzadas de código; o pipeline de integração contínua executou sem "
-    "falhas; o rastreamento distribuído cobriu a requisição "
-    "da API ao worker; e o controle de acesso por papéis foi confirmado "
-    "em todas as rotas avaliadas. Os resultados demonstraram que padrões consolidados "
-    "de engenharia de software se aplicam com êxito à simulação científica "
-    "tridimensional."
+    "Cryer com erros L2 de 0,48%, 0,39% e 0,98%, abaixo do critério de 2%. "
+    "A troca de backend ocorreu sem alteração do domínio ou da aplicação; "
+    "313 testes executaram sem o FEniCSx instalado; os quatro contextos não "
+    "apresentaram dependências cruzadas de código; as execuções registradas "
+    "do pipeline de integração contínua terminaram sem falhas; o rastreamento "
+    "distribuído cobriu a requisição da API ao “worker”; e o controle de "
+    "acesso por papéis foi confirmado em todas as rotas avaliadas. Padrões "
+    "consolidados de engenharia de software aplicaram-se com êxito à "
+    "simulação científica tridimensional."
 )
 n_words = len(RESUMO.split())
 assert n_words <= 250, f"resumo com {n_words} palavras (max 250)"
@@ -172,32 +206,30 @@ clear_runs(ps[12])
 fmt(ps[12], align=JUST, fi=None, ls=1.0)
 ps[12].add_run(RESUMO)
 
+PALAVRAS_CHAVE = ("portas e adaptadores; contextos delimitados; solvers "
+                  "intercambiáveis; método dos elementos finitos; "
+                  "observabilidade.")
 assert ps[13].text.startswith("Palavras-chave"), ps[13].text[:30]
 clear_runs(ps[13])
 fmt(ps[13], align=JUST, fi=None, ls=1.0)
 ps[13].add_run("Palavras-chave: ").bold = True
-ps[13].add_run("portas e adaptadores; contextos delimitados; solvers "
-               "intercambiáveis; método dos elementos finitos; observabilidade.")
+ps[13].add_run(PALAVRAS_CHAVE)
 
 # ---------------------------------------------------------------------------
 # 5. Remove bloco de titulo em ingles/instrucoes e TUDO apos o heading
-#    'Introdução' — o conteudo e reconstruido programaticamente
+#    'Introdução'; o conteudo e reconstruido programaticamente
 # ---------------------------------------------------------------------------
 ps = doc.paragraphs
 intro_idx = next(i for i, p in enumerate(ps) if p.text.strip() == "Introdução")
-# remove instrucoes entre Palavras-chave (13) e o branco antes de Introducao
 for p in list(ps[14:intro_idx - 1]):
     delete_paragraph(p)
-# normaliza o branco antes do heading
 ps = doc.paragraphs
 intro_idx = next(i for i, p in enumerate(ps) if p.text.strip() == "Introdução")
 fmt(ps[intro_idx - 1], align=LEFT, ls=1.0)
-# o heading 'Introdução' do template (List Paragraph, bold) e mantido
 fmt(ps[intro_idx], align=LEFT, fi=None, ls=1.5)
-# apaga tudo apos o heading
+ps[intro_idx].paragraph_format.keep_with_next = True
 for p in list(ps[intro_idx + 1:]):
     delete_paragraph(p)
-# apaga tabelas remanescentes do template (nao ha nenhuma, mas por seguranca)
 for t in list(doc.tables):
     t._element.getparent().remove(t._element)
 
@@ -208,9 +240,34 @@ FIG = {"n": 0}
 TAB = {"n": 0}
 
 
-def blank(ls=1.5):
-    p = doc.add_paragraph()
-    fmt(p, align=LEFT, fi=None, ls=ls)
+def _last_block():
+    for el in reversed(doc.element.body):
+        if el.tag != qn("w:sectPr"):
+            return el
+    return None
+
+
+def _is_blank(el):
+    return (el is not None and el.tag == qn("w:p")
+            and not "".join(el.itertext()).strip()
+            and not el.findall(".//" + qn("w:drawing"))
+            and not el.findall(".//" + qn("w:br")))
+
+
+def blank(ls=1.5, keep=False):
+    """Linha em branco unica entre blocos: se o bloco anterior ja e uma
+    linha em branco, reaproveita-a (com o maior espacamento) em vez de
+    empilhar duas."""
+    last = _last_block()
+    if _is_blank(last):
+        p = Paragraph(last, doc._body)
+        if (p.paragraph_format.line_spacing or 1.0) < ls:
+            p.paragraph_format.line_spacing = ls
+    else:
+        p = doc.add_paragraph()
+        fmt(p, align=LEFT, fi=None, ls=ls)
+    if keep:
+        p.paragraph_format.keep_with_next = True
     return p
 
 
@@ -218,10 +275,11 @@ def heading(text, page_break=False):
     blank()
     p = doc.add_paragraph()
     fmt(p, align=LEFT, fi=None, ls=1.5)
+    p.paragraph_format.keep_with_next = True
     if page_break:
         p.paragraph_format.page_break_before = True
     p.add_run(text).bold = True
-    blank()
+    blank(keep=True)
     return p
 
 
@@ -229,8 +287,9 @@ def subheading(text):
     blank()
     p = doc.add_paragraph()
     fmt(p, align=LEFT, fi=Cm(1.25), ls=1.5)
+    p.paragraph_format.keep_with_next = True
     p.add_run(text).bold = True
-    blank()
+    blank(keep=True)
     return p
 
 
@@ -241,22 +300,11 @@ def body(text):
     return p
 
 
-def code(lines, size=9):
-    """Trecho de codigo real: monoespacado, espacamento simples."""
-    blank(ls=1.0)
-    for i, ln in enumerate(lines):
-        p = doc.add_paragraph()
-        fmt(p, align=LEFT, fi=None, ls=1.0)
-        p.paragraph_format.left_indent = Cm(0.75)
-        if i < len(lines) - 1:
-            p.paragraph_format.keep_with_next = True
-        r = p.add_run(ln if ln.strip() else " ")
-        r.font.name = "Consolas"
-        r.font.size = Pt(size)
-    blank(ls=1.0)
+FONTE_MET = "Dados originais da pesquisa"
+FONTE_RES = "Resultados originais da pesquisa"
 
 
-def figure(path, width_cm, caption, fonte="Resultados originais da pesquisa"):
+def figure(path, width_cm, caption, fonte=FONTE_RES):
     FIG["n"] += 1
     assert os.path.isfile(path), path
     blank(ls=1.0)
@@ -287,12 +335,14 @@ def _set_cell_border_bottom(cell, sz="8"):
     tcPr.append(borders)
 
 
-def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais da pesquisa",
-          nota=None, label=None, font_pt=11, keep_together=False):
-    """Tabela no padrao USP/Esalq: titulo acima, bordas apenas horizontais
-    (superior/inferior do cabecalho + inferior da ultima linha), Fonte abaixo.
+def table(title, headers, rows, widths_cm, aligns, fonte=FONTE_RES,
+          nota=None, label=None, font_pt=11, keep_together=True):
+    """Tabela no padrao USP/Esalq (Manual, Tab. 9): titulo acima, Arial 11,
+    bordas apenas no topo, sob o cabecalho e no fim; primeira coluna a
+    esquerda, cabecalhos das demais centralizados, texto justificado e
+    numeros a direita; Fonte e Nota abaixo, sem ponto final.
 
-    aligns: lista por coluna com 'l' (esquerda), 'c' (centro) ou 'r' (direita).
+    aligns: por coluna, 'l' (esquerda), 'j' (justificado), 'c' ou 'r'.
     """
     if label is None:
         TAB["n"] += 1
@@ -306,7 +356,6 @@ def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais d
     t = doc.add_table(rows=len(rows) + 1, cols=len(headers))
     t.alignment = 1  # center
     t.autofit = False
-    # bordas da tabela: topo e fundo apenas
     tblPr = t._tbl.tblPr
     borders = OxmlElement("w:tblBorders")
     for edge, val in (("top", "single"), ("left", "nil"), ("bottom", "single"),
@@ -320,32 +369,34 @@ def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais d
         borders.append(el)
     tblPr.append(borders)
 
-    amap = {"l": LEFT, "c": CENTER, "r": WD_ALIGN_PARAGRAPH.RIGHT}
+    amap = {"l": LEFT, "j": JUST, "c": CENTER, "r": RIGHT}
     data = [headers] + rows
     for i, row in enumerate(data):
         for j, val in enumerate(row):
             cell = t.cell(i, j)
             cell.width = Cm(widths_cm[j])
             cp = cell.paragraphs[0]
-            align = CENTER if i == 0 else amap[aligns[j]]
+            if i == 0:
+                align = LEFT if j == 0 else CENTER
+            else:
+                align = amap[aligns[j]]
             fmt(cp, align=align, fi=None, ls=1.0)
             r = cp.add_run(str(val))
             r.font.size = Pt(font_pt)
+        # nenhuma linha se parte entre paginas
+        trPr = t.rows[i]._tr.get_or_add_trPr()
+        cs = OxmlElement("w:cantSplit")
+        cs.set(qn("w:val"), "true")
+        trPr.append(cs)
         if i == 0:
             for cell in t.rows[0].cells:
                 _set_cell_border_bottom(cell)
-            # Norma USP/Esalq: tabela que continua em outra pagina repete o
-            # cabecalho. Sem w:tblHeader a Tabela 5 seguia na pagina seguinte
-            # sem nenhuma linha de titulo de coluna.
-            trPr = t.rows[0]._tr.get_or_add_trPr()
             th = OxmlElement("w:tblHeader")
             th.set(qn("w:val"), "true")
             trPr.append(th)
     for j, w in enumerate(widths_cm):
         t.columns[j].width = Cm(w)
     if keep_together:
-        # impede a quebra da tabela entre paginas: todas as linhas, exceto a
-        # ultima, "seguram" a seguinte
         for row in t.rows[:-1]:
             for cell in row.cells:
                 for cp in cell.paragraphs:
@@ -355,6 +406,7 @@ def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais d
     fmt(f, align=JUST, fi=None, ls=1.0)
     f.add_run(f"Fonte: {fonte}")
     if nota:
+        f.paragraph_format.keep_with_next = True
         np_ = doc.add_paragraph()
         fmt(np_, align=JUST, fi=None, ls=1.0)
         np_.add_run(nota)
@@ -365,6 +417,7 @@ def table(title, headers, rows, widths_cm, aligns, fonte="Resultados originais d
 # ---------------------------------------------------------------------------
 # 7. Introducao
 # ---------------------------------------------------------------------------
+blank(keep=True)   # linha em branco entre o titulo 'Introdução' e o texto
 body(
     "A poroelasticidade, formalizada por Biot (1941), descreve o comportamento "
     "acoplado entre a deformação mecânica e o fluxo de fluido em meios porosos "
@@ -375,42 +428,45 @@ body(
     "em malhas de escala de campo, simulações tridimensionais demandam de minutos "
     "a horas por cenário (Baratta et al., 2023; Logg et al., 2012) e, mesmo nas "
     "malhas reduzidas de validação empregadas neste trabalho, dezenas de segundos "
-    "por execução. Para cenários que exigem "
-    "resposta imediata, soluções analíticas clássicas — como a consolidação "
-    "unidimensional de Terzaghi (1943) — fornecem resultados em tempo real, porém "
-    "restritas a geometrias e condições de contorno simplificadas. Paralelamente, "
-    "modelos substitutos baseados em aprendizado de máquina passaram a ser "
-    "propostos como alternativa ao MEF, com tempos de inferência da ordem de "
-    "milissegundos (Li et al., 2021)."
+    "por execução. Para cenários que exigem resposta imediata, soluções "
+    "analíticas clássicas, como a consolidação unidimensional de Terzaghi "
+    "(1943), fornecem resultados em tempo real, porém restritas a geometrias e "
+    "condições de contorno simplificadas. Paralelamente, modelos substitutos "
+    "baseados em aprendizado de máquina passaram a ser propostos como "
+    "alternativa ao MEF, com tempos de inferência da ordem de milissegundos "
+    "(Li et al., 2021)."
 )
 body(
     "Essa coexistência entre solver numérico de alta fidelidade, solução analítica "
     "e modelos de aprendizado de máquina impôs um desafio de engenharia de "
     "software: projetar um sistema capaz de suportar múltiplos backends "
     "computacionais sem duplicar regras de negócio nem acoplar o domínio à "
-    "tecnologia de resolução. A Arquitetura Hexagonal — também denominada Ports & "
-    "Adapters —, proposta por Cockburn (2005) e documentada formalmente por "
-    "Vernon (2013), endereça esse tipo de problema ao isolar o núcleo de domínio "
-    "dos detalhes de infraestrutura por meio de portas — interfaces abstratas "
-    "definidas pelo domínio — e adaptadores — implementações concretas "
-    "substituíveis sem alteração das regras centrais. Combinada ao Domain-Driven "
-    "Design [DDD], essa abordagem permite decompor sistemas complexos em "
-    "contextos delimitados com responsabilidades bem definidas, favorecendo a "
+    "tecnologia de resolução. A arquitetura hexagonal, também denominada "
+    "“Ports & Adapters”, foi proposta por Alistair Cockburn, sistematizada em "
+    "Cockburn e Garrido de Paz (2024) e documentada por Vernon (2013). Ela "
+    "endereça esse tipo de problema ao isolar o núcleo de domínio dos detalhes "
+    "de infraestrutura por meio de portas, interfaces abstratas definidas pelo "
+    "domínio, e de adaptadores, implementações concretas substituíveis sem "
+    "alteração das regras centrais. Combinada ao Domain-Driven Design [DDD], "
+    "essa abordagem permite decompor sistemas complexos em contextos "
+    "delimitados com responsabilidades bem definidas, favorecendo a "
     "testabilidade, a manutenibilidade e a evolução independente de cada módulo "
     "(Evans, 2003)."
 )
 body(
     "No domínio da simulação científica, contudo, a aplicação desses padrões "
-    "ainda é pouco documentada, prevalecendo arquiteturas monolíticas fortemente "
-    "acopladas ao solver numérico adotado (Logg et al., 2012). A motivação deste "
-    "trabalho residiu, portanto, na carência de referências que demonstrem a "
-    "aplicação de padrões modernos de engenharia de software — arquitetura "
-    "hexagonal, event sourcing e segregação de responsabilidade entre comando e "
-    "consulta — em plataformas de simulação numérica tridimensional. A construção "
-    "de um simulador no qual o solver FEniCSx e uma solução analítica implementam "
-    "a mesma interface de resolução, e no qual modelos de aprendizado de máquina "
-    "operam em módulo independente de análise, constitui contribuição prática "
-    "para a comunidade de engenharia de software aplicada à computação científica."
+    "ainda é pouco documentada: prevalecem arquiteturas monolíticas fortemente "
+    "acopladas ao solver numérico adotado (Logg et al., 2012), e a engenharia de "
+    "software de pesquisa só recentemente passou a ser tratada como disciplina "
+    "própria (Cohen et al., 2021). A motivação deste trabalho residiu, portanto, "
+    "na carência de referências que demonstrem a aplicação de padrões modernos "
+    "de engenharia de software, como arquitetura hexagonal, “event sourcing” e "
+    "segregação de responsabilidade entre comando e consulta, em plataformas de "
+    "simulação numérica tridimensional. A construção de um simulador no qual o "
+    "solver FEniCSx e uma solução analítica implementam a mesma interface de "
+    "resolução, e no qual modelos de aprendizado de máquina operam em módulo "
+    "independente de análise, constitui contribuição prática para a engenharia "
+    "de software aplicada à computação científica."
 )
 body(
     "O objetivo deste trabalho foi projetar, implementar e avaliar a arquitetura "
@@ -418,8 +474,8 @@ body(
     "tridimensional baseado em FEniCSx, demonstrando que a mesma interface de "
     "domínio (SolverPort) permite alternar entre o solver de elementos finitos e "
     "um solver analítico em tempo de execução, sem modificação do núcleo do "
-    "sistema, e que a arquitetura suporta módulos independentes de análise — como "
-    "modelos substitutos de aprendizado de máquina — sem acoplamento ao solver "
+    "sistema, e que a arquitetura suporta módulos independentes de análise, como "
+    "os modelos substitutos de aprendizado de máquina, sem acoplamento ao solver "
     "principal. Para mensurar o alcance do objetivo, estabeleceu-se que a "
     "plataforma deveria conter ao menos quatro contextos delimitados funcionais; "
     "que os adaptadores de resolução deveriam ser intercambiáveis por injeção de "
@@ -432,57 +488,77 @@ body(
 
 # ---------------------------------------------------------------------------
 # 8. Metodologia
+#    Os subtitulos (a partir de 'Arquitetura hexagonal...') sao os mesmos de
+#    Resultados e Discussao, na mesma ordem (Manual p. 43, item 16.5).
 # ---------------------------------------------------------------------------
-heading("Metodologia")
+SUBS = [
+    "Arquitetura hexagonal e contextos delimitados",
+    "Portas e adaptadores: solvers intercambiáveis",
+    "Validação numérica e custo computacional do solver MEF",
+    "Infraestrutura como código e integração contínua",
+    "Observabilidade e segurança",
+    "Frontend e modos de execução",
+    "Análise dos resultados e ameaças à validade",
+]
 
-subheading("Classificação da pesquisa e aspectos éticos")
+heading("Metodologia")
 body(
     "Este trabalho consistiu em uma pesquisa aplicada quanto à natureza, "
     "quantitativa quanto à abordagem dos dados e exploratória quanto aos "
-    "objetivos, delineada como estudo de caso único (Gil, 2002): o projeto, a "
-    "implementação e a avaliação da plataforma Poro3D, um simulador web de "
-    "poroelasticidade tridimensional. Os dados analisados foram gerados "
-    "integralmente por simulações numéricas executadas pelo próprio sistema, a "
-    "partir de procedimentos físicos e numéricos bem definidos e reproduzíveis, "
-    "conforme permitido pelas diretrizes do curso para pesquisas com dados "
-    "simulados. Nenhum dado de participantes humanos foi coletado, o que "
-    "dispensou a submissão do projeto ao Comitê de Ética em Pesquisa, nos termos "
-    "do artigo 1º, parágrafo único, inciso V, da Resolução nº 510 de 2016 (Conselho Nacional "
-    "de Saúde, 2016)."
+    "objetivos, delineada como estudo de caso único (Gil, 2002). O caso foi a "
+    "plataforma Poro3D, um simulador web de poroelasticidade tridimensional, "
+    "cujo projeto, implementação e avaliação constituíram o objeto de análise. "
+    "As evidências foram coletadas do código-fonte, dos registros de execução "
+    "dos testes e do pipeline, de medições de desempenho e de capturas da "
+    "interface, e foram analisadas frente aos critérios mensuráveis definidos "
+    "na Introdução. O trabalho enquadrou-se na linha de pesquisa de Back-end do "
+    "curso, no tema de padrões de projeto (DDD, arquitetura limpa e injeção de "
+    "dependência), e secundariamente nas linhas de Infraestrutura (contêineres) "
+    "e de DevOps. Os dados numéricos foram gerados por simulações executadas "
+    "pelo próprio sistema, a partir de procedimentos físicos e numéricos "
+    "definidos e reproduzíveis, e as geometrias de reservatório foram "
+    "reconstruídas de conjuntos de dados de acesso público, com licença e "
+    "atribuição declaradas (Avansi e Schiozer, 2015; Eigestad et al., 2009; "
+    "Equinor, 2018; Halland et al., 2011; Osinga e Leeuwenburgh, 2025; "
+    "Rwechungura et al., 2010). Não houve participantes humanos, experimentação "
+    "com animais nem risco ambiental, o que dispensou a submissão ao Comitê de "
+    "Ética em Pesquisa, nos termos do art. 1º, parágrafo único, incisos II e "
+    "III, da Resolução nº 510 (Conselho Nacional de Saúde [CNS], 2016)."
 )
 
-subheading("Arquitetura hexagonal e contextos delimitados")
+subheading(SUBS[0])
 body(
-    "A arquitetura do sistema foi organizada segundo o padrão Ports & Adapters — "
-    "proposto por Cockburn (2005) e documentado por Vernon (2013) —, combinado "
-    "ao DDD estratégico (Evans, 2003). "
-    "O domínio foi decomposto em quatro contextos delimitados — Simulation, "
-    "Visualization, Analytics e User Management — implementados como pacotes "
-    "Python independentes, cada um com três camadas: domain (entidades, objetos "
-    "de valor, eventos e portas), application (casos de uso, comandos, consultas "
-    "e manipuladores de eventos) e adapters (implementações de infraestrutura). "
-    "A regra de dependência da arquitetura hexagonal — dependências apontam "
-    "apenas para dentro — foi adotada como invariante de projeto: nenhum módulo "
-    "de domínio deveria importar adaptadores e nenhum contexto deveria importar "
-    "código de outro "
-    "contexto. O contexto Simulation constituiu o núcleo do domínio; Visualization "
-    "e Analytics constituíram domínios de apoio; e User Management, subdomínio "
-    "genérico, "
-    "com arquitetura deliberadamente simplificada. A integração entre contextos "
-    "seguiu os padrões estratégicos do DDD: linguagem publicada entre Simulation "
-    "e Visualization (formatos XDMF/HDF5 e esquemas de interface de programação "
-    "de aplicações [API] do tipo Representational State Transfer [REST] e "
-    "WebSocket), relação "
-    "conformista entre Simulation e Analytics, camada anticorrupção de Analytics "
-    "para User Management e serviço de host aberto de User Management para os "
-    "demais contextos, por meio de JSON Web Token [JWT] e OpenID Connect [OIDC]. "
-    "A Figura 1 apresenta a visão de portas e adaptadores da plataforma, com os "
-    "quatro contextos delimitados e o núcleo compartilhado."
+    "A arquitetura do sistema foi organizada segundo o padrão de portas e "
+    "adaptadores (Cockburn e Garrido de Paz, 2024; Vernon, 2013), combinado ao "
+    "DDD estratégico (Evans, 2003). O domínio foi decomposto em quatro "
+    "contextos delimitados (Simulation, Visualization, Analytics e User "
+    "Management), implementados como pacotes Python independentes, cada um com "
+    "três camadas: domain (entidades, objetos de valor, eventos e portas), "
+    "application (casos de uso, comandos, consultas e manipuladores de eventos) "
+    "e adapters (implementações de infraestrutura). A regra de dependência da "
+    "arquitetura hexagonal, segundo a qual as dependências apontam apenas para "
+    "dentro, foi adotada como invariante de projeto: nenhum módulo de domínio "
+    "deveria importar adaptadores e nenhum contexto deveria importar código de "
+    "outro contexto. O contexto Simulation constituiu o núcleo do domínio; "
+    "Visualization e Analytics constituíram domínios de apoio; e User "
+    "Management, subdomínio genérico, recebeu arquitetura deliberadamente "
+    "simplificada. A integração entre contextos seguiu os padrões estratégicos "
+    "do DDD: linguagem publicada entre Simulation e Visualization (formatos "
+    "eXtensible Data Model and Format [XDMF] e Hierarchical Data Format 5 "
+    "[HDF5] e esquemas de interface de programação de aplicações [API] do tipo "
+    "Representational State Transfer [REST] sobre Hypertext Transfer Protocol "
+    "[HTTP] e WebSocket), relação conformista entre Simulation e Analytics, "
+    "camada anticorrupção de Analytics para User Management e serviço de host "
+    "aberto de User Management para os demais contextos, por meio de tokens em "
+    "JavaScript Object Notation [JSON] no padrão JSON Web Token [JWT] e do "
+    "protocolo OpenID Connect [OIDC]. A Figura 1 apresenta a visão de portas e "
+    "adaptadores da plataforma, com os quatro contextos delimitados e o núcleo "
+    "compartilhado."
 )
 figure(os.path.join(RENDERS, "arquitetura_hexagonal_ports_adapters.png"), 13.5,
-       "Arquitetura hexagonal (Ports & Adapters) da plataforma Poro3D: os "
-       "quatro contextos delimitados, o núcleo compartilhado e os adaptadores "
-       "de entrada e de saída")
+       "Arquitetura hexagonal da plataforma Poro3D: os quatro contextos "
+       "delimitados, o núcleo compartilhado e os adaptadores de entrada e de "
+       "saída", fonte=FONTE_MET)
 body(
     "As decisões estruturais foram documentadas em doze registros de decisão "
     "arquitetural [ADR] e em diagramas C4 mantidos no repositório, junto ao mapa "
@@ -490,130 +566,58 @@ body(
     "plataforma, no qual se distinguem a camada de apresentação, os serviços de "
     "aplicação, os armazenamentos, a identidade, a pilha de observabilidade e o "
     "pipeline de aprendizado de máquina; o diagrama registra os contêineres "
-    "efetivamente declarados no Docker Compose (Tabela 3), e não os elementos "
-    "apenas planejados no documento de arquitetura."
+    "efetivamente declarados no Docker Compose, e não os elementos apenas "
+    "planejados no documento de arquitetura."
 )
 figure(os.path.join(RENDERS, "arquitetura_c4_conteineres.png"), 15.9,
        "Diagrama C4 de nível contêiner da plataforma Poro3D, limitado aos "
-       "contêineres implementados: apresentação, "
-       "serviços de aplicação, dados, identidade, observabilidade e pipeline "
-       "de aprendizado de máquina")
-
-subheading("Contexto Simulation: agregado, eventos e persistência")
+       "contêineres implementados: apresentação, serviços de aplicação, dados, "
+       "identidade, observabilidade e pipeline de aprendizado de máquina",
+       fonte=FONTE_MET)
 body(
     "O contexto Simulation foi modelado em torno do agregado Simulation, raiz "
-    "de consistência do domínio: a entidade valida invariantes — nome não "
-    "vazio, transições de estado permitidas entre os status do ciclo de vida — "
-    "e produz, a cada transição, um evento de domínio imutável que é acumulado "
-    "no agregado e incrementa sua versão. A criação seguiu o padrão Factory: o "
-    "método de classe Simulation.create constrói o agregado e registra o evento "
-    "SimulationCreated, de modo que nenhuma instância exista sem o evento "
-    "correspondente. Ao todo, nove eventos de domínio cobriram o ciclo de vida "
-    "(criação, início, progresso, conclusão, falha e cancelamento) e os "
-    "detalhes de execução (malha gerada, condições de contorno aplicadas e "
-    "passo do solver concluído)."
+    "de consistência do domínio. A entidade validou invariantes (nome não vazio "
+    "e transições de estado permitidas entre os status do ciclo de vida) e "
+    "produziu, a cada transição, um evento de domínio imutável, acumulado no "
+    "agregado e responsável por incrementar sua versão. A criação seguiu o "
+    "padrão Factory: o método de classe Simulation.create construiu o agregado "
+    "e registrou o evento SimulationCreated, de modo que nenhuma instância "
+    "existisse sem o evento correspondente. Ao todo, nove eventos de domínio "
+    "cobriram o ciclo de vida (criação, início, progresso, conclusão, falha e "
+    "cancelamento) e os detalhes de execução (malha gerada, condições de "
+    "contorno aplicadas e passo do solver concluído)."
 )
 body(
-    "Os eventos foram persistidos por um Event Store em tabela append-only, "
-    "com controle de concorrência otimista materializado por restrição de "
-    "unicidade sobre o par (aggregate_id, version): a tentativa de anexar dois "
-    "eventos à mesma versão do agregado viola a restrição e é traduzida para a "
-    "exceção ConcurrencyError, impedindo a sobrescrita silenciosa de estado. O "
-    "estado do agregado pode ser reconstruído pela reaplicação ordenada do seu "
-    "fluxo de eventos (event sourcing). No caminho de leitura, a projeção "
-    "SimulationReadModel consumiu os mesmos eventos para manter a tabela de "
-    "consulta das simulações: a segregação de responsabilidade entre comando e "
-    "consulta (Command Query Responsibility Segregation [CQRS]) separou o "
-    "modelo de escrita, que valida invariantes e emite eventos, do modelo de "
-    "leitura, otimizado para listagens e consultas de status. Complementarmente, "
-    "empregou-se o padrão Repository para a abstração de persistência "
-    "(PostgreSQL 16 para metadados e MinIO para malhas e resultados) e o padrão "
-    "Decorator nas preocupações transversais: as fábricas de dependências "
-    "require_role e require_any_role decoraram as rotas com autorização por "
-    "papéis e o decorador trace_span envolveu operações do solver em spans de "
-    "telemetria."
+    "Os eventos foram persistidos por um Event Store em tabela somente de "
+    "inserção, com controle de concorrência otimista materializado por "
+    "restrição de unicidade sobre o par (aggregate_id, version): a tentativa de "
+    "anexar dois eventos à mesma versão do agregado violou a restrição e foi "
+    "traduzida para a exceção ConcurrencyError, o que impediu a sobrescrita "
+    "silenciosa de estado. O estado do agregado tornou-se reconstruível pela "
+    "reaplicação ordenada do seu fluxo de eventos (“event sourcing”). No "
+    "caminho de leitura, a projeção SimulationReadModel consumiu os mesmos "
+    "eventos para manter a tabela de consulta das simulações: a segregação de "
+    "responsabilidade entre comando e consulta (Command Query Responsibility "
+    "Segregation [CQRS]) separou o modelo de escrita, que validou invariantes e "
+    "emitiu eventos, do modelo de leitura, otimizado para listagens e consultas "
+    "de status. Complementarmente, empregou-se o padrão Repository para a "
+    "abstração de persistência (PostgreSQL 16 para metadados e MinIO para "
+    "malhas e resultados) e o padrão Decorator nas preocupações transversais: "
+    "as fábricas de dependências require_role e require_any_role decoraram as "
+    "rotas com autorização por papéis, e o decorador trace_span envolveu "
+    "operações do solver em “spans” de telemetria."
 )
-
-subheading("Portas e adaptadores: solvers intercambiáveis")
-body(
-    "A porta central do contexto Simulation, denominada SolverPort, foi definida "
-    "como classe base abstrata em Python (módulo abc), especificando o contrato "
-    "de resolução: o método solve recebe a configuração completa da simulação "
-    "(geometria, material, condições de contorno e parâmetros temporais) e "
-    "produz, de forma assíncrona, um objeto de valor TimeStep a cada passo de "
-    "tempo convergido, o que permite o acompanhamento de progresso; o método "
-    "validate_mesh verifica a viabilidade da malha antes da execução. O contrato "
-    "real, transcrito a seguir de forma abreviada do módulo "
-    "simulation/domain/ports.py, evidencia que a porta não referencia nenhuma "
-    "biblioteca de infraestrutura."
-)
-code([
-    "class SolverPort(abc.ABC):",
-    "    # Porta do solver poroelástico: contrato definido pelo domínio",
-    "",
-    "    @abc.abstractmethod",
-    "    def solve(self, config: SimulationConfig) -> AsyncIterator[TimeStep]:",
-    "        ...  # produz um TimeStep a cada passo de tempo convergido",
-    "",
-    "    @abc.abstractmethod",
-    "    async def validate_mesh(self, config: SimulationConfig) -> bool:",
-    "        ...  # geração de malha a seco, antes da execução completa",
-])
-body(
-    "Dois adaptadores implementaram essa porta. O FEniCSxSolverAdapter encapsulou "
-    "o solver de elementos finitos construído sobre o DOLFINx 0.9.0 (Baratta et "
-    "al., 2023), com formulação mista de Taylor-Hood — elementos P2 para o "
-    "deslocamento e P1 para a pressão —, acoplamento monolítico do sistema de "
-    "Biot e integração temporal por Euler implícito. O AnalyticalSolverAdapter "
-    "implementou a solução em série de Terzaghi (1943) para a consolidação "
-    "unidimensional, executável sem qualquer dependência do FEniCSx e com "
-    "resposta em tempo real. A seleção do adaptador ocorreu em tempo de execução "
-    "por injeção de dependência: a fábrica SolverFactory — combinação dos "
-    "padrões Factory e Strategy — resolve o backend a partir da variável de "
-    "ambiente APP_SOLVER_BACKEND, com os valores fenicsx, analytical e auto, "
-    "conforme o código real abreviado do módulo "
-    "simulation/adapters/solver_factory.py."
-)
-code([
-    "class SolverFactory:",
-    "    @staticmethod",
-    "    def create(solver_type: str | None = None) -> SolverPort:",
-    "        # argumento explícito prevalece sobre a variável de ambiente",
-    "        backend = (solver_type or get_settings().solver_backend).lower()",
-    "        if backend == SOLVER_AUTO:  # auto NAO degrada para o analitico",
-    "            backend = SOLVER_FENICSX",
-    "        if backend == SOLVER_FENICSX:",
-    "            if not is_fenicsx_available():",
-    "                raise RuntimeError(\"...FEniCSx/DOLFINx não instalado\")",
-    "            return FEniCSxSolverAdapter()",
-    "        if backend == SOLVER_ANALYTICAL:",
-    "            return AnalyticalSolverAdapter()",
-    "        raise ValueError(f\"Unknown solver backend: {backend!r}\")",
-])
-body(
-    "No valor auto a fábrica resolve para o backend de elementos finitos e, se "
-    "a pilha FEniCSx não estiver instalada, interrompe a criação com "
-    "RuntimeError, em vez de devolver o adaptador analítico: a degradação "
-    "silenciosa fazia um resultado analítico ocupar o lugar de um resultado de "
-    "elementos finitos sem que quem o pediu soubesse. O adaptador analítico "
-    "segue intercambiável sob a mesma porta, porém só por seleção declarada. O "
-    "domínio e a camada de aplicação permaneceram agnósticos ao backend: a "
-    "decisão é de configuração, e a indisponibilidade do backend escolhido é "
-    "erro explícito, nunca substituição tácita."
-)
-
-subheading("Comunicação por eventos e contratos publicados")
 body(
     "A comunicação entre contextos foi implementada com eventos de domínio "
-    "segundo o padrão Observer: o EventBus permite a inscrição de manipuladores "
+    "segundo o padrão Observer: o EventBus permitiu a inscrição de manipuladores "
     "assíncronos por tipo de evento, com implementação em processo para o "
     "caminho síncrono e publicação via Redis para consumidores externos. Os "
-    "contratos publicados — estruturas imutáveis definidas em módulo "
-    "compartilhado — constituíram a linguagem publicada entre os contextos, e o "
-    "módulo de bootstrap atuou como raiz de composição, único ponto autorizado a "
-    "importar todos os contextos para registrar os manipuladores cruzados. A "
-    "Tabela 1 relaciona, por contexto, os eventos de domínio e os contratos "
-    "publicados."
+    "contratos publicados, estruturas imutáveis definidas em módulo "
+    "compartilhado, constituíram a linguagem publicada entre os contextos, e o "
+    "módulo de inicialização atuou como raiz de composição, único ponto "
+    "autorizado a importar todos os contextos para registrar os manipuladores "
+    "entre contextos. A Tabela 1 relaciona, por contexto, os eventos de domínio "
+    "e os contratos publicados."
 )
 table(
     "Eventos de domínio e contratos publicados por contexto delimitado",
@@ -638,215 +642,150 @@ table(
          "UserRegistered, UserRoleAssigned, UserDeactivated",
          "UserNotificationContract (consumido)"],
     ],
-    widths_cm=[2.8, 7.6, 5.6],
+    widths_cm=[3.0, 6.9, 6.1],
     aligns=["l", "l", "l"],
-    font_pt=9,    nota=("Nota: UserNotificationContract é produzido por manipulador do núcleo "
+    fonte=FONTE_MET,
+    nota=("Nota: UserNotificationContract é produzido por manipulador do núcleo "
           "compartilhado a partir de SimulationFailed e consumido pelo contexto "
           "User Management"),
 )
 body(
-    "Um manipulador cross-context real conectou Simulation a Analytics: ao "
-    "receber SimulationCompleted, o manipulador construído na raiz de composição "
-    "traduz o evento para o contrato publicado e aciona o serviço de coleta de "
+    "Um manipulador entre contextos conectou Simulation a Analytics (módulo "
+    "shared/event_handlers.py): ao receber SimulationCompleted, o manipulador "
+    "construído na raiz de composição traduziu o evento para o contrato "
+    "SimulationCompletedContract, com o identificador da simulação, o tempo "
+    "decorrido e o resumo do resultado, e acionou o serviço de coleta de "
     "candidatos de treinamento do Analytics, sem importar código interno do "
-    "contexto de origem, como mostra o trecho real abreviado do módulo "
-    "shared/event_handlers.py."
-)
-code([
-    "async def on_simulation_completed_register_training_candidate(",
-    "    event: DomainEvent,",
-    ") -> None:",
-    "    if not isinstance(event, SimulationCompleted):",
-    "        return",
-    "    contract = SimulationCompletedContract(  # linguagem publicada",
-    "        simulation_id=event.simulation_id,",
-    "        elapsed_seconds=event.elapsed_seconds,",
-    "        result_summary=event.result_summary,",
-    "    )",
-    "    # persiste a simulação como candidata a treinamento no Analytics",
-    "    await training_collection_service.register_completed_simulation(",
-    "        contract)",
-])
-body(
-    "A Figura 3 ilustra esse fluxo de ponta a ponta: o evento "
-    "SimulationCompleted, publicado no EventBus ao término da simulação, é "
-    "traduzido para SimulationCompletedContract e persistido como candidato de "
-    "treinamento no contexto Analytics, por meio da porta TrainingCandidatePort."
+    "contexto de origem. A Figura 3 ilustra esse fluxo de ponta a ponta, com a "
+    "persistência do candidato por meio da porta TrainingCandidatePort."
 )
 figure(os.path.join(RENDERS, "arquitetura_fluxo_eventos_simulation_completed.png"),
        13.5,
        "Fluxo de eventos entre contextos: SimulationCompleted publicado no "
        "EventBus, traduzido para o contrato publicado e persistido como "
-       "candidato de treinamento no contexto Analytics")
-
-subheading("Autonomia do contexto Analytics")
+       "candidato de treinamento no contexto Analytics", fonte=FONTE_MET)
 body(
     "No contexto Analytics, sete portas especificaram as capacidades analíticas "
     "sem qualquer referência ao solver principal: TrainingCandidatePort "
     "(persistência de candidatos de treinamento), MLModelPort (ciclo de vida "
-    "dos modelos substitutos — treinamento, inferência e persistência), "
+    "dos modelos substitutos, com treinamento, inferência e persistência), "
     "TrainingDataPort (acesso aos dados de treinamento), "
     "SensitivityAnalysisPort (análise de sensibilidade), ExplainabilityPort "
     "(explicabilidade), UncertaintyPort (quantificação de incerteza) e "
     "ModelRegistryPort (registro de modelos). O adaptador "
     "SklearnSurrogateAdapter implementou a MLModelPort com três famílias de "
-    "regressores do scikit-learn — processo gaussiano, perceptron multicamadas "
-    "e floresta aleatória —, serializando os artefatos treinados (estimadores, "
+    "regressores do scikit-learn (processo gaussiano, perceptron multicamadas e "
+    "floresta aleatória) e serializou os artefatos treinados (estimadores, "
     "escalonadores e metadados) com joblib; os treinamentos foram rastreados no "
-    "MLflow."
-)
-body(
-    "A orquestração do pipeline de aprendizado de máquina foi implementada como "
-    "código no Dagster: oito ativos organizados em quatro grupos — dados de "
-    "treinamento, modelos substitutos, validação e análise —, cinco jobs (entre "
-    "eles o pipeline completo, que percorre geração de dados, treinamento, "
-    "análise de sensibilidade, otimização e validação), duas agendas (validação "
-    "diária e retreinamento semanal) e dois sensores (chegada de novos dados "
-    "MEF e degradação de qualidade de modelo), com gerenciadores de "
-    "entrada/saída para HDF5 e MinIO e recursos injetáveis de banco de dados, "
-    "solver e rastreador MLflow. A alimentação do Analytics ocorreu "
-    "exclusivamente por eventos de domínio: ao término de cada simulação, o "
-    "evento SimulationCompleted era traduzido para o contrato publicado e "
-    "registrado como candidato de treinamento, sem importação de código do "
+    "MLflow. A orquestração do pipeline de aprendizado de máquina foi "
+    "implementada como código no Dagster, com oito ativos em quatro grupos "
+    "(dados de treinamento, modelos substitutos, validação e análise), cinco "
+    "“jobs”, duas agendas e dois sensores. A alimentação do Analytics ocorreu "
+    "exclusivamente por eventos de domínio, sem importação de código do "
     "contexto Simulation."
 )
-
-subheading("Contextos Visualization e User Management")
 body(
-    "O contexto Visualization definiu as portas VTKExportPort e "
-    "SnapshotStoragePort para a exportação de dados de visualização e o "
-    "armazenamento de instantâneos, com quatro eventos de domínio "
-    "(VisualizationRequested, VisualizationGenerated, VisualizationFailed e "
-    "StreamingDataPrepared) cobrindo a preparação dos dados de streaming dos "
-    "campos para o cliente tridimensional. O contexto User Management, "
-    "subdomínio genérico, definiu as portas AuthPort e UserRepositoryPort e "
-    "três eventos de domínio (UserRegistered, UserRoleAssigned e "
-    "UserDeactivated); quatro adaptadores implementaram a autenticação e a "
-    "persistência — integração com o Keycloak, validação local de JWT, chaves "
-    "de interface programática e repositório de usuários em PostgreSQL. No "
-    "adaptador Keycloak adotou-se o aprovisionamento just-in-time: na primeira "
-    "requisição autenticada de um usuário do realm, a conta local é criada a "
-    "partir das claims do token e o evento UserRegistered é emitido — "
-    "materializando o serviço de host aberto do contexto, consumido pelos "
-    "demais por meio de JWT/OIDC."
+    "O contexto Visualization definiu as portas VTKExportPort (exportação no "
+    "formato Visualization Toolkit [VTK]) e SnapshotStoragePort (armazenamento "
+    "de instantâneos), com quatro eventos de domínio que cobriram a preparação "
+    "dos campos para transmissão contínua ao cliente tridimensional. O "
+    "contexto User Management definiu as portas AuthPort e UserRepositoryPort "
+    "e três eventos de domínio; quatro adaptadores implementaram a "
+    "autenticação e a persistência: integração com o Keycloak, validação local "
+    "de JWT, chaves de interface programática e repositório de usuários em "
+    "PostgreSQL. No adaptador Keycloak adotou-se o provisionamento sob demanda: "
+    "na primeira requisição autenticada de um usuário do domínio de "
+    "autenticação (“realm”), a conta local foi criada a partir dos atributos "
+    "(“claims”) do token e o evento UserRegistered foi emitido. Esse mecanismo "
+    "materializou o serviço de host aberto do contexto, consumido pelos demais "
+    "por meio de JWT e OIDC."
+)
+body(
+    "A independência dos contextos foi verificada, sobre o estado do "
+    "repositório em 09 jul. 2026, por varredura de importações cruzadas entre "
+    "os quatro contextos e de importações de adaptadores pelas camadas de "
+    "domínio, e pela execução da suíte completa de testes em contêiner "
+    "python:3.12-slim sem FEniCSx, PostgreSQL, Redis ou MinIO, com medição de "
+    "cobertura por módulo."
 )
 
-subheading("Frontend: rotas, contrato de dados e modos de execução")
+subheading(SUBS[1])
 body(
-    "O frontend foi desenvolvido em Next.js 15 com React 19 e TypeScript, com "
-    "renderização tridimensional em Three.js para os campos de pressão, "
-    "deslocamento e tensão de von Mises. A interface foi organizada em 14 "
-    "rotas, relacionadas na Tabela 2 com o propósito e a origem dos dados de "
-    "cada uma."
-)
-table(
-    "Rotas do frontend, propósito e origem dos dados",
-    ["Rota", "Propósito", "Origem dos dados"],
-    [
-        ["/", "Abertura: campo de reservatório real em WebGL, apresentação do "
-         "projeto e tour guiado", "Malha do campo servida com a aplicação"],
-        ["/info", "Dossiê técnico: capítulos, explorador dos caminhos de "
-         "cálculo e referências", "Conteúdo versionado com a aplicação"],
-        ["/dashboard", "Visão geral: totais, simulações recentes e status",
-         "GET /simulations e /health"],
-        ["/simulations", "Listagem e status das simulações",
-         "API mesclada ao armazenamento local"],
-        ["/simulations/new", "Criação de simulação (redireciona ao solver)",
-         "—"],
-        ["/simulations/{id}",
-         "Bancada de pós-processamento: viewer 3D, sondas e linha do tempo",
-         "Malha local ou GET .../{id}/mesh"],
-        ["/solver", "Configuração e execução MEF com progresso em tempo real",
-         "POST /solver/run + WebSocket"],
-        ["/surrogate", "Métricas e predição interativa dos substitutos",
-         "GET /surrogate e /surrogate/predict"],
-        ["/analytics", "Catálogo dos substitutos e sensibilidade do conjunto de treinamento",
-         "GET /surrogate-models"],
-        ["/sensitivity", "Índices de Sobol (S1/ST) e gráficos tornado",
-         "GET /sensitivity"],
-        ["/optimization", "Frente de Pareto e convergência da otimização",
-         "GET /optimization"],
-        ["/timeseries", "Séries temporais de sondas, ajustes e previsão",
-         "GET /timeseries/{id}"],
-        ["/experiments", "Índice de experimentos rastreados (MLflow)",
-         "API do MLflow via backend"],
-        ["/settings", "Endereços da API/WebSocket e padrões da interface",
-         "Estado local do navegador"],
-    ],
-    widths_cm=[3.1, 7.1, 5.8],
-    aligns=["l", "l", "l"],
-    font_pt=9,    nota=("Nota: caminhos de dados abreviados — o prefixo comum /api/v1 foi "
-          "omitido"),
+    "A porta central do contexto Simulation, denominada SolverPort, foi definida "
+    "como classe base abstrata em Python (módulo abc, arquivo "
+    "simulation/domain/ports.py) com dois métodos abstratos. O método solve "
+    "recebeu a configuração completa da simulação (geometria, material, "
+    "condições de contorno e parâmetros temporais) e produziu, de forma "
+    "assíncrona, um objeto de valor TimeStep a cada passo de tempo convergido, "
+    "o que permitiu o acompanhamento de progresso; o método validate_mesh "
+    "verificou a viabilidade da malha, por geração a seco, antes da execução. "
+    "As assinaturas usaram apenas objetos de valor do próprio domínio "
+    "(SimulationConfig e TimeStep), e a porta não referenciou nenhuma "
+    "biblioteca de infraestrutura."
 )
 body(
-    "Toda a visualização consumiu um único contrato de dados, o MeshPayload, "
-    "transcrito a seguir de forma abreviada do módulo lib/mesh-store.ts — a "
-    "declaração completa acrescenta os campos opcionais element_type, elements, "
-    "node_indices e analytical_frames —, de modo que o visualizador "
-    "tridimensional independa do backend que produziu o resultado."
-)
-code([
-    "interface MeshPayload {",
-    "  vertices: number[];                  // coordenadas x, y, z achatadas",
-    "  cells: number[];                     // conectividade (formato VTK)",
-    "  edges?: number[];                    // arestas para o modo wireframe",
-    "  time_steps: number[];                // instantes físicos de cada passo",
-    "  fields: Record<string, number[][]>;  // campo -> [passo][vértice]",
-    "}",
-])
-body(
-    "Três modos de execução foram implementados, declarados pelo usuário na "
-    "barra de status: o "
-    "modo local, que consome a API em http://localhost:8000 com o worker "
-    "FEniCSx em Docker e tempo-limite de dois segundos no health check; o modo "
-    "túnel, que consome a URL Hypertext Transfer Protocol [HTTP] do ngrok "
-    "definida em variável de ambiente, com três segundos; e o modo nuvem, no "
-    "qual as rotas de API do próprio Next.js respondem e o solver analítico de "
-    "Terzaghi, reimplementado em TypeScript, é avaliado no servidor de "
-    "aplicação, em manipulador de rota Node.js da mesma origem, cabendo ao "
-    "navegador apenas pedir o cálculo e desenhar os campos devolvidos. A "
-    "seleção no arranque é deliberadamente assimétrica: o cliente parte do "
-    "modo nuvem e só sonda um serviço externo quando o usuário já o havia "
-    "escolhido, porque uma instalação pública não deve, em silêncio, preferir "
-    "o localhost de quem a acessa. Quando a sondagem do modo escolhido falha, "
-    "a aplicação recua para o modo nuvem, mas publica a recusa com o motivo e "
-    "não sobrescreve a preferência salva — a troca é anunciada, e não tácita. "
-    "A latência do health check bem-sucedido e o "
-    "rótulo do solver ativo são exibidos na barra de status."
+    "Dois adaptadores implementaram essa porta. O FEniCSxSolverAdapter "
+    "encapsulou o solver de elementos finitos construído sobre o DOLFINx 0.9.0 "
+    "(Baratta et al., 2023), com formulação mista de Taylor-Hood (elementos P2 "
+    "para o deslocamento e P1 para a pressão), acoplamento monolítico do "
+    "sistema de Biot e integração temporal por Euler implícito. O "
+    "AnalyticalSolverAdapter implementou a solução em série de Terzaghi (1943) "
+    "para a consolidação unidimensional, executável sem qualquer dependência do "
+    "FEniCSx e com resposta em tempo real. A seleção do adaptador ocorreu em "
+    "tempo de execução por injeção de dependência: a fábrica SolverFactory "
+    "(arquivo simulation/adapters/solver_factory.py), que combina os padrões "
+    "Factory e Strategy, resolveu o backend a partir de um argumento explícito "
+    "ou, na falta dele, da variável de ambiente APP_SOLVER_BACKEND, com os "
+    "valores fenicsx, analytical e auto; valores desconhecidos levantaram "
+    "ValueError."
 )
 body(
-    "O visualizador tridimensional foi construído sobre o React Three Fiber, "
-    "com mapa de cores científico Turbo, planos de corte por eixo com "
-    "atualização interativa, modo raio-X, controle orbital de câmera, linha do "
-    "tempo com navegação por passo e linha de sondas com gráficos por passo de "
-    "tempo. O progresso das simulações é transmitido em tempo real por "
-    "WebSocket e por sondagem do endpoint de status. A Figura 4 apresenta o "
-    "diagrama de sequência da execução de uma simulação, do envio pelo frontend "
-    "ao retorno do progresso pelo WebSocket."
+    "No valor auto, a fábrica resolveu para o backend de elementos finitos e, "
+    "quando a pilha FEniCSx não estava instalada, interrompeu a criação com "
+    "RuntimeError, em vez de devolver o adaptador analítico. A degradação "
+    "silenciosa fazia um resultado analítico ocupar o lugar de um resultado de "
+    "elementos finitos sem que quem o pediu soubesse; com a mudança, o "
+    "adaptador analítico permaneceu intercambiável sob a mesma porta, porém só "
+    "por seleção declarada. O domínio e a camada de aplicação ficaram "
+    "agnósticos ao backend: a escolha passou a ser questão de configuração, e a "
+    "indisponibilidade do backend escolhido, um erro explícito. A "
+    "intercambiabilidade foi verificada por teste automatizado dedicado à "
+    "seleção exclusivamente pela variável APP_SOLVER_BACKEND."
 )
-figure(os.path.join(RENDERS, "arquitetura_sequencia_simulacao.png"), 11.0,
-       "Diagrama de sequência da execução de uma simulação: frontend, API, "
-       "broker Redis, worker FEniCSx e retorno do progresso por WebSocket")
 
-subheading("Infraestrutura, integração contínua e observabilidade")
+subheading(SUBS[2])
 body(
-    "O ambiente de execução foi containerizado com Docker Compose, orquestrando "
-    "21 serviços — de aplicação, dados, identidade, operações de aprendizado "
-    "de máquina [MLOps], observabilidade e publicação — agrupados na Tabela 3. "
-    "Para produção, foram produzidos "
-    "manifests Kubernetes, um chart Helm parametrizado — com políticas de rede, "
-    "sondas de saúde e escalonamento automático — e módulos Terraform para "
-    "provisionamento de nuvem."
+    "O solver de elementos finitos foi confrontado com as três soluções "
+    "analíticas clássicas da poroelasticidade: a consolidação unidimensional de "
+    "Terzaghi (1943), o problema bidimensional de Mandel (1953) e a esfera "
+    "drenada de Cryer (1963). Utilizaram-se as propriedades do arenito de Berea "
+    "e estudos de convergência de malha, com critério de aceitação de erro L2 "
+    "relativo inferior a 2% na malha mais fina de cada caso, e registraram-se "
+    "os graus de liberdade e o tempo de parede de cada execução. Nos casos "
+    "acoplados de Mandel e Cryer, confirmou-se ainda a captura do efeito "
+    "Mandel-Cryer, isto é, a elevação não monotônica da pressão de poro acima "
+    "do valor inicial (Cryer, 1963)."
+)
+
+subheading(SUBS[3])
+body(
+    "O ambiente de execução foi conteinerizado com Docker Compose, que "
+    "orquestrou 21 serviços de aplicação, dados, identidade, operações de "
+    "aprendizado de máquina [MLOps], observabilidade e publicação, agrupados na "
+    "Tabela 2. Para produção, foram escritos manifestos Kubernetes, um pacote "
+    "Helm (“chart”) parametrizado, com políticas de rede, sondas de saúde e "
+    "escalonamento automático, e módulos Terraform para provisionamento de "
+    "nuvem."
 )
 table(
     "Serviços do ambiente Docker Compose, por grupo funcional",
     ["Grupo", "Serviços", "Função"],
     [
         ["Aplicação (4)", "backend, worker, frontend, streamlit",
-         "API FastAPI, worker Celery com FEniCSx, interface Next.js e painel "
+         "API FastAPI, “worker” Celery com FEniCSx, interface Next.js e painel "
          "auxiliar"],
         ["Dados (5)", "postgres, redis, minio, keycloak-db, dagster-postgres",
-         "Metadados, broker e cache, objetos (malhas e resultados) e bancos "
+         "Metadados, fila e cache, objetos (malhas e resultados) e bancos "
          "dedicados"],
         ["Identidade (1)", "keycloak", "OAuth2/OIDC e papéis"],
         ["MLOps (3)", "mlflow, dagster-webserver, dagster-daemon",
@@ -854,17 +793,18 @@ table(
         ["Observabilidade (7)",
          "grafana, prometheus, loki, tempo, otel-collector, node-exporter, "
          "cadvisor",
-         "Métricas, logs, traces, coleta de telemetria e painéis"],
+         "Métricas, logs, rastros, coleta de telemetria e painéis"],
         ["Publicação (1)", "ngrok", "Túnel HTTP do modo túnel"],
     ],
-    widths_cm=[3.4, 6.4, 6.2],
-    aligns=["l", "l", "l"],
-    font_pt=9,)
+    widths_cm=[3.6, 6.0, 6.4],
+    aligns=["l", "l", "j"],
+    fonte=FONTE_MET,
+)
 body(
     "O pipeline de integração e entrega contínuas [CI/CD] no GitHub Actions "
-    "compreendeu dez verificações independentes, relacionadas na Tabela 4, "
-    "cobrindo qualidade de código, testes, segurança e conformidade de "
-    "licenças."
+    "compreendeu dez verificações independentes, relacionadas na Tabela 3, que "
+    "cobriram qualidade de código, testes, segurança, conformidade de licenças "
+    "e correção física do solver."
 )
 table(
     "Verificações do pipeline de integração contínua no GitHub Actions",
@@ -879,7 +819,7 @@ table(
          "Estilo e tipagem estática do frontend"],
         ["Frontend Test", "Vitest", "Testes do frontend com cobertura"],
         ["Trivy Container Scan", "Trivy",
-         "Vulnerabilidades da imagem de container"],
+         "Vulnerabilidades da imagem de contêiner"],
         ["Snyk Dependency Scan", "Snyk",
          "Vulnerabilidades de dependências Python e Node"],
         ["CodeQL Analysis", "CodeQL",
@@ -889,80 +829,228 @@ table(
         ["Scientific Verification", "DOLFINx v0.9.0 em contêiner",
          "Correção física do solver: convergência, resíduo e sinal dos campos"],
     ],
-    widths_cm=[4.6, 4.6, 6.8],
-    aligns=["l", "l", "l"],
-    font_pt=9,)
+    widths_cm=[4.6, 4.4, 7.0],
+    aligns=["l", "l", "j"],
+    fonte=FONTE_MET,
+)
+body(
+    "A infraestrutura declarativa foi validada estaticamente, sem ambiente "
+    "Kubernetes em execução, com helm lint e renderização integral do pacote "
+    "Helm, kubeconform para os manifestos e terraform validate para os módulos "
+    "de nuvem; o pipeline foi avaliado pelos registros das suas execuções."
+)
+
+subheading(SUBS[4])
 body(
     "A observabilidade seguiu a pilha da Grafana: métricas no Prometheus, logs "
-    "estruturados no Loki e traces distribuídos no Tempo, alimentados por "
-    "instrumentação OpenTelemetry na API e no worker e agregados por um "
-    "coletor central, com painéis unificados no Grafana. A propagação do "
-    "contexto de rastreamento da API ao worker foi implementada com o "
-    "CeleryInstrumentor aplicado nos dois lados do broker: no processo da API, "
-    "o instrumentador envolve o despacho de tarefas e injeta o cabeçalho "
-    "traceparent na mensagem; no worker, extrai o cabeçalho e abre o span da "
-    "tarefa como filho do span produtor. Quando o pacote de instrumentação não "
-    "está presente — caso da imagem da API —, um gancho leve registrado no "
-    "sinal before_task_publish injeta o mesmo cabeçalho, como mostra o trecho "
-    "real abreviado do módulo shared/telemetry.py."
+    "estruturados no Loki e rastros distribuídos (“traces”) no Tempo, "
+    "alimentados por instrumentação OpenTelemetry na API e no “worker” e "
+    "agregados por um coletor central, com painéis unificados no Grafana. A "
+    "propagação do contexto de rastreamento da API ao “worker” foi implementada "
+    "com o CeleryInstrumentor aplicado nos dois lados da fila de mensagens "
+    "(“broker”): no processo da API, o instrumentador envolveu o despacho de "
+    "tarefas e injetou o cabeçalho traceparent na mensagem; no “worker”, "
+    "extraiu o cabeçalho e abriu o “span” da tarefa como filho do “span” "
+    "produtor. Quando o pacote de instrumentação não estava presente, caso da "
+    "imagem da API, um gancho leve registrado no sinal before_task_publish "
+    "injetou o mesmo cabeçalho (módulo shared/telemetry.py)."
 )
-code([
-    "def instrument_celery() -> bool:",
-    "    try:",
-    "        from opentelemetry.instrumentation.celery import (",
-    "            CeleryInstrumentor)",
-    "    except ImportError:  # imagem da API não embarca o pacote:",
-    "        # gancho before_task_publish injeta apenas o traceparent",
-    "        return _register_producer_propagation_fallback()",
-    "    instrumentor = CeleryInstrumentor()",
-    "    if not instrumentor.is_instrumented_by_opentelemetry:",
-    "        instrumentor.instrument()  # produtor e consumidor",
-    "    return True",
-])
 body(
     "A autenticação e a autorização foram delegadas ao Keycloak (OAuth2/OIDC), "
     "com controle de acesso baseado em papéis [RBAC] em três níveis: Admin, "
-    "Engineer e Viewer."
+    "Engineer e Viewer. A autorização foi verificada por uma matriz de rotas "
+    "executada com tokens reais emitidos pelo Keycloak para os três papéis, e o "
+    "rastreamento, por consulta à API do Grafana Tempo após uma requisição "
+    "autenticada de simulação."
 )
 
-subheading("Procedimentos de validação")
+subheading(SUBS[5])
 body(
-    "A validação foi conduzida em duas dimensões. Na dimensão funcional, o "
-    "solver de elementos finitos foi confrontado com as três soluções analíticas "
-    "clássicas da poroelasticidade — a consolidação unidimensional de Terzaghi "
-    "(1943), o problema bidimensional de Mandel (1953) e a esfera drenada de "
-    "Cryer (1963) — utilizando as propriedades do arenito de Berea e estudos de "
-    "convergência de malha, com critério de aceitação de erro L2 relativo "
-    "inferior a 2% na malha mais fina de cada caso. Nos casos acoplados de "
-    "Mandel e Cryer verificou-se, adicionalmente, a captura do efeito "
-    "Mandel-Cryer — a elevação não monotônica da pressão de poro acima do valor "
-    "inicial (Cryer, 1963). Na dimensão arquitetural foram executadas cinco "
-    "verificações, todas sobre o estado do repositório em 9 de julho de 2026: "
-    "execução da suíte completa de testes em container "
-    "python:3.12-slim sem FEniCSx, PostgreSQL, Redis ou MinIO, com medição de "
-    "cobertura por módulo; teste automatizado da seleção de backend "
-    "exclusivamente pela variável APP_SOLVER_BACKEND; varredura de importações "
-    "cruzadas entre os quatro contextos e de importações de adaptadores pelas "
-    "camadas de domínio; execução da matriz de autorização com tokens reais "
-    "emitidos pelo Keycloak para os três papéis; e consulta à API do Grafana "
-    "Tempo para comprovar a propagação do contexto de rastreamento da API ao "
-    "worker. A infraestrutura declarativa foi validada estaticamente com helm "
-    "lint e renderização integral do chart, kubeconform para os manifests e "
-    "terraform validate para os módulos de nuvem."
+    "O frontend foi desenvolvido em Next.js 15 com React 19 e TypeScript, com "
+    "renderização tridimensional em Three.js para os campos de pressão, "
+    "deslocamento e tensão de von Mises. A interface foi organizada em 14 "
+    "rotas, relacionadas na Tabela 4 com o propósito e a origem dos dados de "
+    "cada uma."
+)
+table(
+    "Rotas do frontend, propósito e origem dos dados",
+    ["Rota", "Propósito", "Origem dos dados"],
+    [
+        ["/", "Abertura: campo de reservatório real em WebGL, apresentação do "
+         "projeto e visita guiada", "Malha do campo servida com a aplicação"],
+        ["/info", "Dossiê técnico: capítulos, explorador dos caminhos de "
+         "cálculo e referências", "Conteúdo versionado com a aplicação"],
+        ["/dashboard", "Visão geral: totais, simulações recentes e status",
+         "GET /simulations e /health"],
+        ["/simulations", "Listagem e status das simulações",
+         "API mesclada ao armazenamento local"],
+        ["/simulations/new", "Criação de simulação (redireciona ao solver)",
+         "Não se aplica"],
+        ["/simulations/{id}",
+         "Bancada de pós-processamento: visualizador 3D, sondas e linha do tempo",
+         "Malha local ou GET .../{id}/mesh"],
+        ["/solver", "Configuração e execução MEF com progresso em tempo real",
+         "POST /solver/run e WebSocket"],
+        ["/surrogate", "Métricas e predição interativa dos substitutos",
+         "GET /surrogate e /surrogate/predict"],
+        ["/analytics", "Catálogo dos substitutos e sensibilidade do conjunto "
+         "de treinamento", "GET /surrogate-models"],
+        ["/sensitivity", "Índices de Sobol de primeira ordem e totais e "
+         "gráficos tornado", "GET /sensitivity"],
+        ["/optimization", "Frente de Pareto e convergência da otimização",
+         "GET /optimization"],
+        ["/timeseries", "Séries temporais de sondas, ajustes e previsão",
+         "GET /timeseries/{id}"],
+        ["/experiments", "Índice de experimentos rastreados (MLflow)",
+         "API do MLflow via backend"],
+        ["/settings", "Endereços da API e do WebSocket e padrões da interface",
+         "Estado local do navegador"],
+    ],
+    widths_cm=[3.3, 7.1, 5.6],
+    aligns=["l", "j", "l"],
+    fonte=FONTE_MET,
+    nota="Nota: caminhos de dados abreviados, sem o prefixo comum /api/v1",
+)
+body(
+    "Toda a visualização consumiu um único contrato de dados, o MeshPayload "
+    "(módulo lib/mesh-store.ts), com as coordenadas dos vértices, a "
+    "conectividade das células, as arestas opcionais, os instantes físicos de "
+    "cada passo e os campos indexados por passo e por vértice, além de campos "
+    "opcionais de tipo de elemento e de quadros analíticos. Com isso, o "
+    "visualizador tridimensional independeu do backend que produziu o "
+    "resultado."
+)
+body(
+    "Três modos de execução foram implementados e declarados pelo usuário na "
+    "barra de status. O modo local consumiu a API em http://localhost:8000, com "
+    "o “worker” FEniCSx em Docker e tempo-limite de dois segundos na "
+    "verificação de saúde; o modo túnel consumiu o endereço público do ngrok "
+    "definido em variável de ambiente, com três segundos; e, no modo nuvem, as "
+    "rotas de API do próprio Next.js responderam e o solver analítico de "
+    "Terzaghi, reimplementado em TypeScript, foi avaliado no servidor de "
+    "aplicação, em manipulador de rota Node.js da mesma origem, cabendo ao "
+    "navegador apenas pedir o cálculo e desenhar os campos devolvidos. A "
+    "seleção na inicialização foi deliberadamente assimétrica: o cliente partiu "
+    "do modo nuvem e só sondou um serviço externo quando o usuário já o havia "
+    "escolhido, porque uma instalação pública não deve, em silêncio, preferir o "
+    "localhost de quem a acessa. Quando a sondagem do modo escolhido falhou, a "
+    "aplicação recuou para o modo nuvem, mas publicou a recusa com o motivo e "
+    "não sobrescreveu a preferência salva; a troca foi, assim, anunciada, e não "
+    "tácita."
+)
+body(
+    "O visualizador tridimensional foi construído sobre o React Three Fiber, "
+    "com mapa de cores científico Turbo, planos de corte por eixo, modo "
+    "raio-X, controle orbital de câmera, linha do tempo com navegação por passo "
+    "e gráficos por sonda. O progresso das simulações foi transmitido em tempo "
+    "real por WebSocket e por sondagem da rota de status. A Figura 4 apresenta "
+    "o diagrama de sequência da execução de uma simulação, do envio pelo "
+    "frontend ao retorno do progresso pelo WebSocket."
+)
+figure(os.path.join(RENDERS, "arquitetura_sequencia_simulacao.png"), 11.0,
+       "Diagrama de sequência da execução de uma simulação: frontend, API, fila "
+       "Redis, “worker” FEniCSx e retorno do progresso por WebSocket",
+       fonte=FONTE_MET)
+
+subheading(SUBS[6])
+body(
+    "Os resultados foram interpretados à luz da literatura de arquitetura de "
+    "software (Evans, 2003; Vernon, 2013) e da prática da computação científica "
+    "(Logg et al., 2012), e as ameaças à validade foram registradas quanto à "
+    "generalização do caso único, às condições de medição e à procedência dos "
+    "artefatos numéricos."
 )
 
 # ---------------------------------------------------------------------------
-# 9. Resultados e Discussao
+# 9. Resultados e Discussao (mesmos subtitulos da Metodologia, mesma ordem)
 # ---------------------------------------------------------------------------
 heading("Resultados e Discussão")
 
-subheading("Validação numérica e custo computacional do solver MEF")
+subheading(SUBS[0])
+body(
+    "A varredura de fronteiras confirmou a regra de dependência da arquitetura: "
+    "nenhuma importação cruzada foi encontrada entre os pacotes dos quatro "
+    "contextos (zero ocorrências nas doze direções verificadas, registradas em "
+    "resultados/arquitetura/evidencia-fronteiras.txt) e nenhuma camada de "
+    "domínio importou adaptadores. Na medição de 09 jul. 2026, a suíte completa "
+    "executou em contêiner python:3.12-slim, sem FEniCSx e sem serviços "
+    "externos: 313 testes aprovados, 59 ignorados automaticamente por "
+    "marcadores de dependência (fenicsx, containers, hypothesis, integration e "
+    "e2e), seis falhas esperadas e duas aprovações inesperadas, em 68,4 "
+    "segundos, sem nenhuma falha real "
+    "(resultados/arquitetura/cobertura-testes.txt). A seleção por marcadores "
+    "foi igualmente verificada por coleta a seco: dos 378 testes coletados, 349 "
+    "permaneceram com a exclusão do marcador fenicsx e 299 com a exclusão de "
+    "todos os marcadores de dependência externa. Os dois desfechos que excedem "
+    "a coleta correspondem aos dois módulos de testes de propriedade ignorados "
+    "integralmente na importação, contados na execução, mas sem itens "
+    "enumerados a seco."
+)
+body(
+    "A cobertura global de 29,6% concentrou-se, por construção, no núcleo do "
+    "sistema: os módulos de contratos publicados, de CQRS, de eventos e de "
+    "portas do domínio alcançaram 100% de cobertura, o agregado Simulation "
+    "94,7%, a fábrica de solvers 95,8% e o Event Store 85,6%, enquanto os "
+    "adaptadores que exigem serviços externos (tarefas Celery, MinIO, WebSocket "
+    "e telemetria) permaneceram em 0% nesse ambiente, cobertos apenas pelos "
+    "testes de integração. A Tabela 5 detalha a cobertura dos módulos-núcleo "
+    "dessa execução."
+)
+table(
+    "Cobertura de testes dos módulos-núcleo na execução em contêiner "
+    "python:3.12-slim, sem FEniCSx e sem infraestrutura externa",
+    ["Módulo", "Papel arquitetural", "Cobertura (%)"],
+    [
+        ["shared/contracts.py", "Linguagem publicada entre contextos", "100,0"],
+        ["shared/cqrs.py", "Modelo de leitura CQRS", "100,0"],
+        ["simulation/domain/events.py", "Eventos de domínio", "100,0"],
+        ["simulation/domain/ports.py", "Portas hexagonais", "100,0"],
+        ["simulation/adapters/solver_factory.py", "Factory e Strategy do solver",
+         "95,8"],
+        ["simulation/domain/entities.py", "Agregado Simulation", "94,7"],
+        ["simulation/adapters/analytical_solver.py", "Solver analítico de "
+         "Terzaghi", "88,3"],
+        ["shared/event_store.py", "Event Store (concorrência otimista)",
+         "85,6"],
+        ["shared/events.py", "Base DomainEvent compartilhada", "84,2"],
+        ["shared/bootstrap.py", "Raiz de composição entre contextos",
+         "82,1"],
+        ["shared/event_bus.py", "EventBus em processo e caminho Redis",
+         "70,1"],
+        ["shared/event_handlers.py", "Manipuladores entre contextos", "68,6"],
+        ["Total (8.133 comandos)", "Todos os módulos de backend/src", "29,6"],
+    ],
+    widths_cm=[7.4, 5.9, 2.7],
+    aligns=["l", "j", "r"],
+    nota=("Nota: valores de resultados/arquitetura/cobertura-testes.txt "
+          "(coverage.py, source=src); módulos sob backend/src"),
+)
+
+subheading(SUBS[1])
+body(
+    "A troca de backend sem modificação de código foi demonstrada pelo teste "
+    "automatizado de seleção por ambiente. Com APP_SOLVER_BACKEND igual a "
+    "analytical, a SolverFactory devolveu um AnalyticalSolverAdapter; com o "
+    "valor auto, devolveu o adaptador MEF quando a pilha FEniCSx estava "
+    "instalada e levantou RuntimeError quando não estava, sem substituí-lo pelo "
+    "analítico; valores desconhecidos produziram erro explícito; um argumento "
+    "explícito prevaleceu sobre o ambiente; e duas chamadas consecutivas com "
+    "valores distintos da variável devolveram adaptadores distintos, o que "
+    "corresponde exatamente à troca em tempo de execução exigida pelo critério "
+    "do projeto. Em todas as variações, o objeto devolvido satisfez o contrato "
+    "SolverPort e nenhuma linha do domínio ou da camada de aplicação foi "
+    "alterada, evidência de que a decisão de backend é uma preocupação "
+    "exclusivamente de configuração."
+)
+
+subheading(SUBS[2])
 body(
     "O critério de erro L2 relativo inferior a 2% foi atendido nos três "
-    "benchmarks, como resume a Tabela 5, que relaciona também os graus de "
+    "benchmarks, como resume a Tabela 6, que relaciona também os graus de "
     "liberdade [GDL] e o tempo de parede de cada execução. No caso de Terzaghi, "
     "o erro agregado em quatro tempos adimensionais variou de 0,67% na malha "
-    "mais grossa a 0,48% na malha [1,1,32]; no caso de Mandel, o erro agregado "
+    "mais grossa a 0,48% na malha [1,1,32], com as curvas do solver sobrepostas "
+    "à solução analítica em toda a coluna; no caso de Mandel, o erro agregado "
     "em cinco tempos atingiu 0,39% na malha [48,1,8], com 15.723 GDL; e no caso "
     "de Cryer, resolvido em oitante de esfera com malha tetraédrica não "
     "estruturada, o erro da curva de pressão central caiu de 3,44% para 0,98% "
@@ -974,79 +1062,74 @@ table(
     "por benchmark e malha",
     ["Benchmark e métrica", "Malha", "GDL", "Tempo (s)", "Erro L2 (%)"],
     [
-        ["Terzaghi (1D) — perfis de pressão", "[1,1,4]", "–", "9,67", "0,67"],
-        ["", "[1,1,8]", "–", "2,94", "0,40"],
-        ["", "[1,1,16]", "–", "4,25", "0,43"],
-        ["", "[1,1,32]", "–", "6,27", "0,48"],
-        ["Mandel (2D) — perfis de pressão", "[16,1,4]", "2.843", "12,74",
+        ["Terzaghi (1D): perfis de pressão", "[1,1,4]", "n.d.", "9,67", "0,67"],
+        ["", "[1,1,8]", "n.d.", "2,94", "0,40"],
+        ["", "[1,1,16]", "n.d.", "4,25", "0,43"],
+        ["", "[1,1,32]", "n.d.", "6,27", "0,48"],
+        ["Mandel (2D): perfis de pressão", "[16,1,4]", "2.843", "12,74",
          "0,43"],
         ["", "[32,1,6]", "8.067", "38,58", "0,39"],
         ["", "[48,1,8]", "15.723", "45,69", "0,39"],
-        ["Cryer (3D) — curva de pressão central", "h=R/4", "1.829", "17,19",
+        ["Cryer (3D): curva de pressão central", "h=R/4", "1.829", "17,19",
          "3,44"],
         ["", "h=R/6", "4.116", "27,06", "2,08"],
         ["", "h=R/8", "8.463", "54,32", "0,98"],
-        ["Cryer (3D) — perfis radiais", "h=R/4", "1.829", "17,19", "4,44"],
+        ["Cryer (3D): perfis radiais", "h=R/4", "1.829", "17,19", "4,44"],
         ["", "h=R/6", "4.116", "27,06", "1,97"],
         ["", "h=R/8", "8.463", "54,32", "1,13"],
     ],
     widths_cm=[6.4, 2.6, 2.2, 2.4, 2.4],
     aligns=["l", "c", "r", "r", "r"],
     nota=("Nota: erros agregados como média sobre os tempos-alvo de cada caso; "
-          "critério de aceitação avaliado na malha mais fina (material: arenito "
-          "de Berea); tempos de parede medidos em máquina única, incluindo "
-          "todos os passos de tempo de cada execução; artefatos produzidos em 9 "
-          "de julho de 2026 — ver a procedência nas limitações"),
+          "critério de aceitação avaliado na malha mais fina (arenito de "
+          "Berea); tempos de parede em máquina única, com todos os passos de "
+          "tempo; n.d.: GDL não registrado no artefato de Terzaghi; o tempo da "
+          "primeira malha de Terzaghi provavelmente inclui a compilação "
+          "inicial das formas variacionais; artefatos de 09 jul. 2026, com "
+          "procedência discutida nas ameaças à validade"),
 )
-body(
-    "A Figura 5 apresenta os perfis de pressão de poro normalizada do benchmark "
-    "de Terzaghi em quatro tempos adimensionais, obtidos na malha mais fina: as "
-    "curvas do solver sobrepõem-se visualmente à solução analítica em toda a "
-    "coluna, do transiente inicial ao regime de dissipação."
-)
-figure(os.path.join(RENDERS, "terzaghi_perfis_pressao_fem_analitico.png"), 9.0,
-       "Perfis de pressão de poro normalizada do benchmark de Terzaghi em "
-       "quatro tempos adimensionais: solução analítica (linhas) e solver MEF "
-       "(marcadores), malha [1,1,32]")
 body(
     "Nos casos acoplados, o solver capturou o efeito Mandel-Cryer. No problema "
-    "de Mandel (Figura 6), o pico analítico de pressão central normalizada para "
-    "o arenito de Berea vale 1,034 e o solver obteve 1,033 na malha mais fina; "
-    "no problema de Cryer (Figura 7), o pico analítico vale 1,122 e o solver "
-    "obteve 1,134, com convergência monotônica do pico (1,178; 1,151; 1,134) ao "
-    "longo do refinamento. A captura desse efeito é relevante do ponto de vista "
-    "arquitetural porque exige o acoplamento monolítico completo entre a "
-    "mecânica e o fluxo — precisamente o cenário de alto custo computacional "
-    "que justifica a coexistência de backends de resolução na plataforma."
+    "de Mandel, o pico analítico de pressão central normalizada para o arenito "
+    "de Berea vale 1,034 e o solver obteve 1,033 na malha mais fina, como "
+    "mostra a Figura 5; no problema de Cryer, o pico analítico vale 1,122 e o "
+    "solver obteve 1,134, com convergência monotônica do pico (1,178; 1,151; "
+    "1,134) ao longo do refinamento. A captura desse efeito é relevante do "
+    "ponto de vista arquitetural porque exige o acoplamento monolítico completo "
+    "entre a mecânica e o fluxo, precisamente o cenário de alto custo "
+    "computacional que justifica a coexistência de backends de resolução na "
+    "plataforma."
 )
-figure(os.path.join(RENDERS, "mandel_pico_mandel_cryer_fem_analitico.png"), 9.0,
+figure(os.path.join(RENDERS_ES, "mandel_pico_mandel_cryer_fem_analitico.png"),
+       9.0,
        "Efeito Mandel-Cryer no benchmark de Mandel: pressão central "
        "normalizada pelo solver MEF (marcadores) sobre a solução analítica "
        "(linha), malha [48,1,8]")
-figure(os.path.join(RENDERS, "cryer_pico_mandel_cryer_fem_analitico.png"), 9.0,
-       "Efeito Mandel-Cryer no benchmark de Cryer: pressão central da esfera "
-       "normalizada pelo solver MEF (marcadores) sobre a solução analítica "
-       "(linha), malha h=R/8")
 body(
-    "Os estudos de convergência de malha dos três benchmarks são apresentados "
-    "nas Figuras 8, 9 e 10. Em Terzaghi (Figura 8), o erro agregado estabiliza "
-    "entre 0,40% e 0,48% já a partir da segunda malha — patamar em que o "
-    "refinamento espacial deixa de controlar o erro total. Em Mandel (Figura "
-    "9), o erro agregado cai de 0,43% para 0,39% entre 2.843 e 15.723 GDL, "
-    "sempre abaixo do critério. Em Cryer (Figura 10), as duas métricas — curva "
-    "de pressão central e perfis radiais agregados — caem de 3,44% e 4,44% na "
-    "malha h=R/4 para 0,98% e 1,13% em h=R/8, cruzando o critério de 2% entre "
-    "as malhas intermediária e fina."
+    "Os estudos de convergência de malha confirmaram esse comportamento nos "
+    "três benchmarks. Em Terzaghi (Figura 6), o erro agregado estabilizou entre "
+    "0,40% e 0,48% já a partir da segunda malha, patamar em que o refinamento "
+    "espacial deixa de controlar o erro total."
 )
-figure(os.path.join(RENDERS, "terzaghi_convergencia_malha_loglog.png"), 8.2,
+figure(os.path.join(RENDERS_ES, "terzaghi_convergencia_malha_loglog.png"), 8.2,
        "Convergência de malha do benchmark de Terzaghi: erro L2 relativo "
        "agregado em função do tamanho característico do elemento, com o "
        "critério de aceitação de 2%")
-figure(os.path.join(RENDERS, "mandel_convergencia_malha_loglog.png"), 8.2,
+body(
+    "Em Mandel (Figura 7), o erro agregado caiu de 0,43% para 0,39% entre 2.843 "
+    "e 15.723 GDL, sempre abaixo do critério."
+)
+figure(os.path.join(RENDERS_ES, "mandel_convergencia_malha_loglog.png"), 8.2,
        "Convergência de malha do benchmark de Mandel: erro L2 relativo "
        "agregado em função do tamanho característico do elemento, com o "
        "critério de aceitação de 2%")
-figure(os.path.join(RENDERS, "cryer_convergencia_malha_loglog.png"), 8.2,
+body(
+    "Em Cryer (Figura 8), as duas métricas, curva de pressão central e perfis "
+    "radiais agregados, caíram de 3,44% e 4,44% na malha h=R/4 para 0,98% e "
+    "1,13% em h=R/8, cruzando o critério de 2% entre as malhas intermediária e "
+    "fina."
+)
+figure(os.path.join(RENDERS_ES, "cryer_convergencia_malha_loglog.png"), 8.2,
        "Convergência de malha do benchmark de Cryer nas duas métricas (curva "
        "de pressão central e perfis radiais agregados), com o critério de "
        "aceitação de 2%")
@@ -1058,176 +1141,96 @@ body(
     "completas de Terzaghi, Mandel e Cryer custaram, respectivamente, 23,1 s, "
     "97,5 s e 103,6 s. Na geração do conjunto de dados dos modelos substitutos, "
     "a simulação de referência da plataforma (malha [4,4,32], 50 passos, um "
-    "processo) custou 11,98 s por amostra — a ordem de grandeza que motiva a "
+    "processo) custou 11,98 s por amostra, ordem de grandeza que motiva a "
     "coexistência de backends de resolução com respostas em tempo real."
 )
 
-subheading("Intercambiabilidade de solvers em tempo de execução")
-body(
-    "A troca de backend sem modificação de código foi demonstrada por teste "
-    "automatizado dedicado à seleção por ambiente. Com APP_SOLVER_BACKEND igual "
-    "a analytical, a SolverFactory devolve um AnalyticalSolverAdapter; com o "
-    "valor auto, devolve o adaptador MEF quando a pilha FEniCSx está instalada "
-    "e levanta RuntimeError quando não está, sem substituí-lo pelo analítico; "
-    "valores desconhecidos produzem erro explícito; um argumento explícito "
-    "prevalece sobre o ambiente; e duas "
-    "chamadas consecutivas com valores distintos da variável devolvem "
-    "adaptadores distintos — exatamente a troca em tempo de execução exigida "
-    "pelo critério do projeto. Em todas as variações, o objeto devolvido "
-    "satisfaz o contrato SolverPort e nenhuma linha do domínio ou da camada de "
-    "aplicação é alterada, evidenciando que a decisão de backend é uma "
-    "preocupação exclusivamente de configuração."
-)
-
-subheading("Independência dos contextos e testes sem FEniCSx")
-body(
-    "A varredura de fronteiras confirmou a regra de dependência da arquitetura: "
-    "nenhuma importação cruzada foi encontrada entre os pacotes dos quatro "
-    "contextos (zero ocorrências nas doze direções verificadas, registradas em "
-    "resultados/arquitetura/evidencia-fronteiras.txt) e nenhuma camada de "
-    "domínio importa adaptadores. Na medição de 9 de julho de 2026, a suíte "
-    "completa executou em "
-    "container python:3.12-slim, sem FEniCSx e sem serviços externos: 313 testes "
-    "aprovados, 59 ignorados automaticamente por marcadores de dependência "
-    "(fenicsx, containers, hypothesis, integration, e2e), seis falhas esperadas "
-    "e duas aprovações inesperadas, em 68,4 segundos, sem nenhuma falha real "
-    "(resultados/arquitetura/cobertura-testes.txt). A seleção por marcadores "
-    "foi igualmente verificada por coleta a seco: dos 378 testes coletados na "
-    "suíte completa, 349 permanecem com a exclusão do marcador fenicsx e 299 "
-    "com a exclusão de todos os marcadores de dependência externa — os dois "
-    "desfechos que excedem a coleta correspondem aos dois módulos de testes de "
-    "propriedade ignorados integralmente na importação, contados na execução, "
-    "mas sem itens enumerados a seco."
-)
-body(
-    "A cobertura global de 29,6% concentra-se, "
-    "por construção, no núcleo do sistema: os módulos de contratos publicados, "
-    "de CQRS, de eventos e de portas do domínio alcançaram 100% de cobertura, o "
-    "agregado Simulation 94,7%, a fábrica de solvers 95,8% e o Event Store "
-    "85,6%, enquanto os adaptadores que exigem serviços externos (tarefas "
-    "Celery, MinIO, WebSocket e telemetria) permaneceram em 0% nesse ambiente, "
-    "cobertos apenas pelos testes de integração. A Tabela 6 detalha a cobertura "
-    "dos módulos-núcleo dessa execução."
-)
-table(
-    "Cobertura de testes dos módulos-núcleo na execução em container "
-    "python:3.12-slim, sem FEniCSx e sem infraestrutura externa",
-    ["Módulo", "Papel arquitetural", "Cobertura (%)"],
-    [
-        ["shared/contracts.py", "Linguagem publicada entre contextos", "100,0"],
-        ["shared/cqrs.py", "Modelo de leitura CQRS", "100,0"],
-        ["simulation/domain/events.py", "Eventos de domínio", "100,0"],
-        ["simulation/domain/ports.py", "Portas hexagonais", "100,0"],
-        ["simulation/adapters/solver_factory.py", "Factory/Strategy do solver",
-         "95,8"],
-        ["simulation/domain/entities.py", "Agregado Simulation", "94,7"],
-        ["simulation/adapters/analytical_solver.py", "Solver analítico de "
-         "Terzaghi", "88,3"],
-        ["shared/event_store.py", "Event Store (concorrência otimista)",
-         "85,6"],
-        ["shared/events.py", "Base DomainEvent compartilhada", "84,2"],
-        ["shared/bootstrap.py", "Raiz de composição (wiring cross-context)",
-         "82,1"],
-        ["shared/event_bus.py", "EventBus em processo e caminho Redis",
-         "70,1"],
-        ["shared/event_handlers.py", "Manipuladores cross-context", "68,6"],
-        ["Total (8.133 comandos)", "—", "29,6"],
-    ],
-    widths_cm=[7.8, 5.8, 2.4],
-    aligns=["l", "l", "r"],
-    font_pt=10,
-    keep_together=True,
-    nota=("Nota: valores de resultados/arquitetura/cobertura-testes.txt "
-          "(coverage.py, source=src); módulos sob backend/src"),
-)
-
-subheading("Pipeline CI/CD e infraestrutura como código")
+subheading(SUBS[3])
 body(
     "O pipeline de integração contínua foi exercitado nas execuções "
-    "29035060868 e 29062760974 do GitHub Actions, ambas concluídas com "
-    "sucesso e registradas em resultados/arquitetura/evidencia-ci.txt: sete "
-    "das nove verificações então existentes na Tabela 4 executaram — lint, "
-    "tipagem estática, "
-    "testes em duas versões de Python, testes de frontend, varreduras Trivy e "
-    "Snyk e conformidade de licenças —, enquanto a publicação de cobertura na "
-    "revisão e a análise CodeQL foram ignoradas por condição de gatilho, por "
-    "executarem, respectivamente, apenas em pull requests e em repositório "
-    "público. A "
-    "infraestrutura declarativa também foi validada, e sem cluster ativo: o "
-    "helm lint (Helm 3.16.2) passou com os valores padrão e os de produção, e "
-    "o chart foi renderizado por inteiro pelo helm template; o kubeconform "
-    "validou os 47 recursos declarados em 23 arquivos de manifests, dos quais "
-    "três ServiceMonitor só foram reconhecidos na passada com o catálogo de "
-    "definições de recursos customizados; e o terraform validate (Terraform "
-    "1.9.8) confirmou os módulos de nuvem com o provedor da Amazon Web "
-    "Services [AWS] 5.100.0 e o módulo de VPC 5.21.0. O caminho de produção — "
-    "imagem, orquestração e provisionamento — é, portanto, verificável de "
-    "ponta a ponta."
+    "29035060868 e 29062760974 do GitHub Actions, ambas concluídas com sucesso "
+    "e registradas em resultados/arquitetura/evidencia-ci.txt. Sete das nove "
+    "verificações então existentes executaram (estilo, tipagem estática, testes "
+    "em duas versões de Python, testes de frontend, varreduras Trivy e Snyk e "
+    "conformidade de licenças), enquanto a publicação de cobertura na revisão e "
+    "a análise CodeQL foram ignoradas por condição de gatilho, por executarem, "
+    "respectivamente, apenas em solicitações de integração (“pull requests”) e "
+    "em repositório público. A infraestrutura declarativa também foi validada, "
+    "e sem ambiente Kubernetes em execução: o helm lint (Helm 3.16.2) passou "
+    "com os valores padrão e os de produção, e o pacote foi renderizado por "
+    "inteiro pelo helm template; o kubeconform validou os 47 recursos "
+    "declarados em 23 arquivos de manifestos, dos quais três ServiceMonitor só "
+    "foram reconhecidos na passada com o catálogo de definições de recursos "
+    "customizados; e o terraform validate (Terraform 1.9.8) confirmou os "
+    "módulos de nuvem com o provedor da Amazon Web Services [AWS] 5.100.0 e o "
+    "módulo de Virtual Private Cloud [VPC] 5.21.0. O caminho de produção, que "
+    "abrange imagem, orquestração e provisionamento, mostrou-se, portanto, "
+    "verificável de ponta a ponta."
 )
 body(
-    "Em setembro de 2026 o pipeline recebeu uma décima verificação, dedicada à "
-    "correção física. O fluxo Scientific verification executa o solver dentro "
-    "do contêiner oficial dolfinx/dolfinx:v0.9.0, a cada requisição de "
-    "integração e a cada publicação na ramificação principal, e exige, em "
-    "quatro casos — tet10 e hex27, com 12 e com 24 divisões verticais, em 100 "
-    "e em 400 passos —, resíduo relativo inferior a 10⁻⁸, erro L2 relativo "
-    "inferior a 1,5% frente à solução em série nas três variáveis de saída, "
-    "redução monotônica sob refinamento e, o critério decisivo, poropressão "
-    "positiva sob compressão sem casamento de sinal — defeito que a validação "
-    "anterior mascarava ao inverter o sinal antes de calcular o erro. Na "
-    "execução 34251780818, de 8 de setembro de 2026, os quatro casos passaram, "
-    "com erros entre 0,015% e 0,087% e resíduos da ordem de 10⁻¹⁴; a saída do "
-    "job e o artefato fem-verification.json por ele publicado foram arquivados "
-    "em resultados/arquitetura/evidencia-verificacao-cientifica.txt e "
-    "resultados/arquitetura/fem-verification.json."
+    "A décima verificação, de correção física, entrou no pipeline em set. "
+    "2026. O fluxo Scientific verification passou a executar o solver no "
+    "contêiner oficial dolfinx/dolfinx:v0.9.0 em cada solicitação de "
+    "integração e em cada publicação na ramificação principal. Para quatro "
+    "combinações de elemento (Tet10 e Hex27), discretização vertical (12 e 24 "
+    "divisões) e número de passos (100 e 400), o fluxo exigiu resíduo relativo "
+    "abaixo de 10^{-8}, erro L2 relativo abaixo de 1,5% nas três variáveis de "
+    "saída frente à solução em série, queda monotônica do erro com o "
+    "refinamento e, como critério decisivo, poropressão positiva sob "
+    "compressão sem ajuste prévio de sinal. Esse último critério expôs um "
+    "defeito que a validação anterior escondia, pois ela invertia o sinal antes "
+    "de calcular o erro. A execução 34251780818, de 08 set. 2026, aprovou os "
+    "quatro casos, com erros de 0,015% a 0,087% e resíduos da ordem de "
+    "10^{-14}; o registro do “job” e o arquivo fem-verification.json gerado "
+    "por ele estão em resultados/arquitetura/evidencia-verificacao-cientifica.txt "
+    "e resultados/arquitetura/fem-verification.json."
 )
 
-subheading("Observabilidade e segurança")
+subheading(SUBS[4])
 body(
     "O rastreamento distribuído foi comprovado com uma requisição real "
     "autenticada com token do papel Engineer: o envio de POST "
     "/api/v1/solver/run disparou uma simulação MEF de 50 passos em malha "
-    "tetraédrica de 216 vértices, e o trace resultante (identificador "
-    "e0c5b352baebc624ac5649c2589cd8af) reuniu dois spans de serviços distintos, "
-    "vinculados pelo mesmo identificador de mensagem do broker. O span raiz, "
-    "emitido pela API no despacho da tarefa Celery, durou 2,87 ms; o span "
-    "filho, emitido pelo worker FEniCSx com referência explícita ao span da "
-    "API, iniciou 9,93 ms após a raiz e durou 3.825,17 ms, com estado final de "
-    "sucesso. A duração total do trace (3,84 s) coincidiu com o tempo de "
-    "solução reportado pela aplicação (3,8 s) e o instante inicial coincidiu "
-    "com o da requisição — o custo do despacho pela fila correspondeu, "
-    "portanto, a menos de 0,1% do tempo de resolução. A Figura 11 apresenta "
-    "esse trace na interface do Grafana Tempo."
+    "tetraédrica de 216 vértices, e o “trace” resultante (identificador "
+    "e0c5b352baebc624ac5649c2589cd8af) reuniu dois “spans” de serviços "
+    "distintos, vinculados pelo mesmo identificador de mensagem da fila. O "
+    "“span” raiz, emitido pela API no despacho da tarefa Celery, durou 2,87 ms; "
+    "o “span” filho, emitido pelo “worker” FEniCSx com referência explícita ao "
+    "“span” da API, iniciou 9,93 ms após a raiz e durou 3.825,17 ms, com estado "
+    "final de sucesso. A duração total do “trace” (3,84 s) coincidiu com o "
+    "tempo de solução reportado pela aplicação (3,8 s), e o instante inicial, "
+    "com o da requisição; o custo do despacho pela fila correspondeu, portanto, "
+    "a menos de 0,1% do tempo de resolução. A Figura 9 apresenta esse “trace” "
+    "na interface do Grafana Tempo."
 )
 figure(os.path.join(ASSETS, "se-11-tempo-trace-recorte.png"), 14.0,
-       "Trace distribuído da requisição POST /api/v1/solver/run no Grafana "
-       "Tempo (recorte do painel do trace; interface em inglês): trace de "
-       "3,84 s reunindo o span raiz da API (2,87 ms) e o span filho do worker "
-       "FEniCSx (3,83 s), com o identificador do trace e a contagem de dois "
-       "serviços")
+       "“Trace” distribuído da requisição POST /api/v1/solver/run no Grafana "
+       "Tempo (recorte do painel; interface em inglês): 3,84 s reunindo o "
+       "“span” raiz da API (2,87 ms) e o “span” filho do “worker” FEniCSx "
+       "(3,83 s), com o identificador do “trace” e a contagem de dois serviços")
 body(
     "As métricas de aplicação também foram exercitadas com tráfego real "
-    "autenticado: o painel de desempenho da API provisionado no Grafana "
-    "exibiu, a partir do Prometheus, a taxa de requisições por "
-    "endpoint — com pico de 0,217 requisições por segundo —, os percentis de "
-    "latência p50, p90 e p99, os tamanhos de payload e as conexões WebSocket "
-    "ativas, sem nenhum erro de servidor registrado na janela de observação. A "
-    "Figura 12 recorta os três quadros que sustentam essas leituras."
+    "autenticado: o painel de desempenho da API provisionado no Grafana exibiu, "
+    "a partir do Prometheus, a taxa de requisições por rota, com pico de 0,217 "
+    "requisições por segundo, além dos percentis de latência p50, p90 e p99, "
+    "dos tamanhos das respostas e das conexões WebSocket ativas, sem nenhum "
+    "erro de servidor registrado na janela de observação. A Figura 10 recorta "
+    "os três quadros que sustentam essas leituras."
 )
 figure(os.path.join(ASSETS, "se-12-grafana-api-recorte.png"), 12.5,
        "Recorte do painel de desempenho da API no Grafana (interface em "
        "inglês), alimentado pelo Prometheus com tráfego real: taxa total de "
-       "requisições (0,217 req/s), taxa de erros 5xx sem nenhuma amostra e "
-       "percentis de latência p50, p90 e p99 com as médias e os máximos da "
+       "requisições (0,217 req s^{-1}), taxa de erros 5xx sem nenhuma amostra "
+       "e percentis de latência p50, p90 e p99 com as médias e os máximos da "
        "janela")
 body(
     "A matriz de autorização, executada com tokens reais emitidos pelo Keycloak "
     "para os três papéis, confirmou o RBAC nas rotas avaliadas, como mostra a "
-    "Tabela 7: requisições sem token receberam o código 401 em todos os "
-    "endpoints; o papel Viewer obteve 200 nas leituras e 403 em todas as "
-    "operações de escrita; o papel Engineer executou simulações, criações e "
-    "exclusões, mas recebeu 403 na rota administrativa de usuários, exclusiva do "
-    "papel Admin, que obteve acesso integral."
+    "Tabela 7: requisições sem token receberam o código 401 em todas as rotas; "
+    "o papel Viewer obteve 200 nas leituras e 403 em todas as operações de "
+    "escrita; o papel Engineer executou simulações, criações e exclusões, mas "
+    "recebeu 403 na rota administrativa de usuários, exclusiva do papel Admin, "
+    "que obteve acesso integral."
 )
 table(
     "Matriz de autorização por papel: códigos HTTP observados com a "
@@ -1249,96 +1252,82 @@ table(
           "após a autorização"),
 )
 
-subheading("Plataforma em operação")
+subheading(SUBS[5])
 body(
     "O fluxo completo de uso foi exercitado pela interface, cujos textos são "
-    "apresentados em inglês; as Figuras 13 a 17 registram a plataforma na "
-    "versão final de setembro de 2026, sobre a qual foram "
-    "colhidas as evidências desta seção. A configuração de "
-    "uma simulação (Figura 13) parte de um catálogo de catorze modelos "
-    "pré-configurados, cada um com procedência e licença declaradas no próprio "
-    "artefato: dez reservatórios, cinco deles — Groningen, Norne, Volve, "
-    "Namorado (UNISIM-I) e Johansen — com geometria estrutural real "
-    "reconstruída de conjuntos de dados abertos, e quatro formações regionais "
-    "do atlas de armazenamento de dióxido de carbono do NPD/SODIR, de "
-    "geometria regional igualmente real, que não equivalem a modelos completos "
-    "de campo produtor. O material e o fluido são parametrizados a partir do "
-    "modelo escolhido."
+    "apresentados em inglês; as Figuras 11 a 14 registram a plataforma na "
+    "versão final de set. 2026, sobre a qual foram colhidas as evidências desta "
+    "seção. A configuração de uma simulação (Figura 11) partiu de um catálogo de "
+    "14 modelos pré-configurados, cada um com procedência e licença declaradas "
+    "no próprio artefato: dez reservatórios, cinco deles com geometria "
+    "estrutural real reconstruída de conjuntos de dados abertos: Groningen, "
+    "Norne, Volve, Namorado (modelo UNISIM-I) e Johansen. Completam o catálogo "
+    "quatro formações do atlas de armazenamento de dióxido de carbono do "
+    "Norwegian Petroleum Directorate [NPD], atual Sokkeldirektoratet [SODIR], "
+    "de geometria regional igualmente real, que não equivalem a modelos "
+    "completos de campo produtor. O material e o fluido foram parametrizados a "
+    "partir do modelo escolhido."
 )
 figure(os.path.join(ASSETS, "se-18-solver-catalogo.png"), 13.5,
        "Catálogo de reservatórios na tela de configuração de simulação "
-       "(interface em inglês): contador dos catorze modelos e quatro cartões em "
-       "vista, com procedência indicada por rótulo — OPEN DATA para geometria "
-       "de dados abertos e MANUAL para o bloco do usuário —, e Groningen "
+       "(interface em inglês): contador dos 14 modelos e quatro cartões em "
+       "vista, com a procedência indicada pelos rótulos “OPEN DATA” (geometria "
+       "de dados abertos) e “MANUAL” (bloco do usuário), e Groningen "
        "selecionado")
 body(
-    "A oferta de tipos de elemento finito depende do modo de cálculo "
-    "selecionado, e a interface declara essa restrição em vez de a silenciar "
-    "(Figura 14): com o serviço externo de elementos finitos em uso, apenas "
-    "Tet10 (P2) e Hex27 (Q2) permanecem selecionáveis — Tet4 e Hex8 aparecem "
-    "desabilitados com o motivo, porque o backend recusa os pares de baixa "
-    "ordem —, ao passo que no modo analítico hospedado os quatro tipos seguem "
-    "disponíveis e determinam apenas a conectividade de exibição, já que todos "
-    "resolvem as mesmas equações unidimensionais. A execução conduzida nesse "
-    "modo externo — bloco de 1 × 1 × 10 m, elemento Tet10, 100 passos de tempo "
-    "e tolerância de 10⁻⁶ — foi resolvida pelo worker FEniCSx em contêiner, "
-    "com os 100 passos concluídos em 59,5 s e cento e um quadros entregues ao "
-    "visualizador."
+    "A oferta de tipos de elemento finito dependeu do modo de cálculo "
+    "selecionado, e a interface declarou essa restrição em vez de silenciá-la "
+    "(Figura 12). Com o serviço externo de elementos finitos em uso, apenas "
+    "Tet10 (P2) e Hex27 (Q2) permaneceram selecionáveis, e Tet4 e Hex8 "
+    "apareceram desabilitados com o motivo, porque o backend recusa os pares de "
+    "baixa ordem. No modo analítico hospedado, os quatro tipos seguiram "
+    "disponíveis e determinaram apenas a conectividade de exibição, já que "
+    "todos resolvem as mesmas equações unidimensionais. A execução conduzida no modo externo "
+    "(bloco de 1 × 1 × 10 m, elemento Tet10, 100 passos de tempo e tolerância "
+    "de 10^{-6}) foi resolvida pelo “worker” FEniCSx em contêiner, com os 100 "
+    "passos concluídos em 59,5 s e 101 quadros entregues ao visualizador."
 )
 figure(os.path.join(ASSETS, "se-14-solver-elemento-fem.png"), 13.5,
        "Configuração de uma execução MEF com o serviço externo de elementos "
        "finitos ativo (interface em inglês): o tipo Hex8 aparece desabilitado "
-       "com o motivo — não disponível no serviço MEF —, ao lado do Hex27 "
+       "com o motivo (não disponível no serviço MEF), ao lado do Hex27 "
        "selecionável, seguido dos parâmetros do solver e da estimativa de "
        "carga da execução")
 body(
-    "A Figura 15 apresenta o visualizador tridimensional com a geometria "
-    "estrutural real do reservatório de Groningen — malha de exibição com "
-    "19.560 elementos, arestas visíveis —, o campo de pressão de poro, que o "
-    "resultado abre por padrão porque o deslocamento se concentra na resposta "
-    "não drenada do primeiro passo e é a pressão que exibe a consolidação, e o "
-    "histórico por sonda dos campos de deslocamento, pressão e tensão de von "
-    "Mises. Os campos vieram da rota analítica hospedada, que resolve a "
-    "consolidação confinada unidimensional coluna a coluna sobre a grade real "
-    "e entrega os 101 quadros da execução; o cabeçalho declara essa origem, de "
-    "modo que um resultado unidimensional nunca se apresente como resultado de "
-    "elementos finitos."
+    "A Figura 13 apresenta o visualizador tridimensional com a geometria "
+    "estrutural real do reservatório de Groningen (malha de exibição com 19.560 "
+    "elementos e arestas visíveis), o campo de pressão de poro e o histórico "
+    "por sonda dos campos de deslocamento, pressão e tensão de von Mises. O "
+    "resultado abriu por padrão na pressão de poro porque o deslocamento se "
+    "concentra na resposta não drenada do primeiro passo, e é a pressão que "
+    "exibe a consolidação. Os campos vieram da rota analítica hospedada, que "
+    "resolve a consolidação confinada unidimensional coluna a coluna sobre a "
+    "grade real e entregou os 101 quadros da execução; o cabeçalho declarou essa "
+    "origem, de modo que um resultado unidimensional nunca se apresente como "
+    "resultado de elementos finitos."
 )
 figure(os.path.join(ASSETS, "se-21-viewer-groningen.png"), 14.0,
        "Visualizador 3D com a geometria estrutural real do reservatório de "
        "Groningen no último dos 101 quadros de uma execução hospedada "
        "(interface em inglês): campo de pressão de poro com arestas da malha e "
        "histórico por sonda; o cabeçalho identifica a execução como solução "
-       "analítica de Terzaghi, com elemento TET10 e hora em formato de 24 horas")
+       "analítica de Terzaghi, com elemento Tet10 e hora em formato de 24 horas")
 body(
-    "A operação do pipeline de MLOps também foi exercitada: a Figura 16 "
-    "apresenta o grafo de ativos do job de pipeline completo (full_ml_pipeline) "
-    "no Dagster, cujos quatro grupos — dados de treinamento, modelos "
-    "substitutos, validação e análise — reúnem os oito ativos descritos na "
-    "Metodologia."
-)
-figure(os.path.join(ASSETS, "se-16-dagster-job-recorte.png"), 13.5,
-       "Grafo de ativos do job full_ml_pipeline no Dagster (recorte do grafo; "
-       "interface em inglês), com os quatro grupos recolhidos e o número de "
-       "ativos de cada um — training_data (2), surrogate_models (3), "
-       "validation (1) e analysis (2) —, que somam os oito ativos do pipeline "
-       "completo")
-body(
-    "A Figura 17 registra a política de execução da entrega publicada. O modo "
-    "de cálculo é declarado pelo usuário na barra de status — solver analítico "
+    "A Figura 14 registra a política de execução da entrega publicada. O modo "
+    "de cálculo foi declarado pelo usuário na barra de status (solver analítico "
     "hospedado, API externa de elementos finitos ou a mesma API através de "
-    "túnel — e a rota técnica correspondente é exibida em texto: no modo "
-    "hospedado ela vai da aplicação ao servidor hospedado e deste ao solver "
+    "túnel), e a rota técnica correspondente foi exibida em texto: no modo "
+    "hospedado, ela vai da aplicação ao servidor hospedado e deste ao solver "
     "analítico de Terzaghi, ou seja, a consolidação confinada é avaliada no "
-    "servidor de aplicação, e não no navegador. As duas camadas seguem "
-    "políticas deliberadas e complementares: no "
-    "backend não há substituição alguma — elementos finitos indisponíveis "
-    "devolvem erro e o método analítico só executa por seleção declarada; no "
-    "frontend, o modo é escolha do usuário, e quando o serviço escolhido não "
-    "responde a aplicação recua para o modo hospedado anunciando a recusa e "
-    "preservando a preferência salva, em vez de trocar o motor de resolução em "
-    "silêncio. É essa honestidade de rótulo que evidencia, na entrega final, a "
-    "intercambiabilidade projetada no domínio."
+    "servidor de aplicação, e não no navegador. As duas camadas seguiram "
+    "políticas deliberadas e complementares. No backend não houve substituição "
+    "alguma: elementos finitos indisponíveis devolveram erro, e o método "
+    "analítico só executou por seleção declarada. No frontend, o modo foi "
+    "escolha do usuário, e, quando o serviço escolhido não respondeu, a "
+    "aplicação recuou para o modo hospedado anunciando a recusa e preservando a preferência "
+    "salva, em vez de trocar o motor de resolução em silêncio. Essa honestidade "
+    "de rótulo evidencia, na entrega final, a intercambiabilidade projetada no "
+    "domínio."
 )
 figure(os.path.join(ASSETS, "se-20-modo-calculo.png"), 11.0,
        "Seleção declarada do modo de cálculo na barra de status da versão "
@@ -1346,41 +1335,41 @@ figure(os.path.join(ASSETS, "se-20-modo-calculo.png"), 11.0,
        "opções oferecidas e a rota técnica, que mostra o solver analítico de "
        "Terzaghi sendo avaliado no servidor da aplicação")
 
-subheading("Discussão")
+subheading(SUBS[6])
 body(
     "Os resultados corroboram a proposição central do padrão de portas e "
     "adaptadores, tal como documentado por Vernon (2013): o teste decisivo de "
-    "uma arquitetura hexagonal é a capacidade de "
-    "exercitar o núcleo sem os dispositivos reais, o que aqui se verificou "
-    "literalmente — a suíte executou sem o solver, sem banco de dados e sem "
-    "broker, e a cobertura concentrou-se nos módulos de domínio. A decomposição "
-    "em contextos delimitados comportou-se como previsto por Evans (2003): um "
+    "uma arquitetura hexagonal é a capacidade de exercitar o núcleo sem os "
+    "dispositivos reais, o que aqui se verificou literalmente, pois a suíte "
+    "executou sem o solver, sem banco de dados e sem fila de mensagens, e a "
+    "cobertura concentrou-se nos módulos de domínio. A decomposição em "
+    "contextos delimitados comportou-se como previsto por Evans (2003): um "
     "núcleo compartilhado mínimo, restrito a eventos, contratos e objetos de "
     "valor, foi suficiente para integrar os contextos sem dependências diretas "
     "de código, e os padrões estratégicos de integração descritos por Vernon "
-    "(2013) — linguagem publicada, conformista, camada anticorrupção e serviço "
-    "de host aberto — mostraram-se mapeáveis um a um para decisões concretas de "
-    "implementação. O contraste com a prática corrente da computação científica "
-    "é direto: nos códigos organizados em torno da biblioteca de elementos "
-    "finitos, modelo físico, discretização e orquestração convivem no mesmo "
-    "módulo (Logg et al., 2012) — aqui, a troca do motor numérico implicou "
-    "um adaptador."
+    "(2013), a saber, linguagem publicada, conformista, camada anticorrupção e "
+    "serviço de host aberto, mostraram-se mapeáveis um a um para decisões "
+    "concretas de implementação. O contraste com a prática corrente da "
+    "computação científica é direto: nos códigos organizados em torno da "
+    "biblioteca de elementos finitos, modelo físico, discretização e "
+    "orquestração convivem no mesmo módulo (Logg et al., 2012). Neste "
+    "trabalho, a troca do motor numérico exigiu apenas um adaptador."
 )
 body(
     "O custo do desacoplamento, contudo, não é nulo e pôde ser dimensionado. Em "
-    "artefatos, a arquitetura exigiu elementos adicionais — portas, contratos, "
-    "fábricas e raiz de composição — que elevam a curva de aprendizado; em "
+    "artefatos, a arquitetura exigiu elementos adicionais (portas, contratos, "
+    "fábricas e raiz de composição) que elevam a curva de aprendizado; em "
     "qualidade, deslocou parte da garantia para testes de integração mais "
     "caros, já que os adaptadores de infraestrutura permanecem fora do alcance "
     "dos testes unitários (0% de cobertura no ambiente mínimo); em desempenho, "
-    "o custo observado do desacoplamento pela fila de tarefas — 2,87 ms de "
-    "despacho contra 3.825,17 ms de resolução no trace coletado — mostrou-se "
+    "o custo observado do desacoplamento pela fila de tarefas, de 2,87 ms de "
+    "despacho contra 3.825,17 ms de resolução no “trace” coletado, mostrou-se "
     "desprezível frente ao trabalho numérico. Esse custo foi compensado pela "
     "extensibilidade demonstrada: a incorporação de um operador neural de "
     "Fourier (Li et al., 2021) como terceiro backend de resolução, decisão já "
     "registrada nos ADR do projeto, requer apenas um novo adaptador da "
-    "SolverPort — exatamente como o AnalyticalSolverAdapter foi acomodado sem "
-    "alteração do domínio e como o modo nuvem do frontend reproduziu o mesmo "
+    "SolverPort, do mesmo modo que o AnalyticalSolverAdapter foi acomodado sem "
+    "alteração do domínio e que o modo nuvem do frontend reproduziu o mesmo "
     "princípio na apresentação."
 )
 body(
@@ -1389,67 +1378,73 @@ body(
     "outros domínios de simulação exige cautela; as métricas de desempenho "
     "foram medidas em máquina única, sem repetições estatísticas, e valem como "
     "ordem de grandeza; a instrumentação de rastreamento cobre apenas o caminho "
-    "da fila de tarefas, sem spans HTTP da API; a cobertura global de testes "
+    "da fila de tarefas, sem “spans” HTTP da API; a cobertura global de testes "
     "permanece concentrada no núcleo; e o contexto User Management adotou "
     "arquitetura simplificada, adequada ao seu caráter genérico, mas não "
     "representativa do padrão hexagonal completo. Cabe registrar, ainda, a "
     "procedência dos artefatos numéricos: as três baterias de benchmark foram "
-    "produzidas em 9 de julho de 2026 e não foram reexecutadas após a correção "
-    "do sinal da tração de Neumann, de setembro de 2026. A correção não altera "
-    "os erros aqui reportados — os casos de Mandel e de Cryer definem o próprio "
+    "produzidas em 09 jul. 2026 e não foram reexecutadas após a correção do "
+    "sinal da tração de Neumann, de set. 2026. A correção não altera os erros "
+    "aqui reportados, pois os casos de Mandel e de Cryer definem o próprio "
     "termo de Neumann e não empregam o da classe base, e no caso de Terzaghi a "
     "linearidade do problema cancela a inversão simultânea do campo calculado e "
-    "da comparação —, mas a reexecução sob o código corrigido não foi feita."
+    "da comparação. Ainda assim, a reexecução sob o código corrigido não foi "
+    "feita."
 )
 body(
     "Duas divergências em relação ao projeto de pesquisa devem ser "
     "registradas. Os testes de integração com Testcontainers executam apenas "
-    "no ambiente local, com skip automático quando o daemon Docker está "
+    "no ambiente local, com omissão automática quando o serviço do Docker está "
     "ausente; no pipeline de integração contínua, os mesmos cenários utilizam "
-    "os service containers do GitHub Actions, e não o Testcontainers. O deploy "
-    "automatizado previsto existe como workflows cd-staging e cd-production, "
-    "porém nunca foi exercitado contra um ambiente de nuvem real, por ausência "
-    "de credenciais; a evidência de implantação restringe-se, portanto, à "
-    "validação estática local com helm lint, kubeconform e terraform validate, "
-    "conforme reportado na seção de pipeline e infraestrutura."
+    "os contêineres de serviço do GitHub Actions, e não o Testcontainers. A "
+    "implantação automatizada prevista existe como os fluxos cd-staging e "
+    "cd-production, porém nunca foi exercitada contra um ambiente de nuvem "
+    "real, por ausência de credenciais; a evidência de implantação restringe-se, "
+    "portanto, à validação estática local com helm lint, kubeconform e "
+    "terraform validate."
 )
 
 # ---------------------------------------------------------------------------
-# 10. Conclusao
+# 10. Conclusao (sem citacoes, figuras ou tabelas; com limitacoes e futuros)
 # ---------------------------------------------------------------------------
 heading("Conclusão")
 body(
     "Este trabalho projetou, implementou e avaliou a arquitetura hexagonal da "
-    "plataforma Poro3D. Os critérios mensuráveis definidos no projeto de "
-    "pesquisa foram atendidos. A plataforma contém quatro contextos delimitados "
-    "funcionais, sem dependências cruzadas de código. Os adaptadores "
-    "FEniCSxSolverAdapter e AnalyticalSolverAdapter implementam a mesma porta de "
-    "domínio e são alternáveis em tempo de execução por configuração, sem "
-    "alteração do núcleo. O contexto Analytics opera de forma autônoma, com seus "
-    "próprios modelos substitutos atrás da porta MLModelPort. A suíte de testes "
-    "do domínio executa integralmente sem o FEniCSx instalado. O solver de "
-    "elementos finitos reproduziu as três soluções analíticas clássicas com "
-    "erros L2 entre 0,39% e 1,13% nas malhas mais finas, abaixo do critério de "
-    "2%, capturando o efeito Mandel-Cryer."
+    "plataforma Poro3D e atendeu aos critérios mensuráveis do projeto de "
+    "pesquisa: quatro contextos delimitados funcionais, sem dependências "
+    "cruzadas de código; adaptadores de elementos finitos e analítico "
+    "alternáveis por configuração sob a mesma porta de domínio; contexto "
+    "Analytics autônomo, com modelos substitutos próprios; testes do domínio "
+    "executáveis sem o FEniCSx; e solver de elementos finitos com erro L2 "
+    "abaixo de 2% nos três problemas clássicos. Padrões consolidados de "
+    "engenharia de software, como portas e adaptadores, contextos delimitados, "
+    "eventos de domínio e CQRS, mostraram-se aplicáveis a simuladores "
+    "científicos tridimensionais e produziram um sistema testável, observável e "
+    "preparado para receber novos backends de resolução sem reescrita do "
+    "núcleo."
 )
 body(
-    "Adicionalmente, o pipeline de integração contínua com dez verificações, a "
-    "observabilidade com rastreamento distribuído da API ao worker, o controle de "
-    "acesso baseado em papéis confirmado com tokens reais e a operação da "
-    "plataforma em produção evidenciaram a viabilidade operacional do projeto. "
-    "Conclui-se que padrões consolidados de engenharia de software — portas e "
-    "adaptadores, contextos delimitados, eventos de domínio, event sourcing e "
-    "CQRS — são aplicáveis com benefício líquido a simuladores científicos "
-    "tridimensionais, produzindo sistemas testáveis, observáveis e preparados "
-    "para incorporar novos backends computacionais, como operadores neurais, "
-    "sem reescrita do núcleo."
+    "As conclusões limitam-se a um caso único, com medições de desempenho em "
+    "máquina única e sem repetições, benchmarks não reexecutados após a "
+    "correção do termo de Neumann, cobertura de testes concentrada no núcleo e "
+    "implantação em nuvem validada apenas estaticamente. Como trabalhos "
+    "futuros, sugerem-se a incorporação do operador neural de Fourier como "
+    "terceiro adaptador da SolverPort, a instrumentação HTTP da API no "
+    "rastreamento distribuído, a reexecução dos benchmarks sob o código "
+    "corrigido com repetições estatísticas, a ampliação da cobertura dos "
+    "adaptadores de infraestrutura e a replicação da arquitetura em outros "
+    "domínios de simulação."
 )
 
 # ---------------------------------------------------------------------------
-# 11. Referencias
+# 11. Referencias (ordenadas automaticamente)
 # ---------------------------------------------------------------------------
 heading("Referências")
 REFS = [
+    "Avansi, G.D.; Schiozer, D.J. 2015. UNISIM-I: synthetic model for "
+    "reservoir development and management applications. International Journal "
+    "of Modeling and Simulation for the Petroleum Industry 9(1): 21-30.",
+
     "Baratta, I.A.; Dean, J.P.; Dokken, J.S.; Habera, M.; Hale, J.S.; "
     "Richardson, C.N.; Rognes, M.E.; Scroggs, M.W.; Sime, N.; Wells, G.N. 2023. "
     "DOLFINx: the next generation FEniCS problem solving environment. "
@@ -1459,16 +1454,29 @@ REFS = [
     "Biot, M.A. 1941. General theory of three-dimensional consolidation. "
     "Journal of Applied Physics 12(2): 155-164.",
 
-    "Conselho Nacional de Saúde. 2016. Resolução nº 510, de 7 de abril de "
-    "2016. Diário Oficial da União, Brasília, DF, 24 maio 2016. Seção 1, p. 44-46.",
+    "Cockburn, A.; Garrido de Paz, J.M. 2024. Hexagonal Architecture "
+    "Explained. Humans and Technology, Salt Lake City, UT, EUA.",
 
-    "Cockburn, A. 2005. Hexagonal architecture. Disponível em: "
-    "<https://alistair.cockburn.us/hexagonal-architecture/>. Acesso em: 10 mar. "
-    "2026.",
+    "Cohen, J.; Katz, D.S.; Barker, M.; Chue Hong, N.; Haines, R.; Jay, C. "
+    "2021. The four pillars of research software engineering. IEEE Software "
+    "38(1): 97-105.",
+
+    "Conselho Nacional de Saúde [CNS]. 2016. Resolução nº 510, de 7 de abril "
+    "de 2016. Dispõe sobre as normas aplicáveis a pesquisas em Ciências "
+    "Humanas e Sociais. Diário Oficial da União, Brasília, 24 maio 2016. "
+    "Seção 1, p. 44-46.",
 
     "Cryer, C.W. 1963. A comparison of the three-dimensional consolidation "
     "theories of Biot and Terzaghi. The Quarterly Journal of Mechanics and "
     "Applied Mathematics 16(4): 401-412.",
+
+    "Eigestad, G.T.; Dahle, H.K.; Hellevang, B.; Riis, F.; Johansen, W.T.; "
+    "Øian, E. 2009. Geological modeling and simulation of CO2 injection in the "
+    "Johansen formation. Computational Geosciences 13(4): 435-450.",
+
+    "Equinor. 2018. Volve field data set. Disponível em: "
+    "<https://www.equinor.com/energy/volve-data-sharing>. Acesso em: 26 set. "
+    "2026.",
 
     "Evans, E. 2003. Domain-Driven Design: Tackling complexity in the heart of "
     "software. Addison-Wesley, Boston, MA, EUA.",
@@ -1476,18 +1484,30 @@ REFS = [
     "Gil, A.C. 2002. Como Elaborar Projetos de Pesquisa. 4ed. Atlas, São "
     "Paulo, SP, Brasil.",
 
+    "Halland, E.K.; Johansen, W.T.; Riis, F. 2011. CO2 Storage Atlas: "
+    "Norwegian North Sea. Norwegian Petroleum Directorate, Stavanger, Noruega.",
+
     "Li, Z.; Kovachki, N.; Azizzadenesheli, K.; Liu, B.; Bhattacharya, K.; "
     "Stuart, A.; Anandkumar, A. 2021. Fourier neural operator for parametric "
-    "partial differential equations. International Conference on Learning "
-    "Representations. Disponível em: "
+    "partial differential equations. In: International Conference on Learning "
+    "Representations, 2021, evento virtual. Anais... Disponível em: "
     "<https://openreview.net/forum?id=c8P9NQVtmnO>. Acesso em: 12 mar. 2026.",
 
-    "Logg, A.; Mardal, K.A.; Wells, G.N. 2012. Automated Solution of "
+    "Logg, A.; Mardal, K.-A.; Wells, G.N. 2012. Automated Solution of "
     "Differential Equations by the Finite Element Method: The FEniCS book. "
     "Springer, Heidelberg, Alemanha.",
 
     "Mandel, J. 1953. Consolidation des sols (étude mathématique). "
     "Géotechnique 3(7): 287-299.",
+
+    "Osinga, S.; Leeuwenburgh, O. 2025. Inputdata for nitrogen injection "
+    "study Groningen gas field. Disponível em: "
+    "<https://doi.org/10.5281/zenodo.17232638>. Acesso em: 26 set. 2026.",
+
+    "Rwechungura, R.; Suwartadi, E.; Dadashpour, M.; Kleppe, J.; Foss, B. "
+    "2010. The Norne field case: a unique comparative case study. In: SPE "
+    "Intelligent Energy Conference and Exhibition, 2010, Utrecht, Países "
+    "Baixos. Anais... Artigo SPE-127538-MS.",
 
     "Terzaghi, K. 1943. Theoretical Soil Mechanics. John Wiley & Sons, New "
     "York, NY, EUA.",
@@ -1499,6 +1519,7 @@ REFS = [
     "Geomechanics and Hydrogeology. Princeton University Press, Princeton, NJ, "
     "EUA.",
 ]
+REFS = sorted(REFS, key=lambda s: s.casefold())
 for i, ref in enumerate(REFS):
     p = doc.add_paragraph()
     fmt(p, align=LEFT, fi=None, ls=1.0)
@@ -1507,83 +1528,75 @@ for i, ref in enumerate(REFS):
         blank(ls=1.0)
 
 # ---------------------------------------------------------------------------
-# 12. Apendice A — rastreabilidade
+# 12. Apendice A: rastreabilidade. A numeracao das tabelas recomeca no
+#     apendice (Manual p. 45, item 16.9): a tabela e a 'Tabela 1' do apendice.
 # ---------------------------------------------------------------------------
 heading("Apêndice A. Rastreabilidade dos critérios do projeto de pesquisa",
         page_break=True)
 body(
-    "A Tabela 1A relaciona cada critério mensurável definido no projeto de "
-    "pesquisa à seção deste trabalho que o reporta e à evidência verificável no "
-    "repositório do projeto."
+    "A Tabela 1 deste apêndice relaciona cada critério mensurável do projeto "
+    "de pesquisa à seção do trabalho que o reporta e à evidência verificável "
+    "no repositório."
 )
 table(
-    "Rastreabilidade entre critérios do projeto de pesquisa, seções do TCC e "
-    "evidências no repositório",
-    ["Critério do projeto", "Seção do TCC", "Evidência no repositório"],
+    "Rastreabilidade entre critérios do projeto de pesquisa, seções do "
+    "trabalho e evidências no repositório",
+    ["Critério do projeto", "Seção do trabalho", "Evidência no repositório"],
     [
         ["Quatro contextos delimitados funcionais",
-         "Metodologia — Arquitetura hexagonal",
+         "Metodologia (Figura 1)",
          "backend/src/{simulation, visualization, analytics, "
          "user_management}"],
         ["Adaptadores MEF e analítico intercambiáveis em tempo de execução",
-         "Metodologia — Portas e adaptadores; Resultados — "
-         "Intercambiabilidade",
-         "src/simulation/adapters/solver_factory.py; tests/unit/simulation/"
+         "Portas e adaptadores",
+         "simulation/adapters/solver_factory.py; "
          "test_solver_factory_env.py"],
-        ["Analytics autônomo, com modelos substitutos próprios via MLModelPort",
-         "Metodologia — Autonomia do Analytics",
-         "src/analytics/domain/ports.py; src/analytics/adapters/"
-         "sklearn_surrogate.py"],
-        ["Testes unitários do domínio executáveis sem FEniCSx instalado",
-         "Resultados — Independência dos contextos (Tabela 6)",
-         "resultados/arquitetura/cobertura-testes.txt (container "
-         "python:3.12-slim)"],
-        ["Erro L2 inferior a 2% frente a Terzaghi, Mandel e Cryer",
-         "Resultados — Validação numérica (Tabela 5; Figuras 5 a 10)",
+        ["Analytics autônomo, com modelos substitutos próprios",
+         "Metodologia: contextos delimitados",
+         "analytics/domain/ports.py; analytics/adapters/sklearn_surrogate.py"],
+        ["Testes do domínio executáveis sem o FEniCSx",
+         "Resultados (Tabela 5)",
+         "cobertura-testes.txt"],
+        ["Erro L2 inferior a 2% nos três benchmarks",
+         "Resultados (Tabela 6; Figuras 5 a 8)",
          "resultados/{terzaghi, mandel, cryer}/summary.json"],
-        ["Comunicação entre contextos apenas por eventos e linguagem publicada",
-         "Metodologia — Comunicação por eventos (Tabela 1)",
-         "src/shared/{contracts.py, event_bus.py, bootstrap.py}; resultados/"
-         "arquitetura/evidencia-fronteiras.txt (zero importações cruzadas)"],
-        ["Pipeline CI/CD com lint, tipos, testes e segurança (parcial: "
-         "Testcontainers apenas local; no CI, service containers; CodeQL e "
-         "cobertura de PR condicionados ao gatilho)",
-         "Resultados — Pipeline CI/CD; Discussão",
-         ".github/workflows/{ci, scientific-verification}.yml; resultados/"
-         "arquitetura/{evidencia-ci, evidencia-verificacao-cientifica}.txt"],
-        ["Rastreamento distribuído ponta a ponta (API ao worker)",
-         "Resultados — Observabilidade (Figuras 11 e 12)",
-         "resultados/arquitetura/evidencia-trace-tempo.txt; tcc-assets/"
-         "se-09-tempo-trace.png"],
-        ["Controle de acesso por papéis em todas as rotas (confirmado nas "
-         "sete rotas representativas da Tabela 7)",
-         "Resultados — Observabilidade (Tabela 7)",
-         "resultados/arquitetura/evidencia-rbac.txt; src/shared/rbac.py"],
-        ["Frontend React 19/Next.js 15 com visualização 3D em tempo real",
-         "Metodologia — Frontend (Tabela 2); Resultados — Plataforma em "
-         "operação (Figuras 13 a 17)",
-         "frontend/src; tcc-assets/se-14, se-16, se-18, se-20 e se-21"],
-        ["Infraestrutura como código e deploy automatizado (parcial: validação "
-         "estática; cd-staging/cd-production não exercitados)",
-         "Resultados — Pipeline CI/CD e infraestrutura; Discussão",
-         "resultados/arquitetura/{evidencia-helm, evidencia-k8s-manifests, "
-         "evidencia-terraform}.txt"],
-        ["Novos backends (operador neural de Fourier) via novo adaptador da "
-         "SolverPort",
-         "Resultados — Discussão",
-         "docs/architecture/adr/010-fno-surrogate.md; src/simulation/domain/"
-         "ports.py"],
+        ["Comunicação entre contextos só por eventos e linguagem publicada",
+         "Metodologia (Tabela 1; Figura 3)",
+         "shared/{contracts, event_bus, bootstrap}.py; "
+         "evidencia-fronteiras.txt"],
+        ["Integração contínua com estilo, tipos, testes e segurança (parcial)",
+         "Infraestrutura e integração contínua (Tabela 3)",
+         "ci.yml; scientific-verification.yml; evidencia-ci.txt"],
+        ["Rastreamento distribuído da API ao “worker”",
+         "Resultados (Figuras 9 e 10)",
+         "evidencia-trace-tempo.txt; se-11-tempo-trace-recorte.png"],
+        ["Controle de acesso por papéis nas rotas",
+         "Resultados (Tabela 7)",
+         "evidencia-rbac.txt; shared/rbac.py"],
+        ["Frontend com visualização 3D em tempo real",
+         "Frontend e modos de execução (Tabela 4; Figuras 11 a 14)",
+         "frontend/src; se-14, se-18, se-20 e se-21"],
+        ["Infraestrutura como código e implantação automatizada (parcial)",
+         "Infraestrutura e integração contínua",
+         "evidencia-helm.txt; evidencia-k8s-manifests.txt; "
+         "evidencia-terraform.txt"],
+        ["Novos backends por novo adaptador da SolverPort",
+         "Análise dos resultados e ameaças à validade",
+         "adr/010-fno-surrogate.md; simulation/domain/ports.py"],
     ],
-    widths_cm=[5.6, 4.6, 5.8],
-    aligns=["l", "l", "l"],
-    font_pt=10,
-    label="Tabela 1A",
+    widths_cm=[5.6, 4.4, 6.0],
+    aligns=["l", "j", "l"],
+    label="Tabela 1",
+    nota=("Nota: tabelas e figuras citadas são as do texto principal; "
+          "caminhos relativos a backend/src, resultados/arquitetura, "
+          "tcc-assets, docs/architecture e .github/workflows; os critérios "
+          "parciais são discutidos em Análise dos resultados e ameaças à "
+          "validade"),
 )
 
 # ---------------------------------------------------------------------------
-# 13. Pos-processamento: subscrito no '2' de 'L2' (texto casa com as figuras)
+# 13. Pos-processamento: subscrito no '2' de 'L2' e sobrescrito em '^{...}'
 # ---------------------------------------------------------------------------
-import copy
 
 
 def _iter_all_paragraphs():
@@ -1596,7 +1609,7 @@ def _iter_all_paragraphs():
                     yield p
 
 
-def _new_run_like(base, text, subscript=False):
+def _new_run_like(base, text, va=None):
     el = copy.deepcopy(base)
     for t_el in el.findall(qn("w:t")):
         el.remove(t_el)
@@ -1604,79 +1617,82 @@ def _new_run_like(base, text, subscript=False):
     t_el.set(qn("xml:space"), "preserve")
     t_el.text = text
     el.append(t_el)
-    if subscript:
+    if va:
         rPr = el.find(qn("w:rPr"))
         if rPr is None:
             rPr = OxmlElement("w:rPr")
             el.insert(0, rPr)
-        va = OxmlElement("w:vertAlign")
-        va.set(qn("w:val"), "subscript")
-        rPr.append(va)
+        v = OxmlElement("w:vertAlign")
+        v.set(qn("w:val"), va)
+        rPr.append(v)
     return el
 
 
-def subscript_l2():
-    n = 0
+TOKEN_RE = re.compile(r"(L2|\^\{[^}]*\})")
+
+
+def apply_scripts():
+    n_sub = n_sup = 0
     for p in _iter_all_paragraphs():
         for r in list(p.runs):
-            if "L2" not in r.text:
+            if "L2" not in r.text and "^{" not in r.text:
                 continue
-            parts = r.text.split("L2")
-            n += len(parts) - 1
             base = r._element
             anchor = base
-            segs = []
-            if parts[0]:
-                segs.append((parts[0], False))
-            for part in parts[1:]:
-                segs.append(("L", False))
-                segs.append(("2", True))
-                if part:
-                    segs.append((part, False))
-            for text, sub in segs:
-                new = _new_run_like(base, text, subscript=sub)
-                anchor.addnext(new)
-                anchor = new
+            for part in TOKEN_RE.split(r.text):
+                if not part:
+                    continue
+                if part == "L2":
+                    segs = [("L", None), ("2", "subscript")]
+                    n_sub += 1
+                elif part.startswith("^{"):
+                    segs = [(part[2:-1], "superscript")]
+                    n_sup += 1
+                else:
+                    segs = [(part, None)]
+                for text, va in segs:
+                    new = _new_run_like(base, text, va)
+                    anchor.addnext(new)
+                    anchor = new
             base.getparent().remove(base)
-    return n
+    return n_sub, n_sup
 
 
-N_L2 = subscript_l2()
+N_L2, N_SUP = apply_scripts()
 assert N_L2 >= 8, f"esperava >= 8 ocorrencias de L2 para subscrito: {N_L2}"
-print(f"L2 com subscrito: {N_L2} ocorrencias")
+assert N_SUP == 4, f"sobrescritos: {N_SUP}"
+print(f"L2 com subscrito: {N_L2}; sobrescritos: {N_SUP}")
 
 # ---------------------------------------------------------------------------
 # 14. Sanidade
 # ---------------------------------------------------------------------------
-assert FIG["n"] == 17, f"figuras: {FIG['n']}"
+assert FIG["n"] == 14, f"figuras: {FIG['n']}"
 assert TAB["n"] == 7, f"tabelas: {TAB['n']}"
 
-full = "\n".join(p.text for p in doc.paragraphs)
+textos = [p.text for p in _iter_all_paragraphs()]
+textos += [p.text for p in doc.sections[0].header.paragraphs]
+full = "\n".join(textos)
 for token in ("Atenção", "instruções originais", "nome completo",
-              "Título do trabalho", "inserir até cinco",
-              "confirmar", "Dados originais"):
-    assert token not in full, f"token proibido no texto: {token}"
+              "Título do trabalho", "inserir até cinco", "confirmar",
+              "(opcional)", "Sumário Executivo", "Titulação", "....."):
+    assert not re.search(r"(?<!\w)" + re.escape(token) + r"(?!\w)", full), \
+        f"token proibido no texto: {token}"
+for traco in ("—", "–", "--"):
+    assert traco not in full, f"traço proibido no texto: {traco!r}"
+assert "^{" not in full
 
 # ---------------------------------------------------------------------------
 # 15. Propriedades do documento
 # ---------------------------------------------------------------------------
-# O template oficial chega com os metadados de quem o montou ('thiago' como
-# autor, titulo vazio, datas de 2025). Um .docx entregue com esses campos
-# credita o trabalho a outra pessoa em qualquer leitor que mostre as
-# propriedades — inclusive no PDF exportado pelo LibreOffice, que copia
-# autor e titulo. Aqui eles passam a descrever este trabalho.
 cp = doc.core_properties
 cp.title = TITULO
 cp.author = "Luís Gustavo Picolo"
 cp.last_modified_by = "Luís Gustavo Picolo"
-cp.subject = ("Trabalho de Conclusão de Curso — MBA em Engenharia de Software, "
+cp.subject = ("Trabalho de Conclusão de Curso, MBA em Engenharia de Software, "
               "USP/Esalq")
 cp.category = "Trabalho de Conclusão de Curso"
-cp.comments = ("Gerado por tcc/build_es.py a partir de "
-               "tcc/templates/Template_TCC_PT.docx")
-cp.keywords = ("portas e adaptadores; contextos delimitados; solvers "
-               "intercambiáveis; método dos elementos finitos; "
-               "observabilidade")
+cp.comments = ""
+cp.keywords = PALAVRAS_CHAVE.rstrip(".")
 _agora = datetime.datetime.now(datetime.timezone.utc).replace(
     microsecond=0, tzinfo=None)
 cp.created = _agora
