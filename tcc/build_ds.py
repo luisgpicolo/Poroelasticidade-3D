@@ -217,7 +217,29 @@ def para(doc, text="", align=JUST, spacing=1.5, indent=Cm(1.25), size=11,
     return p
 
 
-def blank(doc, spacing=1.5):
+def blank(doc, spacing=1.5, force=False):
+    """Linha em branco. Se o último parágrafo já for uma linha em branco,
+    reaproveita-o (com o maior espaçamento) em vez de empilhar duas, para que
+    figuras, tabelas e títulos fiquem separados por uma única linha. A folha
+    de rosto usa force=True para os dois espaços entre título e autores."""
+    if not force:
+        body = doc.element.body
+        last = None
+        for el in reversed(body):
+            if el.tag == qn("w:sectPr"):
+                continue
+            last = el
+            break
+        if (last is not None and last.tag == qn("w:p")
+                and not "".join(t.text or "" for t in last.iter(qn("w:t"))).strip()
+                and last.find(".//" + qn("w:drawing")) is None
+                and last.find(".//" + qn("w:br")) is None
+                and last.find(".//" + qn("w:sectPr")) is None):
+            from docx.text.paragraph import Paragraph
+            p = Paragraph(last, doc._body)
+            if (p.paragraph_format.line_spacing or 0) < spacing:
+                p.paragraph_format.line_spacing = spacing
+            return p
     return para(doc, "", align=LEFT, spacing=spacing, indent=None)
 
 
@@ -419,7 +441,7 @@ def figure(doc, img_path, width_cm, caption, fonte):
     run.add_picture(str(img_path), width=Cm(width_cm))
     cap = para(doc, caption, align=JUST, spacing=1.0, indent=None,
                keep_next=True)
-    para(doc, fonte, align=LEFT, spacing=1.0, indent=None)
+    para(doc, fonte, align=JUST, spacing=1.0, indent=None)
     blank(doc, spacing=1.0)
     return cap
 
@@ -455,7 +477,7 @@ def usp_table(doc, title, headers, rows, widths_cm, body_aligns, fonte,
     """Tabela no padrão USP/Esalq: título acima, bordas apenas horizontais
     (topo e base do cabeçalho e fim da tabela), sem cores nem negrito."""
     blank(doc, spacing=1.0)
-    para(doc, title, align=LEFT, spacing=1.0, indent=None, keep_next=True)
+    para(doc, title, align=JUST, spacing=1.0, indent=None, keep_next=True)
     t = doc.add_table(rows=1 + len(rows), cols=len(headers))
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     t.autofit = False
@@ -498,7 +520,7 @@ def usp_table(doc, title, headers, rows, widths_cm, body_aligns, fonte,
             for c in r.cells:
                 for pp in c.paragraphs:
                     pp.paragraph_format.keep_with_next = True
-    para(doc, fonte, align=LEFT, spacing=1.0, indent=None)
+    para(doc, fonte, align=JUST, spacing=1.0, indent=None)
     blank(doc, spacing=1.0)
     return t
 
@@ -588,8 +610,7 @@ def main():
     cp.subject = SUBJECT
     cp.keywords = KEYWORDS
     cp.category = "Trabalho de Conclusão de Curso"
-    cp.comments = ("Gerado por tcc/build_ds.py a partir do template oficial "
-                   "USP/Esalq.")
+    cp.comments = ""
     agora = datetime.now()
     cp.created = agora
     cp.modified = agora
@@ -598,7 +619,7 @@ def main():
     # ----------------------------------------------------- Folha de rosto --
     para(doc, f"**{TITULO}**", align=CENTER, spacing=1.0, indent=None)
     blank(doc, 1.0)
-    blank(doc, 1.0)
+    blank(doc, 1.0, force=True)
     para(doc, "Luís Gustavo Picolo¹*; Thiago Gentil Ramires²",
          align=CENTER, spacing=1.0, indent=None)
     blank(doc, 1.0)
@@ -733,7 +754,7 @@ def main():
          "quanto à natureza dos dados e explicativa quanto aos objetivos, com delineamento "
          "de Implementação de Algoritmo de \"Machine Learning\" apoiado em experimentação "
          "computacional (Gil, 2002), e inseriu-se nas linhas de aprendizado de máquina "
-         "supervisionado, redes neurais e modelos de simulação do MBA em Data Science e "
+         "supervisionado, redes neurais e modelos de simulação do curso de Data Science e "
          "Analytics. Os dados utilizados foram simulados, gerados por procedimentos "
          "físico-matemáticos bem definidos (as equações de Biot com parâmetros amostrados "
          "de distribuições uniformes e log-uniformes dentro de faixas fisicamente "
@@ -786,7 +807,7 @@ def main():
          "fluxo de integração contínua passou a executar o resolvedor dentro do contêiner "
          "oficial dolfinx/dolfinx:v0.9.0 a cada alteração do repositório e a reprovar a "
          "mudança que degradasse a física, exigindo resíduo relativo do sistema linear "
-         "inferior a 10⁻⁸, erro L2 relativo inferior a 1,5% frente à solução em série nas "
+         "inferior a 10^-8^, erro L2 relativo inferior a 1,5% frente à solução em série nas "
          "três variáveis de saída, redução monotônica do erro sob refinamento e pressão de "
          "poro positiva sob compressão, verificada sem casamento de sinal.")
     para(doc,
@@ -1499,7 +1520,7 @@ convert-zarr:
          "Registre-se a convenção adotada: o erro L2 relativo reportado nas Tabelas 6 e 7 "
          "é a razão global de normas sobre o tensor de teste, eq. (9), definida "
          "@@a priori@@ na tabela-mestra de comparação do repositório. Sob a convenção "
-         "alternativa, a média dos erros L2 por amostra, o deslocamento do FNO alcançaria "
+         "alternativa (média dos erros L2 por amostra), o deslocamento do FNO alcançaria "
          "12,1%, acima do limiar, enquanto todas as demais células permaneceriam "
          "aprovadas. Essa sensibilidade do veredito à definição da métrica ilustra por que "
          "os critérios de aceitação devem ser fixados e documentados antes da avaliação, "
@@ -1692,7 +1713,7 @@ convert-zarr:
          "escalares de faixa ampla. Nos próprios alvos escalares (Figura 14), a mesma "
          "leitura se repete em escala logarítmica: GP e MLP acompanham a diagonal ao longo "
          "de quase duas décadas de recalque e de cinco décadas de t~90~, enquanto a RF "
-         "exibe patamares, que são as médias de folhas, e desvio sistemático rumo ao "
+         "exibe patamares (as médias de folhas) e desvio sistemático rumo ao "
          "centro da faixa nos extremos, visível nos três alvos.")
     figure(doc, RENDERS / "ml_classicos_predito_vs_real_campos.png", 16,
            "Figura 13. Dispersão predito × real dos campos reconstruídos pelos modelos "
@@ -1863,8 +1884,8 @@ convert-zarr:
          WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.RIGHT],
         FONTE_RES)
     para(doc,
-         "Fecha o diagnóstico a relação entre o erro, e não a incerteza, e a distância "
-         "à borda (Figura 20): nos dois modelos, o erro L2 por amostra cresce ao se "
+         "O diagnóstico termina com a relação entre a distância à borda e o próprio "
+         "erro, em vez da incerteza (Figura 20): nos dois modelos, o erro L2 por amostra cresce ao se "
          "aproximar da borda do hipercubo, com correlações de Spearman de 0,42 a 0,45 no "
          "GP e de 0,25 a 0,39 no FNO, mas em patamares separados por quase duas ordens de "
          "grandeza (erro mediano de pressão de 0,13% no GP contra 6,8% no FNO). No GP, o "
@@ -1956,8 +1977,9 @@ convert-zarr:
          "elasticidade logarítmica em E é −1 e E varre 1,7 década na amostragem, "
          "exatamente as 0,46 década observadas; a pressão máxima é a resposta não drenada "
          "inicial, na qual solos moles transferem a carga ao fluido; e a permeabilidade "
-         "controla quando a consolidação ocorre, não quanto, com SHAP próximo de zero no "
-         "recalque e na pressão, mas dominante no t~90~ ∝ H²/c~v~ com c~v~ ∝ k.")
+         "controla quando a consolidação ocorre, e não quanto: seu SHAP é próximo de zero "
+         "no recalque e na pressão, mas dominante no t~90~, que é proporcional a H²/c~v~, "
+         "com c~v~ proporcional a k.")
     para(doc,
          "No nível local, o LIME com ajuste linear contínuo (5.000 perturbações por "
          "instância) explicou cinco instâncias deliberadamente extremas do t~90~ do GP (os "

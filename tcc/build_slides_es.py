@@ -167,7 +167,7 @@ def montar():
         ],
         larguras=[4.6, 1.9, 1.7, 1.7, 1.9],
         alinhar_direita=(2, 3, 4),
-        fonte="Fonte: resultados/{terzaghi, mandel, cryer}/summary.json, artefatos de 09 jul. 2026 "
+        fonte="Fonte: resultados/{terzaghi, mandel, cryer}/summary.json, artefatos de 9 jul. 2026 "
               "(n.d.: GDL não registrado no artefato de Terzaghi)",
     )
 
@@ -210,7 +210,7 @@ def montar():
                   "possíveis"),
             ("10", "verificações independentes no pipeline de integração contínua"),
         ],
-        nota="Fonte: resultados/arquitetura/, coletas de 09 jul. 2026",
+        nota="Fonte: resultados/arquitetura/, coletas de 9 jul. 2026",
     )
 
     S.marcadores(
@@ -226,7 +226,7 @@ def montar():
             ("O critério decisivo.", "Poropressão positiva sob compressão, sem ajuste "
              "prévio de sinal. Ele expôs um defeito que a validação anterior escondia, "
              "pois ela invertia o sinal antes de calcular o erro."),
-            ("O resultado.", "A execução 34251780818, de 08 set. 2026, aprovou os quatro "
+            ("O resultado.", "A execução 34251780818, de 8 set. 2026, aprovou os quatro "
              "casos, com erros de 0,015% a 0,087%."),
         ],
         tam=15,
@@ -274,7 +274,7 @@ def montar():
              "exige cautela."),
             ("Medições sem repetição.", "Os tempos foram medidos em máquina única e valem "
              "como ordem de grandeza."),
-            ("Procedência dos artefatos.", "As três baterias são de 09 jul. 2026 e "
+            ("Procedência dos artefatos.", "As três baterias são de 9 jul. 2026 e "
              "não foram reexecutadas após a correção do sinal da tração, de set. 2026. A "
              "correção não altera os erros: Mandel e Cryer definem o próprio termo de "
              "Neumann, e em Terzaghi a linearidade cancela a inversão simultânea do campo "

@@ -445,9 +445,9 @@ body(
     "“Ports & Adapters”, foi proposta por Alistair Cockburn, sistematizada em "
     "Cockburn e Garrido de Paz (2024) e documentada por Vernon (2013). Ela "
     "endereça esse tipo de problema ao isolar o núcleo de domínio dos detalhes "
-    "de infraestrutura por meio de portas, interfaces abstratas definidas pelo "
-    "domínio, e de adaptadores, implementações concretas substituíveis sem "
-    "alteração das regras centrais. Combinada ao Domain-Driven Design [DDD], "
+    "de infraestrutura por meio de portas (interfaces abstratas definidas pelo "
+    "domínio) e de adaptadores (implementações concretas substituíveis sem "
+    "alteração das regras centrais). Combinada ao Domain-Driven Design [DDD], "
     "essa abordagem permite decompor sistemas complexos em contextos "
     "delimitados com responsabilidades bem definidas, favorecendo a "
     "testabilidade, a manutenibilidade e a evolução independente de cada módulo "
@@ -702,7 +702,7 @@ body(
 )
 body(
     "A independência dos contextos foi verificada, sobre o estado do "
-    "repositório em 09 jul. 2026, por varredura de importações cruzadas entre "
+    "repositório em 9 jul. 2026, por varredura de importações cruzadas entre "
     "os quatro contextos e de importações de adaptadores pelas camadas de "
     "domínio, e pela execução da suíte completa de testes em contêiner "
     "python:3.12-slim sem FEniCSx, PostgreSQL, Redis ou MinIO, com medição de "
@@ -742,8 +742,8 @@ body(
 body(
     "No valor auto, a fábrica resolveu para o backend de elementos finitos e, "
     "quando a pilha FEniCSx não estava instalada, interrompeu a criação com "
-    "RuntimeError, em vez de devolver o adaptador analítico. A degradação "
-    "silenciosa fazia um resultado analítico ocupar o lugar de um resultado de "
+    "RuntimeError, em vez de devolver o adaptador analítico. Antes dessa "
+    "mudança, a degradação silenciosa fazia um resultado analítico ocupar o lugar de um resultado de "
     "elementos finitos sem que quem o pediu soubesse; com a mudança, o "
     "adaptador analítico permaneceu intercambiável sob a mesma porta, porém só "
     "por seleção declarada. O domínio e a camada de aplicação ficaram "
@@ -972,7 +972,7 @@ body(
     "nenhuma importação cruzada foi encontrada entre os pacotes dos quatro "
     "contextos (zero ocorrências nas doze direções verificadas, registradas em "
     "resultados/arquitetura/evidencia-fronteiras.txt) e nenhuma camada de "
-    "domínio importou adaptadores. Na medição de 09 jul. 2026, a suíte completa "
+    "domínio importou adaptadores. Na medição de 9 jul. 2026, a suíte completa "
     "executou em contêiner python:3.12-slim, sem FEniCSx e sem serviços "
     "externos: 313 testes aprovados, 59 ignorados automaticamente por "
     "marcadores de dependência (fenicsx, containers, hypothesis, integration e "
@@ -1085,7 +1085,7 @@ table(
           "Berea); tempos de parede em máquina única, com todos os passos de "
           "tempo; n.d.: GDL não registrado no artefato de Terzaghi; o tempo da "
           "primeira malha de Terzaghi provavelmente inclui a compilação "
-          "inicial das formas variacionais; artefatos de 09 jul. 2026, com "
+          "inicial das formas variacionais; artefatos de 9 jul. 2026, com "
           "procedência discutida nas ameaças à validade"),
 )
 body(
@@ -1124,8 +1124,8 @@ figure(os.path.join(RENDERS_ES, "mandel_convergencia_malha_loglog.png"), 8.2,
        "agregado em função do tamanho característico do elemento, com o "
        "critério de aceitação de 2%")
 body(
-    "Em Cryer (Figura 8), as duas métricas, curva de pressão central e perfis "
-    "radiais agregados, caíram de 3,44% e 4,44% na malha h=R/4 para 0,98% e "
+    "Em Cryer (Figura 8), as duas métricas (curva de pressão central e perfis "
+    "radiais agregados) caíram de 3,44% e 4,44% na malha h=R/4 para 0,98% e "
     "1,13% em h=R/8, cruzando o critério de 2% entre as malhas intermediária e "
     "fina."
 )
@@ -1155,8 +1155,8 @@ body(
     "conformidade de licenças), enquanto a publicação de cobertura na revisão e "
     "a análise CodeQL foram ignoradas por condição de gatilho, por executarem, "
     "respectivamente, apenas em solicitações de integração (“pull requests”) e "
-    "em repositório público. A infraestrutura declarativa também foi validada, "
-    "e sem ambiente Kubernetes em execução: o helm lint (Helm 3.16.2) passou "
+    "em repositório público. A infraestrutura declarativa também foi validada "
+    "sem ambiente Kubernetes em execução: o helm lint (Helm 3.16.2) passou "
     "com os valores padrão e os de produção, e o pacote foi renderizado por "
     "inteiro pelo helm template; o kubeconform validou os 47 recursos "
     "declarados em 23 arquivos de manifestos, dos quais três ServiceMonitor só "
@@ -1179,7 +1179,7 @@ body(
     "refinamento e, como critério decisivo, poropressão positiva sob "
     "compressão sem ajuste prévio de sinal. Esse último critério expôs um "
     "defeito que a validação anterior escondia, pois ela invertia o sinal antes "
-    "de calcular o erro. A execução 34251780818, de 08 set. 2026, aprovou os "
+    "de calcular o erro. A execução 34251780818, de 8 set. 2026, aprovou os "
     "quatro casos, com erros de 0,015% a 0,087% e resíduos da ordem de "
     "10^{-14}; o registro do “job” e o arquivo fem-verification.json gerado "
     "por ele estão em resultados/arquitetura/evidencia-verificacao-cientifica.txt "
@@ -1259,9 +1259,10 @@ body(
     "versão final de set. 2026, sobre a qual foram colhidas as evidências desta "
     "seção. A configuração de uma simulação (Figura 11) partiu de um catálogo de "
     "14 modelos pré-configurados, cada um com procedência e licença declaradas "
-    "no próprio artefato: dez reservatórios, cinco deles com geometria "
-    "estrutural real reconstruída de conjuntos de dados abertos: Groningen, "
-    "Norne, Volve, Namorado (modelo UNISIM-I) e Johansen. Completam o catálogo "
+    "no próprio artefato. Dez deles são reservatórios, e cinco destes têm "
+    "geometria estrutural real reconstruída de conjuntos de dados abertos "
+    "(Groningen, Norne, Volve, Johansen e Namorado, este último no modelo "
+    "UNISIM-I). Completam o catálogo "
     "quatro formações do atlas de armazenamento de dióxido de carbono do "
     "Norwegian Petroleum Directorate [NPD], atual Sokkeldirektoratet [SODIR], "
     "de geometria regional igualmente real, que não equivalem a modelos "
@@ -1383,7 +1384,7 @@ body(
     "arquitetura simplificada, adequada ao seu caráter genérico, mas não "
     "representativa do padrão hexagonal completo. Cabe registrar, ainda, a "
     "procedência dos artefatos numéricos: as três baterias de benchmark foram "
-    "produzidas em 09 jul. 2026 e não foram reexecutadas após a correção do "
+    "produzidas em 9 jul. 2026 e não foram reexecutadas após a correção do "
     "sinal da tração de Neumann, de set. 2026. A correção não altera os erros "
     "aqui reportados, pois os casos de Mandel e de Cryer definem o próprio "
     "termo de Neumann e não empregam o da classe base, e no caso de Terzaghi a "
@@ -1565,7 +1566,7 @@ table(
          "shared/{contracts, event_bus, bootstrap}.py; "
          "evidencia-fronteiras.txt"],
         ["Integração contínua com estilo, tipos, testes e segurança (parcial)",
-         "Infraestrutura e integração contínua (Tabela 3)",
+         "Infraestrutura como código e integração contínua (Tabela 3)",
          "ci.yml; scientific-verification.yml; evidencia-ci.txt"],
         ["Rastreamento distribuído da API ao “worker”",
          "Resultados (Figuras 9 e 10)",
@@ -1577,7 +1578,7 @@ table(
          "Frontend e modos de execução (Tabela 4; Figuras 11 a 14)",
          "frontend/src; se-14, se-18, se-20 e se-21"],
         ["Infraestrutura como código e implantação automatizada (parcial)",
-         "Infraestrutura e integração contínua",
+         "Infraestrutura como código e integração contínua",
          "evidencia-helm.txt; evidencia-k8s-manifests.txt; "
          "evidencia-terraform.txt"],
         ["Novos backends por novo adaptador da SolverPort",
