@@ -1294,22 +1294,22 @@ figure(os.path.join(ASSETS, "se-14-solver-elemento-fem.png"), 13.5,
 body(
     "A Figura 15 apresenta o visualizador tridimensional com a geometria "
     "estrutural real do reservatório de Groningen — malha de exibição com "
-    "19.560 elementos —, incluindo os planos de corte superior e inferior, o "
-    "campo de pressão de poro sobre o relevo estrutural e o histórico por "
-    "sonda dos campos de deslocamento, pressão e tensão de von Mises, com "
-    "curvas por passo de tempo para diagnóstico de regime estacionário. Os "
-    "campos dessa execução vieram da rota analítica hospedada, que resolve a "
+    "19.560 elementos, arestas visíveis —, o campo de pressão de poro, que o "
+    "resultado abre por padrão porque o deslocamento se concentra na resposta "
+    "não drenada do primeiro passo e é a pressão que exibe a consolidação, e o "
+    "histórico por sonda dos campos de deslocamento, pressão e tensão de von "
+    "Mises. Os campos vieram da rota analítica hospedada, que resolve a "
     "consolidação confinada unidimensional coluna a coluna sobre a grade real "
-    "do reservatório; o próprio cabeçalho da execução declara essa origem, de "
+    "e entrega os 101 quadros da execução; o cabeçalho declara essa origem, de "
     "modo que um resultado unidimensional nunca se apresente como resultado de "
     "elementos finitos."
 )
-figure(os.path.join(ASSETS, "se-19-viewer-groningen.png"), 14.0,
+figure(os.path.join(ASSETS, "se-21-viewer-groningen.png"), 14.0,
        "Visualizador 3D com a geometria estrutural real do reservatório de "
-       "Groningen no último quadro de uma execução hospedada (interface em "
-       "inglês): campo de pressão de poro, planos de corte e histórico por "
-       "sonda; o cabeçalho identifica a execução como solução analítica de "
-       "Terzaghi, com elemento TET10 e hora em formato de 24 horas")
+       "Groningen no último dos 101 quadros de uma execução hospedada "
+       "(interface em inglês): campo de pressão de poro com arestas da malha e "
+       "histórico por sonda; o cabeçalho identifica a execução como solução "
+       "analítica de Terzaghi, com elemento TET10 e hora em formato de 24 horas")
 body(
     "A operação do pipeline de MLOps também foi exercitada: a Figura 16 "
     "apresenta o grafo de ativos do job de pipeline completo (full_ml_pipeline) "
@@ -1562,7 +1562,7 @@ table(
         ["Frontend React 19/Next.js 15 com visualização 3D em tempo real",
          "Metodologia — Frontend (Tabela 2); Resultados — Plataforma em "
          "operação (Figuras 13 a 17)",
-         "frontend/src; tcc-assets/se-13 a se-17 (22/09/2026)"],
+         "frontend/src; tcc-assets/se-14, se-16, se-18, se-20 e se-21"],
         ["Infraestrutura como código e deploy automatizado (parcial: validação "
          "estática; cd-staging/cd-production não exercitados)",
          "Resultados — Pipeline CI/CD e infraestrutura; Discussão",
