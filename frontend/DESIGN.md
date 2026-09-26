@@ -342,16 +342,15 @@ pintada ou um número em mono tabular **parecem medição**. Por isso:
    (`not_found_on_this_instance`) — o cliente já regenera pela receita antes
    de chegar à rota. Simulação registrada **sem geometria** é **422**, não cubo
    unitário. Há teste de contrato em `tests/app/api/mesh-routes-honesty.test.ts`.
-7. **Quadro não é passo.** Uma execução de 50 passos costuma ter menos de 51
-   quadros de animação: `terzaghi-solver` calcula os campos por nó só dentro de
-   um orçamento de amostras, e uma malha de 46.965 nós (Volve) o esgota em 7
-   instantes. Isso é legítimo — mentir sobre isso não é. O trilho mostrava
-   `F 0/6 · 50 passos`: o número pedido em mono tabular ao lado da contagem
-   real, sem dizer que eram grandezas diferentes. **Sempre que houver menos
-   quadros que passos, a tela diz quantos foram pedidos, quantos existem e por
-   quê** — `lib/frame-budget.ts` é a fonte única dessa frase, e a regeneração
-   do `mesh-store` NÃO fecha essa lacuna (mesma função, mesma entrada, mesmos
-   quadros).
+7. **Quadro não é passo.** Uma execução pode ter menos quadros de animação que
+   passos pedidos (execução FEM real, execução interrompida, execução ainda em
+   andamento). **Sempre que houver menos quadros que passos, a tela diz quantos
+   foram pedidos, quantos existem e por quê** — `lib/frame-budget.ts` é a fonte
+   única dessa frase. A rota analítica não corta mais quadros (26/09/2026): o
+   servidor envia a representação analítica exata (constantes, altura de coluna
+   e profundidade normalizada por nó) e cada quadro é avaliado pela mesma equação,
+   nunca interpolado — o Volve com 100 passos mostra 101/101 quadros. Antes, um
+   orçamento de 150 mil nós×quadro deixava 6 de 101.
 
 ## 6. Regras de implementação
 
