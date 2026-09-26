@@ -53,15 +53,33 @@ export function computeMeshBounds(
 }
 
 /**
- * Exagero vertical inicial para geometrias muito achatadas (lajes de
- * reservatório reais). Apenas visual — a física não é tocada. O usuário ainda
- * pode ciclar o valor manualmente (quando houver controle na tela).
+ * Achatamento a partir do qual o palco adota o exagero do herói (×1,8).
+ * Volve (malha real: 5,4 × 5,0 × 0,725 km → achatamento 7,45) cai aqui; o
+ * bloco padrão 1 × 1 × 10 m (0,1) e qualquer corpo compacto continuam em ×1.
+ */
+export const MODERATE_FLATNESS = 4;
+/** Exagero do herói (`HERO_VOLVE_MESH_OPTIONS.zExaggeration`). */
+export const MODERATE_Z_EXAGGERATION = 1.8;
+
+/**
+ * Exagero vertical inicial para geometrias achatadas (lajes de reservatório
+ * reais). Apenas visual — a física não é tocada, e a página rotula o valor
+ * "(visual)". Degraus: ≥ 50 → ×20, ≥ 20 → ×10, ≥ 8 → ×5, ≥ 4 → ×1,8
+ * (achatamento moderado, o mesmo exagero do herói), abaixo disso ×1.
  */
 export function autoZExaggeration(bounds: Bounds | null): number {
   if (!bounds) return 1;
   const flatness =
     Math.max(bounds.size[0], bounds.size[1]) / Math.max(bounds.size[2], 1e-9);
-  return flatness >= 50 ? 20 : flatness >= 20 ? 10 : flatness >= 8 ? 5 : 1;
+  return flatness >= 50
+    ? 20
+    : flatness >= 20
+      ? 10
+      : flatness >= 8
+        ? 5
+        : flatness >= MODERATE_FLATNESS
+          ? MODERATE_Z_EXAGGERATION
+          : 1;
 }
 
 /**

@@ -19,6 +19,10 @@ vi.mock("@react-three/drei", () => ({
     <div>{children}</div>
   ),
   GizmoViewport: () => null,
+  Environment: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="stage-environment">{children}</div>
+  ),
+  Lightformer: () => null,
   Grid: () => null,
   Html: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -29,6 +33,7 @@ vi.mock("@react-three/drei", () => ({
 vi.mock("@/components/viewer/vtk-viewer", () => ({
   AXIS_TRIAD: ["#e5484d", "#4ade80", "#60a5fa"],
   AXIS_LABEL_COLOR: "#f0f0f2",
+  ReferenceGrid: () => null,
   VtkScene: (props: {
     meshData: { vertices: number[] };
     activeField: string;
@@ -316,5 +321,13 @@ describe("FieldStage", () => {
       expect(screen.queryByTestId("vtk-scene")).not.toBeInTheDocument(),
     );
     expect(screen.getAllByTestId("three-canvas")).toHaveLength(1);
+  });
+
+  it("um único ambiente de luz, o mesmo para a cena ociosa e para a malha", async () => {
+    render(<FieldStage />);
+    expect(screen.getAllByTestId("stage-environment")).toHaveLength(1);
+    act(() => comSimulacao());
+    await screen.findByTestId("vtk-scene");
+    expect(screen.getAllByTestId("stage-environment")).toHaveLength(1);
   });
 });

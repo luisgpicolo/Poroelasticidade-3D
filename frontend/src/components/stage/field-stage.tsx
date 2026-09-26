@@ -2,12 +2,18 @@
 
 import { useEffect, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
-import { GizmoHelper, GizmoViewport } from "@react-three/drei";
+import {
+  Environment,
+  GizmoHelper,
+  GizmoViewport,
+  Lightformer,
+} from "@react-three/drei";
 import { useStageStore } from "@/lib/stores/stage";
 
 import {
   AXIS_TRIAD,
   AXIS_LABEL_COLOR,
+  ReferenceGrid,
   VtkScene,
 } from "@/components/viewer/vtk-viewer";
 import {
@@ -39,20 +45,49 @@ const CLIPPING_PLANES = null;
 
 
 /**
- * Cena ociosa: luzes, grade de referência e gizmo de eixos, sem malha.
+ * Luz do palco — UMA vez, no `<Canvas>` persistente, para a cena ociosa e para
+ * a do campo (trocar de simulação não regera o ambiente).
+ *
+ * Inspirada no herói (branco suave em cima, rim teal, rim âmbar, preenchimento
+ * neutro baixo), mas no mundo Z-UP do palco e com uma regra a mais: a cor dos
+ * Lightformers só aparece no ESPECULAR. O material do campo reduz a parcela
+ * difusa do ambiente à luminância (`neutralizeIblDiffuse` em vtk-viewer.tsx) e
+ * todas as luzes diretas são brancas — nenhuma luz tinge o colormap.
+ *
+ * Os rims ficam atrás do modelo em relação à câmera padrão (que olha de +X/−Y):
+ * teal atrás-à-esquerda (−X), âmbar atrás-à-direita (+Y).
+ */
+function StageLighting() {
+  return (
+    <>
+      <Environment resolution={256} frames={1}>
+        {/* Chave branca larga no alto (~70° de elevação). */}
+        <Lightformer intensity={1.8} position={[1.5, -1.5, 6]} scale={[9, 5, 1]} color="#eef4f3" />
+        {/* Rims em disco, baixos (~5° de elevação): pegam paredes e facetas
+            inclinadas, mas não o topo plano visto de cima — o reflexo de um
+            topo quase horizontal, com a câmera a ~25°, sobe a ~25° e passa por
+            cima deles, então o topo mostra a cor do dado, não um espelho. */}
+        <Lightformer form="circle" intensity={1.8} position={[-6, 0.6, 0.5]} scale={2.6} color="#2dd4bf" />
+        <Lightformer form="circle" intensity={1.5} position={[0.6, 6, 0.5]} scale={2.6} color="#fbbf24" />
+        {/* Preenchimento neutro por baixo, fraco. */}
+        <Lightformer intensity={0.6} position={[3, -3, -5]} scale={[8, 3, 1]} color="#8e8e92" />
+      </Environment>
+      <ambientLight intensity={0.35} />
+      <directionalLight position={[2.5, -3.5, 7]} intensity={2.2} />
+      <directionalLight position={[-4, 2, 2]} intensity={0.55} />
+    </>
+  );
+}
+
+/**
+ * Cena ociosa: grade de referência e gizmo de eixos, sem malha.
  * É a resposta honesta quando não há simulação em cena (`/settings`, primeiro
  * carregamento, falha ao carregar) — nada de geometria de mentira.
  */
 function IdleScene() {
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[5, 5, 5]} intensity={1} />
-      <directionalLight position={[-3, -3, 2]} intensity={0.3} />
-      <gridHelper
-        args={[10, 12, "#15151f", "#1a1a28"]}
-        rotation={[Math.PI / 2, 0, 0]}
-      />
+      <ReferenceGrid center={[0, 0]} z={0} extent={10} />
       {/* Orientation triad — mesma convenção de cor do gizmo em
           vtk-viewer.tsx (X vermelho, Y verde, Z azul). */}
       <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
@@ -171,14 +206,22 @@ export function FieldStage() {
             near: 0.01,
             far: 5000,
           }}
-          // Mesma configuração de renderer do `VtkViewer`: recorte local por
-          // material (o plano de corte) e buffer de desenho preservado (sem
-          // ele qualquer captura de tela sai preta).
+          // Recorte local por material (o plano de corte) e buffer de desenho
+          // preservado (sem ele qualquer captura de tela sai preta).
+          // `flat` = SEM tone mapping (o R3F usa ACES por padrão). Medido numa
+          // bancada com o mesmo material e as mesmas luzes (Turbo em 7 valores,
+          // facetas em todas as orientações): erro de matiz mediano 0,6° sem
+          // tone mapping, 1,4° com o Neutral (o "pé" dele satura os escuros) e
+          // 4,8° com o ACES. A superfície tem especular baixo, então o que
+          // satura é só o brilho das facetas — o difuso chega à tela como
+          // albedo × luz, exatamente a cor da legenda escalada.
+          flat
           gl={{ preserveDrawingBuffer: true }}
           onCreated={({ gl }) => {
             gl.localClippingEnabled = true;
           }}
         >
+          <StageLighting />
           {hasMesh ? (
             <VtkScene
               meshData={meshData}

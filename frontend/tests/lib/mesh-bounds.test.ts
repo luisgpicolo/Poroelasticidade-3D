@@ -50,7 +50,24 @@ describe("autoZExaggeration", () => {
 
   it("mantém 1× em geometria compacta", () => {
     expect(flat(1, 1)).toBe(1);
-    expect(flat(7.9, 1)).toBe(1);
+    expect(flat(3.9, 1)).toBe(1);
+    // bloco padrão do solver: 1 × 1 × 10 m (mais alto que largo)
+    expect(flat(1, 10)).toBe(1);
+  });
+
+  it("achatamento moderado adota o exagero do herói (×1,8)", () => {
+    expect(flat(4, 1)).toBe(1.8);
+    expect(flat(7.9, 1)).toBe(1.8);
+    // Volve com a malha real do solver: 5400 × 5000 × 725 m → 7,45
+    expect(
+      autoZExaggeration({
+        center: [0, 0, 0],
+        size: [5400, 5000, 725],
+        min: [0, 0, 0],
+        max: [5400, 5000, 725],
+        radius: 1,
+      }),
+    ).toBe(1.8);
   });
 
   it("degraus 5× / 10× / 20× conforme o achatamento", () => {
