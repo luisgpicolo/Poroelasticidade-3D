@@ -1,4 +1,4 @@
-Poro3D: os dois TCCs do meu MBA na USP/Esalq saíram do mesmo simulador web de poroelasticidade 3D, que roda reservatórios com geometria real (Volve, Norne) e mostra a pressão de poros evoluindo quadro a quadro no navegador. O modelo substituto responde em 2,63 ms, contra 11,35 s de uma simulação por elementos finitos: 4 317× mais rápido, com R² = 0,99999. E a física bate com Terzaghi, Mandel e Cryer, com erro abaixo de 2 %.
+Poro3D: os TCCs dos meus dois MBAs na USP/Esalq (Engenharia de Software e Data Science e Analytics) saíram do mesmo simulador web de poroelasticidade 3D, que roda reservatórios com geometria real (Volve, Norne) e mostra a pressão de poros evoluindo quadro a quadro no navegador. O modelo substituto responde em 2,63 ms, contra 11,35 s de uma simulação por elementos finitos: 4 317× mais rápido, com R² = 0,99999. E a física bate com Terzaghi, Mandel e Cryer, com erro abaixo de 2 %.
 poroelasticidade-3d.vercel.app
 
 Trilha: "Happy Beats & Business Moves Vol. 12", de Sascha Ende (ende.app), licença CC BY 4.0.
