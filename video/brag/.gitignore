@@ -1,0 +1,10 @@
+# /brag output: heavy media and generated copies stay out of git.
+*.mp4
+*.mp3
+*.wav
+work/
+composition/square/assets/
+composition/landscape/assets/
+composition/*/snapshots/
+composition/*/renders/
+composition/*/.hyperframes/

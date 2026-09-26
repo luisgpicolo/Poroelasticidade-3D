@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{W}}, height={{H}}" />
+    <title>Poro3D — brag {{FMT}}</title>
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      /* Fonts: the frontend's own next/font files (OFL), latin subset, variable weight. */
+      @font-face { font-family: "Space Grotesk"; src: url("assets/fonts/SpaceGrotesk-latin-var.woff2") format("woff2"); font-weight: 300 700; font-style: normal; }
+      @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/JetBrainsMono-latin-var.woff2") format("woff2"); font-weight: 100 800; font-style: normal; }
+
+      /* Tokens — mirror frontend/src/app/globals.css (frontend/DESIGN.md §2). */
+      :root {
+        --bg: #000000; --text: #f4f4f5; --muted: #a1a1aa; --grid: #18181b; --border: #27272a;
+        --teal: #2dd4bf; --amber: #fbbf24; --pink: #f472b6;
+        --sans: "Space Grotesk", sans-serif; --mono: "JetBrains Mono", monospace;
+      }
+      html, body { margin: 0; background: var(--bg); }
+      body { color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+      .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+      .scene { position: absolute; inset: 0; }
+      .abs { position: absolute; }
+      .layer { position: absolute; inset: 0; pointer-events: none; }
+      .win { position: absolute; overflow: hidden; }
+      .win img { position: absolute; display: block; max-width: none; }
+      .kicker { font-family: var(--mono); font-size: 24px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--teal); }
+      .chip { display: inline-block; font-family: var(--mono); font-size: 26px; padding: 10px 18px; border: 2px solid var(--border); background: #09090b; color: var(--text); white-space: nowrap; }
+      .chip b { font-weight: 600; }
+      .chip.warm { border-color: #fbbf2466; color: var(--amber); }
+      .chip.cool { border-color: #2dd4bf66; color: var(--teal); }
+
+      #bg-mesh { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+      #vignette { background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,0.55) 100%); }
+      #wipe { position: absolute; top: 0; left: 0; width: 2px; height: 100%; background: var(--teal); box-shadow: 0 0 14px 2px #2dd4bf88; opacity: 0; }
+      #progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--teal); opacity: 0.85; transform-origin: 0 50%; }
+      #cursor { position: absolute; left: 0; top: 0; width: 44px; height: 56px; opacity: 0; transform-origin: 6px 4px; }
+      #cursor svg { display: block; width: 44px; height: 56px; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.6)); }
+      #click-ring { position: absolute; left: 0; top: 0; width: 70px; height: 70px; margin: -35px 0 0 -35px; border: 3px solid var(--teal); border-radius: 50%; opacity: 0; }
+
+      /* ---------- S1 hook ---------- */
+      .race-row .lbl { font-size: 34px; font-weight: 500; color: #e4e4e7; }
+      .race-row .sub { font-family: var(--mono); font-size: 24px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
+      .race-row .val { font-family: var(--mono); font-weight: 700; font-size: 68px; line-height: 1; white-space: nowrap; }
+      .race-row .track { position: relative; height: 10px; background: var(--border); margin-top: 18px; }
+      .race-row .fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 50%; }
+      .race-row .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+      #rowA .val { color: var(--amber); } #rowA .fill { background: var(--amber); }
+      #rowB .val { color: var(--teal); } #rowB .fill { background: var(--teal); }
+      #hero-x { font-weight: 700; letter-spacing: -0.045em; line-height: 0.9; color: #f0fdfa; text-shadow: 0 0 36px #2dd4bf66, 0 0 90px #2dd4bf33; white-space: nowrap; }
+      #hero-x .x { color: var(--teal); }
+      #hero-sub { font-size: 40px; font-weight: 500; color: var(--text); white-space: nowrap; }
+      #hero-sub .mono { color: var(--teal); }
+      #s1-foot { font-family: var(--mono); font-size: 26px; color: var(--muted); }
+
+      /* ---------- S2 reveal ---------- */
+      #s2-title { font-size: 132px; font-weight: 700; letter-spacing: -0.04em; line-height: 0.95; }
+      #s2-title .dot { color: var(--teal); }
+      #s2-tagbox .tagcol { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+      #s2-tag-n { right: 0; top: 0; }
+      #s2-tagbox .credit { font-family: var(--mono); font-size: 24px; color: var(--muted); white-space: nowrap; }
+      #s2-tagbox .chip { font-family: var(--sans); font-size: 36px; font-weight: 600; padding: 8px 20px; }
+      #s2-sub { font-size: 42px; font-weight: 400; color: #e4e4e7; line-height: 1.2; }
+
+      /* ---------- S3 flow ---------- */
+      .step { display: flex; align-items: baseline; gap: 18px; font-size: 46px; font-weight: 600; white-space: nowrap; }
+      .step .n { font-family: var(--mono); font-size: 30px; color: var(--teal); font-weight: 600; }
+      .scrim { background: rgba(0,0,0,0.82); border: 2px solid var(--border); padding: 18px 26px; }
+
+      /* ---------- S4 result ---------- */
+      #s4-title { font-size: 52px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+      #s4-title .mono { color: var(--teal); font-weight: 600; }
+
+      /* ---------- S5 proof ---------- */
+      #s5-title { font-size: 76px; font-weight: 700; letter-spacing: -0.03em; }
+      #s5-sub { font-family: var(--mono); font-size: 26px; color: var(--muted); margin-top: 10px; }
+      .vrow .head { display: flex; justify-content: space-between; align-items: baseline; }
+      .vrow .name { font-size: 42px; font-weight: 500; }
+      .vrow .val { font-family: var(--mono); font-size: 58px; font-weight: 700; }
+      .vrow .track { position: relative; height: 12px; background: var(--border); margin-top: 12px; }
+      .vrow .fill { position: absolute; left: 0; top: 0; height: 100%; transform-origin: 0 50%; }
+      #v1 .val { color: var(--teal); } #v1 .fill { background: var(--teal); width: 23.82%; }
+      #v2 .val { color: var(--amber); } #v2 .fill { background: var(--amber); width: 19.47%; }
+      #v3 .val { color: var(--pink); } #v3 .fill { background: var(--pink); width: 48.96%; }
+      .crit-line { position: absolute; top: -8px; right: 0; width: 3px; height: 28px; background: var(--text); }
+      #crit-label { font-family: var(--mono); font-size: 24px; color: var(--muted); text-align: right; }
+      #seal { border: 3px solid var(--teal); color: var(--teal); font-size: 48px; font-weight: 700; padding: 16px 30px; letter-spacing: -0.01em; white-space: nowrap; background: #042f2e; box-shadow: 0 0 40px #2dd4bf33; }
+      #s5-foot { font-family: var(--mono); font-size: 28px; color: #d4d4d8; line-height: 1.45; }
+
+      /* ---------- S6 outro ---------- */
+      #s6-title { font-size: 66px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; }
+      #s6-title .t2 { color: var(--teal); }
+      .paper { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 18px 60px rgba(0,0,0,0.7), 0 0 0 2px #27272a; }
+      .paper img { position: absolute; left: 0; display: block; }
+      .tag { position: absolute; font-family: var(--mono); font-size: 24px; white-space: nowrap; }
+      .tag.es { color: var(--teal); } .tag.ds { color: var(--amber); }
+      #lock-name { font-size: 56px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+      #lock-url { font-family: var(--mono); font-size: 38px; color: var(--teal); white-space: nowrap; }
+      #lock-mba { font-size: 32px; color: #d4d4d8; white-space: nowrap; }
+
+      /* ======================= SQUARE 1080 × 1080 ======================= */
+      .fmt-sq #s1-kicker { left: 72px; top: 64px; }
+      .fmt-sq #rowA { left: 72px; right: 72px; top: 148px; }
+      .fmt-sq #rowB { left: 72px; right: 72px; top: 336px; }
+      .fmt-sq #hero-wrap { left: 0; right: 0; top: 540px; display: flex; flex-direction: column; align-items: center; }
+      .fmt-sq #hero-x { font-size: 228px; }
+      .fmt-sq #hero-sub { margin-top: 26px; }
+      .fmt-sq #s1-foot { left: 60px; right: 60px; top: 944px; text-align: center; line-height: 1.35; }
+
+      .fmt-sq #s2-head { left: 72px; top: 70px; right: 72px; }
+      .fmt-sq #s2-sub { margin-top: 18px; }
+      .fmt-sq #s2-win { left: 0; top: 330px; width: 1080px; height: 620px; }
+      .fmt-sq #s2-chipbox { left: 72px; top: 968px; }
+      .fmt-sq #s2-tagbox { right: 72px; top: 890px; }
+      .fmt-sq #s2-tagbox .tagcol { flex-direction: row-reverse; align-items: center; gap: 16px; }
+
+      .fmt-sq #s3-cap { left: 60px; top: 48px; }
+      .fmt-sq #s3-win { left: 0; top: 180px; width: 1080px; height: 900px; }
+
+      .fmt-sq #s4-title { left: 60px; top: 46px; }
+      .fmt-sq #s4-vwrap { left: 0; top: 140px; width: 1080px; height: 800px; }
+      .fmt-sq #s4-video { position: absolute; left: 0; top: 0; width: 1080px; height: 800px; }
+      .fmt-sq #s4-chips { left: 60px; right: 60px; top: 972px; display: flex; justify-content: space-between; }
+
+      .fmt-sq #s5-head { left: 72px; top: 70px; }
+      .fmt-sq #crit-label { left: 72px; right: 72px; top: 262px; }
+      .fmt-sq #v1 { left: 72px; right: 72px; top: 306px; }
+      .fmt-sq #v2 { left: 72px; right: 72px; top: 446px; }
+      .fmt-sq #v3 { left: 72px; right: 72px; top: 586px; }
+      .fmt-sq #seal-box { left: 72px; top: 752px; }
+      .fmt-sq #s5-foot { left: 72px; right: 72px; top: 900px; }
+
+      .fmt-sq #s6-title { left: 72px; top: 62px; }
+      .fmt-sq #p-es { left: 110px; top: 196px; width: 860px; height: 250px; }
+      .fmt-sq #p-ds { left: 110px; top: 522px; width: 860px; height: 250px; }
+      .fmt-sq .paper img { width: 860px; top: -22px; }
+      .fmt-sq #tag-es { left: 110px; top: 156px; }
+      .fmt-sq #tag-ds { left: 110px; top: 482px; }
+      .fmt-sq #lock { left: 0; right: 0; top: 810px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+      /* ===================== LANDSCAPE 1920 × 1080 ===================== */
+      .fmt-land #s1-kicker { left: 120px; top: 110px; }
+      .fmt-land #rowA { left: 120px; width: 860px; top: 320px; }
+      .fmt-land #rowB { left: 120px; width: 860px; top: 540px; }
+      .fmt-land .race-row .lbl { font-size: 40px; }
+      .fmt-land .race-row .sub { font-size: 26px; }
+      .fmt-land .race-row .val { font-size: 84px; }
+      .fmt-land #hero-wrap { left: 1040px; right: 40px; top: 330px; display: flex; flex-direction: column; align-items: center; }
+      .fmt-land #hero-x { font-size: 270px; }
+      .fmt-land #hero-sub { font-size: 46px; }
+      .fmt-land #hero-sub { margin-top: 30px; }
+      .fmt-land #s1-foot { left: 120px; top: 920px; line-height: 1.35; }
+
+      .fmt-land #s2-head { left: 120px; top: 360px; width: 860px; }
+      .fmt-land #s2-title { font-size: 150px; }
+      .fmt-land #s2-sub { margin-top: 22px; }
+      .fmt-land #s2-win { left: 760px; top: 0; width: 1160px; height: 1080px; }
+      .fmt-land #s2-chipbox { left: 120px; top: 700px; }
+      .fmt-land #s2-tagbox { right: 80px; top: 90px; }
+
+      .fmt-land #s3-cap { left: 640px; top: 44px; }
+      .fmt-land #s3-win { left: 0; top: 0; width: 1920px; height: 1080px; }
+
+      .fmt-land #s4-title { left: 0; right: 0; top: 150px; display: flex; justify-content: center; }
+      .fmt-land #s4-vwrap { left: 0; top: 0; width: 1920px; height: 1080px; }
+      .fmt-land #s4-video { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+      .fmt-land #s4-chips { left: 0; right: 0; top: 246px; display: flex; justify-content: center; gap: 24px; }
+
+      .fmt-land #s5-head { left: 120px; top: 96px; }
+      .fmt-land #s5-title { font-size: 96px; }
+      .fmt-land #s5-sub { font-size: 30px; }
+      .fmt-land #crit-label { left: 120px; width: 1100px; top: 300px; font-size: 26px; }
+      .fmt-land #v1 { left: 120px; width: 1100px; top: 344px; }
+      .fmt-land #v2 { left: 120px; width: 1100px; top: 504px; }
+      .fmt-land #v3 { left: 120px; width: 1100px; top: 664px; }
+      .fmt-land .vrow .name { font-size: 50px; }
+      .fmt-land .vrow .val { font-size: 72px; }
+      .fmt-land #s5-foot { font-size: 32px; }
+      .fmt-land #seal-box { left: 1276px; top: 520px; }
+      .fmt-land #seal { font-size: 44px; }
+      .fmt-land #s5-foot { left: 120px; right: 120px; top: 870px; }
+
+      .fmt-land #s6-title { left: 120px; top: 96px; }
+      .fmt-land #p-es { left: 120px; top: 272px; width: 800px; height: 232px; }
+      .fmt-land #p-ds { left: 1000px; top: 272px; width: 800px; height: 232px; }
+      .fmt-land .paper img { width: 800px; top: -20px; }
+      .fmt-land #tag-es { left: 120px; top: 228px; }
+      .fmt-land #tag-ds { left: 1000px; top: 228px; }
+      .fmt-land #lock { left: 0; right: 0; top: 640px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+      .fmt-land #lock-name { font-size: 68px; }
+      .fmt-land #lock-url { font-size: 46px; }
+      .fmt-land #lock-mba { font-size: 36px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="{{FMTCLASS}}" data-composition-id="main" data-start="0" data-width="{{W}}" data-height="{{H}}" data-duration="23.6" data-fps="30">
+      <!-- Real Volve top-surface nodes (frontend/src/lib/reservoir-grids/volve.json), audio-reactive. -->
+      <canvas id="bg-mesh" width="{{W}}" height="{{H}}" data-layout-allow-overflow></canvas>
+
+      <!-- S1 · Gancho: a corrida (0,0 → 4,2) -->
+      <section id="s1" class="clip scene" data-start="0" data-duration="4.2" data-track-index="1">
+        <div id="s1-in" class="layer">
+          <div id="s1-kicker" class="abs kicker">Poro3D · mesma resposta, dois caminhos</div>
+          <div id="rowA" class="abs race-row">
+            <div class="head"><div><div class="lbl">Elementos finitos</div><div class="sub">FEniCSx · por simulação</div></div><div class="val" id="valA">0,00 s</div></div>
+            <div class="track"><div class="fill" id="fillA"></div></div>
+          </div>
+          <div id="rowB" class="abs race-row">
+            <div class="head"><div><div class="lbl">Modelo substituto</div><div class="sub">Processo Gaussiano · por consulta</div></div><div class="val" id="valB">2,63 ms</div></div>
+            <div class="track"><div class="fill" id="fillB"></div></div>
+          </div>
+          <div id="hero-wrap" class="abs">
+            <div id="hero-x">4 317<span class="x">×</span></div>
+            <div id="hero-sub">mais rápido · <span class="mono">R² = 0,99999</span></div>
+          </div>
+          <div id="s1-foot" class="abs"><div>11,345 s ÷ 2,628 ms</div><div>MEF: média de 500 simulações · GP: média de 50 consultas</div></div>
+        </div>
+      </section>
+
+      <!-- S2 · Revelação (4,2 → 7,2) — real landing hero captures -->
+      <section id="s2" class="clip scene" data-start="4.2" data-duration="3.0" data-track-index="1">
+        <div id="s2-in" class="layer">
+          <div id="s2-win" class="win" data-layout-allow-overflow>
+            <div id="s2-push" class="layer">
+              <img id="s2-volve" src="assets/ui/hero-volve.jpg" alt="Poro3D landing hero: Volve real reservoir grid" />
+              <img id="s2-norne" src="assets/ui/hero-next.jpg" alt="Poro3D landing hero: Norne real reservoir grid" />
+            </div>
+          </div>
+          <div id="s2-tagbox" class="abs"><div id="s2-tag-v" class="tagcol"><span class="chip">Volve</span><div class="credit">Equinor Open Data Licence</div></div><div id="s2-tag-n" class="tagcol abs"><span class="chip">Norne</span><div class="credit">Equinor · OPM · ODbL 1.0</div></div></div>
+          <div id="s2-head" class="abs">
+            <div id="s2-title">Poro3D<span class="dot">.</span></div>
+            <div id="s2-sub">Simulador web de poroelasticidade 3D</div>
+          </div>
+          <div id="s2-chipbox" class="abs">
+            <span class="chip cool">geometria real · <b>reservatórios públicos</b></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- S3 · Fluxo (7,2 → 10,2) — real /solver captures -->
+      <section id="s3" class="clip scene" data-start="7.2" data-duration="3.0" data-track-index="1">
+        <div id="s3-in" class="layer">
+          <div id="s3-win" class="win" data-layout-allow-overflow>
+            <img id="s3-a0" src="assets/ui/solver-before.jpg" alt="Solver: choose a reservoir" />
+            <img id="s3-a1" src="assets/ui/solver-volve.jpg" alt="Solver: Volve selected" />
+            <img id="s3-b0" src="assets/ui/solver-run.jpg" alt="Solver: Run Simulation" />
+            <img id="s3-b1" src="assets/ui/solver-running.jpg" alt="Solver: simulation running" />
+          </div>
+          <div id="s3-cap" class="abs scrim">
+            <div class="step" id="step1"><span class="n">01</span><span>Escolha um reservatório real</span></div>
+            <div class="step" id="step2"><span class="n">02</span><span>Rode a simulação</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- S4 · Resultado (10,2 → 14,6) — the redesigned viewer, all 101 frames -->
+      <div id="s4-vwrap" class="abs" data-layout-allow-overflow>
+        <video id="s4-video" src="assets/ui/{{VIEWER}}" data-start="10.2" data-duration="4.4" data-track-index="2" muted playsinline></video>
+      </div>
+      <section id="s4" class="clip scene" data-start="10.2" data-duration="4.4" data-track-index="3">
+        <div id="s4-in" class="layer">
+          <div id="s4-title" class="abs"><div>Pressão de poros · <span class="mono">101 quadros</span></div></div>
+          <div id="s4-chips" class="abs">
+            <span class="chip warm">rota analítica · Terzaghi 1D</span>
+            <span class="chip cool">Volve · geometria real</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- S5 · Prova (14,6 → 18,8) -->
+      <section id="s5" class="clip scene" data-start="14.6" data-duration="4.2" data-track-index="1">
+        <div id="s5-in" class="layer">
+          <div id="s5-head" class="abs">
+            <div id="s5-title">Física validada</div>
+            <div id="s5-sub">erro L2 relativo · malha mais fina · MEF × analítico</div>
+          </div>
+          <div id="crit-label" class="abs">critério do projeto: 2 %</div>
+          <div id="v1" class="abs vrow"><div class="head"><span class="name">Terzaghi</span><span class="val">0,48 %</span></div><div class="track"><div class="fill"></div><div class="crit-line"></div></div></div>
+          <div id="v2" class="abs vrow"><div class="head"><span class="name">Mandel</span><span class="val">0,39 %</span></div><div class="track"><div class="fill"></div><div class="crit-line"></div></div></div>
+          <div id="v3" class="abs vrow"><div class="head"><span class="name">Cryer</span><span class="val">0,98 %</span></div><div class="track"><div class="fill"></div><div class="crit-line"></div></div></div>
+          <div id="seal-box" class="abs"><div id="seal">3 de 3 abaixo de 2 %</div></div>
+          <div id="s5-foot" class="abs"><div>500 simulações FEniCSx · 5 modelos substitutos</div><div>313 testes na suíte do backend</div></div>
+        </div>
+      </section>
+
+      <!-- S6 · Fecho (18,8 → 23,6) -->
+      <section id="s6" class="clip scene" data-start="18.8" data-duration="4.8" data-track-index="1">
+        <div id="s6-in" class="layer">
+          <div id="s6-title" class="abs">Dois TCCs. <span class="t2">Um sistema.</span></div>
+          <div id="tag-es" class="tag es">MBA · Engenharia de Software · 30 p.</div>
+          <div id="p-es" class="paper"><img src="assets/tcc/capa-es.png" alt="TCC Engenharia de Software, página 1" /></div>
+          <div id="tag-ds" class="tag ds">MBA · Data Science e Analytics · 49 p.</div>
+          <div id="p-ds" class="paper"><img src="assets/tcc/capa-ds.png" alt="TCC Data Science e Analytics, página 1" /></div>
+          <div id="lock" class="abs">
+            <div id="lock-name">Luís Gustavo Picolo</div>
+            <div id="lock-url">poroelasticidade-3d.vercel.app</div>
+            <div id="lock-mba">MBA USP/Esalq · 2026</div>
+          </div>
+        </div>
+      </section>
+
+      <div id="vignette" class="layer"></div>
+      <div id="wipe"></div>
+      <div id="click-ring"></div>
+      <div id="cursor"><svg viewBox="0 0 22 28" xmlns="http://www.w3.org/2000/svg"><path d="M2 2 L2 22 L7.5 17 L11 25.5 L14.5 24 L11 16 L18.5 16 Z" fill="#f4f4f5" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+      <div id="progress"></div>
+
+      <!-- Audio: music CC BY 4.0 (Sascha Ende · ende.app), SFX CC0 (Kenney). -->
+      <audio id="music" src="assets/music/happy-beats-business-moves-vol-12-by-ende-dot-app.mp3" data-start="0" data-duration="23.6" data-track-index="10" data-volume="1"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":0},{"t":0.6,"v":0.3},{"t":22.0,"v":0.3},{"t":23.6,"v":0}]}]}'></audio>
+      <audio id="sfx-hit" src="assets/sfx/impact/impactSoft_medium_001.ogg" data-start="1.88" data-track-index="11" data-volume="0.85"></audio>
+      <audio id="sfx-hit-bell" src="assets/sfx/impact/impactBell_heavy_004.ogg" data-start="1.9" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-card" src="assets/sfx/ui/click2.ogg" data-start="7.74" data-track-index="13" data-volume="0.7"></audio>
+      <audio id="sfx-run" src="assets/sfx/ui/click2.ogg" data-start="8.73" data-track-index="14" data-volume="0.85"></audio>
+      <audio id="sfx-run-body" src="assets/sfx/impact/impactSoft_medium_000.ogg" data-start="8.74" data-track-index="18" data-volume="0.55"></audio>
+      <audio id="sfx-viewer" src="assets/sfx/impact/impactSoft_medium_003.ogg" data-start="10.2" data-track-index="15" data-volume="0.6"></audio>
+      <audio id="sfx-seal" src="assets/sfx/impact/impactBell_heavy_000.ogg" data-start="16.93" data-track-index="16" data-volume="0.5"></audio>
+      <audio id="sfx-lock" src="assets/sfx/impact/impactBell_heavy_003.ogg" data-start="20.19" data-track-index="17" data-volume="0.4"></audio>
+    </div>
+
+    <script>
+      (function () {
+        var W = {{W}}, H = {{H}}, SQ = {{ISSQ}};
+        var VOLVE = /*__VOLVE__*/null;
+        var AUDIO = /*__AUDIO__*/null;
+        var tl = gsap.timeline({ paused: true });
+        var fmtBR = function (v, d) { return v.toFixed(d).replace(".", ","); };
+
+        /* ---------------- background mesh (real Volve nodes) ---------------- */
+        var cv = document.getElementById("bg-mesh");
+        var ctx = cv.getContext("2d");
+        var P = VOLVE.pts;
+        var EDGES = [];
+        for (var i = 0; i < P.length; i++) for (var j = i + 1; j < P.length; j++) {
+          var dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1];
+          if (dx * dx + dy * dy < 0.0105) EDGES.push([i, j]);
+        }
+        var energy = function (t) {
+          var f = Math.max(0, Math.min(AUDIO.n - 1, Math.floor(t * AUDIO.fps)));
+          return AUDIO.e[f];
+        };
+        var drawMesh = function (t) {
+          var e = energy(t);
+          ctx.clearRect(0, 0, W, H);
+          var a = 0.35 + t * 0.075, tilt = 1.02;
+          var S = Math.min(W, H) * (SQ ? 0.46 : 0.5) * (1 + 0.035 * e);
+          var cx = SQ ? W * 0.5 : W * 0.5, cy = H * 0.56;
+          var ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt);
+          var X = new Float32Array(P.length), Y = new Float32Array(P.length), D = new Float32Array(P.length);
+          for (var k = 0; k < P.length; k++) {
+            var xr = P[k][0] * ca - P[k][1] * sa, yr = P[k][0] * sa + P[k][1] * ca, z = (P[k][2] - 0.5) * 0.42;
+            X[k] = cx + xr * S; Y[k] = cy + yr * S * ct - z * S * st; D[k] = (yr + 1) / 2;
+          }
+          ctx.lineWidth = 1;
+          for (var m = 0; m < EDGES.length; m++) {
+            var p = EDGES[m][0], q = EDGES[m][1];
+            ctx.strokeStyle = "rgba(45,212,191," + (0.10 + 0.10 * e) * (0.5 + 0.5 * D[p]) + ")";
+            ctx.beginPath(); ctx.moveTo(X[p], Y[p]); ctx.lineTo(X[q], Y[q]); ctx.stroke();
+          }
+          for (var n = 0; n < P.length; n++) {
+            ctx.fillStyle = "rgba(45,212,191," + (0.35 + 0.35 * e) * (0.45 + 0.55 * D[n]) + ")";
+            ctx.beginPath(); ctx.arc(X[n], Y[n], 1.8 + 1.4 * e, 0, 6.2832); ctx.fill();
+          }
+        };
+        var clock = { t: 0 };
+        // Per-frame sampling of the pre-extracted audio energy: the proxy tween spans the whole
+        // composition and redraws on every seek, so every rendered frame is a pure function of t.
+        tl.to(clock, { t: 23.6, duration: 23.6, ease: "none", onUpdate: function () { drawMesh(clock.t); } }, 0);
+        tl.fromTo("#bg-mesh", { opacity: 0.55 }, { opacity: 0.55, duration: 0.01 }, 0);
+        tl.to("#bg-mesh", { opacity: 0, duration: 0.3 }, 4.0);
+        tl.to("#bg-mesh", { opacity: 0.38, duration: 0.5 }, 14.6);
+        tl.to("#bg-mesh", { opacity: 0.3, duration: 0.5 }, 18.8);
+        tl.fromTo("#progress", { scaleX: 0 }, { scaleX: 1, duration: 23.6, ease: "none" }, 0);
+
+        /* ---------------- scene wipe (1 px teal line, ≤ 0,4 s) ---------------- */
+        var wipeIn = function (sel, at) {
+          tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.36, ease: "power3.inOut" }, at);
+          tl.fromTo("#wipe", { x: 0, opacity: 1 }, { x: W, opacity: 1, duration: 0.36, ease: "power3.inOut", immediateRender: false }, at);
+          tl.to("#wipe", { opacity: 0, duration: 0.05, immediateRender: false }, at + 0.36);
+        };
+
+        /* ---------------- cursor helpers ---------------- */
+        var cursorTo = function (x0, y0, x1, y1, at, dur) {
+          tl.fromTo("#cursor", { x: x0, y: y0, opacity: 0 }, { x: x0, y: y0, opacity: 1, duration: 0.12, immediateRender: false }, at);
+          tl.to("#cursor", { x: x1, y: y1, duration: dur, ease: "power2.inOut" }, at + 0.12);
+        };
+        var click = function (x, y, at) {
+          tl.to("#cursor", { scale: 0.82, duration: 0.07, ease: "power2.in" }, at - 0.07);
+          tl.to("#cursor", { scale: 1, duration: 0.14, ease: "power2.out" }, at);
+          tl.fromTo("#click-ring", { x: x, y: y, scale: 0.4, opacity: 0.9 }, { x: x, y: y, scale: 1.5, opacity: 0, duration: 0.45, ease: "power2.out", immediateRender: false }, at);
+        };
+
+        /* ===================== S1 · hook ===================== */
+        tl.fromTo("#s1-kicker", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+        tl.fromTo("#rowA", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.1);
+        tl.fromTo("#rowB", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.3);
+        var race = { s: 0 };
+        tl.fromTo("#fillA", { scaleX: 0 }, { scaleX: 1, duration: 1.6, ease: "power1.in" }, 0.15);
+        tl.fromTo(race, { s: 0 }, { s: 11.345036, duration: 1.6, ease: "power1.in", onUpdate: function () {
+          document.getElementById("valA").textContent = fmtBR(race.s, 2) + " s";
+        } }, 0.15);
+        tl.fromTo("#fillB", { scaleX: 0 }, { scaleX: 1, duration: 0.08, ease: "none" }, 0.36);
+        tl.fromTo("#valB", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2)" }, 0.36);
+        // 4 317× slam — impact SFX at 1.88 s
+        tl.fromTo("#hero-x", { opacity: 0, scale: 1.45, filter: "blur(14px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.34, ease: "expo.out" }, 1.9);
+        tl.fromTo("#hero-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 2.25);
+        tl.fromTo("#s1-foot", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 1.2);
+        tl.to("#hero-x", { scale: 1.03, duration: 1.6, ease: "sine.inOut" }, 2.4);
+
+        /* ===================== S2 · reveal ===================== */
+        wipeIn("#s2-in", 4.2);
+        var HERO = SQ
+          ? { win: [1080, 620], s: 1.3, volve: [1315, 540], norne: [1215, 515] }
+          : { win: [1160, 1080], s: 1.22, volve: [1235, 540], norne: [1130, 515] };
+        var place = function (id, c) {
+          var el = document.getElementById(id);
+          el.style.width = (1920 * HERO.s) + "px";
+          el.style.left = (HERO.win[0] / 2 - c[0] * HERO.s) + "px";
+          el.style.top = (HERO.win[1] / 2 - c[1] * HERO.s) + "px";
+        };
+        place("s2-volve", HERO.volve); place("s2-norne", HERO.norne);
+        tl.fromTo("#s2-push", { scale: 1 }, { scale: 1.06, duration: 3.0, ease: "none" }, 4.2);
+        tl.fromTo("#s2-norne", { opacity: 0 }, { opacity: 0, duration: 0.01 }, 4.2);
+        tl.fromTo("#s2-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 4.35);
+        tl.fromTo("#s2-sub", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 4.6);
+        tl.fromTo("#s2-chipbox", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 4.8);
+        // the landing's own "next reservoir field" step: Volve → Norne
+        tl.to("#s2-volve", { opacity: 0, duration: 0.35, ease: "power1.inOut" }, 5.9);
+        tl.to("#s2-norne", { opacity: 1, duration: 0.35, ease: "power1.inOut" }, 5.9);
+        tl.fromTo("#s2-tagbox", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 4.7);
+        tl.fromTo("#s2-tag-n", { opacity: 0 }, { opacity: 0, duration: 0.01 }, 4.2);
+        tl.to("#s2-tag-v", { opacity: 0, duration: 0.15 }, 5.95);
+        tl.to("#s2-tag-n", { opacity: 1, duration: 0.15 }, 6.05);
+
+        /* ===================== S3 · flow ===================== */
+        wipeIn("#s3-in", 7.2);
+        var SOLV = SQ
+          ? { a: { s: 1.2, x0: 90, y0: 150 }, b: { s: 1.1, x0: 40, y0: 262 }, oy: 180 }
+          : { a: { s: 1.0, x0: 0, y0: 0 }, b: { s: 1.0, x0: 0, y0: 0 }, oy: 0 };
+        var placeS = function (id, g) {
+          var el = document.getElementById(id);
+          el.style.width = (1920 * g.s) + "px"; el.style.left = (-g.x0 * g.s) + "px"; el.style.top = (-g.y0 * g.s) + "px";
+        };
+        placeS("s3-a0", SOLV.a); placeS("s3-a1", SOLV.a); placeS("s3-b0", SOLV.b); placeS("s3-b1", SOLV.b);
+        var toScreen = function (g, x, y) { return [(x - g.x0) * g.s, (y - g.y0) * g.s + SOLV.oy]; };
+        tl.fromTo(["#s3-a1", "#s3-b0", "#s3-b1"], { opacity: 0 }, { opacity: 0, duration: 0.01 }, 7.2);
+        tl.fromTo("#step1", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, 7.3);
+        tl.fromTo("#step2", { opacity: 0.5 }, { opacity: 0.5, duration: 0.01 }, 7.3);
+        // card Volve (533,441 · 413×112 in the 1920 capture)
+        var card = toScreen(SOLV.a, 739, 497);
+        cursorTo(card[0] + 150, card[1] + 260, card[0], card[1], 7.3, 0.4);
+        click(card[0], card[1], 7.75); // SFX ui/click2 at 7.74
+        tl.set("#s3-a1", { opacity: 1 }, 7.76);
+        // cut to the form footer: Run Simulation (87,929 · 884×52)
+        tl.set("#s3-a0", { opacity: 0 }, 8.25); tl.set("#s3-a1", { opacity: 0 }, 8.25); tl.set("#s3-b0", { opacity: 1 }, 8.25);
+        tl.to("#step1", { opacity: 0.5, duration: 0.2 }, 8.25);
+        tl.to("#step2", { opacity: 1, duration: 0.25 }, 8.25);
+        var runB = toScreen(SOLV.b, 700, 962); // right of the label so the pointer never hides "Run Simulation"
+        tl.to("#cursor", { x: runB[0] + 120, y: runB[1] - 170, duration: 0.01 }, 8.25);
+        tl.to("#cursor", { x: runB[0], y: runB[1], duration: 0.42, ease: "power2.inOut" }, 8.28);
+        click(runB[0], runB[1], 8.74); // beat-locked: 8.74 s (strong cue) · SFX ui/click2 at 8.73 + impactSoft_medium_000 at 8.74
+        tl.set("#s3-b1", { opacity: 1 }, 8.78);
+        tl.to("#cursor", { opacity: 0, duration: 0.25 }, 9.7);
+
+        /* ===================== S4 · result ===================== */
+        tl.set("#s4-vwrap", { clipPath: "inset(0% 100% 0% 0%)", scale: 1 }, 0);
+        tl.fromTo("#s4-vwrap", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.36, ease: "power3.inOut", immediateRender: false }, 10.2);
+        wipeIn("#s4-in", 10.2);
+        tl.fromTo("#s4-vwrap", { scale: 1 }, { scale: SQ ? 1.03 : 1.05, duration: 4.4, ease: "none", transformOrigin: SQ ? "50% 55%" : "52% 51%", immediateRender: false }, 10.2);
+        tl.fromTo("#s4-title", { opacity: 0, y: -18 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 10.45);
+        tl.fromTo("#s4-chips", { opacity: 0 }, { opacity: 1, duration: 0.35 }, 10.8);
+
+        /* ===================== S5 · proof ===================== */
+        wipeIn("#s5-in", 14.6);
+        tl.fromTo("#s5-title", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "power4.out" }, 14.65);
+        tl.fromTo("#s5-sub", { opacity: 0 }, { opacity: 1, duration: 0.35 }, 14.85);
+        tl.fromTo("#crit-label", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 14.9);
+        // beat-grid: rows at 14.73 / 15.29 / 15.84 (≈110 BPM), then the whole set holds ≥ 2,9 s
+        [["#v1", 14.73], ["#v2", 15.29], ["#v3", 15.84]].forEach(function (r) {
+          tl.fromTo(r[0], { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.32, ease: "power3.out" }, r[1]);
+          tl.fromTo(r[0] + " .fill", { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "back.out(1.3)" }, r[1] + 0.08);
+        });
+        tl.fromTo("#s5-foot", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }, 15.8);
+        // beat-grid: 16.93 s (not the 17.47 strong cue: the 6-word seal needs ≥ 1.8 s settled before 18.8)
+        // SFX impactBell_heavy_000 at 16.93
+        tl.fromTo("#seal", { opacity: 0, scale: 1.3, rotation: -4 }, { opacity: 1, scale: 1, rotation: -2, duration: 0.3, ease: "back.out(2.2)" }, 16.93);
+
+        /* ===================== S6 · outro ===================== */
+        wipeIn("#s6-in", 18.8);
+        tl.fromTo("#s6-title", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "power4.out" }, 18.9);
+        tl.fromTo("#p-es", { opacity: 0, y: 60, rotation: -3 }, { opacity: 1, y: 0, rotation: -1.2, duration: 0.5, ease: "power3.out" }, 19.25);
+        tl.fromTo("#tag-es", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 19.4);
+        tl.fromTo("#p-ds", { opacity: 0, y: 60, rotation: 3 }, { opacity: 1, y: 0, rotation: 1, duration: 0.5, ease: "power3.out" }, 19.6);
+        tl.fromTo("#tag-ds", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 19.75);
+        // beat-grid: lockup at 20.19 s · SFX impactBell_heavy_003
+        tl.fromTo("#lock-name", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 20.19);
+        tl.fromTo("#lock-url", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 20.35);
+        tl.fromTo("#lock-mba", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 20.5);
+        tl.to(["#p-es", "#p-ds"], { y: -6, duration: 3.0, ease: "sine.inOut" }, 20.5);
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>
