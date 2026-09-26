@@ -768,3 +768,80 @@ arquivo de avaliação. Workflow `poro3d-tcc-ajuste-pos-correcoes` (1 agente Opu
 - Grep em `tcc/*.py` por valores antigos do catálogo e formato de hora AM/PM: nenhuma outra ocorrência; os decks de slides não citam esses valores.
 - PDFs regerados pelo LibreOffice: ES 30/30 páginas, DS 49/50.
 - Não alterado: a contagem de testes citada (313, medição de 9 de julho de 2026) permanece como medição datada; a suíte atual tem 557 testes de backend e 899 de frontend.
+
+## Visualizador 3D de resultados (26/09/2026)
+
+Feedback do autor sobre a página de resultado (`/simulations/[id]`): o modelo 3D estava muito
+abaixo do reservatório do herói da página inicial; com "Mesh edges" os nós Tet10 viravam uma
+nuvem de pontos teal sobre toda a superfície; a tela dizia 101 quadros, mas só uns três passos
+mostravam evolução; e "Mesh edges" deveria vir ligado. Workflow com orquestrador, dois
+implementadores (quadros/padrões e visual) e um integrador; capturas antes/depois em
+Playwright com swiftshader, sempre comparadas com o herói capturado no mesmo ambiente.
+
+### Diagnóstico
+
+- **Quadros cortados pela rota hospedada.** `POST /api/v1/solver/analytical` passava o resultado
+  por um orçamento de 150.000 nós×quadro e descartava `mesh.analytical_frames`: o Volve Tet10
+  (22.608 nós, 100 passos) chegava ao visualizador com 6 de 101 quadros ("6 available frames";
+  Groningen, 4). A rota de reabertura (`GET /simulations/{id}/mesh`) já enviava os quadros
+  analíticos; só a execução hospedada nova os perdia.
+- **Resposta não drenada no deslocamento.** Medido por quadro (100 passos em 100 s): no Volve,
+  95 % do deslocamento final já está presente no 1º passo (Groningen 85 %, Norne/Johansen ~99 %),
+  enquanto a pressão de poro dissipa 17 % no passo 10 e 64 % no passo 50. Com o campo padrão
+  `displacement` a animação saltava no primeiro quadro e parecia parada — sem erro de física: é a
+  resposta instantânea do carregamento confinado. É a pressão que mostra a consolidação.
+- **Visual.** Material padrão simples, três luzes planas, sem ambiente; nós Tet10/Hex27 desenhados
+  como pontos teal em todos os nós; exagero vertical ×1,0 no Volve (só agia com achatamento ≥ 8);
+  planos de condição de contorno grandes e translúcidos tingindo o campo.
+
+### Decisões
+
+- **Representação analítica exata no transporte.** A rota hospedada passou a enviar as constantes
+  da solução e, por nó, a altura da coluna e a profundidade normalizada; o cliente hidrata e avalia
+  cada quadro sob demanda, com valores idênticos bit a bit aos do solver, cache LRU compartilhado
+  (~64 MB) e pré-busca em tempo ocioso. Volve e Groningen voltam com 101/101 quadros, todos
+  distintos; o cabeçalho sempre mostra a contagem ("101/101 frames"). Nenhum caminho analítico
+  corta mais quadros; o aviso de lacuna fica para FEM, execuções interrompidas e em andamento.
+- **Pressão e arestas por padrão, com migração de configurações.** `defaultField = 'pressure'` e
+  `wireframeDefault = true`, com `SETTINGS_VERSION = 2` gravado a cada salvamento. Um registro sem
+  versão que contém exatamente o padrão antigo (displacement / false) recebe o novo padrão; qualquer
+  outro valor salvo era escolha real e é mantido. Ao escolher deslocamento numa execução em que o
+  1º quadro já tem ≥ 80 % do |u| médio final, uma linha informa a fração medida e oferece
+  "Show pressure". Física inalterada.
+- **Redesenho visual.** MeshPhysicalMaterial facetado com clearcoat leve e sem transmissão
+  (fidelidade ao colormap preferida ao vidro do herói); LUT Turbo convertida para linear e cena sem
+  tone mapping (o ACES deslocava o matiz 4,8° na mediana), irradiância difusa do ambiente reduzida
+  à luminância, de modo que teal/âmbar só aparecem como reflexos (DESIGN §4). Arestas neutras com
+  opacidade pela densidade em tela, usando espaçamento por vértice (menor aresta incidente, limitada
+  à média da malha) para as paredes finas apagarem antes do topo; nós só aparecem com espaço
+  (14 px, plenos em 26 px). Planos de contorno a 2 % com contorno fino, preenchimento aditivo que
+  não tinge o campo; setas de carga âmbar ancoradas na base; grade de referência neutra;
+  enquadramento exato pelo frustum; exagero ×1,8 para achatamento ≥ 4. Extremos da escala abaixo de
+  1e-12 do intervalo exibidos como 0.
+- **TCCs.** A Figura 15 do TCC-ES mostrava "4 available frames" e citava planos de corte ausentes da
+  imagem: recapturada do build atual (`se-21-viewer-groningen.png`, mesmo viewport e recorte,
+  último dos 101 quadros, pressão com arestas), texto e legenda reescritos no mesmo número de
+  linhas; Apêndice A aponta os arquivos de figura realmente usados. ES 30/30 páginas (mudam só as
+  páginas 25 e 30), DS 49/50 sem alteração de texto. Nenhuma outra afirmação dos dois scripts nem
+  dos decks citava o orçamento de quadros, a contagem de quadros ou o campo padrão.
+
+Verificação: typecheck e build de produção OK; eslint 0 erros; vitest 118 arquivos / 938 testes;
+Playwright (Volve e Groningen): 101/101, Pressure e Mesh edges ativos sem clique, hashes de canvas
+distintos em quadros percorridos e durante a reprodução, sem rolagem horizontal em 390×844, sem
+erros de console.
+
+Em aberto: o extremo escuro do Turbo (u = 0) aparece cinza-arroxeado sob a iluminação (matiz
+preservado; reduzir exigiria baixar a exposição geral — decidir com captura em GPU real); o
+preenchimento do contorno de topo ainda tinge levemente o alto da viewport em zoom próximo; só 2
+das 9 setas de carga ficam visíveis na câmera padrão; 60 fps não medido em GPU real; DESIGN.md §5
+item 7 ainda diz que o Volve é cortado em 7 quadros; o store do palco e a prévia pós-execução do
+solver não usam os novos padrões de Settings; o slide do visualizador no deck de ES
+(`se-05-viewer-3d-recorte.png`) continua sendo a captura datada de julho de 2026.
+
+Commits em `work/revisao-final` (PR #29):
+
+- `2a0529a` fix(frontend): keep every analytical frame in hosted runs
+- `690818e` feat(frontend): hero-grade result viewer with adaptive mesh edges
+- `1932665` feat(frontend): open results on pore pressure with mesh edges
+- `bd71c7e` tcc: visualizador de resultados atualizado
+- docs: report section for the result viewer redesign (este commit)
