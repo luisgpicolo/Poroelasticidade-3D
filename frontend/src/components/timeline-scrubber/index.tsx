@@ -47,8 +47,16 @@ interface TimelineScrubberProps {
 
 const SPEED_OPTIONS = [1, 2, 5, 10];
 
-function formatTime(value: number): string {
-  return value < 0.01 ? value.toExponential(2) : value.toFixed(4);
+/**
+ * Time readout in seconds. `t = 0` is an exact instant and reads `0`, not
+ * `0.00e+0`; very small or very large values switch to scientific notation so
+ * a one-year run does not print `31536000.0000`.
+ */
+export function formatTime(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  if (value === 0) return '0';
+  const magnitude = Math.abs(value);
+  return magnitude < 0.01 || magnitude >= 1e5 ? value.toExponential(2) : value.toFixed(4);
 }
 
 function padFrame(value: number, total: number): string {
@@ -71,8 +79,9 @@ export default function TimelineScrubber({
   onSpeedChange,
 }: TimelineScrubberProps) {
   const lastIndex = timeSteps.length - 1;
-  const realSteps = solverSteps ?? timeSteps.length;
-  const realDt = totalTime && realSteps > 0 ? totalTime / realSteps : null;
+  // Requested steps when known; otherwise the frame intervals (frames − 1).
+  const realSteps = solverSteps ?? timeSteps.length - 1;
+  const realDt = totalTime && Number.isFinite(totalTime) && realSteps > 0 ? totalTime / realSteps : null;
   const isAtStart = currentStepIndex <= 0;
   const isAtEnd = currentStepIndex >= lastIndex;
   const noSteps = timeSteps.length === 0;

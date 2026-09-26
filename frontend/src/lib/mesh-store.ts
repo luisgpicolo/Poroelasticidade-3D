@@ -311,6 +311,7 @@ export function rememberRecipe(recipe: MeshRecipe): void {
 /** Esquece as receitas de sessão (usado em teste). */
 export function forgetRecipes(): void {
   sessionRecipes.clear();
+  replaysInFlight.clear();
 }
 
 function asFiniteNumber(v: unknown, fallback: number): number {
@@ -447,7 +448,29 @@ export function canReplay(recipe: MeshRecipe | null): boolean {
  * O solver entra por `import()` dinâmico: assim ele não pesa no pacote das
  * rotas que só leem malha do cache.
  */
-export async function replayResult(recipe: MeshRecipe) {
+/**
+ * Regenerações em voo, por execução e receita.
+ *
+ * A página de resultado e o palco 3D resolvem a malha cada um por si, no mesmo
+ * instante: sem isto, abrir um Volve que não coube no cache disparava DUAS
+ * regenerações idênticas na rota hospedada (3,6 MB de resultado cada). As duas
+ * chamadas agora esperam a mesma resposta. A entrada sai do mapa quando a
+ * resposta chega — não é cache de resultado, só deduplicação do pedido.
+ */
+const replaysInFlight = new Map<string, Promise<Awaited<ReturnType<typeof runReplay>>>>();
+
+export function replayResult(recipe: MeshRecipe) {
+  const key = JSON.stringify(recipe);
+  const inFlight = replaysInFlight.get(key);
+  if (inFlight) return inFlight;
+  const request = runReplay(recipe).finally(() => {
+    if (replaysInFlight.get(key) === request) replaysInFlight.delete(key);
+  });
+  replaysInFlight.set(key, request);
+  return request;
+}
+
+async function runReplay(recipe: MeshRecipe) {
   const config: TerzaghiConfig = {
     geometry: recipe.geometry,
     ...(recipe.structure ? { structure: recipe.structure } : {}),
@@ -536,10 +559,19 @@ export async function resolveMesh(
   if (entry) {
     // Entrada do esquema corrente, ou execução que ninguém consegue refazer:
     // nos dois casos o cache é a melhor cópia que existe.
-    if (entry.schema >= MESH_CACHE_SCHEMA || !replayable) {
+    // Uma execução refazível completa tem um quadro por passo pedido mais o
+    // instante inicial; entrada com menos quadros é amostra e perde para a
+    // regeneração, que devolve todos.
+    const expectedFrames = recipe ? recipe.timeSteps + 1 : 0;
+    const complete = entry.mesh.time_steps.length >= expectedFrames;
+    if ((entry.schema >= MESH_CACHE_SCHEMA && complete) || !replayable) {
       return { mesh: entry.mesh, source: "cache" };
     }
-    tried.push(
+    if (entry.schema >= MESH_CACHE_SCHEMA) tried.push(
+      `browser cache (${entry.mesh.time_steps.length} of ${expectedFrames} frames — ` +
+        `this run can be regenerated in full)`,
+    );
+    else tried.push(
       `browser cache (schema ${entry.schema} entry, from before frame pruning was removed — ` +
         `it may be sampled, and this run can be regenerated in full)`,
     );

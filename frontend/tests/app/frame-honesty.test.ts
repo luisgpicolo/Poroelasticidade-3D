@@ -9,6 +9,7 @@
  * Estes testes rodam o SOLVER DE VERDADE. Nenhum número aqui é inventado, e é
  * de propósito: a causa só aparece quando se mede quem corta os quadros.
  */
+import { gzipSync } from "node:zlib";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   buildApiConfig,
@@ -29,6 +30,7 @@ import { ANALYTICAL_SOLVER_TYPE, computeTerzaghiAnalytical } from "@/lib/terzagh
 import { RESERVOIR_EXAMPLES } from "@/lib/reservoirs-database";
 import type { SimConfig, SolverResults } from "@/types/solver";
 import { hostedOrEmptyFetch } from "../hosted-fetch";
+import { frameAvailability, frameCountLabel, frameGapNotice } from "@/lib/frame-budget";
 
 const BASE_CONFIG: SimConfig = {
   length: 1,
@@ -119,27 +121,20 @@ describe("Volve: todos os quadros e historico completo", () => {
       const refeita = await replayMesh(recipe!);
 
       /* A regeneracao passa pela ROTA hospedada (`mesh-store.replayResult` ->
-         `/api/v1/solver/analytical`), e essa rota limita os instantaneos 3D de
-         uma malha desta escala — `materializeHostedResult` mantem um orcamento
-         de nos x quadros e devolve o historico de sondas inteiro. O que este
-         teste prende nao e a CONTAGEM, e a PROCEDENCIA: todo tempo devolvido e
-         um tempo que o solver calculou, os extremos estao la, e nao ha
-         interpolacao entre quadros. */
-      const doSolver = new Set(results.mesh.time_steps);
-      expect(refeita.time_steps.length).toBeGreaterThan(1);
-      expect(refeita.time_steps.length).toBeLessThanOrEqual(results.mesh.time_steps.length);
-      expect(refeita.time_steps.every((t) => doSolver.has(t))).toBe(true);
-      expect(refeita.time_steps[0]).toBe(0);
-      expect(refeita.time_steps.at(-1)).toBe(cfg.totalTime);
-      expect(refeita.time_steps.every((t, i) => i === 0 || t > refeita.time_steps[i - 1])).toBe(true);
-      // Cada campo tem exatamente um quadro por tempo devolvido: nada de
-      // prometer 51 quadros e entregar arrays de outro tamanho.
+         `/api/v1/solver/analytical`). Ate 2026-09-26 essa rota avaliava um
+         orcamento de 150.000 nos x quadros e descartava a representacao
+         analitica: o Volve voltava com 6 de 101 quadros. Agora a representacao
+         exata viaja e TODO passo volta — este teste prende a CONTAGEM completa
+         e a PROCEDENCIA: cada tempo e um tempo do solver, e cada quadro tem os
+         valores do solver naquele instante (sem interpolacao). */
+      expect(refeita.time_steps).toEqual(results.mesh.time_steps);
+      expect(refeita.time_steps).toHaveLength(cfg.timeSteps + 1);
       for (const campo of ["displacement", "pressure", "von_mises"] as const) {
-        expect(refeita.fields[campo]).toHaveLength(refeita.time_steps.length);
+        expect(refeita.fields[campo]).toHaveLength(cfg.timeSteps + 1);
       }
-      // E os valores sao os do solver naquele instante, nao uma media.
-      const indice = results.mesh.time_steps.indexOf(refeita.time_steps[1]);
-      expect(refeita.fields.pressure[1]).toEqual(results.mesh.fields.pressure[indice]);
+      for (const indice of [1, 17, 50]) {
+        expect(refeita.fields.pressure[indice]).toEqual(results.mesh.fields.pressure[indice]);
+      }
     },
     180_000,
   );
@@ -159,6 +154,51 @@ describe("Volve: todos os quadros e historico completo", () => {
 
       expect(refeita.time_steps).toEqual(results.mesh.time_steps);
       expect(refeita.time_steps).toHaveLength(cfg.timeSteps + 1);
+    },
+    180_000,
+  );
+});
+
+describe("rota hospedada: Volve com 100 passos abre com 101/101 quadros distintos", () => {
+  it(
+    "a resposta da rota traz todos os instantes, e cada quadro de pressão é diferente do anterior",
+    async () => {
+      const cfg = realReservoirConfig("volve", 100);
+      const { runHostedAnalytical } = await import("@/lib/hosted-analytical-client");
+      const result = await runHostedAnalytical(buildApiConfig(cfg), { simId: "fem-volve-100" });
+      const { mesh } = result;
+      expect(mesh.time_steps).toHaveLength(101);
+      expect(frameCountLabel(frameAvailability(cfg.timeSteps, mesh.time_steps.length))).toBe("101/101 frames");
+      expect(frameGapNotice({ requestedSteps: cfg.timeSteps, availableFrames: mesh.time_steps.length,
+        reason: "desconhecida", meshLoading: false })).toBeNull();
+      const nodes = mesh.vertices.length / 3;
+      let previous: number[] | null = null;
+      for (let step = 0; step <= 100; step++) {
+        const frame = mesh.fields.pressure[step];
+        expect(frame).toHaveLength(nodes);
+        if (previous) expect(frame.some((v, i) => v !== previous![i]), `frame ${step}`).toBe(true);
+        previous = frame.slice();
+      }
+      expect(result.probes.probe_lines[0].timesteps).toHaveLength(101);
+    },
+    180_000,
+  );
+
+  it(
+    "o corte antigo (orçamento de nós × quadro) não volta por nenhum caminho da rota",
+    async () => {
+      const { transportHostedResult } = await import("@/lib/hosted-analytical-server");
+      for (const id of ["volve", "johansen"]) {
+        const cfg = realReservoirConfig(id, 100);
+        const results = await solve(cfg, `fem-${id}-transport`);
+        const body = JSON.stringify(transportHostedResult(results));
+        const sent = JSON.parse(body);
+        expect(sent.mesh.time_steps, id).toHaveLength(101);
+        expect(sent.mesh.analytical_frames, id).toBeDefined();
+        // The largest open-data meshes stay far inside the 4 MB encoded budget
+        // (Johansen Tet10: ~1.7 MB even at 500 steps), so no size cut applies.
+        expect(gzipSync(body).byteLength, id).toBeLessThan(2_500_000);
+      }
     },
     180_000,
   );
@@ -363,16 +403,10 @@ describe("cache podado pelo código antigo não pode vencer a regeneração", ()
     const resolved = await resolveMesh(id, async () => { throw new Error('offline'); });
     // A entrada legada NAO vence: a malha vem da regeneracao.
     expect(resolved.source).toBe('replay');
-    // A rota hospedada limita os instantaneos 3D desta malha, entao a
-    // contagem pode ser menor que 51 — mas cada tempo devolvido e um tempo do
-    // solver, com os extremos preservados e sem interpolacao.
-    const doSolver = new Set(results.mesh.time_steps);
-    expect(resolved.mesh.time_steps.every(t => doSolver.has(t))).toBe(true);
-    expect(resolved.mesh.time_steps[0]).toBe(0);
-    expect(resolved.mesh.time_steps.at(-1)).toBe(100);
-    expect(resolved.mesh.fields.pressure).toHaveLength(resolved.mesh.time_steps.length);
-    const indice = results.mesh.time_steps.indexOf(resolved.mesh.time_steps[1]);
-    expect(resolved.mesh.fields.pressure[1]).toEqual(results.mesh.fields.pressure[indice]);
+    // A rota hospedada devolve todos os 51 instantes; cada um e o do solver.
+    expect(resolved.mesh.time_steps).toEqual(results.mesh.time_steps);
+    expect(resolved.mesh.fields.pressure).toHaveLength(51);
+    expect(resolved.mesh.fields.pressure[1]).toEqual(results.mesh.fields.pressure[1]);
   }, 120000);
   const CFG_LEGADO: SimConfig = {
     ...BASE_CONFIG,

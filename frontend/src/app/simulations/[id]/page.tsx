@@ -1,6 +1,6 @@
 'use client';
 import { useFramePlayback } from '@/hooks/use-frame-playback';
-import { meshFieldRange, type AnalyticalFrames } from '@/lib/analytical-frames';
+import { meshFieldRange, prefetchAnalyticalFrames, type AnalyticalFrames } from '@/lib/analytical-frames';
 
 import { useState, useEffect, useCallback, useMemo, useRef, Component, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -11,7 +11,7 @@ import { useSimulation } from '@/hooks/use-simulation';
 import { apiClient } from '@/lib/api-client';
 import { readMeshFromCache, readRecipe, canReplay, MESH_CACHE_SCHEMA } from '@/lib/mesh-store';
 import { isReferenceExampleId } from '@/lib/reference-examples';
-import { frameGapNotice, type FrameGapReason } from '@/lib/frame-budget';
+import { frameAvailability, frameGapNotice, frameSummaryLabel, type FrameGapReason } from '@/lib/frame-budget';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Spinner } from '@/components/ui/loading';
 import { useStageIntent } from '@/hooks/use-stage-intent';
@@ -155,6 +155,26 @@ class SafeBoundary extends Component<{ name: string; children: ReactNode }, { ha
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
+
+/** A finite count or duration in English formatting; `—` when absent (never "undefined" or "NaN"). */
+function formatCount(value: number | undefined | null): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-US') : '—';
+}
+
+/**
+ * One end of the colour scale. A value below 1e-12 of the scale span is
+ * floating-point residue of an exact zero (the fixed top of a displacement
+ * field comes out as -1.17e-17 m next to a 2.09e-2 m maximum) and reads as 0.
+ */
+function formatScaleEnd(value: number, other: number): string {
+  if (!Number.isFinite(value)) return '—';
+  const span = Math.max(Math.abs(value), Math.abs(other));
+  return (Math.abs(value) <= span * 1e-12 ? 0 : value).toExponential(2);
+}
+
+function formatTolerance(value: number | undefined | null): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toExponential(0) : '—';
+}
 
 function fieldMinMax(data: number[]): { min: number; max: number } {
   let min = Infinity, max = -Infinity;
@@ -388,6 +408,22 @@ export default function SimulationViewerPage() {
     setTotalStepsStore(maxStepIndex);
   }, [maxStepIndex, setTotalStepsStore]);
 
+  /* Requested steps against frames that exist, always shown in the header. */
+  const frameSummary = frameSummaryLabel(
+    frameAvailability(simulation?.solver_settings?.time_steps, timeSteps.length),
+  );
+
+  /* Analytical frames are evaluated on demand (one closed-form evaluation per
+     node). Evaluate the next frames in idle time so playback and stepping find
+     them ready; the stage's copy of this run shares the same frame cache. */
+  useEffect(() => {
+    if (!meshData?.analytical_frames) return;
+    const offsets = isPlaying ? [1, 2, 3] : [1, -1];
+    const steps = offsets.map(d => currentStepIndex + d).filter(s => s >= 0 && s <= maxStepIndex);
+    return prefetchAnalyticalFrames(meshData, steps);
+  }, [meshData, currentStepIndex, isPlaying, maxStepIndex]);
+
+
 
 
   const { currentFieldMin, currentFieldMax } = useMemo(() => {
@@ -541,7 +577,7 @@ export default function SimulationViewerPage() {
     <ErrorBoundary name="Simulation Viewer">
       <div className={cn("simulation-workspace", !inspectorOpen && "inspector-hidden", !analysisOpen && "analysis-hidden")}>
         <div className="simulation-toolbar pointer-events-auto flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {meshLoading ? "loading frames…" : `${timeSteps.length} available frames`}{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
+          <div data-tour="result-summary" className="min-w-0"><h1 className="break-words text-[length:var(--text-base)] font-semibold text-primary">{simulation.name}</h1><p className="mt-1 text-[length:var(--text-xs)] text-secondary">{STATUS_LABELS[simulation.status]} · {meshLoading ? "loading frames…" : frameSummary}{simulation.solver_settings?.solver_type === "analytical_terzaghi" ? " · Analytical Terzaghi 1D learning result" : ""}</p></div>
           <div data-tour="result-fields" data-guide="simulation-field" className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="3D field" className="flex flex-wrap items-center gap-1">
               {[{ value: "displacement", label: "Displacement" }, { value: "pressure", label: "Pressure" }, { value: "von_mises", label: "Von Mises" }].map((field) => (
@@ -556,9 +592,9 @@ export default function SimulationViewerPage() {
           </div>
           {variantsForBar && <div className="w-full"><ElementBarDock variantsForBar={variantsForBar} activeElem={activeElem} router={router} /></div>}
           <div aria-label="3D color scale" className="flex w-full min-w-0 flex-wrap items-center gap-3 font-mono text-[length:var(--text-2xs)] text-secondary">
-            <span>{currentFieldMin === undefined ? '—' : globalFieldRange.min.toExponential(2)}</span>
+            <span>{currentFieldMin === undefined || !Number.isFinite(globalFieldRange.min) ? '—' : formatScaleEnd(globalFieldRange.min, globalFieldRange.max)}</span>
             <svg width="160" height="8" aria-hidden="true" className="max-w-full rounded-full"><defs><linearGradient id="simulation-color-scale">{Array.from({length:17},(_,i)=><stop key={i} offset={`${i/16*100}%`} stopColor={interpolateTurbo(i/16)}/>)}</linearGradient></defs><rect width="160" height="8" fill="url(#simulation-color-scale)"/></svg>
-            <span>{currentFieldMax === undefined ? '—' : globalFieldRange.max.toExponential(2)} {activeField === 'displacement' ? 'm' : 'Pa'}</span>
+            <span>{currentFieldMax === undefined || !Number.isFinite(globalFieldRange.max) ? '—' : formatScaleEnd(globalFieldRange.max, globalFieldRange.min)} {activeField === 'displacement' ? 'm' : 'Pa'}</span>
             <span className="text-tertiary">{meshData?.element_type?.toUpperCase() ?? simulation.solver_settings?.element_type?.toUpperCase() ?? 'Surface mesh'} · {meshLoading ? 'loading display mesh…' : `${meshData?.elements?.length.toLocaleString('en-US') ?? '—'} display elements`} · Vertical ×{zExaggeration.toFixed(1)} (visual) · drag to orbit</span>
           </div>
         </div>
@@ -592,8 +628,8 @@ export default function SimulationViewerPage() {
               <BoundaryConditionsSummary simulation={simulation} />
 
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[length:var(--text-2xs)] text-primary">
-                <span className="inline-flex items-center gap-1"><Timer size={11} /> {simulation.solver_settings?.total_time}s</span>
-                <span className="inline-flex items-center gap-1"><Ruler size={11} /> {simulation.solver_settings?.time_steps} steps</span>
+                <span className="inline-flex items-center gap-1"><Timer size={11} /> {formatCount(simulation.solver_settings?.total_time)} s</span>
+                <span className="inline-flex items-center gap-1"><Ruler size={11} /> {formatCount(simulation.solver_settings?.time_steps)} steps</span>
                 <span
                   className="inline-flex items-center gap-1"
                   title="Target finite element mesh (FEniCSx), derived from the configured element size. This is the mesh the FEM solver would solve, which differs from the displayed mesh."
@@ -606,7 +642,7 @@ export default function SimulationViewerPage() {
                 >
                   <Eye size={11} /> {meshShownStats(meshData)?.nodes.toLocaleString('en-US') ?? '—'} nodes · {meshShownStats(meshData)?.faces.toLocaleString('en-US') ?? '—'} faces (shown)
                 </span>
-                <span className="inline-flex items-center gap-1"><Target size={11} /> tol={simulation.solver_settings?.convergence_tolerance?.toExponential(0)}</span>
+                <span className="inline-flex items-center gap-1"><Target size={11} /> tol={formatTolerance(simulation.solver_settings?.convergence_tolerance)}</span>
               </div>
 
               {/* Quadros que faltam, ditos por extenso — o trilho só tem espaço

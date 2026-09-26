@@ -12,6 +12,7 @@ import {
   frameAvailability,
   frameCountLabel,
   frameGapNotice,
+  frameSummaryLabel,
 } from "@/lib/frame-budget";
 
 describe("frameAvailability", () => {
@@ -157,5 +158,26 @@ describe("frameGapNotice — carregando não é ausente", () => {
       meshLoading: false,
     });
     expect(frase).toContain("7 of 51 frames");
+  });
+});
+
+describe("frameSummaryLabel — the header count is always visible", () => {
+  it("a complete 100-step run reads 101/101 frames", () => {
+    expect(frameSummaryLabel(frameAvailability(100, 101))).toBe("101/101 frames");
+  });
+  it("a legitimately shorter FEM output still shows both numbers", () => {
+    expect(frameSummaryLabel(frameAvailability(50, 7))).toBe("7/51 frames");
+  });
+  it("without the requested count, it states only what exists", () => {
+    expect(frameSummaryLabel(frameAvailability(undefined, 7))).toBe("7 frames");
+    expect(frameSummaryLabel(frameAvailability(undefined, 1))).toBe("1 frame");
+  });
+  it("without any measurement it is a dash — never 0, NaN or undefined", () => {
+    for (const label of [frameSummaryLabel(frameAvailability(50, 0)),
+      frameSummaryLabel(frameAvailability(Number.NaN, Number.NaN)),
+      frameSummaryLabel(frameAvailability(undefined, undefined))]) {
+      expect(label).toBe("— frames");
+      expect(label).not.toMatch(/NaN|undefined|\b0\b/);
+    }
   });
 });

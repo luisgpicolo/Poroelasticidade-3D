@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { NextRequest, NextResponse } from 'next/server';
 import { computeTerzaghiAnalytical, type TerzaghiConfig } from '@/lib/terzaghi-solver';
-import { materializeHostedResult } from '@/lib/hosted-analytical-server';
+import { transportHostedResult } from '@/lib/hosted-analytical-server';
 import { validateAnalyticalConfig } from '@/lib/simulation-validation';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     if (result.status !== 'completed') return NextResponse.json({
       detail: request.signal.aborted ? 'The request was cancelled.' : 'This run exceeded the hosted time budget. Reduce time steps and retry.',
     }, { status: request.signal.aborted ? 499 : 422 });
-    const payload = gzipSync(JSON.stringify(materializeHostedResult(result)));
+    const payload = gzipSync(JSON.stringify(transportHostedResult(result)));
     if (payload.byteLength > BODY_LIMIT) return NextResponse.json({
       detail: 'This result exceeds the hosted transfer budget. Reduce time steps or use a quadratic display mesh (Tet10 or Hex27).',
     }, { status: 422 });

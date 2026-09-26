@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   MESH_CACHE_BUDGET_BYTES,
+  MESH_CACHE_SCHEMA,
   REPLAYABLE_SOLVER_TYPE,
   canReplay,
   describeMeshCacheOutcome,
@@ -500,4 +501,34 @@ describe("presets de geometria real — não cabem, mas a geometria não se perd
     },
     60_000,
   );
+});
+
+describe("regeneration shared by the page and the 3D stage", () => {
+  it("two simultaneous resolutions of the same run send ONE hosted request", async () => {
+    localStorage.setItem(recipeCacheKey("fem-1"), JSON.stringify(storedSimulation()));
+    const spy = vi.fn(hostedFetch);
+    vi.stubGlobal("fetch", spy);
+    const api = vi.fn();
+
+    const [page, stage] = await Promise.all([resolveMesh("fem-1", api), resolveMesh("fem-1", api)]);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(page.source).toBe("replay");
+    expect(stage.mesh.time_steps).toEqual(page.mesh.time_steps);
+    expect(page.mesh.time_steps).toHaveLength(9);
+    // Once answered, the request is not a result cache: a later visit asks again.
+    await resolveMesh("fem-1", api);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("a current-schema cache entry with fewer frames than requested loses to regeneration", async () => {
+    localStorage.setItem(recipeCacheKey("fem-1"), JSON.stringify(storedSimulation()));
+    // 2 frames for 8 requested steps, stamped with the current schema.
+    localStorage.setItem(meshCacheKey("fem-1"), JSON.stringify({ ...tinyMesh(), _schema: MESH_CACHE_SCHEMA, _savedAt: Date.now() }));
+
+    const res = await resolveMesh("fem-1", vi.fn());
+
+    expect(res.source).toBe("replay");
+    expect(res.mesh.time_steps).toHaveLength(9);
+  });
 });

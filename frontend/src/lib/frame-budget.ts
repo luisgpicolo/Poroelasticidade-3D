@@ -8,16 +8,23 @@
  * em mono tabular parece medição, e "50 passos" ao lado de 6 quadros é uma
  * medição falsa.
  *
- * ── De onde vem a diferença ─────────────────────────────────────────────────
- * A malha só guarda campo por nó num número LIMITADO de instantes. Quem impõe
- * o limite depende do caminho:
+ * ── De onde vem a diferença (estado em 2026-09-26) ──────────────────────────
+ * Nenhum caminho analítico corta quadros hoje. O solver produz um instante por
+ * passo, e a representação analítica exata (constantes + altura de coluna e
+ * profundidade normalizada por nó) viaja da rota hospedada até o navegador;
+ * cada quadro é avaliado sob demanda pela mesma equação. Um Volve de 100
+ * passos abre com 101/101 quadros. Os dois cortes que existiam — o orçamento
+ * de amostras do solver (~700k) e o orçamento de 150.000 nós×quadro da rota
+ * `/api/v1/solver/analytical` (que deixava 6 de 101 quadros no Volve) — foram
+ * removidos, e `tests/app/frame-honesty.test.ts` prende a contagem completa.
  *
- *   • densidade da malha — `terzaghi-solver` calcula os campos pesados só num
- *     orçamento de amostras (~700k por execução). Volve tem 46.965 nós, então
- *     sobram 7 quadros de 51. É a causa dominante, e a regeneração NÃO a
- *     desfaz: mesma função, mesma entrada, mesmos 7 quadros.
+ * A lacuna continua legítima em outros caminhos, e a frase continua valendo:
+ *   • FEM real (`fenicsx_biot`) pode gravar menos instantes que passos, e o
+ *     cache do navegador ainda poda esse caminho para caber na cota;
  *   • execução interrompida — `shouldStop` trunca o laço de tempo, e os
- *     quadros que faltam nunca chegaram a ser calculados.
+ *     quadros que faltam nunca chegaram a ser calculados;
+ *   • `densidade-da-malha` fica para um backend que declare um orçamento de
+ *     amostras; nenhum caminho analítico o usa mais.
  *
  * ── A regra ─────────────────────────────────────────────────────────────────
  * Uma execução completa tem UM quadro por passo, mais o instante `t = 0`. Logo
@@ -92,6 +99,17 @@ const nf = (n: number) => n.toLocaleString("en-US");
 export function frameCountLabel(a: FrameAvailability): string {
   if (!a.known) return "—";
   return `${nf(a.availableFrames)}/${nf(a.expectedFrames)} frames`;
+}
+
+/**
+ * Contagem para o cabeçalho, SEMPRE visível: `101/101 frames` quando os dois
+ * lados foram medidos, `7 frames` quando só a malha é conhecida, e `— frames`
+ * sem medição nenhuma (nunca `0 frames`, que afirmaria ter medido zero).
+ */
+export function frameSummaryLabel(a: FrameAvailability): string {
+  if (a.known) return frameCountLabel(a);
+  if (a.availableFrames > 0) return `${nf(a.availableFrames)} ${a.availableFrames === 1 ? "frame" : "frames"}`;
+  return "— frames";
 }
 
 /**

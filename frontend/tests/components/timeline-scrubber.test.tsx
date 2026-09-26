@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import TimelineScrubber from "@/components/timeline-scrubber";
+import TimelineScrubber, { formatTime } from "@/components/timeline-scrubber";
 
 const noop = () => {};
 
@@ -97,5 +97,24 @@ describe("ausência é travessão, nunca zero", () => {
     renderScrubber({ timeSteps: [] });
     expect(screen.getByLabelText("Play")).toBeDisabled();
     expect(screen.getByLabelText("Next frame")).toBeDisabled();
+  });
+});
+
+describe("time readout", () => {
+  it("reads t = 0 s at the initial instant, not 0.00e+0", () => {
+    renderScrubber({ timeSteps: Array.from({ length: 101 }, (_, i) => i), solverSteps: 100 });
+    expect(screen.getByTestId("time-readout")).toHaveTextContent("t = 0 s");
+  });
+
+  it("formats ordinary, tiny and very long times legibly", () => {
+    expect(formatTime(1)).toBe("1.0000");
+    expect(formatTime(0.001)).toBe("1.00e-3");
+    expect(formatTime(31_536_000)).toBe("3.15e+7");
+    expect(formatTime(Number.NaN)).toBe("—");
+  });
+
+  it("derives dt from frame intervals when the requested steps are unknown", () => {
+    renderScrubber({ timeSteps: [0, 25, 50, 75, 100], solverSteps: undefined, totalTime: 100 });
+    expect(screen.getByText("dt = 25.0000 s")).toBeInTheDocument();
   });
 });
