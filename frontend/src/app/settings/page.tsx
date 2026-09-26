@@ -63,6 +63,7 @@ export default function SettingsPage() {
         <label htmlFor="defaultColorMap" className={labelClass}>Colour map</label>
         <select id="defaultColorMap" value="turbo" disabled className={fieldClass}><option value="turbo">Turbo — consistent across result views</option></select>
       </div></div>
+      <p className="mt-3 text-xs leading-relaxed text-secondary">Results open on pore pressure by default: its dissipation shows consolidation as it progresses, while displacement often reaches most of its final value within the first steps (undrained response to loading).</p>
       <label className="mt-5 flex cursor-pointer items-center gap-3 text-sm text-secondary"><input type="checkbox" checked={settings.wireframeDefault} onChange={event => update('wireframeDefault', event.target.checked)} className="accent-[var(--accent-primary)]"/>Show mesh edges when opening a result</label>
     </section>
     <div data-guide="settings-save" className="mt-6 flex flex-wrap items-center justify-end gap-3">

@@ -423,6 +423,25 @@ export default function SimulationViewerPage() {
     return prefetchAnalyticalFrames(meshData, steps);
   }, [meshData, currentStepIndex, isPlaying, maxStepIndex]);
 
+  /* Share of the final displacement already present at t = 0 (undrained
+     response), measured from this run's own frames. Only computed while
+     displacement is on screen; the first and last frames are the ones the
+     colour range already evaluated. */
+  const undrainedShare = useMemo(() => {
+    if (activeField !== 'displacement' || !meshData || meshData.time_steps.length < 3 || meshData.time_steps[0] !== 0) return null;
+    const steps = meshData.fields.displacement;
+    if (!steps || steps.length !== meshData.time_steps.length) return null;
+    const meanAbs = (values: number[] | undefined) => {
+      if (!values?.length) return NaN;
+      let sum = 0;
+      for (const v of values) sum += Math.abs(v);
+      return sum / values.length;
+    };
+    const first = meanAbs(steps[0]);
+    const last = meanAbs(steps[steps.length - 1]);
+    const share = first / last;
+    return Number.isFinite(share) && last > 0 ? share : null;
+  }, [activeField, meshData]);
 
 
 
@@ -597,6 +616,12 @@ export default function SimulationViewerPage() {
             <span>{currentFieldMax === undefined || !Number.isFinite(globalFieldRange.max) ? '—' : formatScaleEnd(globalFieldRange.max, globalFieldRange.min)} {activeField === 'displacement' ? 'm' : 'Pa'}</span>
             <span className="text-tertiary">{meshData?.element_type?.toUpperCase() ?? simulation.solver_settings?.element_type?.toUpperCase() ?? 'Surface mesh'} · {meshLoading ? 'loading display mesh…' : `${meshData?.elements?.length.toLocaleString('en-US') ?? '—'} display elements`} · Vertical ×{zExaggeration.toFixed(1)} (visual) · drag to orbit</span>
           </div>
+          {undrainedShare !== null && undrainedShare >= 0.8 && (
+            <p data-testid="undrained-hint" className="w-full text-[length:var(--text-2xs)] leading-relaxed text-tertiary">
+              {`${Math.round(undrainedShare * 100)}% of the final displacement is already present at t = 0 (undrained response to loading). Pore pressure shows the consolidation over time. `}
+              <button type="button" className="focus-ring rounded-sm text-link hover:underline" onClick={() => setActiveField('pressure')}>Show pressure</button>
+            </p>
+          )}
         </div>
         <StageWindow />
         {inspectorOpen && <GlassPanel as="aside" data-guide="simulation-profiles" aria-label="Simulation inspector" className="simulation-inspector pointer-events-auto min-w-0 overflow-auto rounded-lg">

@@ -10,10 +10,28 @@ export interface AppSettings {
   defaultField: typeof FIELD_OPTIONS[number];
   wireframeDefault: boolean;
 }
+/**
+ * Schema version written with every save.
+ *
+ * Version 1 (unversioned JSON) stored every field, including the ones the
+ * visitor never touched, so an untouched `wireframeDefault: false` or
+ * `defaultField: 'displacement'` is indistinguishable from a deliberate choice.
+ * Version 2 changed those defaults: results open on pore pressure (the field
+ * that shows consolidation; displacement is almost entirely the undrained
+ * response of the first instant) with mesh edges on. When a version-1 record
+ * holds exactly the OLD default, the new default applies; any other stored
+ * value was necessarily chosen and is kept. From version 2 on, every stored
+ * value is respected.
+ */
+export const SETTINGS_VERSION = 2;
+const V1_DEFAULTS_REPLACED_IN_V2: Partial<Record<keyof AppSettings, unknown>> = {
+  defaultField: 'displacement',
+  wireframeDefault: false,
+};
 export function defaultAppSettings(): AppSettings {
   return { apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000',
     wsUrl: process.env.NEXT_PUBLIC_WS_URL || '', defaultTimeSteps: 100,
-    defaultTolerance: '1e-6', defaultColorMap: 'turbo', defaultField: 'displacement', wireframeDefault: false };
+    defaultTolerance: '1e-6', defaultColorMap: 'turbo', defaultField: 'pressure', wireframeDefault: true };
 }
 export function validServiceUrl(value: unknown, websocket = false): boolean {
   if (websocket && value === '') return true;
@@ -43,7 +61,13 @@ export function readAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
-    const candidate = Object.fromEntries(Object.keys(defaults).map(key => [key, raw[key] ?? defaults[key as keyof AppSettings]])) as unknown as AppSettings;
+    const version = typeof raw.settingsVersion === 'number' && Number.isFinite(raw.settingsVersion) ? raw.settingsVersion : 1;
+    const stored = (key: keyof AppSettings) => {
+      const value = raw[key];
+      if (version < 2 && key in V1_DEFAULTS_REPLACED_IN_V2 && value === V1_DEFAULTS_REPLACED_IN_V2[key]) return undefined;
+      return value;
+    };
+    const candidate = Object.fromEntries((Object.keys(defaults) as (keyof AppSettings)[]).map(key => [key, stored(key) ?? defaults[key]])) as unknown as AppSettings;
     const errors = validateAppSettings(candidate);
     return Object.fromEntries(Object.entries(candidate).map(([key, value]) => [key, errors[key as keyof AppSettings] ? defaults[key as keyof AppSettings] : value])) as unknown as AppSettings;
   } catch { return defaults; }
@@ -51,6 +75,6 @@ export function readAppSettings(): AppSettings {
 export function saveAppSettings(settings: AppSettings): void {
   const errors = validateAppSettings(settings);
   if (Object.keys(errors).length) throw new Error(Object.values(errors).join(' '));
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, apiUrl: settings.apiUrl.replace(/\/+$/, ''), wsUrl: settings.wsUrl.replace(/\/+$/, '') }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, settingsVersion: SETTINGS_VERSION, apiUrl: settings.apiUrl.replace(/\/+$/, ''), wsUrl: settings.wsUrl.replace(/\/+$/, '') }));
   window.dispatchEvent(new Event(SETTINGS_EVENT));
 }

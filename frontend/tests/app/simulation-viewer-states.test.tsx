@@ -8,7 +8,7 @@
  * que cobre a tela interceptava o ponteiro e travava o dock "FEM element" —
  * justamente o controle que existe para sair de uma variante inexistente.
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -214,5 +214,62 @@ describe("simulation viewer — error state", () => {
 
     expect(screen.getByText("Channel unavailable")).toBeInTheDocument();
     expect(screen.getByText("Network Error")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The loaded result: the header counts requested steps against frames, the
+ * display defaults open on pressure, and a displacement view that barely moves
+ * after t = 0 says why — measured from the run's own frames.
+ */
+describe("simulation viewer — loaded result labels", () => {
+  // 3 frames of a 2-step run; displacement is 95% present at t = 0.
+  const MESH = {
+    vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    cells: [3, 0, 1, 2],
+    time_steps: [0, 50, 100],
+    fields: {
+      displacement: [[-0.95, -0.95, -0.95], [-0.97, -0.97, -0.97], [-1, -1, -1]],
+      pressure: [[3e5, 3e5, 3e5], [2e5, 2e5, 2e5], [1e5, 1e5, 1e5]],
+      von_mises: [[1e5, 1e5, 1e5], [2e5, 2e5, 2e5], [3e5, 3e5, 3e5]],
+    },
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    state.simulation = { ...SIM, solver_settings: { ...SIM.solver_settings, time_steps: 2 } };
+    api.getSimulationMesh.mockImplementation(() => Promise.resolve(MESH) as never);
+    api.getSimulationProbes.mockImplementation(() => Promise.resolve({ probe_lines: [] }) as never);
+  });
+  afterEach(() => {
+    api.getSimulationMesh.mockImplementation(() => new Promise(() => {}));
+    api.getSimulationProbes.mockImplementation(() => new Promise(() => {}));
+  });
+
+  it("counts frames against requested steps and opens on pressure with mesh edges", async () => {
+    render(<SimulationViewerPage />);
+    await waitFor(() => expect(screen.getByText(/3\/3 frames/)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Pressure" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Mesh edges" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("undrained-hint")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
+  it("explains a nearly static displacement view with the measured undrained share", async () => {
+    render(<SimulationViewerPage />);
+    await waitFor(() => expect(screen.getByText(/3\/3 frames/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Displacement" }));
+    const hint = await screen.findByTestId("undrained-hint");
+    expect(hint).toHaveTextContent("95% of the final displacement is already present at t = 0");
+    fireEvent.click(screen.getByRole("button", { name: "Show pressure" }));
+    await waitFor(() => expect(screen.queryByTestId("undrained-hint")).toBeNull());
+    expect(screen.getByRole("button", { name: "Pressure" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not print undefined or NaN when solver settings are incomplete", async () => {
+    state.simulation = { ...SIM, solver_settings: { solver_type: "analytical_terzaghi" } };
+    render(<SimulationViewerPage />);
+    await waitFor(() => expect(screen.getByText(/3 frames/)).toBeInTheDocument());
+    expect(document.body.textContent).not.toMatch(/NaN|undefined|Infinity/);
   });
 });
