@@ -12,8 +12,10 @@ Fontes de dados (todas REAIS, nada re-digitado):
     do MLflow em http://localhost:5000)
   * data/training/fem/{features.npy, training_data.h5, metadata.json}
 
-Estilo: tcc/plot_style_ptbr.py (DejaVu <= 11 pt, sem grade, sem spines
-sup./dir., 300 dpi, VIRGULA decimal em todos os numeros).
+Estilo: tcc/plot_style_ptbr.py (sem grade, sem spines sup./dir., 300 dpi,
+VIRGULA decimal em todos os numeros), com Arial <= 11 pt (setup_tcc), sem
+titulo interno e com letras A, B, C... no canto superior esquerdo de cada
+painel das figuras multipainel (Manual USP/Esalq, 15.1 e Tab. 8).
 
 Saida: tcc-assets/renders/ml_*.png
 """
@@ -62,9 +64,32 @@ PARAMS = ("permeability", "young_modulus", "poisson_ratio",
           "biot_coefficient", "porosity")
 PARAM_TITLE = {"permeability": r"$\log_{10}\,k$ [m²]",
                "young_modulus": r"$\log_{10}\,E$ [Pa]",
-               "poisson_ratio": r"$\nu$ [–]",
-               "biot_coefficient": r"$\alpha$ [–]",
-               "porosity": r"$\phi$ [–]"}
+               "poisson_ratio": r"$\nu$ [adimensional]",
+               "biot_coefficient": r"$\alpha$ [adimensional]",
+               "porosity": r"$\phi$ [adimensional]"}
+ADIM = "[adimensional]"
+LETRAS = "ABCDEF"
+
+
+def setup_tcc() -> None:
+    """Estilo do plot_style_ptbr com Arial (Manual, Tab. 8: títulos dos
+    eixos em Arial de até 11 pt)."""
+    ps.setup()
+    plt.rcParams.update({
+        "font.family": "Arial",
+        "mathtext.fontset": "custom",
+        "mathtext.rm": "Arial",
+        "mathtext.it": "Arial:italic",
+        "mathtext.bf": "Arial:bold",
+        "mathtext.fallback": "stixsans",
+    })
+
+
+def painel(ax, k: int) -> None:
+    """Letra maiúscula no canto superior esquerdo do painel, sem parênteses
+    nem ponto (Manual, 15.1)."""
+    ax.text(0.0, 1.03, LETRAS[k], transform=ax.transAxes, fontsize=11,
+            fontweight="bold", ha="left", va="bottom", color="black")
 PARAM_SHORT = {"permeability": r"$\log_{10}k$",
                "young_modulus": r"$\log_{10}E$",
                "poisson_ratio": r"$\nu$",
@@ -120,11 +145,12 @@ def fig_comparacao_barras(cmp_json: dict) -> str:
                  color=ps.PALETTE[1], ha="right")
     axes[1].set_ylabel("Erro $L^2$ relativo global (teste) [%]")
     axes[1].set_ylim(0, 11.5)
-    for ax in axes:
+    for k, ax in enumerate(axes):
         ax.set_xticks(xs)
         ax.set_xticklabels([MODEL_SHORT[m] for m in MODELS])
         ps.style_axes(ax)
         ps.comma_axis(ax, "y")
+        painel(ax, k)
     fig.tight_layout(w_pad=2.0)
     ps.save(fig, OUT / name)
     return name
@@ -164,11 +190,11 @@ def fig_pareto(cmp_json: dict) -> str:
             where="post", color="0.45", lw=1.0, ls="--", zorder=2)
     ax.axvline(fem_ms, color="0.25", lw=1.2, ls=":")
     ax.text(fem_ms * 0.82, 4.5,
-            f"FEM: {ps.fmt(fem_ms/1e3, 2)} s/amostra", rotation=90,
+            f"MEF: {ps.fmt(fem_ms/1e3, 2)} s por amostra", rotation=90,
             fontsize=8, color="0.25", va="top", ha="right")
     sp = cmp_json["modelos"]["gp"]["timing"]["speedup_vs_fem"]
     ax.annotate("fronteira de Pareto\n(GP: aceleração de " +
-                ps.fmt(sp / 1e3, 1) + r"$\times 10^{3}$ vs. FEM)",
+                ps.fmt(sp / 1e3, 1) + r"$\times 10^{3}$ sobre o MEF)",
                 xy=(pts["gp"][0] * 1.6, pts["gp"][1]),
                 xytext=(pts["gp"][0] * 8, pts["gp"][1] * 1.55),
                 fontsize=8, color="0.35", va="center",
@@ -206,13 +232,13 @@ def fig_classicos_escalares(npz) -> str:
         ax.set_yscale("log")
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
-        ax.set_title(f"{SCALAR_TITLE[t]} [{SCALAR_UNIT[t]}]", fontsize=10)
-        ax.set_xlabel("FEM (real)")
+        ax.set_xlabel(f"{SCALAR_TITLE[t]}, MEF [{SCALAR_UNIT[t]}]")
+        ax.set_ylabel(f"Predito pelo substituto [{SCALAR_UNIT[t]}]")
         if j == 0:
-            ax.set_ylabel("Surrogate (predito)")
             ax.legend(loc="upper left", fontsize=8, handletextpad=0.1)
         ps.style_axes(ax)
         ps.log_comma_axis(ax, "both")
+        painel(ax, j)
     fig.tight_layout(w_pad=1.6)
     ps.save(fig, OUT / name)
     return name
@@ -244,14 +270,13 @@ def _pred_vs_real_campos(npz, models: list[str], fname: str,
                     "$R^2$ = " + ps.fmt(blk["r2"], 4) + "\n$L^2$ rel. = " +
                     ps.fmt(100 * blk["rel_l2"], 2) + " %",
                     transform=ax.transAxes, va="top", fontsize=8)
-        ax.set_title(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]", fontsize=10)
-        ax.set_xlabel("FEM (real)")
-        if j == 0:
-            ax.set_ylabel("Predito")
-            if len(models) > 1:
-                ax.legend(loc="lower right", fontsize=8, handletextpad=0.1)
+        ax.set_xlabel(f"{FIELD_TITLE[v]}, MEF [{FIELD_UNIT[v]}]")
+        ax.set_ylabel(f"Predito [{FIELD_UNIT[v]}]")
+        if j == 0 and len(models) > 1:
+            ax.legend(loc="lower right", fontsize=8, handletextpad=0.1)
         ps.style_axes(ax)
         ps.comma_axis(ax)
+        painel(ax, j)
     fig.tight_layout(w_pad=1.6)
     ps.save(fig, OUT / fname)
     return fname
@@ -274,17 +299,17 @@ def _profiles(npz, model_key: str, fname: str, model_label: str) -> str:
         for c, ti in zip(colors, t_idx):
             tv = 2.0 * t_norm[ti]
             ax.plot(npz["true_fields"][row, ti, :, j] * sc, z, color=c,
-                    lw=1.6, label=f"FEM, $T_v$ = {ps.fmt(tv, 2)}")
+                    lw=1.6, label=f"MEF, $T_v$ = {ps.fmt(tv, 2)}")
             ax.plot(npz[f"pred_{model_key}"][row, ti, :, j] * sc, z,
                     color=c, lw=1.3, ls="--", marker="o", ms=2.6,
                     markevery=4,
                     label=f"{model_label}, $T_v$ = {ps.fmt(tv, 2)}")
-        ax.set_title(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]", fontsize=10)
-        ax.set_xlabel(f"{FIELD_UNIT[v]}")
+        ax.set_xlabel(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]")
         ps.style_axes(ax)
         ps.comma_axis(ax)
+        painel(ax, j)
     axes[0].set_ylabel("Coordenada $z$ [m]")
-    handles = ([Line2D([], [], color="0.2", lw=1.6, label="FEM"),
+    handles = ([Line2D([], [], color="0.2", lw=1.6, label="MEF"),
                 Line2D([], [], color="0.2", lw=1.3, ls="--", marker="o",
                        ms=2.6, label=model_label)] +
                [Line2D([], [], color=c, lw=2.2,
@@ -317,7 +342,7 @@ def fig_fno_treino(mlf: dict) -> str:
             ps.fmt(min(va), 3), fontsize=8, color="0.3", ha="right")
     ax.set_yscale("log")
     ax.set_xlabel("Época")
-    ax.set_ylabel("Perda — $L^2$ relativo médio\n(campos normalizados)")
+    ax.set_ylabel("Perda: $L^2$ relativo médio\n(campos normalizados)")
     ax.legend()
     ps.style_axes(ax)
     ps.comma_axis(ax, "x")
@@ -334,10 +359,10 @@ def fig_pinn_perdas(mlf: dict) -> str:
     h = mlf["runs"]["pinn_final"]["history"]
     w_pde = mlf["runs"]["pinn_final"]["params"].get("w_pde", "?")
     fig, ax = plt.subplots(figsize=(6.4, 3.6))
-    series = [("loss_data_train", "perda de dados (MSE)", ps.PALETTE[0]),
-              ("loss_pde_train", "perda física (resíduo PDE)",
+    series = [("loss_data_train", "perda de dados (EQM)", ps.PALETTE[0]),
+              ("loss_pde_train", "perda física (resíduo da equação)",
                ps.PALETTE[1]),
-              ("val_mse", "MSE de validação", ps.PALETTE[2])]
+              ("val_mse", "EQM de validação", ps.PALETTE[2])]
     for key, label, color in series:
         st = [p["step"] for p in h[key]]
         vv = [p["value"] for p in h[key]]
@@ -345,7 +370,7 @@ def fig_pinn_perdas(mlf: dict) -> str:
     ax.set_yscale("log")
     ax.set_xlabel("Iteração (Adam)")
     ax.set_ylabel("Perda (campos normalizados)")
-    ax.text(0.98, 0.97, "$w_{PDE}$ = " + ps.fmt(float(w_pde), 1),
+    ax.text(0.98, 0.97, "$w_{pde}$ = " + ps.fmt(float(w_pde), 1),
             transform=ax.transAxes, ha="right", va="top", fontsize=9)
     ax.legend(loc="lower left", fontsize=8)
     ps.style_axes(ax)
@@ -377,14 +402,13 @@ def fig_uq_sigma_campos(uqj: dict) -> str:
             hb = hyp[hkey][v]["test_neg_border"]
             p_lab = ("$p$ < 0,001" if hb["p_value"] < 1e-3
                      else "$p$ = " + ps.fmt(hb["p_value"], 3))
-            ax.text(0.97, 0.95, r"$\rho$ = " + ps.fmt(hb["rho"], 2) +
-                    "\n" + p_lab,
+            ax.text(0.97, 0.95, r"$\rho(\sigma,-d)$ = " +
+                    ps.fmt(hb["rho"], 2) + "\n" + p_lab,
                     transform=ax.transAxes, ha="right", va="top",
                     fontsize=8)
-            if i == 0:
-                ax.set_title(FIELD_TITLE[v], fontsize=10)
+            painel(ax, 3 * i + j)
             if i == 1:
-                ax.set_xlabel("Distância à borda do hipercubo [–]")
+                ax.set_xlabel(f"Distância $d$ à borda {ADIM}")
             if j == 0:
                 ax.set_ylabel(f"{label}\n$\\sigma$ médio "
                               f"[{FIELD_UNIT[v]}]")
@@ -414,14 +438,14 @@ def fig_uq_sigma_escalares(npz, meta: dict) -> str:
         ax.text(0.97, 0.95, r"$\rho(\sigma,-d)$ = " + ps.fmt(rho, 2),
                 transform=ax.transAxes, ha="right", va="top", fontsize=8)
         ax.set_yscale("log")
-        ax.set_title(SCALAR_TITLE[t], fontsize=10)
-        ax.set_xlabel("Distância à borda do hipercubo [–]")
+        ax.set_xlabel(f"Distância $d$ à borda {ADIM}")
         if j == 0:
             ax.set_ylabel(r"$\sigma$ posterior do GP"
                           "\n($\\log_{10}$ do alvo)")
         ps.style_axes(ax)
         ps.comma_axis(ax, "x")
         ps.log_comma_axis(ax, "y")
+        painel(ax, j)
     fig.tight_layout(w_pad=1.4)
     ps.save(fig, OUT / name)
     return name
@@ -439,7 +463,7 @@ def _bands(npz, extra, which: str, fname: str) -> str:
     test_idx = npz["test_indices"]
     t_ids = [4, 24]                            # Tv = 0,2 / 1,0
     t_colors = [ps.PALETTE[0] if which == "gp" else ps.PALETTE[3], "0.45"]
-    mlab = "GP" if which == "gp" else "FNO-MC"
+    mlab = "GP" if which == "gp" else "FNO (MC Dropout)"
     globals_sel = [int(g) for g in extra["global_indices"]]
     fig, axes = plt.subplots(2, 3, figsize=(10.2, 6.4), sharey=True)
     for i, g in enumerate(globals_sel):
@@ -464,10 +488,9 @@ def _bands(npz, extra, which: str, fname: str) -> str:
                 ax.plot(true, z, color=c, lw=0, marker="o", ms=3,
                         markevery=2, markerfacecolor="none",
                         markeredgecolor=c, markeredgewidth=0.9,
-                        label=f"FEM, $T_v$ = {tv_lab}")
-            if i == 0:
-                ax.set_title(FIELD_TITLE[v], fontsize=10)
-            ax.set_xlabel(f"{FIELD_UNIT[v]}")
+                        label=f"MEF, $T_v$ = {tv_lab}")
+            painel(ax, 3 * i + j)
+            ax.set_xlabel(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]")
             if j == 0:
                 ax.set_ylabel(f"teste nº {g} ($d$ = {dlab})\n"
                               "coordenada $z$ [m]")
@@ -492,9 +515,9 @@ def fig_uq_calibracao(uqj: dict) -> str:
     name = "ml_uq_calibracao.png"
     cal = uqj["calibration"]
     nominal = cal["nominal_levels"]
-    panels = [("gp_fields", "GP — campos", FIELD_VARS, FIELD_TITLE),
-              ("gp_scalars", "GP — escalares", SCALARS, SCALAR_TITLE),
-              ("fno_fields", "FNO MC Dropout — campos", FIELD_VARS,
+    panels = [("gp_fields", "GP, campos", FIELD_VARS, FIELD_TITLE),
+              ("gp_scalars", "GP, escalares", SCALARS, SCALAR_TITLE),
+              ("fno_fields", "FNO com MC Dropout, campos", FIELD_VARS,
                FIELD_TITLE)]
     fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.5))
     for k, (key, label, targets, titles) in enumerate(panels):
@@ -507,7 +530,7 @@ def fig_uq_calibracao(uqj: dict) -> str:
                     color=ps.PALETTE[j], label=titles[t])
         ax.set_xlim(0.45, 1.02)
         ax.set_ylim(0.1, 1.02)
-        ax.set_title(label, fontsize=10)
+        painel(ax, k)
         ax.set_xlabel("Cobertura nominal")
         if k == 0:
             ax.set_ylabel("Cobertura empírica")
@@ -553,8 +576,7 @@ def fig_uq_dentro_fora(uqj: dict) -> str:
             ax.set_xticks([1, 2])
             ax.set_xticklabels(["dentro\n(teste, n = 75)",
                                 "fora\n(extrapolação, n = 94)"], fontsize=8)
-            if i == 0:
-                ax.set_title(FIELD_TITLE[v], fontsize=10)
+            painel(ax, 3 * i + j)
             if j == 0:
                 ax.set_ylabel(f"{label}\n$\\sigma$ médio "
                               f"[{FIELD_UNIT[v]}]")
@@ -587,7 +609,7 @@ def fig_shap_global(xai: dict) -> str:
                    color=MODEL_COLOR[m], label=MODEL_SHORT[m])
         ax.set_xticks(xs)
         ax.set_xticklabels([XAI_FEATURE_TITLE[f] for f in XAI_FEATURES])
-        ax.set_title(SCALAR_TITLE[t], fontsize=10)
+        painel(ax, j)
         if j == 0:
             ax.set_ylabel("|SHAP| médio\n($\\log_{10}$ do alvo)")
             ax.legend(fontsize=8)
@@ -611,12 +633,12 @@ def fig_shap_vs_analitico(xai: dict, fis: dict) -> str:
                 for f in XAI_FEATURES]
         v_an = [ana[t]["mean_abs_shap"][f] for f in XAI_FEATURES]
         ax.bar(xs - width / 2, v_gp, width, color=ps.PALETTE[0],
-               label="surrogate GP")
+               label="substituto GP")
         ax.bar(xs + width / 2, v_an, width, color="0.55",
                label="referência analítica")
         ax.set_xticks(xs)
         ax.set_xticklabels([XAI_FEATURE_TITLE[f] for f in XAI_FEATURES])
-        ax.set_title(SCALAR_TITLE[t], fontsize=10)
+        painel(ax, j)
         if j == 0:
             ax.set_ylabel("|SHAP| médio\n($\\log_{10}$ do alvo)")
             ax.legend(fontsize=8)
@@ -654,9 +676,9 @@ def fig_sobol_barras(sob: dict) -> str:
                   max(s + c for s, c in zip(s1, s1c)) * 1.06)
         ax.set_ylim(-0.06, top)
         ax.axhline(0.0, color="0.5", lw=0.7)
-        ax.set_title(SCALAR_TITLE[t], fontsize=10)
+        painel(ax, j)
         if j == 0:
-            ax.set_ylabel("Índice de Sobol [–]")
+            ax.set_ylabel(f"Índice de Sobol {ADIM}")
             ax.legend(fontsize=8, loc="upper right")
         ps.style_axes(ax)
         ps.comma_axis(ax, "y")
@@ -686,8 +708,8 @@ def fig_sobol_tornado(sob: dict) -> str:
         ax.set_yticklabels([PARAM_SHORT[p] for p in order])
         ax.set_xlim(0, 1.25)
         ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-        ax.set_title(SCALAR_TITLE[t], fontsize=10)
-        ax.set_xlabel("Índice de Sobol [–]")
+        painel(ax, j)
+        ax.set_xlabel(f"Índice de Sobol {ADIM}")
         if j == 0:
             ax.legend(fontsize=8, loc="lower right")
         ps.style_axes(ax)
@@ -757,6 +779,11 @@ def fig_lhs_pares() -> str:
 def fig_svd_espectro() -> str:
     import h5py
     name = "ml_svd_espectro_campos.png"
+    h5 = REPO / "data/training/fem/training_data.h5"
+    if not h5.exists():
+        # O HDF5 completo (500 amostras) nao fica no working tree; sem ele a
+        # figura existente e mantida como esta (painel unico, sem titulo).
+        return name + " (mantida: training_data.h5 ausente)"
     dsets = {"pressure": "pressure_fields",
              "displacement": "displacement_fields",
              "von_mises": "von_mises_fields"}
@@ -811,10 +838,10 @@ def fig_amostra_exemplo(npz, meta: dict) -> str:
             tv = 2.0 * t_norm[ti]
             ax.plot(npz["true_fields"][row, ti, :, j] * sc, z, color=c,
                     lw=1.6, label="$T_v$ = " + ps.fmt(tv, 2))
-        ax.set_title(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]", fontsize=10)
-        ax.set_xlabel(f"{FIELD_UNIT[v]}")
+        ax.set_xlabel(f"{FIELD_TITLE[v]} [{FIELD_UNIT[v]}]")
         ps.style_axes(ax)
         ps.comma_axis(ax)
+        painel(ax, j)
     axes[0].set_ylabel("Coordenada $z$ [m]")
     axes[2].legend(loc="center right", fontsize=8, labelspacing=0.3,
                    title="tempo adimensional", title_fontsize=8)
@@ -843,12 +870,13 @@ def fig_erro_vs_distancia(npz) -> str:
                        label=MODEL_SHORT[m])
             rho = spearman_rho(-d_border, err)
             ax.text(0.97, 0.95 if m == "gp" else 0.86,
-                    MODEL_SHORT[m] + r": $\rho$ = " + ps.fmt(rho, 2),
+                    MODEL_SHORT[m] + r": $\rho(\mathrm{erro},-d)$ = " +
+                    ps.fmt(rho, 2),
                     transform=ax.transAxes, ha="right", va="top",
                     fontsize=8, color=color)
         ax.set_yscale("log")
-        ax.set_title(FIELD_TITLE[v], fontsize=10)
-        ax.set_xlabel("Distância à borda do hipercubo [–]")
+        painel(ax, j)
+        ax.set_xlabel(f"Distância $d$ à borda {ADIM}")
         if j == 0:
             ax.set_ylabel("Erro $L^2$ relativo por amostra [%]")
             ax.legend(loc="lower left", fontsize=8)
@@ -862,7 +890,7 @@ def fig_erro_vs_distancia(npz) -> str:
 
 # ====================================================================== #
 def main() -> None:
-    ps.setup()
+    setup_tcc()
     OUT.mkdir(parents=True, exist_ok=True)
     cmp_json = jload(ML / "comparacao/comparacao_modelos.json")
     uqj = jload(ML / "uq/uq_summary.json")

@@ -14,8 +14,8 @@ experimento "classical_fem". Como o servidor MLflow nao esta no ar para uma
 nova captura, a figura passa a ser gerada a partir do proprio registro
 exportado, que e a fonte primaria dos numeros.
 
-Painel (a): numero de execucoes registradas por experimento.
-Painel (b): melhor objetivo de validacao (RMSE agregado normalizado) de cada
+Painel A: numero de execucoes registradas por experimento.
+Painel B: melhor objetivo de validacao (RMSE agregado normalizado) de cada
             estudo de otimizacao de hiperparametros do experimento
             classical_fem, por familia de modelo e por tarefa.
 
@@ -84,6 +84,8 @@ def main():
     assert not faltando, "estudos de HPO ausentes na evidencia: %s" % faltando
 
     setup()
+    # Arial nos rotulos (Manual USP/Esalq, Tab. 8)
+    plt.rcParams.update({"font.family": "Arial"})
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.6, 3.5))
 
     # ------------------------------------------------ (a) execucoes por exp.
@@ -93,7 +95,7 @@ def main():
     ax1.barh(y, contagens, height=0.68, color=PALETTE[0], edgecolor=INK,
              linewidth=0.6)
     ax1.set_yticks(y)
-    ax1.set_yticklabels(nomes, fontsize=8, family="DejaVu Sans Mono")
+    ax1.set_yticklabels(nomes, fontsize=8)
     ax1.set_xscale("log")
     ax1.set_xlim(0.8, 420)
     log_comma_axis(ax1, "x")
@@ -102,6 +104,8 @@ def main():
         ax1.text(c * 1.18, yi, fmt(c), va="center", ha="left", fontsize=8,
                  color=INK)
     style_axes(ax1)
+    ax1.text(0.0, 1.03, "A", transform=ax1.transAxes, fontsize=11,
+             fontweight="bold", ha="left", va="bottom")
 
     # ---------------------------------- (b) melhor objetivo de validacao HPO
     rot = ["%s\n%s" % (fam, tar) for _, fam, tar in ESTUDOS]
@@ -120,6 +124,8 @@ def main():
         ax2.text(xi, v * 1.25, fmt(v, 4), ha="center", va="bottom", fontsize=7.5,
                  color=INK)
     style_axes(ax2)
+    ax2.text(0.0, 1.03, "B", transform=ax2.transAxes, fontsize=11,
+             fontweight="bold", ha="left", va="bottom")
 
     fig.subplots_adjust(wspace=0.42)
     SAIDA.parent.mkdir(exist_ok=True)

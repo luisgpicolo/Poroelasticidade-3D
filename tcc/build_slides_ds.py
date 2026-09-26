@@ -14,13 +14,13 @@ import os
 
 import slides_comum as S
 
-TITULO = "Modelos Neurais para Poroelasticidade 3D a partir de Simulações Geradas no FEniCSx"
+TITULO = "Modelos neurais para poroelasticidade 3D a partir de simulações geradas no FEniCSx"
 ALUNO = "Luís Gustavo Picolo"
 ORIENTADOR = "Orientador: Thiago Gentil Ramires"
 
 R = S.RENDERS
 A = S.ASSETS
-FONTE_REPO = "Fonte: resultados originais da pesquisa — github.com/luisgpicolo/Poroelasticidade-3D"
+FONTE_REPO = "Fonte: resultados originais da pesquisa (github.com/luisgpicolo/Poroelasticidade-3D)"
 
 
 def montar():
@@ -36,7 +36,7 @@ def montar():
         [
             ("11,98 s", "por amostra do conjunto de treinamento, na malha de referência "
                         "[4,4,32] com 50 passos"),
-            ("10–60 min", "por cenário tridimensional completo em elementos finitos"),
+            ("10 a 60 min", "por cenário tridimensional completo em elementos finitos"),
             ("500", "simulações necessárias só para cobrir o espaço de cinco parâmetros"),
         ],
         nota="Fonte: geração do conjunto de dados; Baratta et al. (2023)",
@@ -46,13 +46,13 @@ def montar():
         prs,
         "A proposta, e o que ela precisa provar",
         [
-            ("A ideia não é nova.", "Substituir o solver por um modelo aprendido é linha "
+            ("A ideia não é nova.", "Substituir o resolvedor por um modelo aprendido é linha "
              "estabelecida desde os operadores neurais de Fourier e as redes informadas "
              "pela física."),
             ("A lacuna é a comparação.", "Falta literatura que confronte sistematicamente "
-             "famílias diferentes — operadores neurais, redes com física e métodos "
-             "clássicos — no mesmo problema tridimensional de Biot, com dados de um "
-             "solver validado."),
+             "famílias diferentes (operadores neurais, redes com física e métodos "
+             "clássicos) no mesmo problema tridimensional de Biot, com dados de um "
+             "resolvedor validado."),
             ("O que um substituto precisa entregar.", "Acurácia, sim, mas também incerteza "
              "confiável, explicação coerente com a física e um caminho reprodutível da "
              "geração do dado ao modelo publicado."),
@@ -66,11 +66,11 @@ def montar():
             ("Objetivo", "treinar, comparar e validar modelos substitutos de aprendizado "
              "de máquina para as equações de Biot em três dimensões, com dados gerados no "
              "FEniCSx."),
-            ("1", "treinar e comparar ao menos cinco abordagens — FNO, PINN, GP, MLP e RF "
-                  "— por R², erro L2 relativo, MAE, RMSE e tempo de inferência"),
+            ("1", "treinar e comparar ao menos cinco abordagens (FNO, PINN, GP, MLP e RF) "
+                  "por R², erro L2 relativo, MAE, RMSE e tempo de inferência"),
             ("2", "validar os modelos contra as soluções de Terzaghi, Mandel e Cryer"),
             ("3", "quantificar a influência dos parâmetros com índices de Sobol"),
-            ("4", "garantir a reprodutibilidade integral do pipeline, da geração do dado "
+            ("4", "garantir a reprodutibilidade integral do fluxo de dados, da geração do dado "
                   "ao rastreamento de experimentos"),
         ],
         tam=15,
@@ -81,15 +81,15 @@ def montar():
 
     S.figura(
         prs,
-        "Pipeline, da geração das simulações à análise dos modelos",
+        "Fluxo de processamento, da geração das simulações à análise dos modelos",
         os.path.join(A, "ds-00-pipeline.png"),
         fonte=FONTE_REPO,
     )
 
     # A matriz de pares do hipercubo latino ficou fora do roteiro. Sao cinco por
     # cinco paineis numa figura quase quadrada: projetada, cada painel vira um
-    # selo de um centimetro e os numeros dos eixos somem. A mensagem dela — 500
-    # pontos com cobertura uniforme — cabe numa frase do slide seguinte, e a
+    # selo de um centimetro e os numeros dos eixos somem. A mensagem dela (500
+    # pontos com cobertura uniforme) cabe numa frase do slide seguinte, e a
     # figura continua no documento para quem quiser conferir de perto.
 
     S.marcadores(
@@ -150,15 +150,15 @@ def montar():
         prs,
         "As cinco abordagens comparadas",
         [
-            ("FNO — Operador Neural de Fourier.", "Aprende o mapeamento no domínio "
+            ("FNO: Operador Neural de Fourier.", "Aprende o mapeamento no domínio "
              "espectral, filtrando os modos de menor frequência."),
-            ("PINN — rede informada pela física.", "Soma ao erro nos dados o resíduo das "
+            ("PINN: rede informada pela física.", "Soma ao erro nos dados o resíduo das "
              "próprias equações de Biot."),
-            ("GP — processo gaussiano.", "Método de núcleo sobre componentes principais, "
+            ("GP: processo gaussiano.", "Método de núcleo sobre componentes principais, "
              "com variância posterior nativa."),
-            ("MLP — perceptron multicamadas.", "Linha de base neural densa, mesmo "
+            ("MLP: perceptron multicamadas.", "Linha de base neural densa, mesmo "
              "pré-processamento."),
-            ("RF — floresta aleatória.", "Linha de base interpretável, com importância de "
+            ("RF: floresta aleatória.", "Linha de base interpretável, com importância de "
              "atributos."),
         ],
         tam=15,
@@ -182,7 +182,7 @@ def montar():
         alinhar_direita=(1, 2, 3, 4),
         tam=14,
         fonte="Critérios definidos antes da avaliação: R² ≥ 0,90 e erro L2 relativo ≤ 10% por "
-              "variável. Aceleração sobre os 11,98 s por amostra do solver.",
+              "variável. Aceleração sobre os 11,98 s por amostra do resolvedor.",
     )
 
     # O grafico de barras de R² e L2 por variavel saiu do roteiro por um defeito
@@ -200,7 +200,7 @@ def montar():
             ("O processo gaussiano domina.", "Menor erro agregado e um dos menores tempos "
              "de inferência, ao mesmo tempo."),
             ("O operador neural não compensa aqui.", "Custa duas ordens de grandeza mais "
-             "tempo por amostra para um erro maior — consequência direta da baixa dimensão "
+             "tempo por amostra para um erro maior, consequência direta da baixa dimensão "
              "efetiva vista no espectro."),
             ("A leitura para engenharia.", "Com orçamento de dados limitado e estrutura de "
              "baixa dimensão, o método clássico é a primeira escolha."),
@@ -214,7 +214,7 @@ def montar():
         "O modelo vencedor, em três medidas",
         [
             ("0,21%", "erro L2 relativo agregado sobre as três variáveis de saída"),
-            ("4.559 ×", "aceleração sobre o solver de elementos finitos"),
+            ("4.559 ×", "aceleração sobre o resolvedor de elementos finitos"),
             ("227 Pa", "erro absoluto médio de pressão, ou 0,02% da carga aplicada de 1 MPa"),
         ],
         nota=FONTE_REPO,
@@ -270,7 +270,7 @@ def montar():
             ("Permeabilidade domina", "o tempo de consolidação, e não altera o pico de "
              "pressão."),
             ("A advertência.", "Adimensionalizar o tempo redistribui a influência dos "
-             "parâmetros — formular um estudo paramétrico sem notar isso leva a conclusões "
+             "parâmetros. Formular um estudo paramétrico sem notar isso leva a conclusões "
              "invertidas."),
         ],
         fonte=FONTE_REPO,
@@ -285,7 +285,7 @@ def montar():
         "Limitações",
         [
             ("Uma geometria só.", "Coluna lateralmente confinada e uma linha de sondagem; "
-             "geometrias arbitrárias exigem novo conjunto de dados — e é nesse regime que "
+             "geometrias arbitrárias exigem novo conjunto de dados, e é nesse regime que "
              "se espera o operador neural recuperar vantagem."),
             ("A grade temporal comum", "colapsou a variedade de campos para baixa dimensão "
              "e transferiu parte da estrutura de sensibilidade para a definição dos alvos."),
@@ -312,7 +312,7 @@ def montar():
              "efetiva e orçamento de dados limitado, métodos clássicos com incerteza "
              "nativa devem ser a primeira escolha; operadores neurais ficam para famílias "
              "de maior riqueza espectral e conjuntos maiores."),
-            ("O pipeline é auditável.", "Dados, treinamentos, métricas e artefatos "
+            ("O fluxo de processamento é auditável.", "Dados, treinamentos, métricas e artefatos "
              "versionados e rastreados permitem reproduzir cada resultado reportado."),
         ],
         tam=14,
@@ -326,8 +326,8 @@ def montar():
 # Notas do apresentador, por posicao do slide. Somam cerca de 16 minutos.
 NOTAS = {
     1: "Abertura, 30 s. Nome, título e o enquadramento: o trabalho compara cinco "
-       "famílias de substitutos no mesmo problema, com dados de um solver validado — "
-       "e a comparação, não o modelo, é a contribuição.",
+       "famílias de substitutos no mesmo problema, com dados de um resolvedor "
+       "validado. A contribuição é a comparação, e não o modelo.",
     3: "1 min. O gargalo em números. Doze segundos por amostra parece pouco até "
        "multiplicar por quinhentas amostras, e isso é só o conjunto de treinamento.",
     4: "1 min 30. Deixe claro o que separa este trabalho da literatura: não é propor "

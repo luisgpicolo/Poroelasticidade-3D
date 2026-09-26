@@ -9,7 +9,7 @@ texto.
 Template: tcc/templates/Template_Apresentacao.pptx (copia do oficial
 "Template Apresentacao (251, 252).pptx"). Dele vem o fundo, a faixa de rodape
 com o logo do MBA, a numeracao de paginas e as fontes. Nada disso e
-reimplementado aqui — os slides nascem dos layouts do proprio template.
+reimplementado aqui: os slides nascem dos layouts do proprio template.
 
 Geometria util, medida no mestre:
     faixa de rodape comeca em y = 6,79"; o logo ocupa x = 0,20..0,99
@@ -18,7 +18,7 @@ Geometria util, medida no mestre:
 
 Tipografia: Arial em tudo, a mesma dos dois TCCs. O tema do template declara
 Aptos, que nao existe em instalacoes mais antigas do Office nem no LibreOffice
-usado para conferir — texto em Aptos apareceria com metrica trocada e poderia
+usado para conferir; texto em Aptos apareceria com metrica trocada e poderia
 transbordar sem que a revisao percebesse.
 """
 import copy
@@ -155,7 +155,7 @@ def _numerar(slide, layout):
 
     O `add_slide` do python-pptx copia os placeholders de conteudo do layout,
     mas ignora de proposito os de data, rodape e numero de slide. Sem esta
-    copia a apresentacao sai inteira sem numeracao — e numa defesa a banca
+    copia a apresentacao sai inteira sem numeracao, e numa defesa a banca
     precisa poder dizer "volte ao slide 12".
     """
     origem = next(
@@ -177,7 +177,7 @@ def rodape_fonte(slide, texto):
 
     Toda figura de dado real carrega a sua: e a mesma exigencia das normas do
     TCC, e numa defesa serve para a banca saber de onde veio o numero. A 10 pt
-    ela nao compete com o conteudo, mas ainda e legivel por quem se aproxima —
+    ela nao compete com o conteudo, mas ainda e legivel por quem se aproxima;
     a 9 pt da primeira versao virava enfeite.
     """
     cx, tf = _texto(slide, MARGEM_X, FUNDO_CONTEUDO + 0.02, LARGURA, 0.24)
@@ -229,7 +229,7 @@ def figura(prs, titulo, caminho, legenda=None, fonte=None, altura_max=None):
         alt = disponivel
         larg = alt / proporcao
     # Centro da COLUNA DE TEXTO, nao do slide. Tudo no deck vive nessa coluna
-    # — titulo, corpo, tabelas, fios de tabela, linha de fonte —, inclusive a
+    # (titulo, corpo, tabelas, fios de tabela, linha de fonte), inclusive a
     # legenda logo abaixo. Centrar a figura no eixo do slide a deslocava 15 pt
     # a direita da propria legenda, e o desalinhamento aparecia mais do que a
     # assimetria de 0,2" que ele pretendia corrigir.
@@ -247,7 +247,7 @@ def figura(prs, titulo, caminho, legenda=None, fonte=None, altura_max=None):
 
 
 def figura_com_texto(prs, titulo, caminho, itens, fonte=None, largura_fig=6.9):
-    """Figura mais leitura ao lado — ou embaixo, quando a figura e larga.
+    """Figura mais leitura ao lado, ou embaixo, quando a figura e larga.
 
     Uma figura de tres paineis lado a lado tem proporcao perto de 3:1. Metida
     numa coluna de 6,9", ela fica com 2,1" de altura e os rotulos internos
@@ -332,7 +332,7 @@ def marcadores(prs, titulo, itens, tam=17):
     """Lista de leitura. Cada item pode ser texto ou (rotulo, explicacao).
 
     O bloco e ancorado no MEIO da area de conteudo. Ancorado no topo, uma lista
-    de tres itens deixava dois tercos da tela em branco embaixo — o defeito
+    de tres itens deixava dois tercos da tela em branco embaixo, o defeito
     mais frequente da primeira versao deste deck.
     """
     s = _novo(prs)
@@ -417,8 +417,8 @@ def _fio(cel, lado, cor_hex, pt):
     """Fio horizontal numa celula.
 
     O python-pptx nao expoe bordas de celula, entao o elemento vai a mao. A
-    ordem dentro de `<a:tcPr>` e imposta pelo esquema — as linhas vem antes do
-    preenchimento —, por isso a insercao e no inicio.
+    ordem dentro de `<a:tcPr>` e imposta pelo esquema (as linhas vem antes do
+    preenchimento), por isso a insercao e no inicio.
     """
     from pptx.oxml import parse_xml
 
@@ -436,7 +436,7 @@ def tabela(prs, titulo, cabecalho, linhas, larguras=None, fonte=None, tam=14,
     colorida, apenas fios horizontais acima e abaixo do cabecalho e ao pe.
 
     O estilo herdado do tema pinta o cabecalho de amarelo cheio e alterna
-    faixas creme nas linhas — legivel, porem barulhento ao lado de um grafico
+    faixas creme nas linhas: legivel, porem barulhento ao lado de um grafico
     cientifico, e diferente das tabelas do documento que a banca leu.
     """
     s = _novo(prs)
@@ -508,8 +508,8 @@ def encerramento(prs):
     """Fecha a apresentacao: tira o slide de conteudo vazio do template e leva o
     "Obrigado(a)!" para a ultima posicao.
 
-    Chamar SO depois de todo o conteudo estar acrescentado — ver a nota sobre
-    nomes de parte em `abrir()`.
+    Chamar SO depois de todo o conteudo estar acrescentado (ver a nota sobre
+    nomes de parte em `abrir()`).
     """
     _remover_slide(prs, 1)  # o de conteudo vazio que veio do template
     mover_para_o_fim(prs, 1)  # o de encerramento, agora em segundo lugar
