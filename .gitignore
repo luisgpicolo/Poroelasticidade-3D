@@ -159,3 +159,17 @@ video/scripts/frames/
 video/scripts/__pycache__/
 video/**/quadro_*.png
 video/**/q_[0-9][0-9][0-9][0-9][0-9].png
+
+# =========================
+# TCC: monografia, slides e textos ficam SOMENTE no computador do autor
+# =========================
+*.docx
+*.pptx
+tcc/*.pdf
+tcc/entrega/
+tcc/templates/
+tcc/build_ds.py
+tcc/build_es*.py
+tcc/build_slides_*.py
+tcc/slides_comum.py
+tcc/**/*roteiro*
