@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=292;let b='';
+const S=[['Escolher','um reservatório real','ou um bloco próprio',C.sim],['Ajustar','rocha, fluido','e carregamento',C.vis],['Decidir','qual motor','fará o cálculo',C.um],
+['Executar','e acompanhar','o progresso',C.sim],['Explorar','o resultado em 3D','ao longo do tempo',C.vis],['Comparar','a influência','de cada propriedade',C.ana]];
+const cw=224,ch=120,gx=44,gy=44;
+const pos=[[0,0],[1,0],[2,0],[2,1],[1,1],[0,1]].map(([i,j])=>[2+i*(cw+gx-2),4+j*(ch+gy)]);
+S.forEach(([t,a,c,k],i)=>{const [x,y]=pos[i];b+=card(x,y,cw,ch,{rx:12,stroke:tint(k,.55),sw:1.6,shadow:false,fill:tint(k,.05)});
+ b+=`<circle cx="${x+30}" cy="${y+33}" r="16" fill="${k}"/>`+T(x+30,y+39,String(i+1),{size:17,w:700,fill:'#fff',anchor:'middle'})+T(x+56,y+40,t,{size:19,w:700,fill:k});
+ b+=T(x+16,y+76,a,{size:16})+T(x+16,y+99,c,{size:16});});
+const ar=(d)=>arrow(d,'sec',{sw:2.6,large:true});
+const mid=y=>y+ch/2;
+b+=ar(`M${pos[0][0]+cw+4},${mid(pos[0][1])} H${pos[1][0]-4}`)+ar(`M${pos[1][0]+cw+4},${mid(pos[1][1])} H${pos[2][0]-4}`);
+b+=ar(`M${pos[2][0]+cw/2},${pos[2][1]+ch+4} V${pos[3][1]-4}`);
+b+=ar(`M${pos[3][0]-4},${mid(pos[3][1])} H${pos[4][0]+cw+4}`)+ar(`M${pos[4][0]-4},${mid(pos[4][1])} H${pos[5][0]+cw+4}`);
+mount(W,H,b);
+</script></body></html>

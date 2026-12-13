@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=372,PW=240,GAP=20,PH=372-8;
+const IX0=40,IX1=200,IY1=268,TOP0=150;
+let seed=7;function rnd(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
+const grains=[];for(let k=0;k<6;k++){const n=k%2?7:8;for(let i=0;i<n;i++)grains.push({k,x:IX0+10+(k%2?10:0)+i*20+(rnd()-.5)*2.2,f:(rnd()-.5)*2,r:7.4+rnd()*1.2});}
+function soil(top){const h=IY1-top,sp=h/6;let s=rect(IX0,top,IX1-IX0,h,{rx:0,fill:C.water});
+ for(const g of grains){const cy=IY1-sp/2-g.k*sp+g.f*(sp-16)*.5;s+=`<circle cx="${g.x}" cy="${cy}" r="${Math.min(g.r,sp/2+.2)}" fill="#E8DDC6" stroke="#AE9E7E" stroke-width="1.2"/>`;}
+ return s+`<path d="M37.5,118 V270.5 H202.5 V118" fill="none" stroke="#64748B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;}
+const P=[{n:1,t:'Antes da carga',top:TOP0,pv:'em equilíbrio',pc:C.sec,dv:'nenhuma',dc:C.sec},
+{n:2,t:'Carga recém-aplicada',top:TOP0,load:1,pv:'alta',pc:C.red,dv:'quase nula',dc:C.sec},
+{n:3,t:'Após a drenagem',top:TOP0+24,load:1,drain:1,pv:'em queda',pc:C.teal,dv:'recalque',dc:C.amberD}];
+let b='';
+P.forEach((p,i)=>{let s=card(2,2,PW-4,PH,{rx:12,stroke:C.line,shadow:false});
+ s+=`<circle cx="25" cy="28" r="14" fill="${C.teal}"/>`+T(25,33.5,String(p.n),{size:16,w:700,fill:'#fff',anchor:'middle'})+T(47,34,p.t,{size:16,w:700});
+ s+=soil(p.top);
+ if(p.load){s+=`<rect x="56" y="${p.top-13}" width="128" height="13" rx="3" fill="#334155"/>`;s+=T(120,74,'carga',{size:15,w:700,anchor:'middle'});
+  for(const x of[84,120,156])s+=arrow(`M${x},82 V${p.top-15}`,'ink',{sw:2.6,large:true});}
+ if(p.drain){s+=arrow('M47,172 C47,130 42,112 20,102','blue',{sw:2.6,large:true})+arrow('M193,172 C193,130 198,112 220,102','blue',{sw:2.6,large:true});
+  s+=T(14,74,'água',{size:15,w:700,fill:C.waterD})+T(226,74,'água',{size:15,w:700,fill:C.waterD,anchor:'end'});}
+ s+=T(18,300,'Pressão de poro:',{size:15,fill:C.sec})+T(18,319,p.pv,{size:15.5,w:700,fill:p.pc});
+ s+=T(148,300,'Deformação:',{size:15,fill:C.sec})+T(148,319,p.dv,{size:15.5,w:700,fill:p.dc});
+ s+=`<line x1="18" y1="330" x2="222" y2="330" stroke="${C.line2}"/>`;
+ s+=T(120,351,['fluido e sólido em repouso','o fluido sustenta a carga','o sólido assume a carga'][i],{size:15,anchor:'middle'});
+ b+=`<g transform="translate(${i*(PW+GAP)},0)">${s}</g>`;
+ if(i<2){const cx=i*(PW+GAP)+PW+GAP/2;b+=`<path d="M${cx-4},${180} l8,8 l-8,8" fill="none" stroke="${C.teal}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;}});
+mount(W,H,b);
+</script></body></html>

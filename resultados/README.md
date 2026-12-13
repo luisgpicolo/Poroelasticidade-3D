@@ -57,6 +57,26 @@ python backend/solver/benchmarks/mandel_analytical.py
 python backend/solver/benchmarks/cryer_analytical.py
 ```
 
+## Reexecução de dez. 2026 (código corrigido, cinco repetições)
+
+A pasta `reexecucao-2026-12/` guarda a repetição das três baterias sob o código
+posterior à correção do sinal da carga (commit `8a9aa9e`), em que o runner de
+Terzaghi não ajusta mais o sinal da pressão. São estes os números da Versão
+Revisada do TCC de Engenharia de Software.
+
+- `rep1/` a `rep5/`: `summary.json` e curvas de cada repetição;
+- `estatisticas.json`: média, desvio padrão amostral e valores por malha;
+- `sensibilidade_passo.json`: erro de Terzaghi com 100, 200 e 400 passos;
+- `run.sh` e `passo.py`: programas executados no contêiner.
+
+```bash
+mkdir -p /tmp/bench && cp $REPO/resultados/reexecucao-2026-12/*.{sh,py} /tmp/bench
+docker run --rm --cpus 2 -v $REPO:/repo:ro -v /tmp/bench:/out \
+    poro3d-bench bash /out/run.sh
+docker run --rm --cpus 2 -v $REPO:/repo:ro \
+    -v /tmp/bench:/out -w /tmp poro3d-bench python3 /out/passo.py
+```
+
 ## Estrutura das saídas
 
 Cada caso (`terzaghi/`, `mandel/`, `cryer/`) contém:

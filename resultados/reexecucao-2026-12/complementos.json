@@ -1,0 +1,9 @@
+{
+ "mandel_pico": 1.0332769516260227,
+ "mandel_pico_exato": 1.0335678842938985,
+ "cryer_pico": 1.1340784108434867,
+ "cryer_pico_exato": 1.1218707655364906,
+ "frase_det": "O erro foi o mesmo nas cinco repetições, porque o cálculo é determinístico, e a variação ficou restrita ao tempo de execução. Isso facilita a conferência por terceiros: com o mesmo código e a mesma versão da biblioteca, uma diferença no erro indicará mudança no programa, e não ruído de medição.",
+ "frase_tempo": "Um teste complementar mostrou de onde vem a parcela restante: mantida a malha mais fina de Terzaghi, reduzir o passo de tempo a um quarto fez o erro cair de 0,48% para 0,11%. Para o usuário, a consequência é prática: em problemas semelhantes a uma coluna, reduzir o passo de tempo rende mais do que refinar a malha.",
+ "frase_antes": "Os erros permaneceram iguais aos obtidos antes da correção, como se espera de um problema linear, no qual a inversão simultânea da carga e da curva se cancela."
+}

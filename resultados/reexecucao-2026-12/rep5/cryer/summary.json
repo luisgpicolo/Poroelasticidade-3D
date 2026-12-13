@@ -1,0 +1,134 @@
+{
+  "benchmark": "Cryer (3-D consolidation of a sphere, octant model)",
+  "mode": "full",
+  "pass_criterion": "relative L2 of the center-pressure curve < 2% AND aggregate relative L2 of the radial profiles < 2%, both on the finest mesh",
+  "pass": true,
+  "material": {
+    "name": "Berea Sandstone (solver/presets.py)",
+    "E": 14400000000.0,
+    "nu": 0.2,
+    "k": 1.9e-13,
+    "alpha": 0.79,
+    "phi": 0.19,
+    "mu_f": 0.001,
+    "K_f": 2200000000.0,
+    "K_s": 36000000000.0
+  },
+  "derived": {
+    "G": 6000000000.0,
+    "lambda": 4000000000.0,
+    "M": 9705882352.941175,
+    "B_skempton": 0.5454511217630185,
+    "nu": 0.2,
+    "nu_u": 0.3131707308138246,
+    "eta_char_equation": 0.6463595792891769,
+    "c_m2_per_s": 1.337683828186566,
+    "char_time_s": 0.18689020135566195,
+    "p0_Pa": 545451.1217630184,
+    "ur_undrained_at_R_m": -1.1856116954316987e-05
+  },
+  "mandel_cryer_peak": {
+    "analytical_pc_over_p0": 1.1218722363924425,
+    "analytical_tv": 0.03887294213441749,
+    "fem_pc_over_p0_finest": 1.1340784108434867,
+    "fem_tv_finest": 0.04249999999999997
+  },
+  "geometry": {
+    "R": 0.5,
+    "domain": "octant x,y,z >= 0, gmsh unstructured tetrahedra, symmetry planes at x=0, y=0, z=0"
+  },
+  "loading": {
+    "P0_Pa": 1000000.0,
+    "surface": "curved (gmsh tag 1), traction -P0*n + p = 0 (drained)"
+  },
+  "time_staging_tv": [
+    {
+      "duration_tv": 0.01,
+      "num_steps": 40
+    },
+    {
+      "duration_tv": 0.04,
+      "num_steps": 80
+    },
+    {
+      "duration_tv": 0.15,
+      "num_steps": 150
+    },
+    {
+      "duration_tv": 0.8,
+      "num_steps": 320
+    }
+  ],
+  "tv_targets": [
+    0.02,
+    0.05,
+    0.1,
+    0.2,
+    0.5
+  ],
+  "n_series_roots": 2000,
+  "meshes": [
+    {
+      "h": 0.125,
+      "n_cells": 273,
+      "ndofs": 1829,
+      "l2_center": 0.034435596225360306,
+      "l2_radial_per_time": {
+        "0.02": 0.050021609607545134,
+        "0.05": 0.030394708506371857,
+        "0.1": 0.012500110161833777,
+        "0.2": 0.04162965007374243,
+        "0.5": 0.08764418009110984
+      },
+      "l2_radial_aggregate": 0.04443805168812061,
+      "peak_fem_pc_over_p0": 1.177525405061057,
+      "pass_2pct": false,
+      "wall_time_s": 10.666927604999728
+    },
+    {
+      "h": 0.08333333333333333,
+      "n_cells": 663,
+      "ndofs": 4116,
+      "l2_center": 0.020755442004015946,
+      "l2_radial_per_time": {
+        "0.02": 0.02154979474624332,
+        "0.05": 0.019907931971169874,
+        "0.1": 0.009760727694715423,
+        "0.2": 0.017266234099184125,
+        "0.5": 0.030052613829397213
+      },
+      "l2_radial_aggregate": 0.01970746046814199,
+      "peak_fem_pc_over_p0": 1.1514499889389513,
+      "pass_2pct": false,
+      "wall_time_s": 22.700427726999806
+    },
+    {
+      "h": 0.0625,
+      "n_cells": 1505,
+      "ndofs": 8463,
+      "l2_center": 0.009792205064536196,
+      "l2_radial_per_time": {
+        "0.02": 0.022501332134848055,
+        "0.05": 0.010100491203117424,
+        "0.1": 0.0041927726287304965,
+        "0.2": 0.010257876766339484,
+        "0.5": 0.00942625423852932
+      },
+      "l2_radial_aggregate": 0.011295745394312957,
+      "peak_fem_pc_over_p0": 1.1340784108434867,
+      "pass_2pct": true,
+      "wall_time_s": 42.34377545800021
+    }
+  ],
+  "finest_l2_center": 0.009792205064536196,
+  "finest_l2_radial_aggregate": 0.011295745394312957,
+  "total_wall_time_s": 76.46752865799999,
+  "conventions": {
+    "l2_center_curve": "relative L2 via trapezoid rule on the LINEAR dimensionless-time axis Tv = c*t/R^2 over the full FEM history (staged dt: fine early, geometric growth)",
+    "l2_radial_profiles": "relative L2 via trapezoid rule along the octant diagonal (81 points, drained surface r=R excluded, NaN probe points masked), aggregated as the mean over the target times \u2014 same convention as the Terzaghi/Mandel validations",
+    "normalization": "p/p0 with p0 = B*P0 (Skempton)",
+    "center_evaluation": "bb_tree point evaluation at (0,0,0), the octant corner vertex (extract_probe_line pattern)",
+    "initial_condition": "undrained closed-form response p = B*P0, u = -P0/(3*K_u)*x imposed in wh_n (set_initial_conditions)",
+    "characteristic_equation": "tan(z) = z/(1 - z^2/eta) with the physically derived eta = 4*G*alpha^2*M/((lambda+2G)*K_u); see cryer_analytical.py for the documented difference to the unnormalized helper in tests/validation/test_cryer_convergence.py"
+  }
+}

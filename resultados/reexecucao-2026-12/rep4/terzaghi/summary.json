@@ -1,0 +1,145 @@
+{
+  "case": "terzaghi",
+  "mode": "full",
+  "material": "Berea Sandstone",
+  "parameters": {
+    "E": 14400000000.0,
+    "nu": 0.2,
+    "k": 1.9e-13,
+    "alpha": 0.79,
+    "phi": 0.19,
+    "mu_f": 0.001,
+    "K_f": 2200000000.0,
+    "K_s": 36000000000.0,
+    "H": 1.0,
+    "P0": 1000000.0,
+    "cv": 1.337683828186566,
+    "p_init": 347621.7842984827,
+    "Tv_targets": [
+      0.05,
+      0.1,
+      0.3,
+      0.7
+    ],
+    "steps_per_target": 100,
+    "element_type": "tet4"
+  },
+  "meshes": [
+    {
+      "nz": 4,
+      "h": 0.25,
+      "n_elements": [
+        1,
+        1,
+        4
+      ],
+      "element_type": "tet4",
+      "apply_undrained_ic": true,
+      "steps_per_target": 100,
+      "wall_time_s": 1.888450052999815,
+      "l2_by_time": {
+        "Tv=0.05": 0.012145108266397048,
+        "Tv=0.1": 0.007113554471584705,
+        "Tv=0.3": 0.004495696740383317,
+        "Tv=0.7": 0.0030038687993656768
+      },
+      "l2_aggregate": 0.0066895570694326875
+    },
+    {
+      "nz": 8,
+      "h": 0.125,
+      "n_elements": [
+        1,
+        1,
+        8
+      ],
+      "element_type": "tet4",
+      "apply_undrained_ic": true,
+      "steps_per_target": 100,
+      "wall_time_s": 2.409989611000128,
+      "l2_by_time": {
+        "Tv=0.05": 0.002403678752383074,
+        "Tv=0.1": 0.0010164911080456126,
+        "Tv=0.3": 0.001370277317913312,
+        "Tv=0.7": 0.011381905859376693
+      },
+      "l2_aggregate": 0.004043088259429672
+    },
+    {
+      "nz": 16,
+      "h": 0.0625,
+      "n_elements": [
+        1,
+        1,
+        16
+      ],
+      "element_type": "tet4",
+      "apply_undrained_ic": true,
+      "steps_per_target": 100,
+      "wall_time_s": 3.101576656000134,
+      "l2_by_time": {
+        "Tv=0.05": 0.0002774034465054964,
+        "Tv=0.1": 0.0006765700225597729,
+        "Tv=0.3": 0.002353083221607744,
+        "Tv=0.7": 0.013980589646131405
+      },
+      "l2_aggregate": 0.0043219115842011045
+    },
+    {
+      "nz": 32,
+      "h": 0.03125,
+      "n_elements": [
+        1,
+        1,
+        32
+      ],
+      "element_type": "tet4",
+      "apply_undrained_ic": true,
+      "steps_per_target": 100,
+      "wall_time_s": 4.92051595099997,
+      "l2_by_time": {
+        "Tv=0.05": 0.0007214280285599127,
+        "Tv=0.1": 0.0010552776439491512,
+        "Tv=0.3": 0.002641824054993931,
+        "Tv=0.7": 0.014637470038090726
+      },
+      "l2_aggregate": 0.00476399994139843
+    }
+  ],
+  "convergence": {
+    "h": [
+      0.25,
+      0.125,
+      0.0625,
+      0.03125
+    ],
+    "nz": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "l2_aggregate": [
+      0.0066895570694326875,
+      0.004043088259429672,
+      0.0043219115842011045,
+      0.00476399994139843
+    ],
+    "fitted_rate": 0.13730000225983408
+  },
+  "discretization_notes": {
+    "per_target_runs": "cada alvo Tv roda uma simulacao dedicada desde t=0 com steps_per_target passos uniformes de Euler implicito; um unico run com dt compartilhado colocaria Tv=0.05 no 2o passo e o erro temporal dominaria o espacial",
+    "undrained_ic": "a condicao inicial nao-drenada e identicamente neutra nesta formulacao monolitica (o estado anterior entra no RHS apenas via (1/M)p_n + alpha*div(u_n), que e zero tanto no estado zero quanto no nao-drenado consistente) - verificado numericamente: resultados bit-identicos",
+    "historical_reference_l2": 0.0122
+  },
+  "wall_time_total_s": 12.320532271000047,
+  "pass_2pct": true,
+  "outputs": {
+    "xdmf": true,
+    "plots": {
+      "perfil_pressao.png": true,
+      "assentamento.png": true,
+      "convergencia.png": true
+    }
+  }
+}

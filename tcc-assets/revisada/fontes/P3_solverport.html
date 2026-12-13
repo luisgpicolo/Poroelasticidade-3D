@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=392;let b='';
+// coluna esquerda: dominio
+b+=rect(2,2,246,388,{rx:12,fill:C.group})+T(125,28,'Domínio e aplicação',{size:16,w:700,anchor:'middle'});
+b+=card(18,46,214,66,{rx:10,stroke:C.line,shadow:false})+T(125,74,'Caso de uso',{size:16,w:700,anchor:'middle'})+T(125,96,'executar simulação',{size:15,fill:C.sec,anchor:'middle'});
+b+=arrow('M125,114 V164','sec')+T(134,145,'conhece apenas',{size:14.5,fill:C.sec});
+b+=card(18,168,214,118,{rx:10,stroke:C.teal,sw:2,shadow:false})+T(125,196,'SolverPort',{size:17,w:700,fill:C.teal,anchor:'middle',mono:true});
+b+=T(125,220,'interface abstrata',{size:15,fill:C.sec,anchor:'middle'})+T(125,247,'solve()',{size:15.5,anchor:'middle',mono:true})+T(125,270,'validate_mesh()',{size:15.5,anchor:'middle',mono:true});
+b+=T(125,320,'Troca de motor numérico:',{size:15,anchor:'middle'})+T(125,342,'nenhuma linha alterada',{size:15.5,w:700,fill:C.teal,anchor:'middle'})+T(125,363,'nesta camada',{size:15,anchor:'middle'});
+// fabrica
+b+=T(351,66,'variável de ambiente',{size:14.5,fill:C.sec,anchor:'middle'})+pill(351,88,'APP_SOLVER_BACKEND',{size:14.5,mono:true,fill:C.amberT,stroke:'#F5C66B',color:C.amberD,padX:9,h:28});
+b+=arrow('M351,104 V176','amber',{sw:2.2});
+b+=card(283,180,136,74,{rx:10,stroke:C.teal,sw:2,shadow:false})+T(351,212,'SolverFactory',{size:16,w:700,anchor:'middle',mono:true})+T(351,235,'escolhe o adaptador',{size:14,fill:C.sec,anchor:'middle'});
+b+=arrow('M281,217 H236','teal',{sw:2.2});
+b+=`<path d="M421,217 H444 M444,46 V316" stroke="${C.mute}" stroke-width="1.9" fill="none"/>`;
+// ramos
+const br=(y,l)=>arrow(`M444,${y} H556`,'sec')+pill(494,y,l,{size:14.5,mono:true,fill:C.amberT,stroke:'#F5C66B',color:C.amberD,padX:8,h:26});
+b+=br(46,'analytical')+br(142,'fenicsx');
+b+=card(560,6,198,80,{rx:10,stroke:C.teal,sw:1.6,shadow:false})+T(659,32,'Adaptador analítico',{size:16,w:700,fill:C.teal,anchor:'middle'})+T(659,54,'série de Terzaghi',{size:15,anchor:'middle'})+T(659,74,'resposta imediata',{size:14.5,fill:C.sec,anchor:'middle'});
+b+=card(560,102,198,80,{rx:10,stroke:C.teal,sw:1.6,shadow:false})+T(659,128,'Adaptador FEniCSx',{size:16,w:700,fill:C.teal,anchor:'middle'})+T(659,150,'elementos finitos 3D',{size:15,anchor:'middle'})+T(659,170,'alta fidelidade',{size:14.5,fill:C.sec,anchor:'middle'});
+b+=arrow('M444,264 H573','sec').replace('M444,264','M444,264')+pill(494,264,'auto',{size:14.5,mono:true,fill:C.amberT,stroke:'#F5C66B',color:C.amberD,padX:8,h:26});
+b=b.replace('M444,46 V316','M444,46 V264');
+b+=`<polygon points="577,264 659,224 741,264 659,304" fill="#fff" stroke="${C.mute}" stroke-width="1.7"/>`+T(659,261,'FEniCSx',{size:15,w:700,anchor:'middle'})+T(659,278,'instalado?',{size:15,w:700,anchor:'middle'});
+b+=arrow('M659,223 V185','teal',{sw:2.2})+T(668,209,'sim',{size:15,w:700,fill:C.teal});
+b+=arrow('M659,305 V328','red',{sw:2.2})+T(668,321,'não',{size:15,w:700,fill:C.red});
+b+=card(560,331,198,58,{rx:10,stroke:C.red,sw:1.6,fill:C.redS,shadow:false})+T(659,356,'Erro explícito',{size:16,w:700,fill:C.red,anchor:'middle'})+T(659,377,'sem troca silenciosa',{size:14.5,anchor:'middle'});
+mount(W,H,b);
+</script></body></html>

@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=292;let b='';
+const M=[['Nuvem','Solução analítica','no servidor da plataforma','Sem instalação',C.sim],['Local','Cálculo completo em 3D','no computador do usuário','Exige preparação',C.vis],['Túnel','Cálculo completo em 3D','em outro computador','Acesso pela internet',C.ana]];
+M.forEach(([t,a,c,d,k],i)=>{const x=2+i*258,w=240;b+=card(x,4,w,152,{rx:12,stroke:tint(k,.6),sw:i?1.6:2.4,shadow:false,fill:tint(k,.05)});
+ b+=T(x+16,40,t,{size:20,w:700,fill:k});if(!i)b+=pill(x+190,33,'padrão',{size:14.5,fill:C.amberT,stroke:'#F5C66B',color:C.amberD});
+ b+=T(x+16,76,a,{size:16,w:700})+T(x+16,100,c,{size:16})+`<line x1="${x+16}" y1="116" x2="${x+w-16}" y2="116" stroke="${C.line}"/>`+T(x+16,141,d,{size:15.5,fill:C.sec});});
+b+=T(2,196,'Se o serviço escolhido não responde:',{size:16.5,w:700});
+const S=['volta para a nuvem','informa o motivo','guarda a preferência'];
+S.forEach((t,i)=>{const x=2+i*258,w=240;b+=card(x,214,w,62,{rx:10,stroke:C.line,sw:1.4,shadow:false,fill:C.group})+T(x+w/2,251,t,{size:16.5,anchor:'middle'});if(i<2)b+=arrow(`M${x+w+2},245 H${x+w+16}`,'sec',{sw:2.4});});
+mount(W,H,b);
+</script></body></html>

@@ -1,0 +1,125 @@
+{
+  "benchmark": "Mandel (2D consolidation in a 3D quarter domain)",
+  "mode": "full",
+  "pass_criterion": "aggregate relative L2 < 2% on the finest mesh",
+  "pass": true,
+  "material": {
+    "name": "Berea Sandstone (solver/presets.py)",
+    "E": 14400000000.0,
+    "nu": 0.2,
+    "k": 1.9e-13,
+    "alpha": 0.79,
+    "phi": 0.19,
+    "mu_f": 0.001,
+    "K_f": 2200000000.0,
+    "K_s": 36000000000.0
+  },
+  "derived": {
+    "G": 6000000000.0,
+    "lambda": 4000000000.0,
+    "M": 9705882352.941175,
+    "B_skempton": 0.5454511217630185,
+    "nu": 0.2,
+    "nu_u": 0.3131707308138246,
+    "c_m2_per_s": 1.3376838281865657,
+    "char_time_s": 0.7475608054226479,
+    "p0_Pa": 1193784.0803146055
+  },
+  "geometry": {
+    "a": 1.0,
+    "b": 0.5,
+    "ly": 0.1,
+    "domain": "quarter [0,a]x[0,ly]x[0,b], symmetry at x=0 and z=0"
+  },
+  "loading": {
+    "sigma0_Pa": 5000000.0,
+    "F_Pa_m": 5000000.0
+  },
+  "element_type": "tet4",
+  "time_staging_tv": [
+    {
+      "duration_tv": 0.01,
+      "num_steps": 40
+    },
+    {
+      "duration_tv": 0.09,
+      "num_steps": 90
+    },
+    {
+      "duration_tv": 0.9,
+      "num_steps": 180
+    }
+  ],
+  "tv_targets": [
+    0.01,
+    0.05,
+    0.1,
+    0.5,
+    1.0
+  ],
+  "n_series_roots": 400,
+  "meshes": [
+    {
+      "n_elements": [
+        16,
+        1,
+        4
+      ],
+      "ndofs": 2843,
+      "l2_per_time": {
+        "0.01": 0.004687239065011996,
+        "0.05": 0.0015216077615992417,
+        "0.1": 0.000933788600450473,
+        "0.5": 0.004872271534764185,
+        "1.0": 0.009603444123407244
+      },
+      "l2_aggregate": 0.004323670217046628,
+      "pass_2pct": true,
+      "wall_time_s": 10.865475179999976
+    },
+    {
+      "n_elements": [
+        32,
+        1,
+        6
+      ],
+      "ndofs": 8067,
+      "l2_per_time": {
+        "0.01": 0.0017759529596571354,
+        "0.05": 0.0012888707877502998,
+        "0.1": 0.0007667471533908057,
+        "0.5": 0.005163036823834738,
+        "1.0": 0.010511416633053123
+      },
+      "l2_aggregate": 0.00390120487153722,
+      "pass_2pct": true,
+      "wall_time_s": 23.73205840899999
+    },
+    {
+      "n_elements": [
+        48,
+        1,
+        8
+      ],
+      "ndofs": 15723,
+      "l2_per_time": {
+        "0.01": 0.0013421960329120077,
+        "0.05": 0.0013701865803619705,
+        "0.1": 0.0008890290915266995,
+        "0.5": 0.005207207176751675,
+        "1.0": 0.010665715573165669
+      },
+      "l2_aggregate": 0.0038948668909436048,
+      "pass_2pct": true,
+      "wall_time_s": 61.94330724400004
+    }
+  ],
+  "finest_l2_aggregate": 0.0038948668909436048,
+  "total_wall_time_s": 96.93463204199998,
+  "conventions": {
+    "l2_error": "relative L2 via trapezoid rule along the z~0 line (101 points, drained boundary x=a excluded), aggregated as the mean over the target times \u2014 same convention as the Terzaghi validation (data/validation/validate_fem.py)",
+    "normalization": "p/p0 with p0 = F*B*(1+nu_u)/(3*a)",
+    "plate_bc": "u_z at z=b prescribed from the analytical series (rigid frictionless plate), updated per step via pre_step_hook",
+    "initial_condition": "undrained closed-form response imposed in wh_n (set_initial_conditions)"
+  }
+}

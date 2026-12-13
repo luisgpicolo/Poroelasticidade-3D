@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=318;let b='';
+const L=[[0,214,'Simulation',C.sim],[228,290,'Núcleo compartilhado',C.sk],[532,228,'Analytics',C.ana]];
+L.forEach(([x,w,t,c])=>{b+=rect(x+1,1,w-2,H-2,{rx:12,fill:tint(c,.08)})+T(x+w/2,28,t,{size:16.5,w:700,fill:c,anchor:'middle'});});
+const bx=(x,y,w,n,c,t,s,mono)=>card(x,y,w,68,{rx:10,stroke:tint(c,.5),sw:1.4,shadow:false})+`<circle cx="${x+20}" cy="${y+34}" r="12" fill="${c}"/>`+T(x+20,y+39,String(n),{size:14.5,w:700,fill:'#fff',anchor:'middle'})+T(x+39,y+29,t,{size:mono?14.5:15,w:700,mono})+T(x+39,y+50,s,{size:14.5,fill:C.sec});
+b+=bx(10,44,194,1,C.sim,'Agregado','conclui a simulação')+bx(10,228,194,2,C.sim,'Evento','SimulationCompleted');
+b+=arrow('M107,114 V225','sim',{sw:2.2})+pill(107,168,'emite',{size:14.5,w:400});
+b+=bx(238,228,270,3,C.sk,'Barramento de eventos','entrega aos inscritos')+bx(238,136,270,4,C.sk,'Raiz de composição','traduz o evento em contrato')+bx(238,44,270,5,C.sk,'Contrato publicado','id, duração e resumo');
+b+=arrow('M206,262 H235','sk',{sw:2.2})+arrow('M373,226 V207','sk',{sw:2.2})+arrow('M373,134 V115','sk',{sw:2.2});
+b+=bx(542,44,208,6,C.ana,'Serviço de coleta','recebe o contrato')+bx(542,136,208,7,C.ana,'Porta de persistência','TrainingCandidate')+bx(542,228,208,8,C.ana,'Candidato salvo','para treinar modelos');
+b=b.replace('TrainingCandidate<','definida pelo domínio<');
+b+=arrow('M510,78 H539','ana',{sw:2.2})+arrow('M646,114 V133','ana',{sw:2.2})+arrow('M646,206 V225','ana',{sw:2.2});
+mount(W,H,b);
+</script></body></html>

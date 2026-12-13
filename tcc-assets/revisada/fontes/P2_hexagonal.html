@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}svg{display:block}</style><script src="liba.js"></script></head><body><script>
+const W=760,H=454,XL=176,XR=572,CY=230,HH=212,IN=52;
+const bx=(y,s)=>s<0?XL+IN*Math.abs(y-CY)/HH:XR-IN*Math.abs(y-CY)/HH;
+let b=`<polygon points="${[[XL,CY],[XL+IN,CY-HH],[XR-IN,CY-HH],[XR,CY],[XR-IN,CY+HH],[XL+IN,CY+HH]].map(p=>p.join(',')).join(' ')}" fill="${C.group}" stroke="${C.mute}" stroke-width="1.8" stroke-linejoin="round"/>`;
+const M=(XL+XR)/2;
+b+=T(M,52,'Domínio e aplicação',{size:17,w:700,anchor:'middle'});
+const cw=146,ch=76;
+[['Simulation','núcleo do domínio',C.sim,0,0],['Visualization','domínio de apoio',C.vis,1,0],['Analytics','domínio de apoio',C.ana,0,1],['User Management','subdomínio genérico',C.um,1,1]].forEach(([n,r,c,i,j])=>{
+ const x=M-cw-5+i*(cw+10),y=72+j*182;b+=card(x,y,cw,ch,{rx:10,stroke:tint(c,.5),sw:1.6,shadow:false,fill:tint(c,.06)})+T(x+cw/2,y+33,n,{size:15.5,w:700,fill:c,anchor:'middle'})+T(x+cw/2,y+55,r,{size:14.5,fill:C.sec,anchor:'middle'});});
+b+=card(M-151,166,302,70,{rx:10,stroke:C.sk,sw:1.6,shadow:false})+T(M,193,'Núcleo compartilhado',{size:16,w:700,fill:C.sk,anchor:'middle'})+T(M,216,'eventos, contratos, objetos de valor',{size:14.5,fill:C.sec,anchor:'middle'});
+b+=T(M,372,'Regra de dependência:',{size:15.5,w:700,fill:C.teal,anchor:'middle'})+T(M,393,'as setas apontam só para dentro',{size:15,fill:C.teal,anchor:'middle'});
+const pt=(x,y)=>`<rect x="${x-7}" y="${y-7}" width="14" height="14" rx="2.5" fill="${C.ink}" stroke="#fff" stroke-width="1.5"/>`;
+const ad=(x,w,cy,t,s)=>card(x,cy-25,w,50,{rx:8,stroke:C.line,shadow:false})+T(x+11,cy-4,t,{size:15,w:700})+T(x+11,cy+15,s,{size:14.5,fill:C.sec});
+b+=T(2,18,'Adaptadores de entrada',{size:15.5,w:700});
+[['API REST','FastAPI',110],['WebSocket','progresso',236],['Interface','Next.js',362]].forEach(([t,s,y])=>{const p=bx(y,-1);b+=arrow(`M118,${y} H${p-9}`,'sec')+ad(2,114,y,t,s)+pt(p,y);});
+b+=T(758,18,'Adaptadores de saída',{size:15.5,w:700,anchor:'end'});
+[['FEniCSx','elementos finitos'],['Solver analítico','Terzaghi'],['PostgreSQL','eventos e leitura'],['MinIO','malhas, resultados'],['Redis e Celery','fila de tarefas'],['Keycloak','identidade']].forEach(([t,s],i)=>{const y=66+i*68,p=bx(y,1);b+=arrow(`M616,${y} H${p+9}`,'sec')+ad(618,140,y,t,s)+pt(p,y);});
+b+=pt(10,425)+T(24,430,'porta: interface definida',{size:14.5,fill:C.sec})+T(24,448,'pelo domínio',{size:14.5,fill:C.sec});
+mount(W,H,b);
+</script></body></html>
